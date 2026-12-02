@@ -84,11 +84,14 @@ describe("dropIndexAt", () => {
 });
 
 describe("thumbnailKey", () => {
-  const key = (k: string, mods: { shift?: boolean; ctrl?: boolean; alt?: boolean } = {}) => ({
+  const key = (
+    k: string,
+    mods: { shift?: boolean; ctrl?: boolean; meta?: boolean; alt?: boolean } = {},
+  ) => ({
     key: k,
     shiftKey: !!mods.shift,
     ctrlKey: !!mods.ctrl,
-    metaKey: false,
+    metaKey: !!mods.meta,
     altKey: !!mods.alt,
   });
   const focus = (index: number, show = true) => ({ type: "focus", index, show });
@@ -106,6 +109,13 @@ describe("thumbnailKey", () => {
 
   it("only moves the focus with Ctrl, and selects a range with Shift", () => {
     expect(thumbnailKey(key("ArrowDown", { ctrl: true }), 2, 10, [2])).toEqual(focus(3, false));
+    // Cmd on a Mac.
+    expect(thumbnailKey(key("ArrowDown", { meta: true }), 2, 10, [2])).toEqual(focus(3, false));
+    expect(thumbnailKey(key("ArrowDown", { shift: true, meta: true }), 2, 10, [2])).toEqual({
+      type: "select",
+      index: 3,
+      modifiers: { toggle: true, range: true },
+    });
     expect(thumbnailKey(key("ArrowDown", { shift: true }), 2, 10, [2])).toEqual({
       type: "select",
       index: 3,
@@ -123,6 +133,12 @@ describe("thumbnailKey", () => {
       type: "select",
       index: 4,
       modifiers: { toggle: false, range: true },
+    });
+    // Cmd+Shift+Space adds the range to the selection.
+    expect(thumbnailKey(key(" ", { shift: true, meta: true }), 4, 10, [4])).toEqual({
+      type: "select",
+      index: 4,
+      modifiers: { toggle: true, range: true },
     });
   });
 
@@ -165,5 +181,6 @@ describe("thumbnailKey", () => {
     expect(thumbnailKey(key("Delete"), 1, 10, [1])).toBeNull();
     expect(thumbnailKey(key("a", { ctrl: true }), 1, 10, [1])).toBeNull();
     expect(thumbnailKey(key("ArrowLeft", { alt: true }), 1, 10, [1])).toBeNull();
+    expect(thumbnailKey(key("ArrowUp", { alt: true, meta: true }), 1, 10, [1])).toBeNull();
   });
 });

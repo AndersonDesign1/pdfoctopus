@@ -117,7 +117,10 @@ interface KeyPress {
  * The page list from the keyboard. Arrow keys (and Home, End) go through the pages, showing
  * each one; with Ctrl/Cmd they only move the focus. Shift with them selects a range. Space
  * adds the page to the selection or takes it out (Shift+Space: a range). Alt with the up and
- * down arrows moves `moving` (the selection, when the focused page is in it) one place.
+ * down arrows moves `moving` (the selection, when the focused page is in it) past one page:
+ * Alt+Up puts them all, in order, just before the page above the first of them, and Alt+Down
+ * just after the page below the last of them. Pages spread out are gathered together there,
+ * so those further from that end move more than one place.
  * Enter is the button's own click. Null for keys that aren't the page list's.
  */
 export function thumbnailKey(

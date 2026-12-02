@@ -55,6 +55,13 @@ export interface AnnotateLayerProps {
 
 type Drag = { start: PagePoint; current: PagePoint; points: PagePoint[]; pointer: number };
 
+/**
+ * The page whose keyboard button just added something, and when. Adding replaces the page's
+ * layer (and so the button that had the focus); the new layer gives its button the focus back,
+ * so keyboard users carry on from where they were.
+ */
+let refocusAdd: { page: number; at: number } | null = null;
+
 export type Editor =
   | { kind: "note"; at: PagePoint }
   | { kind: "text"; rect: [number, number, number, number] };
@@ -68,11 +75,26 @@ export function AnnotateLayer({
   width,
   busy,
   selectText,
-  onCommit,
+  onCommit: commitSpec,
   onDraftChange,
   blocked = false,
   centre,
 }: AnnotateLayerProps) {
+  const addButton = useRef<HTMLButtonElement>(null);
+  /** True while what's being added was started by the keyboard button. */
+  const fromKeyboard = useRef(false);
+  function onCommit(spec: AnnotationSpec) {
+    if (fromKeyboard.current) refocusAdd = { page: pageIndex, at: Date.now() };
+    fromKeyboard.current = false;
+    commitSpec(spec);
+  }
+  // The layer that replaces the one whose button added something takes the focus back (soon
+  // after, so a late layer for the same page doesn't snatch it).
+  useEffect(() => {
+    if (refocusAdd?.page !== pageIndex) return;
+    if (Date.now() - refocusAdd.at < 10_000) addButton.current?.focus();
+    refocusAdd = null;
+  }, [pageIndex]);
   const layerRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [quads, setQuads] = useState<number[][]>([]);
@@ -310,6 +332,7 @@ export function AnnotateLayer({
       {keyboardAdd && (
         <button
           type="button"
+          ref={addButton}
           className="pdfo-keyboard-add"
           disabled={busy || blocked || editor !== null}
           // A press on it isn't the start of a drag on the page.
@@ -317,7 +340,9 @@ export function AnnotateLayer({
           onClick={() => {
             const at = centre?.();
             const g = at && keyboardGesture(tool, at, page);
-            if (g) finish(g.start, g.end, [g.start]);
+            if (!g) return;
+            fromKeyboard.current = true;
+            finish(g.start, g.end, [g.start]);
           }}
         >
           Add {tool.noun} to page {pageIndex + 1}
@@ -354,7 +379,12 @@ export function AnnotateLayer({
           page={page}
           scale={scale}
           busy={busy}
-          onCancel={() => setEditor(null)}
+          onCancel={() => {
+            setEditor(null);
+            // Back to the button that opened the editor, if it was the keyboard's.
+            if (fromKeyboard.current) requestAnimationFrame(() => addButton.current?.focus());
+            fromKeyboard.current = false;
+          }}
           onDone={(text) => {
             setEditor(null);
             if (editor.kind === "note") {

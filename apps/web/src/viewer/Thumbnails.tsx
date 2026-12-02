@@ -135,6 +135,9 @@ export function Thumbnails({
   });
 
   function focusPage(index: number) {
+    // Already there (an arrow at either end): nothing to do, and no flag left over to pull the
+    // focus back here on some later render.
+    if (index === focusTarget) return;
     moveFocus.current = true;
     setFocusIndex(index);
   }
@@ -159,8 +162,10 @@ export function Thumbnails({
       return;
     }
     if (action.type === "select") {
-      // A range from the keyboard starts at the page with the focus.
-      if (action.modifiers.range && selected.length === 0) {
+      // Shift+arrow from a page that isn't selected starts the range there (not at a page
+      // selected earlier, before Ctrl+arrows moved the focus away). Shift+Space keeps the
+      // anchor, like Shift-click.
+      if (action.modifiers.range && action.index !== index && !selectedSet.has(index)) {
         onClickPage(index, { toggle: true, range: false });
       }
       onClickPage(action.index, action.modifiers);

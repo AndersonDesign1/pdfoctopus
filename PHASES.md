@@ -885,7 +885,11 @@ budget, without runaway memory, and the engine must still handle good files afte
   the file is unlocked; MuPDF's own wording is still shown for some errors ("not a dict
   (null)"); and the app doesn't show bookmarks yet, so only MuPDF's reading of them is fuzzed.
 
-### 23. Phase 7: accessibility (2026-12-02)
+### 23. Phase 7: accessibility, automated pass done (2026-12-02)
+
+**Still open (needs a person):** the "Phase 7: accessibility" checks in
+[TESTING.md](./TESTING.md): NVDA, JAWS and VoiceOver, Windows High Contrast, 200% and 400%
+browser zoom, phones and reduced motion. Tick the Phase 7 box once they pass.
 
 The web app aims at WCAG 2.2 AA. axe found few problems (two toolbar icons whose letters
 weren't part of their names, no top-level heading, a list that scrolled without keyboard
@@ -911,7 +915,10 @@ behaviour axe can't see.
   PDF tabs follow the ARIA tabs pattern (`ui/Tabs.tsx`). With a shape, line, note or text box
   tool (or a form field kind) picked, a button on each page that shows when it has the focus
   adds one of the usual size in the middle of what's shown (`keyboardGesture` in
-  `annotate/tools.ts`); the Select tool then moves it with the arrow keys. Signatures, stamps and
+  `annotate/tools.ts`); the Select tool then moves it with the arrow keys. The focus never drops to
+  nothing after a keyboard edit: the add button takes it back once the page is redrawn, a
+  placed stamp or signature hands it to the document, and dialogs give it back to their button
+  (the Signatures panel opens on Close, though its scrolling list can take the focus too). Signatures, stamps and
   pictures were already placed with the arrow keys. `aria-keyshortcuts` on the buttons that
   have shortcuts.
 - **Seeing:** one focus ring for everything (2 px, the theme's link colour, 6:1 or more on
@@ -921,7 +928,7 @@ behaviour axe can't see.
   colour swatches, drop marker) use the link colour, as the accent purple has under 3:1 on the
   dark surfaces. Selected thumbnails get a tick, not only a tint. At 320 px wide nothing
   scrolls sideways; on small or zoomed-in windows (200% of 1280 × 720) the window scrolls and
-  the document keeps 85% of its height. The app has no animations; a note in the CSS says
+  the document keeps 85% of the window's height (the test checks this at 640 × 360). The app has no animations; a note in the CSS says
   where any new ones go so they respect reduced motion.
 - **In CI** (the `web` job): `apps/web-e2e`, a package of its own so Playwright's types and
   lint rules stay out of the app. `a11y.e2e.ts` runs axe over the start screen, an error, the
@@ -1287,7 +1294,9 @@ behaviour axe can't see.
 ### Quality
 
 - [x] Fuzz the engine with malformed PDFs; no crashes reach the user
-- [x] Accessibility pass (keyboard navigation, screen readers, contrast)
+- [ ] Accessibility pass (keyboard navigation, screen readers, contrast): the automated pass is
+      done (2026-12-02, Next up #23); the hand checks in TESTING.md (real screen readers,
+      Windows High Contrast, zoom, phones) are still open
 - [ ] Performance pass (startup time, large files, memory use)
 - [ ] Final check of every feature in Adobe Reader / Acrobat
 

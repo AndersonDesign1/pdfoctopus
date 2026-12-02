@@ -106,3 +106,12 @@ export function movePosition(input: string, pageCount: number, count: number): n
   }
   return n - 1;
 }
+
+/**
+ * Whether moving `pages` (0-based, sorted) so the first of them is at `to` would change
+ * nothing: only when they already sit there, in a row. A spread-out selection moved to its own
+ * first page is still gathered together.
+ */
+export function alreadyThere(pages: readonly number[], to: number): boolean {
+  return pages.every((p, i) => p === to + i);
+}

@@ -5,9 +5,17 @@
 
 import { type KeyboardEvent, useRef } from "react";
 
-/** The tab a key moves to from tab `index` of `count`, or null for other keys. */
-export function tabKey(key: string, index: number, count: number): number | null {
-  switch (key) {
+/**
+ * The tab a key moves to from tab `index` of `count`, or null for other keys. With Alt, Ctrl or
+ * Cmd the arrows are the browser's (back, forward) or the app's, not the tabs'.
+ */
+export function tabKey(
+  e: { key: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean },
+  index: number,
+  count: number,
+): number | null {
+  if (e.altKey || e.ctrlKey || e.metaKey) return null;
+  switch (e.key) {
     case "ArrowRight":
     case "ArrowDown":
       return (index + 1) % count;
@@ -49,7 +57,7 @@ export function TabList<T extends string>({
 }) {
   const listRef = useRef<HTMLDivElement>(null);
   function onKeyDown(e: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const next = tabKey(e.key, index, tabs.length);
+    const next = tabKey(e, index, tabs.length);
     const tab = next === null ? undefined : tabs[next];
     if (!tab) return;
     e.preventDefault();

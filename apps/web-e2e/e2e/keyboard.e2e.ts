@@ -141,4 +141,109 @@ test("adding a rectangle without a pointer", async ({ page }) => {
   await expect(add).toBeInViewport();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("status")).toHaveText(/^Added a rectangle to page 1/);
+  // The page's layer is new after the edit; its button has the focus again, to add another.
+  await expect(add).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status")).toHaveText(/^Added a rectangle to page 1/);
+  await expect(page.getByRole("button", { name: /^Undo ./ })).toBeEnabled();
+
+  // A note opens its editor; Escape goes back to the button.
+  await page.getByRole("button", { name: "Note" }).click();
+  const addNote = page.getByRole("button", { name: "Add a note to page 1" });
+  await tabTo(page, addNote);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("textbox", { name: "Note text" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(addNote).toBeFocused();
+});
+
+test("focus after placing a date and adding a form field from the keyboard", async ({ page }) => {
+  await start(page);
+  await openFixture(page, "generated/invoice.pdf");
+
+  // A date: placed with the keys, applied with Enter; the focus goes to the document.
+  const date = page
+    .getByRole("toolbar", { name: "Page tools" })
+    .getByRole("button", { name: "Date", exact: true });
+  await date.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: /^Your date\./ })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status")).toHaveText(/^Added the date/);
+  await expect(page.getByRole("region", { name: "Document pages" })).toBeFocused();
+
+  // A form field: its dialog closes back onto the button that opened it.
+  await page.getByRole("button", { name: "Text field" }).focus();
+  await page.keyboard.press("Enter");
+  const add = page.getByRole("button", { name: "Add a text field to page 1" });
+  await tabTo(page, add);
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveText(/^Added a text field to page 1/);
+  await expect(add).toBeFocused();
+});
+
+test("a range from the keyboard starts at the focused page", async ({ page }) => {
+  await start(page);
+  await openFixture(page, "generated/report-500-pages.pdf");
+  const thumb = (n: number) => page.getByRole("button", { name: `Page ${n}`, exact: true });
+  await thumb(1).focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Space"); // page 2 selected
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Control+ArrowDown");
+  await expect(thumb(5)).toBeFocused();
+  await page.keyboard.press("Shift+ArrowDown");
+  // Pages 5 and 6, not 2 to 6.
+  await expect(page.locator(".page-target")).toHaveText("2 pages selected");
+  await expect(thumb(5)).toHaveAttribute("aria-pressed", "true");
+  await expect(thumb(6)).toHaveAttribute("aria-pressed", "true");
+  await expect(thumb(2)).toHaveAttribute("aria-pressed", "false");
+});
+
+test("each dialog opens with the focus on its first control", async ({ page }) => {
+  await start(page);
+  const check = async (button: string, name: string | RegExp) => {
+    await page.getByRole("button", { name: button, exact: true }).first().click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    const focused = dialog.locator(":focus");
+    await expect(focused).toHaveCount(1);
+    await expect(focused).toHaveAccessibleName(name);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  };
+  await openFixture(page, "generated/annotated-contract.pdf");
+  await check("Properties", "Close");
+  await check("Split", /^Pages/);
+  await check("Move", "New page number");
+  await check("Export", /\S/);
+  // The Signatures list scrolls, so it takes the focus too; Close comes first all the same.
+  await openFixture(page, "generated/signed.pdf");
+  await check("Signatures", "Close");
+});
+
+test("an arrow key at the end of the page list doesn't pull the focus back later", async ({
+  page,
+}) => {
+  await start(page);
+  await openFixture(page, "generated/annotated-contract.pdf");
+  await page.getByRole("button", { name: "Page 1", exact: true }).focus();
+  // Already at the first page: nothing moves.
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowUp");
+  // Elsewhere, and something re-renders the page list (search results, the zoom).
+  const search = page.getByRole("searchbox");
+  await search.focus();
+  await page.keyboard.type("the");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".search-count")).toHaveText(/^Match \d+ of \d+/);
+  await page.getByRole("combobox", { name: "Zoom" }).selectOption("150");
+  await search.focus();
+  await page.keyboard.type("m");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("them");
 });

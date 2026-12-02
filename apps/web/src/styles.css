@@ -811,7 +811,7 @@ textarea {
 
 .pdfo-choice input[type="text"],
 .pdfo-choice input[type="number"] {
-  flex: 1;
+  flex: 1 1 0;
   min-width: 0;
 }
 
@@ -864,6 +864,8 @@ textarea {
   border: 0;
   margin: 0;
   padding: 0;
+  /* Fieldsets are as wide as their widest line by default; let them narrow with the window. */
+  min-width: 0;
 }
 
 .page-tools {
@@ -924,7 +926,7 @@ textarea {
 /* The signing surface is white in both themes: it stands for paper, and the ink is dark. */
 .pdfo-pad {
   position: relative;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 8px;
   background: #ffffff;
   overflow: hidden;
@@ -1066,7 +1068,7 @@ textarea {
   flex: 1;
   height: 72px;
   padding: 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 8px;
   background: #ffffff;
   cursor: pointer;
@@ -1263,7 +1265,7 @@ textarea {
   font: inherit;
   color: #111111;
   background: #ffffff;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 4px;
   padding: 4px 6px;
 }

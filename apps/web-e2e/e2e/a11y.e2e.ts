@@ -5,7 +5,16 @@
 // screens. Any serious or critical finding fails the test; lesser ones are printed.
 
 import { expect, type Page, test } from "@playwright/test";
-import { audit, chooseFile, type Finding, openFixture, report, serious, start } from "./helpers";
+import {
+  audit,
+  chooseFile,
+  type Finding,
+  openFixture,
+  overflowing,
+  report,
+  serious,
+  start,
+} from "./helpers";
 
 const THEMES = ["light", "dark"] as const;
 
@@ -98,7 +107,7 @@ for (const theme of THEMES) {
       await chooseFile(page, "generated/encrypted-aes256.pdf");
       await expect(page.getByRole("dialog", { name: "Password required" })).toBeVisible();
       await a.check("password");
-      await page.getByRole("textbox", { name: "Password" }).fill("wrong");
+      await page.getByLabel("Password", { exact: true }).fill("wrong");
       await page.keyboard.press("Enter");
       await expect(page.getByText("That password isn't right")).toBeVisible();
       await a.check("wrong password");
@@ -201,18 +210,34 @@ for (const theme of THEMES) {
       for (const width of [390, 320]) {
         await page.setViewportSize({ width, height: 700 });
         await a.check(`${width} px wide`);
-        // Nothing wider than the window: the toolbars wrap (WCAG 1.4.10).
+        // Nothing wider than the window: the toolbars wrap (WCAG 1.4.10). Not the window,
+        // and not any of the app's own boxes either (only the document view scrolls sideways).
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
         );
         expect(overflow, `sideways scrolling at ${width} px`).toBeLessThanOrEqual(0);
+        expect(await overflowing(page), `past the edge at ${width} px`).toEqual([]);
       }
-      await a.dialog("Export", "export, 320 px wide");
-      await a.dialog("Signatures", "signature panel, 320 px wide");
-      // 200% zoom of a 1280 × 720 window: the document still gets most of the height.
+      for (const name of [
+        "Export",
+        "Signatures",
+        "Properties",
+        "Split",
+        "Insert PDF",
+        "Sign",
+        "Stamp",
+        "Password",
+        "Compress",
+      ]) {
+        await a.dialog(name, `${name}, 320 px wide`, false);
+        expect(await overflowing(page), `${name} past the edge at 320 px`).toEqual([]);
+        await page.keyboard.press("Escape");
+      }
+      // 200% zoom of a 1280 × 720 window: the window scrolls, and the document keeps 85% of
+      // its height.
       await page.setViewportSize({ width: 640, height: 360 });
       const scroller = await page.getByRole("region", { name: "Document pages" }).boundingBox();
-      expect(scroller?.height ?? 0).toBeGreaterThan(250);
+      expect(scroller?.height ?? 0).toBeGreaterThanOrEqual(0.85 * 360 - 1);
       a.finish();
     });
   });

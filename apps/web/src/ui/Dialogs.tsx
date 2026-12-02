@@ -8,11 +8,18 @@ import {
   splitSingle,
 } from "@pdfoctopus/core";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
-import { formatBytes, formatPageSize, formatPdfDate, formatRanges, movePosition } from "./format";
+import {
+  alreadyThere,
+  formatBytes,
+  formatPageSize,
+  formatPdfDate,
+  formatRanges,
+  movePosition,
+} from "./format";
 
 /**
- * A native modal <dialog>: focus moves to its first control (the password field, or the
- * Close button), stays inside while it's open, and Escape closes it. When it closes, focus goes
+ * A native modal <dialog>: focus moves to its first control (the password field, say), or to
+ * one marked `data-autofocus`, stays inside while it's open, and Escape closes it. When it closes, focus goes
  * back to what had it before (usually the button that opened it), so keyboard users carry on
  * where they were.
  */
@@ -35,6 +42,9 @@ export function Modal({
     // What had the focus before the dialog opened (the dialog itself is not shown yet).
     const opener = document.activeElement;
     if (dialog && !dialog.open) dialog.showModal();
+    // The browser focuses the first control; a dialog can mark a better one (React doesn't
+    // write `autofocus` into the page, so the dialog can't see that).
+    dialog?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     return () => {
       // Removing an open dialog leaves the focus nowhere: give it back, unless it has already
       // moved on (to another dialog, say), or what had it is gone.
@@ -491,12 +501,13 @@ export function MovePagesDialog({
   const descriptionId = useId();
   const last = pageCount - pages.length + 1;
   const what = pages.length === 1 ? `page ${first}` : `pages ${formatRanges(pages)}`;
+  const already = typeof result === "number" && alreadyThere(pages, result);
   return (
     <Modal title="Move pages" onClose={onCancel} describedBy={descriptionId}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (typeof result === "number" && result !== pages[0]) onMove(result);
+          if (typeof result === "number" && !already) onMove(result);
         }}
       >
         <p id={descriptionId}>
@@ -526,11 +537,7 @@ export function MovePagesDialog({
           <button type="button" className="button secondary" onClick={onCancel}>
             Cancel
           </button>
-          <button
-            type="submit"
-            className="button"
-            disabled={typeof result === "string" || result === pages[0]}
-          >
+          <button type="submit" className="button" disabled={typeof result === "string" || already}>
             Move
           </button>
         </div>

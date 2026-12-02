@@ -15,8 +15,9 @@ export function fixture(path: string): string {
 export async function start(page: Page): Promise<void> {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Open a PDF to get started" })).toBeVisible();
-  // The loading bar goes once MuPDF is ready.
-  await expect(page.getByRole("progressbar")).toHaveCount(0, { timeout: 30_000 });
+  // The loading bar goes once MuPDF is ready. If it fails to load, the "couldn't be loaded"
+  // message takes the bar's place (same box), so wait for the box to go.
+  await expect(page.locator(".engine-loading")).toHaveCount(0, { timeout: 30_000 });
 }
 
 /** Choose a file with the Open button's file picker. */
@@ -70,6 +71,30 @@ export async function audit(page: Page, state: string): Promise<Finding[]> {
         .analyze()
     : null;
   return [...findings(state, app), ...(pages ? findings(`${state} (on the page)`, pages) : [])];
+}
+
+/**
+ * Elements that reach past the window's left or right edge, other than inside the document
+ * view and the page list (which scroll on purpose) and things hidden for screen readers.
+ */
+export async function overflowing(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    const own =
+      "body *:not(.pdfo-scroller *, .pdfo-thumbs *, .visually-hidden, .visually-hidden *)";
+    return [...document.querySelectorAll<HTMLElement>(own)]
+      .filter((el) => {
+        if (!el.getClientRects().length || el.matches(".pdfo-keyboard-add:not(:focus)")) {
+          return false;
+        }
+        const box = el.getBoundingClientRect();
+        const scrollsSideways = el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0;
+        const style = getComputedStyle(el);
+        const canScroll = style.overflowX === "auto" || style.overflowX === "scroll";
+        return box.right > width + 0.5 || box.left < -0.5 || (scrollsSideways && canScroll);
+      })
+      .map((el) => `${el.tagName.toLowerCase()}.${el.className}`);
+  });
 }
 
 /** Findings serious enough to fail the build. */

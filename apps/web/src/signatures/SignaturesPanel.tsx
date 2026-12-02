@@ -175,7 +175,8 @@ export function SignaturesDialog({
         )}
       </div>
       <div className="pdfo-dialog-actions">
-        <button type="button" className="button" onClick={onClose}>
+        {/* First, rather than the list (the first thing that takes the focus). */}
+        <button type="button" className="button" onClick={onClose} data-autofocus>
           Close
         </button>
       </div>

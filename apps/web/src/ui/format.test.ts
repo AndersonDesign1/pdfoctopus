@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { formatBytes, formatPageSize, formatRanges, movePosition, parsePdfDate } from "./format";
+import {
+  alreadyThere,
+  formatBytes,
+  formatPageSize,
+  formatRanges,
+  movePosition,
+  parsePdfDate,
+} from "./format";
 
 describe("parsePdfDate", () => {
   it("parses full dates with time zones", () => {
@@ -67,11 +74,27 @@ describe("movePosition", () => {
   });
 
   it("refuses numbers where the pages wouldn't fit, and anything that isn't a number", () => {
-    expect(movePosition("0", 10, 1)).toMatch(/from 1 to 10/);
-    expect(movePosition("11", 10, 1)).toMatch(/from 1 to 10/);
-    expect(movePosition("9", 10, 3)).toMatch(/from 1 to 8, so all 3 pages fit/);
-    expect(movePosition("", 10, 1)).toMatch(/from 1 to 10/);
-    expect(movePosition("2.5", 10, 1)).toMatch(/from 1 to 10/);
-    expect(movePosition("-1", 10, 1)).toMatch(/from 1 to 10/);
+    const oneToTen = "Type a page number from 1 to 10.";
+    expect(movePosition("0", 10, 1)).toBe(oneToTen);
+    expect(movePosition("11", 10, 1)).toBe(oneToTen);
+    expect(movePosition("9", 10, 3)).toBe("Type a page number from 1 to 8, so all 3 pages fit.");
+    expect(movePosition("8", 10, 3)).toBe(7);
+    expect(movePosition("", 10, 1)).toBe(oneToTen);
+    expect(movePosition("2.5", 10, 1)).toBe(oneToTen);
+    expect(movePosition("-1", 10, 1)).toBe(oneToTen);
+    expect(movePosition("abc", 10, 3)).toBe("Type a page number from 1 to 8.");
+  });
+});
+
+describe("alreadyThere", () => {
+  it("is true only when the pages already sit at that place, in a row", () => {
+    expect(alreadyThere([2], 2)).toBe(true);
+    expect(alreadyThere([2, 3, 4], 2)).toBe(true);
+    expect(alreadyThere([2, 3, 4], 3)).toBe(false);
+  });
+
+  it("still lets a spread-out selection be gathered at its own first page", () => {
+    expect(alreadyThere([1, 4, 6], 1)).toBe(false);
+    expect(movePosition("2", 10, 3)).toBe(1);
   });
 });
