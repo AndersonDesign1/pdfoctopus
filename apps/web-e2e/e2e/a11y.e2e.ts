@@ -99,6 +99,7 @@ for (const theme of THEMES) {
         await a.check(`new PDF: ${tab}`);
       }
       await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
 
       await chooseFile(page, "generated/malformed-empty.pdf");
       await expect(page.getByRole("alert").filter({ hasText: "Could not open" })).toBeVisible();
@@ -112,6 +113,7 @@ for (const theme of THEMES) {
       await expect(page.getByText("That password isn't right")).toBeVisible();
       await a.check("wrong password");
       await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
       a.finish();
     });
 
@@ -141,6 +143,7 @@ for (const theme of THEMES) {
         await a.check(`sign: ${tab}`);
       }
       await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
 
       const pageTools = page.getByRole("toolbar", { name: "Page tools" });
       await pageTools.getByRole("button", { name: "Date", exact: true }).click();
@@ -151,16 +154,19 @@ for (const theme of THEMES) {
       await page.getByRole("button", { name: "Select, move or delete annotations" }).click();
       await a.check("select tool");
       await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
 
       await page.getByRole("button", { name: "Edit text", exact: true }).click();
       await expect(page.locator(".pdfo-text-line").first()).toBeVisible();
       await a.check("edit text");
       await a.dialog("What can and can't be edited", "editing text help");
       await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
 
       await page.getByRole("button", { name: "Rectangle" }).click();
       await a.check("annotate");
       await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
 
       await page.getByRole("button", { name: "Text field" }).click();
       await a.check("form building");
@@ -171,7 +177,9 @@ for (const theme of THEMES) {
       await expect(page.getByRole("dialog")).toBeVisible();
       await a.check("field dialog");
       await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
       await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
 
       await page.getByRole("searchbox").fill("the");
       await page.keyboard.press("Enter");
@@ -184,6 +192,7 @@ for (const theme of THEMES) {
       await page.getByRole("button", { name: "Export", exact: true }).click();
       await a.check("export");
       await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
       a.finish();
     });
 
@@ -232,6 +241,7 @@ for (const theme of THEMES) {
         await a.dialog(name, `${name}, 320 px wide`, false);
         expect(await overflowing(page), `${name} past the edge at 320 px`).toEqual([]);
         await page.keyboard.press("Escape");
+        await expect(page.getByRole("dialog")).toHaveCount(0);
       }
       // 200% zoom of a 1280 × 720 window: the window scrolls, and the document keeps 85% of
       // its height.

@@ -915,10 +915,11 @@ behaviour axe can't see.
   PDF tabs follow the ARIA tabs pattern (`ui/Tabs.tsx`). With a shape, line, note or text box
   tool (or a form field kind) picked, a button on each page that shows when it has the focus
   adds one of the usual size in the middle of what's shown (`keyboardGesture` in
-  `annotate/tools.ts`); the Select tool then moves it with the arrow keys. The focus never drops to
-  nothing after a keyboard edit: the add button takes it back once the page is redrawn, a
+  `annotate/tools.ts`); the Select tool then moves it with the arrow keys. After these keyboard
+  edits the focus doesn't drop to nothing: the add button takes it back once the edit is over, a
   placed stamp or signature hands it to the document, and dialogs give it back to their button
-  (the Signatures panel opens on Close, though its scrolling list can take the focus too). Signatures, stamps and
+  (the Signatures panel opens on Close, though its scrolling list can take the focus too). The
+  page tool buttons are the exception (see "Not covered"). Signatures, stamps and
   pictures were already placed with the arrow keys. `aria-keyshortcuts` on the buttons that
   have shortcuts.
 - **Seeing:** one focus ring for everything (2 px, the theme's link colour, 6:1 or more on

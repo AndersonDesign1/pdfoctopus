@@ -38,7 +38,8 @@ export interface AnnotateLayerProps {
   busy: boolean;
   /** The text a drag from `from` to `to` would mark, as quads in page points. */
   selectText(from: PagePoint, to: PagePoint): Promise<number[][]>;
-  onCommit(spec: AnnotationSpec): void;
+  /** Add it; resolves once that's done (true) or has failed (false), when the app says. */
+  onCommit(spec: AnnotationSpec): undefined | Promise<boolean>;
   /**
    * Told which page has a note or text box being typed (or null once it's added or
    * cancelled), so other edits wait for it and its page stays loaded.
@@ -54,13 +55,6 @@ export interface AnnotateLayerProps {
 }
 
 type Drag = { start: PagePoint; current: PagePoint; points: PagePoint[]; pointer: number };
-
-/**
- * The page whose keyboard button just added something, and when. Adding replaces the page's
- * layer (and so the button that had the focus); the new layer gives its button the focus back,
- * so keyboard users carry on from where they were.
- */
-let refocusAdd: { page: number; at: number } | null = null;
 
 export type Editor =
   | { kind: "note"; at: PagePoint }
@@ -84,17 +78,15 @@ export function AnnotateLayer({
   /** True while what's being added was started by the keyboard button. */
   const fromKeyboard = useRef(false);
   function onCommit(spec: AnnotationSpec) {
-    if (fromKeyboard.current) refocusAdd = { page: pageIndex, at: Date.now() };
+    const keyboard = fromKeyboard.current;
     fromKeyboard.current = false;
-    commitSpec(spec);
+    const done = commitSpec(spec);
+    // Adding replaces this page's layer, and with it the button that had the focus (which is
+    // also disabled while the edit runs). Once the edit is over, worked or not, the page's
+    // button gets the focus back, so keyboard users carry on from where they were. Only if the
+    // focus is nowhere by then: never taken from wherever the user has moved on to.
+    if (keyboard && done) void done.then(() => refocusAddButton(pageIndex));
   }
-  // The layer that replaces the one whose button added something takes the focus back (soon
-  // after, so a late layer for the same page doesn't snatch it).
-  useEffect(() => {
-    if (refocusAdd?.page !== pageIndex) return;
-    if (Date.now() - refocusAdd.at < 10_000) addButton.current?.focus();
-    refocusAdd = null;
-  }, [pageIndex]);
   const layerRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [quads, setQuads] = useState<number[][]>([]);
@@ -334,6 +326,7 @@ export function AnnotateLayer({
           type="button"
           ref={addButton}
           className="pdfo-keyboard-add"
+          data-keyboard-add-page={pageIndex}
           disabled={busy || blocked || editor !== null}
           // A press on it isn't the start of a drag on the page.
           onPointerDown={(e) => e.stopPropagation()}
@@ -404,6 +397,22 @@ export function AnnotateLayer({
       )}
     </div>
   );
+}
+
+/**
+ * Give the keyboard's add button on page `pageIndex` the focus, once it's on the page and
+ * enabled again (a few frames after an edit), if the focus is nowhere.
+ */
+function refocusAddButton(pageIndex: number, frames = 30) {
+  requestAnimationFrame(() => {
+    const now = document.activeElement;
+    if (now && now !== document.body) return;
+    const button = document.querySelector<HTMLButtonElement>(
+      `[data-keyboard-add-page="${pageIndex}"]`,
+    );
+    if (button && !button.disabled) button.focus();
+    else if (frames > 0) refocusAddButton(pageIndex, frames - 1);
+  });
 }
 
 /**

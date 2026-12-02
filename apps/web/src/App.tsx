@@ -1634,12 +1634,15 @@ export function App() {
     });
   }
 
-  function addAnnotation(spec: AnnotationSpec) {
+  /** Add an annotation; resolves to whether it was added. */
+  function addAnnotation(spec: AnnotationSpec): Promise<boolean> {
     const { noun } = toolById(spec.kind);
-    void runTask(`add ${noun}`, async (pdf) => {
+    let added = false;
+    return runTask(`add ${noun}`, async (pdf) => {
       const result = await pdf.addAnnotation(spec);
       applyEdit(result, `Added ${noun} to page ${spec.page + 1}.`);
-    });
+      added = true;
+    }).then(() => added);
   }
 
   function undoOrRedo(which: "undo" | "redo") {

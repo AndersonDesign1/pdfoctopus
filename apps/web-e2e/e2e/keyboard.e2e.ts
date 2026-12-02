@@ -147,6 +147,13 @@ test("adding a rectangle without a pointer", async ({ page }) => {
   await expect(page.getByRole("status")).toHaveText(/^Added a rectangle to page 1/);
   await expect(page.getByRole("button", { name: /^Undo ./ })).toBeEnabled();
 
+  // A later edit that redraws the page (Undo, from the document) leaves the focus where it is.
+  const view = page.getByRole("region", { name: "Document pages" });
+  await view.focus();
+  await page.keyboard.press("Control+z");
+  await expect(page.getByRole("status")).toHaveText(/^Undone/);
+  await expect(view).toBeFocused();
+
   // A note opens its editor; Escape goes back to the button.
   await page.getByRole("button", { name: "Note" }).click();
   const addNote = page.getByRole("button", { name: "Add a note to page 1" });
