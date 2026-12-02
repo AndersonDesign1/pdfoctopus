@@ -584,6 +584,45 @@ part of a run). The **Fuzz** workflow (Actions
 tab) does the same weekly and uploads anything it finds. A crash it finds should become a
 regression test (see `hardening.test.ts`).
 
+## Phase 7: accessibility
+
+CI runs axe (WCAG 2.2 A and AA, and best practices) over the app's main states in both themes,
+a check of the accessibility tree, and a keyboard-only test (`apps/web-e2e`; run them with
+`bun run build && bun run e2e`). Those can't hear what a screen reader says, or see the app the
+way a person with low vision does. Use the live app, a fixture with a few pages
+(`generated/annotated-contract.pdf`) and one with a form (`public-domain/irs-form-w9.pdf`).
+
+**Screen readers.** Do each with NVDA + Firefox or Chrome (Windows), JAWS + Chrome (Windows),
+and VoiceOver + Safari (macOS):
+
+- [ ] Open a file: the status line is read once it opens; the page list and toolbar buttons are
+      read with their names (icon buttons too: "Rotate left", "Underline", "Zoom in")
+- [ ] Scroll through the document: "Page 3 of 12" is read once scrolling stops, not for every
+      page scrolled past; the page bitmaps are read as "Page 3 of 12" images
+- [ ] In the page list: the arrow keys go through the pages (each read with its pressed state),
+      Space selects, Shift+arrows reads "3 pages selected", Alt+Down reads "Moved 1 page."
+- [ ] Search: "Match 1 of 12" (or "No matches") is read after Enter, without leaving the box
+- [ ] Open and close each dialog from the toolbar: its title (and, for Move, its question) is
+      read when it opens, Tab stays inside, Escape closes it and the focus is back on its button
+- [ ] The Sign dialog's tabs: the arrow keys move between them and each is read as a tab
+- [ ] An error (open `generated/malformed-empty.pdf`) is read straight away; ordinary messages
+      ("Saved …") are read politely, after what's being read now
+- [ ] Place a date with the keyboard only (Date, arrow keys, Enter): what the box says is read,
+      and "Added the date …" afterwards
+- [ ] Annotate with the keyboard only: pick Rectangle, Tab to "Add a rectangle to page 1",
+      Enter; then Select it and move it with the arrow keys
+- [ ] Fill in the W-9: each field is read with its name (some PDFs name fields only as
+      software would, such as "c1_1[0]": that's the file's, not ours)
+
+**Seeing.**
+
+- [ ] Windows High Contrast (Settings → Accessibility → Contrast themes, any theme): every button,
+      field and focus ring can be seen; selected thumbnails show their tick; the page itself shows
+- [ ] Browser zoom at 200% and 400% (Chrome and Firefox): nothing is cut off, the window doesn't
+      scroll sideways, the toolbars wrap and the document still gets most of the window
+- [ ] A phone (iOS VoiceOver, Android TalkBack): open a file, swipe through the toolbar and pages
+- [ ] Reduce motion on (macOS, Windows, iOS): nothing in the app slides or fades
+
 ## Problems found
 
 _None yet._

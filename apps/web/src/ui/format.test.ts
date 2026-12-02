@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { formatBytes, formatPageSize, parsePdfDate } from "./format";
+import { formatBytes, formatPageSize, formatRanges, movePosition, parsePdfDate } from "./format";
 
 describe("parsePdfDate", () => {
   it("parses full dates with time zones", () => {
@@ -48,5 +48,30 @@ describe("parsePdfDate rejects malformed dates", () => {
   it("still accepts the trailing apostrophe some producers write", () => {
     expect(parsePdfDate("D:20261103142000+01'00'")?.toISOString()).toBe("2026-11-03T13:20:00.000Z");
     expect(parsePdfDate("D:20261103142000+0100")?.toISOString()).toBe("2026-11-03T13:20:00.000Z");
+  });
+});
+
+describe("formatRanges", () => {
+  it("joins runs of pages into ranges", () => {
+    expect(formatRanges([])).toBe("");
+    expect(formatRanges([4])).toBe("5");
+    expect(formatRanges([0, 1, 2, 4, 7, 8])).toBe("1-3, 5, 8-9");
+  });
+});
+
+describe("movePosition", () => {
+  it("turns the page number typed into the index the first page moves to", () => {
+    expect(movePosition("1", 10, 1)).toBe(0);
+    expect(movePosition(" 10 ", 10, 1)).toBe(9);
+    expect(movePosition("8", 10, 3)).toBe(7);
+  });
+
+  it("refuses numbers where the pages wouldn't fit, and anything that isn't a number", () => {
+    expect(movePosition("0", 10, 1)).toMatch(/from 1 to 10/);
+    expect(movePosition("11", 10, 1)).toMatch(/from 1 to 10/);
+    expect(movePosition("9", 10, 3)).toMatch(/from 1 to 8, so all 3 pages fit/);
+    expect(movePosition("", 10, 1)).toMatch(/from 1 to 10/);
+    expect(movePosition("2.5", 10, 1)).toMatch(/from 1 to 10/);
+    expect(movePosition("-1", 10, 1)).toMatch(/from 1 to 10/);
   });
 });

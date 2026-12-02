@@ -4,9 +4,10 @@
 // The new PDF opens like any other, not yet saved.
 
 import type { CreateSpec, PaperSize, TextKind } from "@pdfoctopus/core";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { pictureToImage } from "../sign/stampImage";
 import { Modal } from "../ui/Dialogs";
+import { TabList, tabId } from "../ui/Tabs";
 
 const PAPERS: { id: PaperSize; label: string }[] = [
   { id: "a4", label: "A4" },
@@ -41,6 +42,12 @@ const MAX_TEXT_FILE = 10 * 1024 * 1024;
 
 type Tab = "blank" | "pictures" | "text";
 
+const CREATE_TABS = [
+  ["blank", "Blank pages"],
+  ["pictures", "Pictures"],
+  ["text", "Text"],
+] as const;
+
 export function CreateDialog({
   busy,
   error,
@@ -54,6 +61,7 @@ export function CreateDialog({
   onCancel(): void;
 }) {
   const [tab, setTab] = useState<Tab>("blank");
+  const tabsId = useId();
   const [paper, setPaper] = useState<PaperSize>(defaultPaper());
   const [landscape, setLandscape] = useState(false);
   const [pages, setPages] = useState(1);
@@ -186,33 +194,26 @@ export function CreateDialog({
   return (
     <Modal title="New PDF" onClose={close}>
       <div className="pdfo-field-form">
-        <div className="pdfo-tabs" role="tablist" aria-label="Make a PDF from">
-          {(
-            [
-              ["blank", "Blank pages"],
-              ["pictures", "Pictures"],
-              ["text", "Text"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={tab === id}
-              className="pdfo-tab"
-              disabled={working}
-              onClick={() => {
-                setTab(id);
-                setProblem(null);
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <TabList
+          label="Make a PDF from"
+          tabs={CREATE_TABS}
+          selected={tab}
+          onSelect={(id) => {
+            setTab(id);
+            setProblem(null);
+          }}
+          idBase={tabsId}
+          panelId={`${tabsId}-panel`}
+          disabled={working}
+        />
 
         {tab === "blank" && (
-          <div role="tabpanel" className="pdfo-field-form">
+          <div
+            role="tabpanel"
+            id={`${tabsId}-panel`}
+            aria-labelledby={tabId(tabsId, tab)}
+            className="pdfo-field-form"
+          >
             <label className="pdfo-field">
               Pages
               <input
@@ -229,7 +230,12 @@ export function CreateDialog({
         )}
 
         {tab === "pictures" && (
-          <div role="tabpanel" className="pdfo-field-form">
+          <div
+            role="tabpanel"
+            id={`${tabsId}-panel`}
+            aria-labelledby={tabId(tabsId, tab)}
+            className="pdfo-field-form"
+          >
             <div>
               <button
                 type="button"
@@ -324,7 +330,12 @@ export function CreateDialog({
         )}
 
         {tab === "text" && (
-          <div role="tabpanel" className="pdfo-field-form">
+          <div
+            role="tabpanel"
+            id={`${tabsId}-panel`}
+            aria-labelledby={tabId(tabsId, tab)}
+            className="pdfo-field-form"
+          >
             <div className="pdfo-create-paper">
               <button
                 type="button"

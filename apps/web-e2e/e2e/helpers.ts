@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// Shared steps for the browser tests: opening a fixture, and running axe over the page.
+
+import { fileURLToPath } from "node:url";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page } from "@playwright/test";
+
+/** A file in the repository's fixtures folder. */
+export function fixture(path: string): string {
+  return fileURLToPath(new URL(`../../../fixtures/${path}`, import.meta.url));
+}
+
+/** Load the app and wait for the PDF engine. */
+export async function start(page: Page): Promise<void> {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Open a PDF to get started" })).toBeVisible();
+  // The loading bar goes once MuPDF is ready.
+  await expect(page.getByRole("progressbar")).toHaveCount(0, { timeout: 30_000 });
+}
+
+/** Choose a file with the Open button's file picker. */
+export async function chooseFile(page: Page, path: string): Promise<void> {
+  await page.locator('input[type="file"][accept*="pdf"]').first().setInputFiles(fixture(path));
+}
+
+/** Open a fixture and wait for its first page. */
+export async function openFixture(page: Page, path: string): Promise<void> {
+  await chooseFile(page, path);
+  await expect(page.getByRole("img", { name: /^Page 1 of \d+/ })).toBeVisible({ timeout: 30_000 });
+}
+
+export interface Finding {
+  state: string;
+  id: string;
+  impact: string;
+  help: string;
+  targets: string[];
+}
+
+const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
+
+function findings(state: string, results: Awaited<ReturnType<AxeBuilder["analyze"]>>) {
+  return results.violations.map(
+    (v): Finding => ({
+      state,
+      id: v.id,
+      impact: v.impact ?? "unknown",
+      help: v.help,
+      targets: v.nodes.map((n) => `${n.target.join(" ")}: ${n.failureSummary ?? ""}`),
+    }),
+  );
+}
+
+/**
+ * Run axe (WCAG 2.0, 2.1 and 2.2 A and AA, and best practices) and return what it finds.
+ * The PDF page bitmaps are left out: what's on them is the document's, not the app's. The
+ * controls drawn over the pages (form fields, lines of text to edit) are checked on their own,
+ * without the target size rule: they're as big as the document draws them (zooming in makes
+ * them bigger), which WCAG 2.5.8 allows.
+ */
+export async function audit(page: Page, state: string): Promise<Finding[]> {
+  const app = await new AxeBuilder({ page }).withTags(TAGS).exclude(".pdfo-page").analyze();
+  const pages = (await page.locator(".pdfo-page").count())
+    ? await new AxeBuilder({ page })
+        .withTags(TAGS)
+        .include(".pdfo-page")
+        .exclude(".pdfo-page > canvas")
+        .disableRules(["target-size"])
+        .analyze()
+    : null;
+  return [...findings(state, app), ...(pages ? findings(`${state} (on the page)`, pages) : [])];
+}
+
+/** Findings serious enough to fail the build. */
+export function serious(found: Finding[]): Finding[] {
+  return found.filter((f) => f.impact === "serious" || f.impact === "critical");
+}
+
+/** A readable list of findings, for a failing test's message. */
+export function report(found: Finding[]): string {
+  return found
+    .map((f) => `[${f.state}] ${f.impact} ${f.id}: ${f.help}\n  ${f.targets.join("\n  ")}`)
+    .join("\n");
+}

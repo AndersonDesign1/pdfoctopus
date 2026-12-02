@@ -57,7 +57,7 @@ export const TOOLS: Tool[] = [
     id: "underline",
     label: "Underline",
     noun: "an underline",
-    icon: "U̲",
+    icon: "U",
     gesture: "text",
     hasWidth: false,
     needsText: false,
@@ -68,7 +68,7 @@ export const TOOLS: Tool[] = [
     id: "strikeout",
     label: "Strikethrough",
     noun: "a strikethrough",
-    icon: "S̶",
+    icon: "S",
     gesture: "text",
     hasWidth: false,
     needsText: false,
@@ -212,6 +212,30 @@ export function cssColor([r, g, b]: RgbColor): string {
 /** Keep a point on the page. */
 export function clampPoint([x, y]: PagePoint, page: { width: number; height: number }): PagePoint {
   return [Math.min(Math.max(0, x), page.width), Math.min(Math.max(0, y), page.height)];
+}
+
+/** The size of a shape added from the keyboard, in points (a line is as long as it's wide). */
+export const KEYBOARD_SHAPE = { width: 144, height: 72 };
+
+/**
+ * The gesture the keyboard stands in for: what a drag (or click) would have been, for a shape,
+ * line, note or text box added at `at` (the middle of what's shown of the page) without a
+ * pointer. A set size, centred there and kept on the page. Null for tools that follow the
+ * page's text or a hand-drawn line, which have no keyboard version.
+ */
+export function keyboardGesture(
+  tool: Tool,
+  at: PagePoint,
+  page: { width: number; height: number },
+): { start: PagePoint; end: PagePoint } | null {
+  const [x, y] = clampPoint(at, page);
+  if (tool.gesture === "point") return { start: [x, y], end: [x, y] };
+  if (tool.gesture !== "box" && tool.gesture !== "line") return null;
+  const width = Math.min(KEYBOARD_SHAPE.width, page.width);
+  const height = tool.gesture === "line" ? 0 : Math.min(KEYBOARD_SHAPE.height, page.height);
+  const left = Math.min(Math.max(0, x - width / 2), page.width - width);
+  const top = Math.min(Math.max(0, y - height / 2), page.height - height);
+  return { start: [left, top], end: [left + width, top + height] };
 }
 
 /** The box between two corners, as [left, top, right, bottom], kept on the page. */

@@ -80,8 +80,10 @@ export function PageCanvas({
         ref={canvasRef}
         className={className}
         style={{ width, height }}
-        role="img"
-        aria-label={label}
+        // Without a label (a thumbnail, which its button names), it's left out altogether.
+        role={label ? "img" : undefined}
+        aria-label={label || undefined}
+        aria-hidden={label ? undefined : true}
       />
       {failed && kind === "page" && (
         <div className="pdfo-page-error" role="alert">

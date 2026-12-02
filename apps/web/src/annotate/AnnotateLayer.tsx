@@ -2,6 +2,9 @@
 //
 // Drawn over a page while an annotation tool is picked: it turns a drag (or click) into an
 // annotation, showing a preview as you go. Notes and text boxes open a small editor first.
+// Keyboard users get a button instead (shown when it has the focus) that adds a shape, line,
+// note or text box of the usual size in the middle of what's shown of the page; they can then
+// move and resize it with the Select tool. Highlights and pen drawings need a pointer.
 
 import type { AnnotationSpec, PagePoint, RgbColor } from "@pdfoctopus/core";
 import {
@@ -18,6 +21,7 @@ import {
   defaultTextRect,
   dragRect,
   isClick,
+  keyboardGesture,
   TEXT_SIZE,
   type Tool,
   thinStroke,
@@ -42,6 +46,11 @@ export interface AnnotateLayerProps {
   onDraftChange?(page: number | null): void;
   /** True while another page has a draft open: this page then ignores new drawing. */
   blocked?: boolean;
+  /**
+   * The middle of what's shown of this page, in points: where the keyboard adds things. Without
+   * it, there's no keyboard button.
+   */
+  centre?(): PagePoint | null;
 }
 
 type Drag = { start: PagePoint; current: PagePoint; points: PagePoint[]; pointer: number };
@@ -62,6 +71,7 @@ export function AnnotateLayer({
   onCommit,
   onDraftChange,
   blocked = false,
+  centre,
 }: AnnotateLayerProps) {
   const layerRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -155,12 +165,16 @@ export function AnnotateLayer({
   function up(e: ReactPointerEvent) {
     if (!drag || e.pointerId !== drag.pointer) return;
     const end = point(e);
-    const { start } = drag;
-    const click = isClick(start, end);
     gesture.current++;
     setDrag(null);
     want.current = null;
     setQuads([]);
+    finish(drag.start, end, drag.points);
+  }
+
+  /** Add what a drag from `start` to `end` (through `points`, for the pen) draws. */
+  function finish(start: PagePoint, end: PagePoint, points: PagePoint[]) {
+    const click = isClick(start, end);
     const base = { page: pageIndex };
     switch (tool.gesture) {
       case "text":
@@ -173,7 +187,7 @@ export function AnnotateLayer({
         onCommit({
           ...base,
           kind: "ink",
-          strokes: [thinStroke([...drag.points, end])],
+          strokes: [thinStroke([...points, end])],
           color,
           width,
         });
@@ -218,6 +232,9 @@ export function AnnotateLayer({
       setQuads([]);
     }
   }
+
+  // Only for what a drag would add without following the text or the hand.
+  const keyboardAdd = !!centre && keyboardGesture(tool, [0, 0], page) !== null;
 
   const s = scale;
   const stroke = cssColor(color);
@@ -290,6 +307,22 @@ export function AnnotateLayer({
       onPointerUp={up}
       onPointerCancel={cancel}
     >
+      {keyboardAdd && (
+        <button
+          type="button"
+          className="pdfo-keyboard-add"
+          disabled={busy || blocked || editor !== null}
+          // A press on it isn't the start of a drag on the page.
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => {
+            const at = centre?.();
+            const g = at && keyboardGesture(tool, at, page);
+            if (g) finish(g.start, g.end, [g.start]);
+          }}
+        >
+          Add {tool.noun} to page {pageIndex + 1}
+        </button>
+      )}
       <svg className="pdfo-annotate-preview" aria-hidden="true">
         <defs>
           <marker

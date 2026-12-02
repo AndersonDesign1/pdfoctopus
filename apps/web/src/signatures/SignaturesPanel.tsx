@@ -146,7 +146,14 @@ export function SignaturesDialog({
         )}
         {state.kind === "checked" && state.signatures.length > 0 && (
           <>
-            <ol className="sig-list">
+            <ol
+              className="sig-list"
+              aria-label="Signatures in this file"
+              // It scrolls when the list is long (or the screen small), so the keyboard must be
+              // able to reach it to scroll it: there's nothing focusable inside.
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region needs the focus to scroll by keyboard
+              tabIndex={0}
+            >
               {state.signatures.map((s, i) => (
                 <SignatureItem key={`${s.field}:${s.byteRange?.join(",")}`} s={s} index={i} />
               ))}
