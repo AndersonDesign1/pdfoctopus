@@ -7,6 +7,7 @@ import {
   defaultTextRect,
   dragRect,
   isClick,
+  keyboardGesture,
   TOOLS,
   thinStroke,
   toolById,
@@ -57,5 +58,42 @@ describe("geometry", () => {
     expect(thin[thin.length - 1]).toEqual(slow[slow.length - 1]);
     expect(thinStroke([])).toEqual([]);
     expect(thinStroke([[1, 1]])).toEqual([[1, 1]]);
+  });
+});
+
+describe("keyboardGesture", () => {
+  it("centres a shape of the usual size on the point", () => {
+    expect(keyboardGesture(toolById("rectangle"), [200, 150], page)).toEqual({
+      start: [128, 114],
+      end: [272, 186],
+    });
+    expect(keyboardGesture(toolById("whiteout"), [200, 150], page)?.end).toEqual([272, 186]);
+  });
+
+  it("keeps it on the page near an edge, and no bigger than the page", () => {
+    expect(keyboardGesture(toolById("ellipse"), [10, 290], page)).toEqual({
+      start: [0, 228],
+      end: [144, 300],
+    });
+    expect(keyboardGesture(toolById("rectangle"), [50, 20], { width: 100, height: 40 })).toEqual({
+      start: [0, 0],
+      end: [100, 40],
+    });
+  });
+
+  it("draws lines and arrows across, and puts notes on the point itself", () => {
+    expect(keyboardGesture(toolById("arrow"), [200, 150], page)).toEqual({
+      start: [128, 150],
+      end: [272, 150],
+    });
+    expect(keyboardGesture(toolById("note"), [500, 20], page)).toEqual({
+      start: [400, 20],
+      end: [400, 20],
+    });
+  });
+
+  it("has nothing for tools that follow the text or the hand", () => {
+    expect(keyboardGesture(toolById("highlight"), [200, 150], page)).toBeNull();
+    expect(keyboardGesture(toolById("ink"), [200, 150], page)).toBeNull();
   });
 });

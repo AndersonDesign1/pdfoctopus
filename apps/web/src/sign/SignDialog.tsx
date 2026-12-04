@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 import { Modal } from "../ui/Dialogs";
+import { TabList, tabId } from "../ui/Tabs";
 import { type CertificateChoice, CertificatePanel } from "./CertificatePanel";
 import type { InkPoint } from "./ink";
 import {
@@ -163,27 +164,19 @@ export function SignDialog({
       title={kind === "signature" ? "Add your signature" : "Add your initials"}
       onClose={onCancel}
     >
-      <div className="pdfo-tabs" role="tablist" aria-label={`How to make your ${noun}`}>
-        {tabs.map((t) => (
-          <button
-            key={t}
-            type="button"
-            role="tab"
-            id={`${baseId}-${t}`}
-            aria-selected={tab === t}
-            aria-controls={`${baseId}-panel`}
-            className="pdfo-tab"
-            onClick={() => {
-              setTab(t);
-              setError(undefined);
-            }}
-          >
-            {TAB_LABELS[t]}
-          </button>
-        ))}
-      </div>
+      <TabList
+        label={`How to make your ${noun}`}
+        tabs={tabs.map((t) => [t, TAB_LABELS[t]] as const)}
+        selected={tab}
+        onSelect={(t) => {
+          setTab(t);
+          setError(undefined);
+        }}
+        idBase={baseId}
+        panelId={`${baseId}-panel`}
+      />
 
-      <div id={`${baseId}-panel`} role="tabpanel" aria-labelledby={`${baseId}-${tab}`}>
+      <div id={`${baseId}-panel`} role="tabpanel" aria-labelledby={tabId(baseId, tab)}>
         {tab === "saved" && (
           <SavedList
             items={saved}

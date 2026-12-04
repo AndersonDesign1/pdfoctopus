@@ -7,38 +7,77 @@ import {
   splitEvery,
   splitSingle,
 } from "@pdfoctopus/core";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { formatBytes, formatPageSize, formatPdfDate } from "./format";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  alreadyThere,
+  formatBytes,
+  formatPageSize,
+  formatPdfDate,
+  formatRanges,
+  movePosition,
+} from "./format";
 
 /**
- * A native modal <dialog>: focus moves to its first control (the password field, or the
- * Close button), stays inside while it's open, and Escape closes it.
+ * A native modal <dialog>: focus moves to its first control (the password field, say), or to
+ * one marked `data-autofocus`, stays inside while it's open, and Escape closes it. When it closes, focus goes
+ * back to what had it before (usually the button that opened it), so keyboard users carry on
+ * where they were.
  */
 export function Modal({
   title,
   onClose,
+  describedBy,
   children,
 }: {
   title: string;
   onClose(): void;
+  /** The id of the text that says what the dialog is for, read out when it opens. */
+  describedBy?: string;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   useEffect(() => {
     const dialog = ref.current;
+    // What had the focus before the dialog opened (the dialog itself is not shown yet).
+    const opener = document.activeElement;
     if (dialog && !dialog.open) dialog.showModal();
+    // The browser focuses the first control; a dialog can mark a better one (React doesn't
+    // write `autofocus` into the page, so the dialog can't see that).
+    dialog?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    return () => {
+      // Removing an open dialog leaves the focus nowhere: give it back, unless it has already
+      // moved on (to another dialog, say), or what had it is gone.
+      const focus = document.activeElement;
+      if (focus && focus !== document.body && !dialog?.contains(focus)) return;
+      if (!(opener instanceof HTMLElement) || opener === document.body) return;
+      // After this render. The button may be disabled for a moment by what the dialog started
+      // (a page move, say): wait for it, for up to two seconds, unless the focus moves on.
+      let tries = 0;
+      const giveBack = () => {
+        const now = document.activeElement;
+        if ((now && now !== document.body) || !opener.isConnected) return;
+        if ((opener as HTMLButtonElement).disabled && tries++ < 40) {
+          setTimeout(giveBack, 50);
+          return;
+        }
+        opener.focus();
+      };
+      requestAnimationFrame(giveBack);
+    };
   }, []);
   return (
     <dialog
       ref={ref}
       className="pdfo-dialog"
-      aria-labelledby="pdfo-dialog-title"
+      aria-labelledby={titleId}
+      aria-describedby={describedBy}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
       }}
     >
-      <h2 id="pdfo-dialog-title">{title}</h2>
+      <h2 id={titleId}>{title}</h2>
       {children}
     </dialog>
   );
@@ -434,6 +473,72 @@ export function InsertPdfDialog({
           </button>
           <button type="submit" className="button" disabled={busy || files.length === 0}>
             {busy ? "Adding…" : "Add pages"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/**
+ * Move pages to another place, by number: the keyboard's way of dragging thumbnails.
+ * `pages` are 0-based and sorted; `onMove` gets the 0-based index the first of them moves to.
+ */
+export function MovePagesDialog({
+  pageCount,
+  pages,
+  onMove,
+  onCancel,
+}: {
+  pageCount: number;
+  pages: readonly number[];
+  onMove(to: number): void;
+  onCancel(): void;
+}) {
+  const first = (pages[0] ?? 0) + 1;
+  const [position, setPosition] = useState(String(first));
+  const result = movePosition(position, pageCount, pages.length);
+  const descriptionId = useId();
+  const last = pageCount - pages.length + 1;
+  const what = pages.length === 1 ? `page ${first}` : `pages ${formatRanges(pages)}`;
+  const already = typeof result === "number" && alreadyThere(pages, result);
+  return (
+    <Modal title="Move pages" onClose={onCancel} describedBy={descriptionId}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (typeof result === "number" && !already) onMove(result);
+        }}
+      >
+        <p id={descriptionId}>
+          Move {what} so that {pages.length === 1 ? "it becomes" : "the first of them becomes"} page
+          number:
+        </p>
+        <label className="pdfo-field">
+          New page number
+          <input
+            type="number"
+            min={1}
+            max={last}
+            value={position}
+            onChange={(e) => setPosition(e.target.value)}
+            aria-invalid={typeof result === "string"}
+            aria-describedby={`${descriptionId}-hint`}
+          />
+        </label>
+        <p
+          id={`${descriptionId}-hint`}
+          className={typeof result === "string" ? "pdfo-error" : "pdfo-hint"}
+          aria-live="polite"
+        >
+          {typeof result === "string" ? result : `From 1 to ${last}. The pages keep their order.`}
+        </p>
+        <div className="pdfo-dialog-actions">
+          <button type="button" className="button secondary" onClick={onCancel}>
+            Cancel
+          </button>
+          <button type="submit" className="button" disabled={typeof result === "string" || already}>
+            Move
           </button>
         </div>
       </form>

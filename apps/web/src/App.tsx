@@ -95,10 +95,12 @@ import {
   type ChosenPdf,
   InsertPdfDialog,
   type InsertPosition,
+  MovePagesDialog,
   PasswordDialog,
   PropertiesDialog,
   SplitDialog,
 } from "./ui/Dialogs";
+import { formatRanges } from "./ui/format";
 import { THEMES, type Theme, useTheme } from "./ui/theme";
 import { percentToScale, scaleToPercent, stepZoom } from "./viewer/layout";
 import { PageRenderer } from "./viewer/renderer";
@@ -218,21 +220,6 @@ function typingInField(target: EventTarget | null): boolean {
     target instanceof HTMLElement &&
     (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
   );
-}
-
-/** "1-3, 5" for a list of 0-based pages, to prefill the split dialog. */
-function formatRanges(pages: readonly number[]): string {
-  const parts: string[] = [];
-  let i = 0;
-  while (i < pages.length) {
-    let j = i;
-    while (j + 1 < pages.length && pages[j + 1] === (pages[j] as number) + 1) j++;
-    const a = (pages[i] as number) + 1;
-    const b = (pages[j] as number) + 1;
-    parts.push(a === b ? String(a) : `${a}-${b}`);
-    i = j + 1;
-  }
-  return parts.join(", ");
 }
 
 /** "a rectangle", "an ellipse". */
@@ -384,7 +371,15 @@ export function App() {
   const [busy, setBusy] = useState(false);
   /** True while a file is being opened or saved; one operation at a time. */
   const workingRef = useRef(false);
-  const [status, setStatus] = useState("");
+  /** The status line: what just happened, or an error (announced straight away). */
+  const [statusMessage, setStatusMessage] = useState({ text: "", alert: false });
+  const status = statusMessage.text;
+  const setStatus = useCallback((text: string) => setStatusMessage({ text, alert: false }), []);
+  const setAlert = useCallback((text: string) => setStatusMessage({ text, alert: true }), []);
+  /** Said to screen readers only: the page shown, or how many pages are selected. */
+  const [announcement, setAnnouncement] = useState("");
+  /** The dialog for moving pages to a position, if open. */
+  const [moveDialog, setMoveDialog] = useState(false);
   const [passwordPrompt, setPasswordPrompt] = useState<PasswordPrompt>();
   const [showProperties, setShowProperties] = useState(false);
   /** The open file's signatures, once looked for; undefined when it has none. */
@@ -461,6 +456,7 @@ export function App() {
     setStampDialog(false);
     setRedactDialog(false);
     setFlattenDialog(false);
+    setMoveDialog(false);
     setFocusedField(null);
     setFormTool(undefined);
     setFieldDialog(undefined);
@@ -492,7 +488,7 @@ export function App() {
         if (client.current !== pdf) return;
         replaceDoc(undefined);
         if (err instanceof EngineCrashedError) {
-          setStatus("The PDF engine stopped unexpectedly. Please open the file again.");
+          setAlert("The PDF engine stopped unexpectedly. Please open the file again.");
         }
       },
     });
@@ -503,7 +499,7 @@ export function App() {
       (err) => client.current === pdf && setEngine({ status: "failed", message: messageOf(err) }),
     );
     return pdf;
-  }, [replaceDoc]);
+  }, [replaceDoc, setAlert]);
 
   useEffect(() => {
     startEngine();
@@ -525,15 +521,15 @@ export function App() {
   function reportError(action: string, err: unknown) {
     if (err instanceof EngineCrashedError) {
       replaceDoc(undefined);
-      setStatus(
+      setAlert(
         `The PDF engine stopped while trying to ${action}. The file may be damaged. ` +
           "The engine has been restarted, so you can try another file.",
       );
       startEngine();
     } else if (err instanceof EngineLoadError) {
-      setStatus("The PDF engine could not be loaded. Check your connection and try again.");
+      setAlert("The PDF engine could not be loaded. Check your connection and try again.");
     } else {
-      setStatus(`Could not ${action}: ${messageOf(err)}`);
+      setAlert(`Could not ${action}: ${messageOf(err)}`);
     }
   }
 
@@ -791,7 +787,11 @@ export function App() {
 
   function movePages(pages: number[], dropBefore: number) {
     const to = moveTarget(pages, dropBefore);
-    if (to === null) return;
+    if (to !== null) movePagesTo(pages, to);
+  }
+
+  /** Move pages so the first of them is at index `to` (they keep their order). */
+  function movePagesTo(pages: number[], to: number) {
     void runTask("move the pages", async (pdf) => {
       const result = await pdf.movePages(pages, to);
       applyEdit(result, `Moved ${countPages(pages.length)}.`, selectRun(to, pages.length), to);
@@ -1634,12 +1634,15 @@ export function App() {
     });
   }
 
-  function addAnnotation(spec: AnnotationSpec) {
+  /** Add an annotation; resolves to whether it was added. */
+  function addAnnotation(spec: AnnotationSpec): Promise<boolean> {
     const { noun } = toolById(spec.kind);
-    void runTask(`add ${noun}`, async (pdf) => {
+    let added = false;
+    return runTask(`add ${noun}`, async (pdf) => {
       const result = await pdf.addAnnotation(spec);
       applyEdit(result, `Added ${noun} to page ${spec.page + 1}.`);
-    });
+      added = true;
+    }).then(() => added);
   }
 
   function undoOrRedo(which: "undo" | "redo") {
@@ -1765,7 +1768,7 @@ export function App() {
       if (!name) return;
       const bytes = await invoke<ArrayBuffer>("read_startup_file");
       await openFile(new File([bytes], name, { type: "application/pdf" }));
-    })().catch((err) => setStatus(`Could not open the file: ${messageOf(err)}`));
+    })().catch((err) => setAlert(`Could not open the file: ${messageOf(err)}`));
   });
 
   // ---- Navigation and zoom ----
@@ -1781,6 +1784,36 @@ export function App() {
 
   const onCurrentPageChange = useCallback((index: number) => setPage(index), []);
   useEffect(() => setPageInput(String(page + 1)), [page]);
+
+  // Tell screen readers which page is shown once scrolling settles, rather than every page
+  // scrolled past. Not when a file is opened: the status line says what happened then.
+  const pageLabel = doc?.info.labels[page];
+  const announcedDoc = useRef<number | undefined>(undefined);
+  const docId = doc?.id;
+  useEffect(() => {
+    if (docId === undefined || !pageCount) return;
+    if (announcedDoc.current !== docId) {
+      announcedDoc.current = docId;
+      return;
+    }
+    const timer = setTimeout(
+      () =>
+        setAnnouncement(`Page ${page + 1} of ${pageCount}${pageLabel ? ` (${pageLabel})` : ""}`),
+      500,
+    );
+    return () => clearTimeout(timer);
+  }, [docId, page, pageCount, pageLabel]);
+
+  // And how many pages are selected, when that changes.
+  const selectedCount = selection.pages.length;
+  const lastSelectedCount = useRef(0);
+  useEffect(() => {
+    const before = lastSelectedCount.current;
+    lastSelectedCount.current = selectedCount;
+    if (selectedCount === before) return;
+    if (selectedCount > 0) setAnnouncement(`${countPages(selectedCount)} selected`);
+    else if (before > 0) setAnnouncement("No pages selected");
+  }, [selectedCount]);
 
   const zoomBy = useCallback(
     (direction: 1 | -1) => setZoom({ mode: "custom", scale: stepZoom(scale, direction) }),
@@ -1868,6 +1901,7 @@ export function App() {
         stampDialog ||
         redactDialog ||
         flattenDialog ||
+        moveDialog ||
         fieldDialog ||
         textHelp ||
         textConfirm
@@ -2075,16 +2109,20 @@ export function App() {
 
   return (
     <div className="app">
+      <a className="skip-link" href={doc ? "#pdfo-document" : "#pdfo-main"}>
+        {doc ? "Skip to the document" : "Skip to the main content"}
+      </a>
       <header className="app-header">
-        <div className="brand">
+        <h1 className="brand">
           <span aria-hidden="true">🐙</span> PDFoctopus
-        </div>
+        </h1>
         <div className="toolbar" role="toolbar" aria-label="Document">
           {doc && (
             <button
               type="button"
               className="tool"
               aria-pressed={sidebar}
+              aria-controls={sidebar ? "pdfo-thumbs" : undefined}
               onClick={() => setSidebar((s) => !s)}
               title="Show or hide page thumbnails"
             >
@@ -2100,6 +2138,7 @@ export function App() {
               disabled={locked}
               onClick={() => onSave(false)}
               title="Save (Ctrl+S)"
+              aria-keyshortcuts="Control+S"
             >
               Save
               {dirty && (
@@ -2117,6 +2156,7 @@ export function App() {
               disabled={locked}
               onClick={() => onSave(true)}
               title="Save a copy under a new name (Ctrl+Shift+S)"
+              aria-keyshortcuts="Control+Shift+S"
             >
               Save as
             </button>
@@ -2141,6 +2181,7 @@ export function App() {
                 onClick={() => goToPage(page - 1)}
                 disabled={page === 0}
                 aria-label="Previous page"
+                title="Previous page"
               >
                 ‹
               </button>
@@ -2162,7 +2203,9 @@ export function App() {
                   size={Math.max(2, String(pageCount).length)}
                 />
                 <span>
-                  / {pageCount}
+                  <span className="visually-hidden">of </span>
+                  <span aria-hidden="true">/ </span>
+                  {pageCount}
                   {label ? ` (${label})` : ""}
                 </span>
               </form>
@@ -2172,6 +2215,7 @@ export function App() {
                 onClick={() => goToPage(page + 1)}
                 disabled={page >= pageCount - 1}
                 aria-label="Next page"
+                title="Next page"
               >
                 ›
               </button>
@@ -2182,6 +2226,7 @@ export function App() {
                 onClick={() => zoomBy(-1)}
                 aria-label="Zoom out"
                 title="Zoom out (Ctrl+-)"
+                aria-keyshortcuts="Control+-"
               >
                 −
               </button>
@@ -2213,6 +2258,7 @@ export function App() {
                 onClick={() => zoomBy(1)}
                 aria-label="Zoom in"
                 title="Zoom in (Ctrl++)"
+                aria-keyshortcuts="Control++"
               >
                 +
               </button>
@@ -2230,6 +2276,7 @@ export function App() {
                   type="search"
                   placeholder="Find in document"
                   aria-label="Find in document"
+                  aria-keyshortcuts="Control+F"
                   value={query}
                   onChange={(e) => {
                     if (e.target.value === "") {
@@ -2257,6 +2304,7 @@ export function App() {
                   onClick={() => void runSearch(-1)}
                   disabled={!query.trim()}
                   aria-label="Previous match"
+                  title="Previous match (Shift+Enter)"
                 >
                   ↑
                 </button>
@@ -2265,17 +2313,23 @@ export function App() {
                   className="tool icon"
                   disabled={!query.trim()}
                   aria-label="Next match"
+                  title="Next match (Enter)"
                 >
                   ↓
                 </button>
-                <span className="search-count" aria-live="polite">
-                  {searching
-                    ? "Searching…"
-                    : searched === null
-                      ? ""
-                      : hits.length
-                        ? `${currentHit + 1} of ${hits.length}${truncated ? "+" : ""}`
-                        : "No matches"}
+                <span className="search-count" aria-live="polite" aria-atomic="true">
+                  {searching ? (
+                    "Searching…"
+                  ) : searched === null ? (
+                    ""
+                  ) : hits.length ? (
+                    <>
+                      <span className="visually-hidden">Match </span>
+                      {`${currentHit + 1} of ${hits.length}${truncated ? "+" : ""}`}
+                    </>
+                  ) : (
+                    "No matches"
+                  )}
                 </span>
                 {/* Only for the search shown: not for results of an earlier one after the box changed. */}
                 {hits.length > 0 && !searching && query.trim() === searched && (
@@ -2317,6 +2371,7 @@ export function App() {
               className="tool icon"
               disabled={locked || !history.canUndo}
               onClick={() => undoOrRedo("undo")}
+              aria-keyshortcuts="Control+Z"
               aria-label={history.undoLabel ? `Undo ${history.undoLabel}` : "Undo"}
               title={history.undoLabel ? `Undo ${history.undoLabel} (Ctrl+Z)` : "Nothing to undo"}
             >
@@ -2327,13 +2382,14 @@ export function App() {
               className="tool icon"
               disabled={locked || !history.canRedo}
               onClick={() => undoOrRedo("redo")}
+              aria-keyshortcuts="Control+Y"
               aria-label={history.redoLabel ? `Redo ${history.redoLabel}` : "Redo"}
               title={history.redoLabel ? `Redo ${history.redoLabel} (Ctrl+Y)` : "Nothing to redo"}
             >
               ↷
             </button>
             <span className="divider" />
-            <span className="page-target" aria-live="polite">
+            <span className="page-target">
               {selection.pages.length > 1
                 ? `${selection.pages.length} pages selected`
                 : `Page ${(targets[0] as number) + 1}`}
@@ -2375,6 +2431,15 @@ export function App() {
               title="Save these pages as a new PDF"
             >
               Extract
+            </button>
+            <button
+              type="button"
+              className="tool"
+              disabled={locked || targets.length >= pageCount}
+              onClick={() => setMoveDialog(true)}
+              title="Move these pages to another place in the document"
+            >
+              Move
             </button>
             <span className="divider" />
             <button
@@ -2550,7 +2615,9 @@ export function App() {
                 title={t.label}
                 onClick={() => pickTool(t.id)}
               >
-                <span aria-hidden="true">{t.icon}</span>
+                <span aria-hidden="true" className={`tool-icon-${t.id}`}>
+                  {t.icon}
+                </span>
               </button>
             ))}
             {tool && hasColor(tool) && (
@@ -2629,6 +2696,8 @@ export function App() {
                 className="tool"
                 disabled={locked}
                 aria-pressed={formTool === kind}
+                // "Date field", so it isn't taken for the page tools' Date (today's date).
+                aria-label={kind === "date" ? "Date field" : undefined}
                 title={`Add ${articled(FIELD_KIND_NAMES[kind].toLowerCase())}`}
                 onClick={() => pickFormTool(kind)}
               >
@@ -2651,39 +2720,46 @@ export function App() {
         )}
       </header>
 
-      {(engine.status !== "ready" || status) && (
-        <div className="notices">
-          {engine.status === "loading" && (
-            <div className="engine-loading">
-              <progress
-                value={progress?.total ? Math.min(progress.loaded, progress.total) : undefined}
-                max={progress?.total ?? undefined}
-                aria-label="PDF engine download"
-              />
-              <span className="status">{formatProgress(progress)}</span>
-            </div>
-          )}
-          {engine.status === "failed" && (
-            <div className="engine-loading" role="alert">
-              <span className="status" title={engine.message}>
-                The PDF engine could not be loaded. Check your connection and try again.
-              </span>
-              <button type="button" className="button secondary" onClick={startEngine}>
-                Try again
-              </button>
-            </div>
-          )}
-          <p className="status" role="status" aria-live="polite">
-            {status}
+      {/* Always there, even when empty, so screen readers notice when a message appears. */}
+      <div className={engine.status !== "ready" || status ? "notices" : "notices empty"}>
+        {engine.status === "loading" && (
+          <div className="engine-loading">
+            <progress
+              value={progress?.total ? Math.min(progress.loaded, progress.total) : undefined}
+              max={progress?.total ?? undefined}
+              aria-label="PDF engine download"
+            />
+            <span className="status">{formatProgress(progress)}</span>
+          </div>
+        )}
+        {engine.status === "failed" && (
+          <div className="engine-loading" role="alert">
+            <span className="status" title={engine.message}>
+              The PDF engine could not be loaded. Check your connection and try again.
+            </span>
+            <button type="button" className="button secondary" onClick={startEngine}>
+              Try again
+            </button>
+          </div>
+        )}
+        <div className="live-status">
+          <p className="status" role="status">
+            {statusMessage.alert ? "" : status}
+          </p>
+          <p className="status status-error" role="alert">
+            {statusMessage.alert ? status : ""}
+          </p>
+          <p className="visually-hidden" aria-live="polite" aria-atomic="true">
+            {announcement}
           </p>
         </div>
-      )}
+      </div>
 
       {doc && signatures && (
         <SignatureBanner state={signatures} onShow={() => setShowSignatures(true)} />
       )}
 
-      <main className="app-main">
+      <main className="app-main" id="pdfo-main" tabIndex={-1}>
         {doc ? (
           // Keyed by document, so a newly opened file starts with fresh views and caches.
           <div className="workspace" key={doc.id}>
@@ -2696,6 +2772,7 @@ export function App() {
                 selected={selection.pages}
                 onClickPage={onThumbClick}
                 onMovePages={locked ? undefined : movePages}
+                onShowPage={goToPage}
                 onKeyDown={(e) => {
                   const mod = e.ctrlKey || e.metaKey;
                   if (e.key === "Delete" || e.key === "Backspace") {
@@ -2712,6 +2789,7 @@ export function App() {
             )}
             <Viewer
               ref={viewer}
+              id="pdfo-document"
               pages={doc.info.pages}
               labels={doc.info.labels}
               renderer={doc.renderer}
@@ -2796,6 +2874,8 @@ export function App() {
                   return (
                     <FieldDrawLayer
                       kind={formTool}
+                      pageIndex={index}
+                      centre={() => viewer.current?.visibleCentre(index) ?? null}
                       page={size}
                       scale={viewScale}
                       busy={busy}
@@ -2836,6 +2916,10 @@ export function App() {
                     onCommit={addAnnotation}
                     onDraftChange={setDraftPage}
                     blocked={drafting && draftPage !== index}
+                    centre={() => {
+                      const at = viewer.current?.visibleCentre(index);
+                      return at ? [at.x, at.y] : null;
+                    }}
                   />
                 );
               }}
@@ -2843,7 +2927,7 @@ export function App() {
           </div>
         ) : (
           <div className="empty-state">
-            <p className="empty-title">Open a PDF to get started</p>
+            <h2 className="empty-title">Open a PDF to get started</h2>
             <p className="status">Drag a file here, or</p>
             {openButton}
             <p className="status">or</p>
@@ -2967,6 +3051,18 @@ export function App() {
           busy={busy}
           onInsert={(files, position) => void insertPdfs(files, position)}
           onCancel={() => setPageDialog(undefined)}
+        />
+      )}
+
+      {moveDialog && doc && (
+        <MovePagesDialog
+          pageCount={pageCount}
+          pages={targets}
+          onMove={(to) => {
+            setMoveDialog(false);
+            movePagesTo([...targets], to);
+          }}
+          onCancel={() => setMoveDialog(false)}
         />
       )}
 

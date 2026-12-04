@@ -2,6 +2,9 @@
 //
 // Drawn over a page while an annotation tool is picked: it turns a drag (or click) into an
 // annotation, showing a preview as you go. Notes and text boxes open a small editor first.
+// Keyboard users get a button instead (shown when it has the focus) that adds a shape, line,
+// note or text box of the usual size in the middle of what's shown of the page; they can then
+// move and resize it with the Select tool. Highlights and pen drawings need a pointer.
 
 import type { AnnotationSpec, PagePoint, RgbColor } from "@pdfoctopus/core";
 import {
@@ -18,6 +21,7 @@ import {
   defaultTextRect,
   dragRect,
   isClick,
+  keyboardGesture,
   TEXT_SIZE,
   type Tool,
   thinStroke,
@@ -34,7 +38,8 @@ export interface AnnotateLayerProps {
   busy: boolean;
   /** The text a drag from `from` to `to` would mark, as quads in page points. */
   selectText(from: PagePoint, to: PagePoint): Promise<number[][]>;
-  onCommit(spec: AnnotationSpec): void;
+  /** Add it; resolves once that's done (true) or has failed (false), when the app says. */
+  onCommit(spec: AnnotationSpec): undefined | Promise<boolean>;
   /**
    * Told which page has a note or text box being typed (or null once it's added or
    * cancelled), so other edits wait for it and its page stays loaded.
@@ -42,6 +47,11 @@ export interface AnnotateLayerProps {
   onDraftChange?(page: number | null): void;
   /** True while another page has a draft open: this page then ignores new drawing. */
   blocked?: boolean;
+  /**
+   * The middle of what's shown of this page, in points: where the keyboard adds things. Without
+   * it, there's no keyboard button.
+   */
+  centre?(): PagePoint | null;
 }
 
 type Drag = { start: PagePoint; current: PagePoint; points: PagePoint[]; pointer: number };
@@ -59,10 +69,24 @@ export function AnnotateLayer({
   width,
   busy,
   selectText,
-  onCommit,
+  onCommit: commitSpec,
   onDraftChange,
   blocked = false,
+  centre,
 }: AnnotateLayerProps) {
+  const addButton = useRef<HTMLButtonElement>(null);
+  /** True while what's being added was started by the keyboard button. */
+  const fromKeyboard = useRef(false);
+  function onCommit(spec: AnnotationSpec) {
+    const keyboard = fromKeyboard.current;
+    fromKeyboard.current = false;
+    const done = commitSpec(spec);
+    // Adding replaces this page's layer, and with it the button that had the focus (which is
+    // also disabled while the edit runs). Once the edit is over, worked or not, the page's
+    // button gets the focus back, so keyboard users carry on from where they were. Only if the
+    // focus is nowhere by then: never taken from wherever the user has moved on to.
+    if (keyboard && done) void done.then(() => refocusAddButton(pageIndex));
+  }
   const layerRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [quads, setQuads] = useState<number[][]>([]);
@@ -155,12 +179,16 @@ export function AnnotateLayer({
   function up(e: ReactPointerEvent) {
     if (!drag || e.pointerId !== drag.pointer) return;
     const end = point(e);
-    const { start } = drag;
-    const click = isClick(start, end);
     gesture.current++;
     setDrag(null);
     want.current = null;
     setQuads([]);
+    finish(drag.start, end, drag.points);
+  }
+
+  /** Add what a drag from `start` to `end` (through `points`, for the pen) draws. */
+  function finish(start: PagePoint, end: PagePoint, points: PagePoint[]) {
+    const click = isClick(start, end);
     const base = { page: pageIndex };
     switch (tool.gesture) {
       case "text":
@@ -173,7 +201,7 @@ export function AnnotateLayer({
         onCommit({
           ...base,
           kind: "ink",
-          strokes: [thinStroke([...drag.points, end])],
+          strokes: [thinStroke([...points, end])],
           color,
           width,
         });
@@ -218,6 +246,9 @@ export function AnnotateLayer({
       setQuads([]);
     }
   }
+
+  // Only for what a drag would add without following the text or the hand.
+  const keyboardAdd = !!centre && keyboardGesture(tool, [0, 0], page) !== null;
 
   const s = scale;
   const stroke = cssColor(color);
@@ -290,6 +321,26 @@ export function AnnotateLayer({
       onPointerUp={up}
       onPointerCancel={cancel}
     >
+      {keyboardAdd && (
+        <button
+          type="button"
+          ref={addButton}
+          className="pdfo-keyboard-add"
+          data-keyboard-add-page={pageIndex}
+          disabled={busy || blocked || editor !== null}
+          // A press on it isn't the start of a drag on the page.
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => {
+            const at = centre?.();
+            const g = at && keyboardGesture(tool, at, page);
+            if (!g) return;
+            fromKeyboard.current = true;
+            finish(g.start, g.end, [g.start]);
+          }}
+        >
+          Add {tool.noun} to page {pageIndex + 1}
+        </button>
+      )}
       <svg className="pdfo-annotate-preview" aria-hidden="true">
         <defs>
           <marker
@@ -321,7 +372,12 @@ export function AnnotateLayer({
           page={page}
           scale={scale}
           busy={busy}
-          onCancel={() => setEditor(null)}
+          onCancel={() => {
+            setEditor(null);
+            // Back to the button that opened the editor, if it was the keyboard's.
+            if (fromKeyboard.current) requestAnimationFrame(() => addButton.current?.focus());
+            fromKeyboard.current = false;
+          }}
           onDone={(text) => {
             setEditor(null);
             if (editor.kind === "note") {
@@ -341,6 +397,22 @@ export function AnnotateLayer({
       )}
     </div>
   );
+}
+
+/**
+ * Give the keyboard's add button on page `pageIndex` the focus, once it's on the page and
+ * enabled again (a few frames after an edit), if the focus is nowhere.
+ */
+function refocusAddButton(pageIndex: number, frames = 30) {
+  requestAnimationFrame(() => {
+    const now = document.activeElement;
+    if (now && now !== document.body) return;
+    const button = document.querySelector<HTMLButtonElement>(
+      `[data-keyboard-add-page="${pageIndex}"]`,
+    );
+    if (button && !button.disabled) button.focus();
+    else if (frames > 0) refocusAddButton(pageIndex, frames - 1);
+  });
 }
 
 /**

@@ -10,6 +10,7 @@ import {
   selectAll,
   selectRun,
   targetPages,
+  thumbnailKey,
 } from "./selection";
 
 describe("clickSelection", () => {
@@ -79,5 +80,107 @@ describe("dropIndexAt", () => {
     expect(dropIndexAt(50, tops, heights)).toBe(1);
     expect(dropIndexAt(239, tops, heights)).toBe(2);
     expect(dropIndexAt(250, tops, heights)).toBe(3);
+  });
+});
+
+describe("thumbnailKey", () => {
+  const key = (
+    k: string,
+    mods: { shift?: boolean; ctrl?: boolean; meta?: boolean; alt?: boolean } = {},
+  ) => ({
+    key: k,
+    shiftKey: !!mods.shift,
+    ctrlKey: !!mods.ctrl,
+    metaKey: !!mods.meta,
+    altKey: !!mods.alt,
+  });
+  const focus = (index: number, show = true) => ({ type: "focus", index, show });
+
+  it("goes through the pages with the arrow keys, Home and End, and stops at the ends", () => {
+    expect(thumbnailKey(key("ArrowDown"), 2, 10, [2])).toEqual(focus(3));
+    expect(thumbnailKey(key("ArrowRight"), 2, 10, [2])).toEqual(focus(3));
+    expect(thumbnailKey(key("ArrowUp"), 2, 10, [2])).toEqual(focus(1));
+    expect(thumbnailKey(key("ArrowLeft"), 2, 10, [2])).toEqual(focus(1));
+    expect(thumbnailKey(key("ArrowUp"), 0, 10, [0])).toEqual(focus(0));
+    expect(thumbnailKey(key("ArrowDown"), 9, 10, [9])).toEqual(focus(9));
+    expect(thumbnailKey(key("Home"), 5, 10, [5])).toEqual(focus(0));
+    expect(thumbnailKey(key("End"), 5, 10, [5])).toEqual(focus(9));
+  });
+
+  it("only moves the focus with Ctrl, and selects a range with Shift", () => {
+    expect(thumbnailKey(key("ArrowDown", { ctrl: true }), 2, 10, [2])).toEqual(focus(3, false));
+    // Cmd on a Mac.
+    expect(thumbnailKey(key("ArrowDown", { meta: true }), 2, 10, [2])).toEqual(focus(3, false));
+    expect(thumbnailKey(key("ArrowDown", { shift: true, meta: true }), 2, 10, [2])).toEqual({
+      type: "select",
+      index: 3,
+      modifiers: { toggle: true, range: true },
+    });
+    expect(thumbnailKey(key("ArrowDown", { shift: true }), 2, 10, [2])).toEqual({
+      type: "select",
+      index: 3,
+      modifiers: { toggle: false, range: true },
+    });
+  });
+
+  it("adds or removes a page with Space, and selects a range with Shift+Space", () => {
+    expect(thumbnailKey(key(" "), 4, 10, [4])).toEqual({
+      type: "select",
+      index: 4,
+      modifiers: { toggle: true, range: false },
+    });
+    expect(thumbnailKey(key(" ", { shift: true }), 4, 10, [4])).toEqual({
+      type: "select",
+      index: 4,
+      modifiers: { toggle: false, range: true },
+    });
+    // Cmd+Shift+Space adds the range to the selection.
+    expect(thumbnailKey(key(" ", { shift: true, meta: true }), 4, 10, [4])).toEqual({
+      type: "select",
+      index: 4,
+      modifiers: { toggle: true, range: true },
+    });
+  });
+
+  it("moves pages one place with Alt and the up and down arrows, focus and all", () => {
+    expect(thumbnailKey(key("ArrowUp", { alt: true }), 3, 10, [3])).toEqual({
+      type: "move",
+      pages: [3],
+      dropBefore: 2,
+      focus: 2,
+    });
+    expect(thumbnailKey(key("ArrowDown", { alt: true }), 3, 10, [3])).toEqual({
+      type: "move",
+      pages: [3],
+      dropBefore: 5,
+      focus: 4,
+    });
+    // The selection moves together; the focused page keeps its place among them.
+    expect(thumbnailKey(key("ArrowDown", { alt: true }), 4, 10, [4, 3, 5])).toEqual({
+      type: "move",
+      pages: [3, 4, 5],
+      dropBefore: 7,
+      focus: 5,
+    });
+    // Pages spread out are gathered just above the first of them.
+    expect(thumbnailKey(key("ArrowUp", { alt: true }), 6, 10, [2, 6])).toEqual({
+      type: "move",
+      pages: [2, 6],
+      dropBefore: 1,
+      focus: 2,
+    });
+  });
+
+  it("can't move pages past either end", () => {
+    expect(thumbnailKey(key("ArrowUp", { alt: true }), 0, 10, [0, 1])).toBeNull();
+    expect(thumbnailKey(key("ArrowDown", { alt: true }), 9, 10, [9])).toBeNull();
+  });
+
+  it("leaves other keys alone", () => {
+    expect(thumbnailKey(key("Enter"), 1, 10, [1])).toBeNull();
+    expect(thumbnailKey(key("Delete"), 1, 10, [1])).toBeNull();
+    expect(thumbnailKey(key("a", { ctrl: true }), 1, 10, [1])).toBeNull();
+    expect(thumbnailKey(key("ArrowLeft", { alt: true }), 1, 10, [1])).toBeNull();
+    expect(thumbnailKey(key("ArrowUp", { alt: true, meta: true }), 1, 10, [1])).toBeNull();
   });
 });

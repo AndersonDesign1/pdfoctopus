@@ -12,6 +12,8 @@
   --surface: #ffffff;
   --surface-2: #f6f7fb;
   --border: #d6d9e3;
+  /* Edges of text boxes and lists: 3:1 or more against the surfaces they sit on. */
+  --control-border: #80859a;
   --error: #c62828;
   --hit: rgb(255 214 0 / 0.4);
   --hit-current: rgb(255 120 0 / 0.55);
@@ -31,6 +33,7 @@
     --surface: #1b1d26;
     --surface-2: #232633;
     --border: #343849;
+    --control-border: #7d839b;
     --page-shadow: 0 1px 3px rgb(0 0 0 / 0.5), 0 4px 16px rgb(0 0 0 / 0.4);
     color-scheme: dark;
   }
@@ -46,6 +49,7 @@
   --surface: #1b1d26;
   --surface-2: #232633;
   --border: #343849;
+  --control-border: #7d839b;
   --page-shadow: 0 1px 3px rgb(0 0 0 / 0.5), 0 4px 16px rgb(0 0 0 / 0.4);
   color-scheme: dark;
 }
@@ -85,8 +89,35 @@ body {
 }
 
 .brand {
+  margin: 0;
+  font-size: inherit;
   font-weight: 700;
   white-space: nowrap;
+}
+
+/* "Skip to the document": the first thing Tab reaches, shown only while it has the focus. */
+.skip-link {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 100;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--link);
+  font-weight: 600;
+  box-shadow: var(--page-shadow);
+  transform: translateY(-200%);
+}
+
+.skip-link:focus,
+.skip-link:focus-visible {
+  transform: none;
+}
+
+/* The main area takes the focus from the skip link (empty start screen); no ring for that. */
+.app-main:focus {
+  outline: none;
 }
 
 .toolbar {
@@ -151,11 +182,11 @@ body {
   padding: 6px 12px;
 }
 
-.button:focus-visible,
-.button:focus-within,
-.tool:focus-visible,
-select:focus-visible,
-input:focus-visible {
+/* One focus ring for everything that takes the keyboard focus, in the theme's link colour
+   (at least 3:1 against the toolbar, the page background and the dialogs, in both themes).
+   Rules further down only move it inside or outside where it would be hidden. */
+:focus-visible,
+.button:focus-within {
   outline: 2px solid var(--link);
   outline-offset: 2px;
 }
@@ -168,11 +199,12 @@ input:focus-visible {
 }
 
 select,
-input {
+input,
+textarea {
   font: inherit;
   color: var(--fg);
   background: var(--surface-2);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 6px;
   padding: 5px 8px;
 }
@@ -256,15 +288,26 @@ input {
   margin: 0;
 }
 
-.status:empty {
-  display: none;
+/* The status line's live regions stay in the page when empty, so screen readers announce what
+   appears in them; the bar takes no room until there's something to say. */
+.notices.empty {
+  padding: 0;
+  border: 0;
+}
+
+.live-status {
+  text-align: center;
+}
+
+.status.status-error {
+  color: var(--error);
 }
 
 /* ---- Signatures ---- */
 
 :root {
-  --sig-good: #1b7f3b;
-  --sig-warn: #a15c00;
+  --sig-good: #176c33;
+  --sig-warn: #8f5200;
   --sig-bad: var(--error);
   --sig-unknown: var(--muted);
 }
@@ -435,6 +478,21 @@ input {
   display: flex;
 }
 
+/* On a small screen (or zoomed in a long way: 200% of 1280 × 720 is 640 × 360), the toolbars
+   can fill the whole window. Then the window scrolls up and down instead, and the document
+   keeps most of the window's height to itself. */
+@media (max-width: 720px), (max-height: 480px) {
+  .app {
+    height: auto;
+    min-height: 100%;
+  }
+
+  .app-main {
+    flex: none;
+    height: 85dvh;
+  }
+}
+
 .empty-state {
   margin: auto;
   display: flex;
@@ -537,7 +595,7 @@ input {
 .pdfo-thumb.current {
   background: var(--surface-2);
   color: var(--fg);
-  box-shadow: inset 0 0 0 2px var(--accent);
+  box-shadow: inset 0 0 0 2px var(--link);
 }
 
 .pdfo-thumb:focus-visible {
@@ -551,7 +609,7 @@ input {
   inset: 12px;
   display: grid;
   place-items: center;
-  border: 3px dashed var(--accent);
+  border: 3px dashed var(--link);
   border-radius: 16px;
   background: color-mix(in srgb, var(--surface) 85%, transparent);
   font-size: 1.4rem;
@@ -682,13 +740,14 @@ input {
   }
 
   .search {
-    flex: 1;
+    flex: 1 1 100%;
+    min-width: 0;
   }
 
   .search input {
     flex: 1;
     min-width: 0;
-    width: auto;
+    width: 60px;
   }
 
   .search-count {
@@ -703,8 +762,29 @@ input {
   color: var(--fg);
 }
 
+/* Not only a tint: a tick, so a selected page stands out clearly (and without colour). */
+.pdfo-thumb.selected::after {
+  content: "✓";
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--link);
+  color: var(--surface);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.pdfo-thumb.selected .pdfo-thumb-label {
+  font-weight: 700;
+}
+
 .pdfo-thumb.selected.current {
-  box-shadow: inset 0 0 0 2px var(--accent);
+  box-shadow: inset 0 0 0 2px var(--link);
 }
 
 .pdfo-thumb[draggable="true"] {
@@ -718,7 +798,7 @@ input {
   height: 3px;
   margin-top: -1px;
   border-radius: 2px;
-  background: var(--accent);
+  background: var(--link);
   pointer-events: none;
 }
 
@@ -731,7 +811,7 @@ input {
 
 .pdfo-choice input[type="text"],
 .pdfo-choice input[type="number"] {
-  flex: 1;
+  flex: 1 1 0;
   min-width: 0;
 }
 
@@ -776,7 +856,7 @@ input {
 }
 
 .unsaved-dot {
-  color: var(--accent);
+  color: var(--link);
   margin-left: 4px;
 }
 
@@ -784,6 +864,8 @@ input {
   border: 0;
   margin: 0;
   padding: 0;
+  /* Fieldsets are as wide as their widest line by default; let them narrow with the window. */
+  min-width: 0;
 }
 
 .page-tools {
@@ -819,12 +901,12 @@ input {
 
 .pdfo-tab[aria-selected="true"] {
   color: var(--fg);
-  border-bottom-color: var(--accent);
+  border-bottom-color: var(--link);
   font-weight: 600;
 }
 
 .pdfo-tab:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--link);
   outline-offset: -2px;
 }
 
@@ -844,7 +926,7 @@ input {
 /* The signing surface is white in both themes: it stands for paper, and the ink is dark. */
 .pdfo-pad {
   position: relative;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 8px;
   background: #ffffff;
   overflow: hidden;
@@ -886,7 +968,7 @@ input {
 }
 
 .pdfo-font-choice:has(input:checked) {
-  border-color: var(--accent);
+  border-color: var(--link);
   box-shadow: 0 0 0 1px var(--accent);
 }
 
@@ -924,11 +1006,11 @@ input {
 }
 
 .pdfo-colour input:checked + .pdfo-swatch {
-  box-shadow: 0 0 0 2px var(--accent);
+  box-shadow: 0 0 0 2px var(--link);
 }
 
 .pdfo-colour input:focus-visible + .pdfo-swatch {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--link);
   outline-offset: 2px;
 }
 
@@ -986,7 +1068,7 @@ input {
   flex: 1;
   height: 72px;
   padding: 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 8px;
   background: #ffffff;
   cursor: pointer;
@@ -997,6 +1079,11 @@ input {
   border-color: var(--accent);
   outline: none;
   box-shadow: 0 0 0 1px var(--accent);
+}
+
+.pdfo-saved-pick:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
 }
 
 .pdfo-saved-pick img {
@@ -1090,6 +1177,16 @@ input {
   font-size: 1.05em;
 }
 
+/* The letter is the visible part of the button's name ("U" of "Underline"), so it's styled
+   rather than drawn with combining characters a screen reader would read out. */
+.tool-icon-underline {
+  text-decoration: underline;
+}
+
+.tool-icon-strikeout {
+  text-decoration: line-through;
+}
+
 .annotate-tools select {
   margin-left: 4px;
 }
@@ -1106,6 +1203,32 @@ input {
 
 .pdfo-annotate-layer.gesture-text {
   cursor: text;
+}
+
+/* "Add a rectangle to page 3": the keyboard's way to draw, out of sight until it has the
+   focus (the pointer drags on the page instead). */
+.pdfo-keyboard-add {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  box-shadow: var(--page-shadow);
+  cursor: pointer;
+}
+
+.pdfo-keyboard-add:not(:focus) {
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .pdfo-annotate-layer.gesture-point {
@@ -1142,7 +1265,7 @@ input {
   font: inherit;
   color: #111111;
   background: #ffffff;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 4px;
   padding: 4px 6px;
 }
@@ -1435,6 +1558,12 @@ textarea.pdfo-form-text {
   outline: none;
 }
 
+/* Stronger than hovering, so the keyboard focus can be told from the pointer. */
+.pdfo-text-line:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .pdfo-text-line.locked {
   border: 1px dashed rgb(120 120 130 / 0.6);
   cursor: help;
@@ -1648,4 +1777,16 @@ textarea.pdfo-form-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ---- Motion ---- */
+
+/* The app has no animations or transitions of its own, and jumps (rather than glides) when it
+   scrolls to a page or a search match. Anything that moves added later goes inside
+   `@media (prefers-reduced-motion: no-preference)`, so it stays still for anyone who asks
+   their system for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }

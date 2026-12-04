@@ -14,3 +14,6 @@ coverage/
 .wrangler/
 # Inputs saved by `bun run fuzz` (see TESTING.md).
 /fuzz-crashes/
+# Playwright's output (apps/web-e2e).
+/apps/web-e2e/test-results/
+/apps/web-e2e/playwright-report/

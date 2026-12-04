@@ -45,6 +45,22 @@ export function Placement({
     boxRef.current?.focus({ preventScroll: true });
   }, [rect.left, rect.top]);
 
+  // Once it's applied or cancelled the box goes, and with it the focus: give it to the
+  // document (after Apply, the status line says where the stamp was added).
+  useEffect(() => {
+    const box = boxRef.current;
+    const placement = box?.parentElement;
+    return () => {
+      const focus = document.activeElement;
+      if (focus && focus !== document.body && !placement?.contains(focus)) return;
+      requestAnimationFrame(() => {
+        const now = document.activeElement;
+        if (now && now !== document.body) return;
+        document.getElementById("pdfo-document")?.focus({ preventScroll: true });
+      });
+    };
+  }, []);
+
   function begin(e: ReactPointerEvent, mode: Drag["mode"]) {
     if (e.button !== 0 || busy) return;
     e.preventDefault();

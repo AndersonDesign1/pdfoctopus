@@ -53,6 +53,8 @@ export interface ViewerHandle {
 }
 
 export interface ViewerProps {
+  /** The scroller's id, for the "Skip to the document" link. */
+  id?: string;
   pages: PageSize[];
   labels: (string | null)[];
   renderer: PageRenderer;
@@ -99,6 +101,7 @@ function quadBox(quad: number[], scale: number) {
 
 export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
   {
+    id,
     pages,
     labels,
     renderer,
@@ -406,7 +409,7 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
     const width = layout.widths[i] as number;
     const height = layout.heights[i] as number;
     const page = pages[i] as PageSize;
-    const label = labels[i] ? `Page ${i + 1} (${labels[i]})` : `Page ${i + 1}`;
+    const label = `Page ${i + 1} of ${pages.length}${labels[i] ? ` (${labels[i]})` : ""}`;
     pageViews.push(
       // biome-ignore lint/a11y/useKeyWithClickEvents: clicking only moves a stamp being placed, which the keyboard can also move with the arrow keys
       // biome-ignore lint/a11y/noStaticElementInteractions: as above
@@ -453,7 +456,7 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
   }
 
   return (
-    <section ref={scrollRef} className="pdfo-scroller" aria-label="Document pages">
+    <section ref={scrollRef} id={id} className="pdfo-scroller" aria-label="Document pages">
       <div className="pdfo-column" style={{ height: layout.totalHeight, width: contentWidth }}>
         {pageViews}
       </div>

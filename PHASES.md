@@ -16,7 +16,7 @@ tasks needed to finish it and the **exit criteria** that must be true before we 
 ## Next up
 
 Start here if you're picking the project up. Do these in order, and update this list in the
-same PR that changes it. Last updated: 2026-11-27, after fuzzing the engine.
+same PR that changes it. Last updated: 2026-12-02, after the accessibility pass.
 
 ### 0. Keep `main` green (2026-11-18)
 
@@ -885,10 +885,79 @@ budget, without runaway memory, and the engine must still handle good files afte
   the file is unlocked; MuPDF's own wording is still shown for some errors ("not a dict
   (null)"); and the app doesn't show bookmarks yet, so only MuPDF's reading of them is fuzzed.
 
+### 23. Phase 7: accessibility, automated pass done (2026-12-02)
+
+**Still open (needs a person):** the "Phase 7: accessibility" checks in
+[TESTING.md](./TESTING.md): NVDA, JAWS and VoiceOver, Windows High Contrast, 200% and 400%
+browser zoom, phones and reduced motion. Tick the Phase 7 box once they pass.
+
+The web app aims at WCAG 2.2 AA. axe found few problems (two toolbar icons whose letters
+weren't part of their names, no top-level heading, a list that scrolled without keyboard
+access, and the toolbar too wide at 320 px); most of the work was keyboard and screen reader
+behaviour axe can't see.
+
+- **Structure:** a "Skip to the document" link, an `h1`, landmarks (banner, toolbars, the
+  page list as navigation, the pages as a region, main, footer); each page bitmap is named
+  "Page 3 of 12" (with its label, if any); the thumbnails' own bitmaps are hidden, as their
+  buttons name them.
+- **Announcements:** the status line is always in the page (empty when there's nothing to
+  say), so screen readers hear new messages; errors go to a separate `alert` region, everything
+  else is polite. The page shown is announced once scrolling settles, and how many pages are
+  selected when that changes; search reads "Match 3 of 12".
+- **Dialogs** (`Modal` in `ui/Dialogs.tsx`, used by every dialog): native modal `<dialog>`
+  (focus kept inside, Escape closes), a unique title id, an optional description, and the
+  focus goes back to the button that opened it when it closes (waiting for that button if
+  what the dialog started has it disabled for a moment).
+- **Keyboard:** the page list is one Tab stop: arrows, Home and End go through the pages
+  (showing each; with Ctrl only the focus moves), Enter selects, Space adds or removes, Shift
+  selects ranges, Alt+Up/Down moves the selected pages (`thumbnailKey` in `selection.ts`,
+  unit-tested). A **Move** button (page tools) moves pages to a page number. The Sign and New
+  PDF tabs follow the ARIA tabs pattern (`ui/Tabs.tsx`). With a shape, line, note or text box
+  tool (or a form field kind) picked, a button on each page that shows when it has the focus
+  adds one of the usual size in the middle of what's shown (`keyboardGesture` in
+  `annotate/tools.ts`); the Select tool then moves it with the arrow keys. After these keyboard
+  edits the focus doesn't drop to nothing: the add button takes it back once the edit is over, a
+  placed stamp or signature hands it to the document, and dialogs give it back to their button
+  (the Signatures panel opens on Close, though its scrolling list can take the focus too). The
+  page tool buttons are the exception (see "Not covered"). Signatures, stamps and
+  pictures were already placed with the arrow keys. `aria-keyshortcuts` on the buttons that
+  have shortcuts.
+- **Seeing:** one focus ring for everything (2 px, the theme's link colour, 6:1 or more on
+  the app's surfaces in both themes). Text boxes and lists got a border with 3:1 against their
+  background (`--control-border`), the signature banner's green and amber are darker in the
+  light theme, and outlines on the app's own surfaces (current and selected page, tabs,
+  colour swatches, drop marker) use the link colour, as the accent purple has under 3:1 on the
+  dark surfaces. Selected thumbnails get a tick, not only a tint. At 320 px wide nothing
+  scrolls sideways; on small or zoomed-in windows (200% of 1280 × 720) the window scrolls and
+  the document keeps 85% of the window's height (the test checks this at 640 × 360). The app has no animations; a note in the CSS says
+  where any new ones go so they respect reduced motion.
+- **In CI** (the `web` job): `apps/web-e2e`, a package of its own so Playwright's types and
+  lint rules stay out of the app. `a11y.e2e.ts` runs axe over the start screen, an error, the
+  password prompt, a document open, every toolbar dialog, the Sign and New PDF tabs, placing
+  a date, the Select, Edit text, annotate and form-building modes, the field dialog, search
+  results, redaction, form filling, Flatten, Move, the signature panel and narrow screens, in
+  both themes, and fails on any serious or critical finding; it also checks the landmarks and
+  names in the accessibility tree. `keyboard.e2e.ts` does the skip link, a dialog (focus
+  kept, Escape, focus back), the Move dialog, the page list, page number, zoom, search and
+  adding a rectangle, with the keyboard only. About 45 s. Locally:
+  `bun run build && bun run e2e` (set `PLAYWRIGHT_CHROMIUM_PATH` to use a Chromium you already have).
+- **Not covered:** controls drawn over the page (form fields, lines to edit) are as big as the
+  document draws them, so axe's target size rule is skipped there (WCAG 2.5.8 allows it; zoom
+  makes them bigger). There's no text layer, so a screen reader can't read the page's text
+  (only its name); a PDF's own tags and form field names are the file's. Highlights, underlines,
+  strikethroughs and pen drawings still need a pointer (they follow the text or the hand), and
+  so do resizing annotations and moving or resizing form fields (the keyboard can add them in
+  the middle of what's shown, then only change their properties). Page tool buttons are
+  disabled while they work, which drops the keyboard focus for a moment (the next Tab carries
+  on from there). Real screen readers, Windows High Contrast and phones need a person: see
+  "Phase 7: accessibility" in [TESTING.md](./TESTING.md).
+
 ### Where things are
 
 - **Engine:** `packages/core` (MuPDF in a Web Worker, plus a promise-based client). Tests:
   `bun run test` (Vitest, Node).
+- **Browser tests:** `apps/web-e2e` (Playwright: axe and keyboard checks of the built app).
+  `bun run build && bun run e2e`.
 - **Viewer:** `apps/web/src/viewer`. Layout maths is in `layout.ts` (unit-tested), render
   scheduling in `renderQueue.ts`, and the bitmap cache in `renderer.ts`.
 - **App shell, toolbar and shortcuts:** `apps/web/src/App.tsx`. Dialogs:
@@ -1226,7 +1295,9 @@ budget, without runaway memory, and the engine must still handle good files afte
 ### Quality
 
 - [x] Fuzz the engine with malformed PDFs; no crashes reach the user
-- [ ] Accessibility pass (keyboard navigation, screen readers, contrast)
+- [ ] Accessibility pass (keyboard navigation, screen readers, contrast): the automated pass is
+      done (2026-12-02, Next up #23); the hand checks in TESTING.md (real screen readers,
+      Windows High Contrast, zoom, phones) are still open
 - [ ] Performance pass (startup time, large files, memory use)
 - [ ] Final check of every feature in Adobe Reader / Acrobat
 

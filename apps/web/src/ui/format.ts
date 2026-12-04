@@ -74,3 +74,44 @@ export function formatPageSize(width: number, height: number): string {
   const orientation = w > h ? ", landscape" : "";
   return `${w} × ${h} mm${name ? ` (${name}${orientation})` : ""}`;
 }
+
+/** "1-3, 5" for a list of 0-based pages, sorted. */
+export function formatRanges(pages: readonly number[]): string {
+  const parts: string[] = [];
+  let i = 0;
+  while (i < pages.length) {
+    let j = i;
+    while (j + 1 < pages.length && pages[j + 1] === (pages[j] as number) + 1) j++;
+    const a = (pages[i] as number) + 1;
+    const b = (pages[j] as number) + 1;
+    parts.push(a === b ? String(a) : `${a}-${b}`);
+    i = j + 1;
+  }
+  return parts.join(", ");
+}
+
+/**
+ * Where `count` pages should move to, from the page number typed (1-based, the number the first
+ * of them gets): their new 0-based index, or a message saying what's wrong.
+ */
+export function movePosition(input: string, pageCount: number, count: number): number | string {
+  const last = pageCount - count + 1;
+  const text = input.trim();
+  if (!/^\d+$/.test(text)) return `Type a page number from 1 to ${last}.`;
+  const n = Number(text);
+  if (n < 1 || n > last) {
+    return count === 1
+      ? `Type a page number from 1 to ${last}.`
+      : `Type a page number from 1 to ${last}, so all ${count} pages fit.`;
+  }
+  return n - 1;
+}
+
+/**
+ * Whether moving `pages` (0-based, sorted) so the first of them is at `to` would change
+ * nothing: only when they already sit there, in a row. A spread-out selection moved to its own
+ * first page is still gathered together.
+ */
+export function alreadyThere(pages: readonly number[], to: number): boolean {
+  return pages.every((p, i) => p === to + i);
+}

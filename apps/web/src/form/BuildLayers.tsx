@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // Layers drawn over a page while building a form. FieldDrawLayer: drag a box where a new field
-// goes (or click, for a box of the usual size). FieldEditLayer: every field outlined, to click
-// one and change its properties.
+// goes (or click, for a box of the usual size); from the keyboard, a button (shown when it has
+// the focus) adds one of the usual size in the middle of what's shown of the page.
+// FieldEditLayer: every field outlined, to click one and change its properties.
 
 import type { FormField, NewFieldKind, PageSize } from "@pdfoctopus/core";
 import { useEffect, useRef, useState } from "react";
@@ -20,6 +21,11 @@ const DEFAULT_SIZE: Record<NewFieldKind, [number, number]> = {
   signature: [200, 50],
 };
 
+/** "a text field", "an …". */
+function articled(noun: string): string {
+  return `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`;
+}
+
 /** A drag shorter than this (in points) counts as a click. */
 const CLICK = 4;
 
@@ -29,6 +35,8 @@ export function FieldDrawLayer({
   scale,
   busy,
   onDraw,
+  centre,
+  pageIndex,
 }: {
   kind: NewFieldKind;
   page: PageSize;
@@ -36,6 +44,9 @@ export function FieldDrawLayer({
   scale: number;
   busy: boolean;
   onDraw(rect: Rect): void;
+  /** The middle of what's shown of this page, in points, for the keyboard's button. */
+  centre?(): { x: number; y: number } | null;
+  pageIndex: number;
 }) {
   const [start, setStart] = useState<[number, number] | null>(null);
   const [end, setEnd] = useState<[number, number] | null>(null);
@@ -107,6 +118,24 @@ export function FieldDrawLayer({
         setEnd(null);
       }}
     >
+      {centre && (
+        <button
+          type="button"
+          className="pdfo-keyboard-add"
+          disabled={busy}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => {
+            const at = centre();
+            if (!at) return;
+            // A click puts the box's top-left corner where it is: centre it instead.
+            const [w, h] = DEFAULT_SIZE[kind];
+            const corner: [number, number] = [at.x - w / 2, at.y - h / 2];
+            finish(corner, corner);
+          }}
+        >
+          Add {articled(FIELD_KIND_NAMES[kind].toLowerCase())} to page {pageIndex + 1}
+        </button>
+      )}
       {preview && <div className="pdfo-field-draft" style={preview} />}
     </div>
   );
