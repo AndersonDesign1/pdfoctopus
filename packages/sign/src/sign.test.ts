@@ -138,21 +138,27 @@ describe("loading a digital ID", () => {
   test.each([
     ["3des", "3DES for the certificates and the key"],
     ["rc2", "40-bit RC2 for the certificates, 128-bit RC2 for the key"],
-  ] as const)("old encryption opens and signs: %s (%s)", async (name, _what) => {
-    const id = await loadDigitalId(testId(name), TEST_ID_PASSWORD);
-    expect(id.name).toBe("Test Signer RSA");
-    expect(id.chain.map((c) => displayName(c.certificate.subject))).toEqual([
-      "PDFoctopus Test Signing CA",
-    ]);
-    expect(id.privateKey.extractable).toBe(false);
-    // The same key as the AES file.
-    const aes = await loadDigitalId(testId("rsa"), TEST_ID_PASSWORD);
-    expect(id.signer.der).toEqual(aes.signer.der);
-    const engine = new PdfEngine();
-    engine.open(readFixture("generated/invoice.pdf"));
-    const { signed } = await sign(engine, id, { page: 0, rect: [40, 700, 240, 760] });
-    expect((await verify(signed.bytes, signaturesIn(signed.bytes)[0])).ok).toBe(true);
-  });
+  ] as const)(
+    "old encryption opens and signs: %s (%s)",
+    async (name, _what) => {
+      const id = await loadDigitalId(testId(name), TEST_ID_PASSWORD);
+      expect(id.name).toBe("Test Signer RSA");
+      expect(id.chain.map((c) => displayName(c.certificate.subject))).toEqual([
+        "PDFoctopus Test Signing CA",
+      ]);
+      expect(id.privateKey.extractable).toBe(false);
+      // The same key as the AES file.
+      const aes = await loadDigitalId(testId("rsa"), TEST_ID_PASSWORD);
+      expect(id.signer.der).toEqual(aes.signer.der);
+      const engine = new PdfEngine();
+      engine.open(readFixture("generated/invoice.pdf"));
+      const { signed } = await sign(engine, id, { page: 0, rect: [40, 700, 240, 760] });
+      expect((await verify(signed.bytes, signaturesIn(signed.bytes)[0])).ok).toBe(true);
+      // Two key loads, an engine start, a signature and a check: more than the default 5 s on
+      // a busy CI runner (it timed out on main once).
+    },
+    30_000,
+  );
 
   test.each(["3des", "rc2"] as const)("a wrong password for an old %s file", async (name) => {
     await expect(loadDigitalId(testId(name), "wrong")).rejects.toMatchObject({
