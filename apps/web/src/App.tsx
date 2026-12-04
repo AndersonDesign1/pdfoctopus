@@ -498,13 +498,11 @@ export function App() {
     pdf.init().then(
       () => {
         if (client.current === pdf) setEngine({ status: "ready" });
-        // Only now, so caching the app doesn't compete with the engine's download.
+        // Only once an engine has loaded, so caching the app doesn't compete with its
+        // download. Not on a failure: a replacement engine may be about to download.
         registerServiceWorker();
       },
-      (err) => {
-        if (client.current === pdf) setEngine({ status: "failed", message: messageOf(err) });
-        registerServiceWorker();
-      },
+      (err) => client.current === pdf && setEngine({ status: "failed", message: messageOf(err) }),
     );
     return pdf;
   }, [replaceDoc, setAlert]);

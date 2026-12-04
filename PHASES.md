@@ -959,21 +959,21 @@ behaviour axe can't see.
 memory. Tick the Phase 7 box once they pass.
 
 Measured first, in Chromium at 1280 × 900 on a fast 4-core machine, against the built app.
-Large files were made by `apps/web-e2e/e2e/bigPdf.ts`: 2,000 pages of text (1.2 MB), and 120
-pages with a 640 × 480 picture each (110 MB). Memory is the tab's renderer process (the page and
+Large files were made by `apps/web-e2e/e2e/makeBigPdfs.ts`: 2,000 pages of text (1.2 MB), and
+130 pages with a 640 × 480 picture each (120 MB). Memory is the tab's renderer process (the page and
 the PDF worker). Most of what was measured was already fine; three things weren't.
 
-| Measurement                                                           | Before        | After    |
-| --------------------------------------------------------------------- | ------------- | -------- |
-| First visit on a slow connection¹: start screen shown                 | 0.37 s        | 0.50 s²  |
-| First visit on a slow connection¹: PDF engine ready                   | 5.2 s         | 3.8 s    |
-| … when MuPDF's .wasm starts downloading                               | 0.97 s        | 0.13 s   |
-| Repeat visit on a slow connection¹: engine ready                      | 0.37 s        | 0.39 s   |
-| Fast connection (local): start screen / engine ready                  | 0.12 / 0.31 s | same     |
-| Memory after scrolling through 2,000 pages (280 MB with nothing open) | 630 MB        | 475 MB   |
-| Page bitmaps kept while scrolling a long file                         | 290 MB        | ≤ 112 MB |
-| Memory after opening a small file in place of the 110 MB one          | 522 MB        | 343 MB   |
-| MuPDF's memory after the 110 MB file, then a small one                | 232 MB        | 22 MB    |
+| Measurement                                                           | Before        | After   |
+| --------------------------------------------------------------------- | ------------- | ------- |
+| First visit on a slow connection¹: start screen shown                 | 0.37 s        | 0.50 s² |
+| First visit on a slow connection¹: PDF engine ready                   | 5.2 s         | 3.8 s   |
+| … when MuPDF's .wasm starts downloading                               | 0.97 s        | 0.13 s  |
+| Repeat visit on a slow connection¹: engine ready                      | 0.37 s        | 0.39 s  |
+| Fast connection (local): start screen / engine ready                  | 0.12 / 0.31 s | same    |
+| Memory after scrolling through 2,000 pages (280 MB with nothing open) | 630 MB        | 475 MB  |
+| Page bitmaps kept while scrolling a long file                         | 282 MB        | 108 MB  |
+| Memory after opening a small file in place of the 120 MB one          | 530 MB        | 343 MB  |
+| MuPDF's memory after scrolling the 120 MB file, then a small one      | 251 MB        | 22 MB   |
 
 ¹ 10 Mbit/s, 100 ms round trips, served like the live site (brotli, `/assets/*` cached for a
 year, ETags) by a test server, with the service worker on. ² That server has no HTTP/2
@@ -994,9 +994,11 @@ on the live site (HTTP/2 and 3) prefetches go last.
 - **Memory while scrolling:** pages and thumbnails were already only rendered when shown (at
   most 4 page canvases and 9 thumbnails exist at once), renders scrolled past are dropped, and
   every bitmap is closed when the document changes. But the bitmap caches allowed 256 MB of
-  pages and 48 MB of thumbnails, which a long scroll filled. Now 96 MB and 16 MB (about 20
-  pages at fit-width; a page re-renders in tens of milliseconds), and a canvas that leaves the
-  view gives back its pixels at once rather than when it's garbage collected.
+  pages and 48 MB of thumbnails, which a long scroll filled, and always kept the newest two
+  entries even past that (two deep-zoom pages are 128 MB). Now 96 MB and 16 MB (about 20 pages
+  at fit-width; a page re-renders in tens of milliseconds), and they're ceilings: only the
+  bitmap just rendered (64 MB at most) is kept when it alone would break one. A canvas that
+  leaves the view gives back its pixels at once rather than when it's garbage collected.
 - **Memory after a large file:** MuPDF's WebAssembly memory starts at 22 MB and grows with the
   largest file (it keeps a copy) and the pictures it has decoded, and WebAssembly memory never
   shrinks. The worker now reports its size (`PdfWorkerClient.memoryBytes`), and when it's over
@@ -1006,22 +1008,23 @@ on the live site (HTTP/2 and 3) prefetches go last.
 - **Already fine, unchanged:** the app's script is 403 KB (126 KB gzipped, two thirds React),
   the stylesheet 5 KB gzipped, the worker's scripts 80 KB gzipped, MuPDF's .wasm 10.4 MB (4.6
   MB as the live site serves it); signing (437 KB) was already loaded only when used. A 2,000-
-  page file shows page 1 in about 0.2 s and its last page 0.06 s after jumping there; the 110 MB
+  page file shows page 1 in about 0.2 s and its last page 0.06 s after jumping there; the 120 MB
   file in 0.8 s; the 500-page fixture in 0.15 s. Rotating a page of the 2,000-page file takes
-  10 ms in the engine, an incremental save of the 110 MB file 0.2 s. The page's JavaScript heap
+  10 ms in the engine, an incremental save of the 120 MB file 0.2 s. The page's JavaScript heap
   stays at 4 MB, nothing leaks after a document is replaced, and viewing makes no object URLs.
 - **In CI** (`apps/web-e2e/e2e/performance.e2e.ts`, the `web` job, about 15 s): they count
   rather than time. A 2,000-page file opens (within 30 s), with at most 6 page canvases, 20
   thumbnails and 30 renders, and jumping to its end renders at most 30 more; scrolling it
-  from top to bottom keeps those bounds and at most 128 MB of live bitmaps (it reached 290 MB
-  before); opening another file leaves only its own bitmaps and canvases; and after a 120 MB
+  from top to bottom, waiting at each of 60 stops for the pages there to render (so over 256
+  MB of page bitmaps are made), keeps at most 6 page canvases and 20 thumbnails and at most
+  128 MB of live bitmaps (108 MB now; 282 MB with the old caches); opening another file leaves only its own bitmaps and canvases; and after a 120 MB
   file, the next one gets a fresh worker. A size budget fails the build when the app's script
   (145 KB gzipped), stylesheet (8 KB), the worker's scripts (92 KB) or the .wasm (12 MB) grow
   past it, or when the engine's prefetch hints or the year-long caching of `/assets/*` go.
 - **Not covered:** loading rarely used dialogs (signing, form building, export, text editing)
   only when needed: they're about 50 KB of the app's script (15 KB gzipped), worth about 25 ms
   on a phone-speed CPU, and loading them later would delay the focus going into a dialog the
-  first time it opens; the 0.8 s to open a 110 MB file (reading it, the nesting check and
+  first time it opens; the 0.8 s to open a 120 MB file (reading it, the nesting check and
   MuPDF's copy); search over 2,000 pages takes 0.6 s, during which pages don't render; the app
   has no Close button, so a document's memory is given back when the next file opens; Firefox
   and Safari weren't measured (Safari ignores prefetch hints, so it starts as before); and

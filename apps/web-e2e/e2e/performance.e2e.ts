@@ -20,6 +20,9 @@ interface Counts {
   bitmapBytes: number;
   /** ImageBitmaps made since the page loaded. */
   bitmapsMade: number;
+  /** Page-sized ones of those (not thumbnails), and their bytes. */
+  pageBitmapsMade: number;
+  pageBytesMade: number;
   /** Object URLs made and not yet revoked. */
   urls: number;
   pageCanvases: number;
@@ -27,11 +30,26 @@ interface Counts {
 }
 
 /**
- * Counts live ImageBitmaps (and their bytes) and object URLs, and marks canvases once something
- * is drawn on them. Runs in the page before the app.
+ * Bitmaps at least this big are pages rendered for the main view: a page at fit-width there is
+ * about 5 MB, a thumbnail about 65 KB. (A page shown stretched from its thumbnail while its own
+ * render is under way doesn't count as drawn.)
  */
-function instrument() {
-  const counts = { bitmaps: 0, bitmapBytes: 0, bitmapsMade: 0, urls: 0 };
+const PAGE_BITMAP_BYTES = 1024 * 1024;
+
+/**
+ * Counts live ImageBitmaps (and their bytes) and object URLs, and marks a canvas `data-drawn`
+ * once a page-sized bitmap is drawn on it (any bitmap, for thumbnails). Runs in the page
+ * before the app.
+ */
+function instrument(pageBitmapBytes: number) {
+  const counts = {
+    bitmaps: 0,
+    bitmapBytes: 0,
+    bitmapsMade: 0,
+    pageBitmapsMade: 0,
+    pageBytesMade: 0,
+    urls: 0,
+  };
   (window as unknown as { __counts: typeof counts }).__counts = counts;
   const create = window.createImageBitmap.bind(window) as (
     ...args: unknown[]
@@ -42,6 +60,10 @@ function instrument() {
     counts.bitmaps++;
     counts.bitmapsMade++;
     counts.bitmapBytes += bytes;
+    if (bytes >= pageBitmapBytes) {
+      counts.pageBitmapsMade++;
+      counts.pageBytesMade += bytes;
+    }
     const close = bitmap.close.bind(bitmap);
     let closed = false;
     bitmap.close = () => {
@@ -72,7 +94,9 @@ function instrument() {
     this: CanvasRenderingContext2D,
     ...args: unknown[]
   ) {
-    this.canvas.dataset.drawn = "1";
+    const source = args[0] as { width: number; height: number };
+    const small = source.width * source.height * 4 < pageBitmapBytes;
+    if (!small || !this.canvas.closest(".pdfo-page")) this.canvas.dataset.drawn = "1";
     return (drawImage as (...a: unknown[]) => void).apply(this, args);
   };
 }
@@ -103,6 +127,18 @@ async function scrollTo(page: Page, fraction: number): Promise<void> {
   }, fraction);
 }
 
+/** Wait until every page in the main view has its own render drawn (not a placeholder). */
+async function waitForPagesDrawn(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () => {
+      const canvases = [...document.querySelectorAll<HTMLCanvasElement>(".pdfo-page canvas")];
+      return canvases.length > 0 && canvases.every((c) => c.dataset.drawn === "1");
+    },
+    null,
+    { timeout: 30_000, polling: 20 },
+  );
+}
+
 /** Made once per test process: a 2,000-page text file (1 MB). */
 let longFile: string | undefined;
 function long(): string {
@@ -112,12 +148,12 @@ function long(): string {
   return longFile;
 }
 
-// Bitmap caches (apps/web/src/viewer/renderer.ts): 96 MB of pages and 16 MB of thumbnails.
-// Allow for the two of each kept on screen whatever their size, and one render in flight.
+// Bitmap caches (apps/web/src/viewer/renderer.ts): at most 96 MB of pages and 16 MB of
+// thumbnails. Allow for a render or two that has arrived but isn't in a cache yet.
 const BITMAP_BUDGET = 128 * 1024 * 1024;
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(instrument);
+  await page.addInitScript(instrument, PAGE_BITMAP_BYTES);
 });
 
 test("a 2,000-page file opens, and only the pages shown are rendered", async ({ page }) => {
@@ -142,10 +178,11 @@ test("scrolling through a long file keeps canvases and bitmaps bounded", async (
   await start(page);
   await openFile(page, long(), 2000);
   let peak = { pageCanvases: 0, thumbCanvases: 0, bitmapBytes: 0 };
-  // 60 stops from top to bottom, each long enough for some pages and thumbnails to render.
+  // 60 stops from top to bottom, each waiting for the pages there to render, so the caches
+  // fill up whatever the machine's speed.
   for (let i = 1; i <= 60; i++) {
     await scrollTo(page, i / 60);
-    await page.waitForTimeout(50);
+    await waitForPagesDrawn(page);
     const now = await counts(page);
     peak = {
       pageCanvases: Math.max(peak.pageCanvases, now.pageCanvases),
@@ -155,7 +192,9 @@ test("scrolling through a long file keeps canvases and bitmaps bounded", async (
   }
   await waitForDrawn(page, 2000, 2000);
   const end = await counts(page);
-  expect(end.bitmapsMade, "pages and thumbnails were rendered on the way").toBeGreaterThan(60);
+  // Far more page bitmaps were made than the caches may keep, so their limits were tested.
+  expect(end.pageBitmapsMade).toBeGreaterThan(60);
+  expect(end.pageBytesMade).toBeGreaterThan(2 * BITMAP_BUDGET);
   expect(peak.pageCanvases).toBeLessThanOrEqual(6);
   expect(peak.thumbCanvases).toBeLessThanOrEqual(20);
   expect(peak.bitmapBytes).toBeLessThanOrEqual(BITMAP_BUDGET);

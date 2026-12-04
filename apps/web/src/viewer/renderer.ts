@@ -11,7 +11,9 @@ export type RenderKind = "page" | "thumb";
 
 /**
  * Memory budgets for cached bitmaps (4 bytes per pixel). A page at normal zoom is a few MB,
- * but at deep zoom one page can reach 64 MB, so limiting by count alone isn't safe. The cache
+ * but at deep zoom one page can reach 64 MB (renderScale's cap), so limiting by count alone
+ * isn't safe. The limits are real ceilings: only the bitmap just rendered, which is never over
+ * 64 MB, is kept when it alone would break one (see BitmapCache). The cache
  * only saves re-rendering pages scrolled back to (a page renders in tens of milliseconds), so
  * it's kept small: 96 MB holds about 20 pages at fit-width on a laptop screen. It was 256 MB
  * (and 48 MB of thumbnails), which scrolling through a long file filled, adding over 300 MB
@@ -35,10 +37,15 @@ export class BitmapCache {
   private readonly entries = new Map<string, CachedBitmap>();
   private bytes = 0;
 
-  /** `keep` entries are never evicted, so the pages on screen always stay drawable. */
+  /**
+   * Older entries are evicted until the total is within `limitBytes`. Only the newest `keep`
+   * entries (by default the bitmap just rendered, about to be drawn) stay over the limit, so
+   * the limit is a ceiling unless one bitmap is bigger than it. Bitmaps already drawn don't
+   * need to stay: their canvas has its own copy.
+   */
   constructor(
     private readonly limitBytes: number,
-    private readonly keep = 2,
+    private readonly keep = 1,
   ) {}
 
   get size(): number {

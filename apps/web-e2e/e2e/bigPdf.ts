@@ -21,7 +21,8 @@ function noise(length: number, seed: number): Buffer {
     x ^= x << 13;
     x ^= x >>> 17;
     x ^= x << 5;
-    out.writeInt32LE(x | 0, Math.min(i, length - 4));
+    // The last word may be cut short: write only the bytes that fit.
+    for (let b = 0; b < 4 && i + b < length; b++) out[i + b] = (x >>> (b * 8)) & 0xff;
   }
   return out;
 }
