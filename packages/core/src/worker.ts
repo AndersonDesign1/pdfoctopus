@@ -36,6 +36,51 @@ const scope = self as unknown as WorkerScope;
 
 let enginePromise: Promise<PdfEngine> | undefined;
 
+/** MuPDF's WebAssembly memory, found while it loads (see `captureMemory`). */
+let wasmMemory: WebAssembly.Memory | null = null;
+/** The memory size last reported to the client. */
+let reportedMemory = 0;
+
+/**
+ * Note MuPDF's WebAssembly memory as it's instantiated, so its size can be reported (MuPDF.js
+ * doesn't expose it). Returns a function that puts WebAssembly back as it was.
+ */
+function captureMemory(): () => void {
+  const wasm = WebAssembly;
+  const { instantiate, instantiateStreaming } = wasm;
+  const note = (instance: WebAssembly.Instance) => {
+    wasmMemory ??=
+      Object.values(instance.exports).find(
+        (value): value is WebAssembly.Memory => value instanceof WebAssembly.Memory,
+      ) ?? null;
+  };
+  wasm.instantiateStreaming = async (...args: Parameters<typeof instantiateStreaming>) => {
+    const result = await instantiateStreaming.apply(wasm, args);
+    note(result.instance);
+    return result;
+  };
+  // MuPDF falls back to this when streaming fails. With a module it gives an instance; with
+  // bytes, a module and an instance.
+  wasm.instantiate = (async (...args: Parameters<typeof instantiate>) => {
+    const result: unknown = await instantiate.apply(wasm, args);
+    const source = result as Partial<WebAssembly.WebAssemblyInstantiatedSource>;
+    note(source.instance ?? (result as WebAssembly.Instance));
+    return result;
+  }) as typeof instantiate;
+  return () => {
+    wasm.instantiate = instantiate;
+    wasm.instantiateStreaming = instantiateStreaming;
+  };
+}
+
+/** Tell the client when MuPDF's memory has grown (it never shrinks). */
+function reportMemory(): void {
+  const bytes = wasmMemory?.buffer.byteLength ?? 0;
+  if (bytes <= reportedMemory) return;
+  reportedMemory = bytes;
+  scope.postMessage({ event: "memory", bytes }, []);
+}
+
 /**
  * Load MuPDF once. A failed load is reported as fatal: the browser caches a module whose
  * top-level code failed, so retrying inside this worker would fail again. The client
@@ -47,6 +92,7 @@ function getEngine(): Promise<PdfEngine> {
     const report = (progress: LoadProgress) =>
       scope.postMessage({ event: "load-progress", progress }, []);
     scope.fetch = withWasmProgress(originalFetch.bind(scope), report, WASM_SIZE);
+    const restoreWasm = captureMemory();
     try {
       const { onEngineTrouble, PdfEngine } = await import("./engine");
       onEngineTrouble(() => scope.postMessage({ event: "troubled" }, []));
@@ -56,6 +102,7 @@ function getEngine(): Promise<PdfEngine> {
       throw new EngineLoadError(`The PDF engine could not be loaded: ${reason}`);
     } finally {
       scope.fetch = originalFetch;
+      restoreWasm();
     }
   })();
   return enginePromise;
@@ -224,8 +271,11 @@ scope.onmessage = (event) => {
   queue = queue.then(async () => {
     try {
       const res = await handle(req);
+      // Before the answer, so the client knows the size by the time the request resolves.
+      reportMemory();
       scope.postMessage(res, transferables(res));
     } catch (err) {
+      reportMemory();
       const error = errorMessage(err);
       scope.postMessage({ id: req.id, ok: false, code: errorCode(err), error }, []);
     }

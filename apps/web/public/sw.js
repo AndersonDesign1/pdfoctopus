@@ -59,7 +59,10 @@ self.addEventListener("install", (event) => {
             }
             // A failed download fails the install: the browser keeps the current version
             // and tries again later, rather than activating one that can't work offline.
-            const response = await fetch(path, { cache: "no-cache" });
+            // Hashed files may come from the browser's HTTP cache: on a first visit the page
+            // has just downloaded most of them (MuPDF's .wasm included), and they never change.
+            const hashed = path.startsWith("/assets/");
+            const response = await fetch(path, { cache: hashed ? "default" : "no-cache" });
             if (!response.ok) throw new Error(`Could not download ${path}: ${response.status}`);
             // With single-page-app fallback, a missing file comes back as the HTML page with
             // status 200. Never store that under an asset's name.

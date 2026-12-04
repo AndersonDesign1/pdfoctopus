@@ -70,6 +70,7 @@ import {
   writeToDestination,
 } from "./saveFile";
 import { SecurityDialog } from "./security/SecurityDialog";
+import { registerServiceWorker } from "./serviceWorker";
 import type { CertificateChoice } from "./sign/CertificatePanel";
 import { signatureBoxLines, signingTimeText } from "./sign/certificate";
 import { clampRect, formatToday, initialRect, type PageRect, placementKey } from "./sign/ink";
@@ -495,8 +496,15 @@ export function App() {
     client.current = pdf;
     setEngine({ status: "loading", progress: null });
     pdf.init().then(
-      () => client.current === pdf && setEngine({ status: "ready" }),
-      (err) => client.current === pdf && setEngine({ status: "failed", message: messageOf(err) }),
+      () => {
+        if (client.current === pdf) setEngine({ status: "ready" });
+        // Only now, so caching the app doesn't compete with the engine's download.
+        registerServiceWorker();
+      },
+      (err) => {
+        if (client.current === pdf) setEngine({ status: "failed", message: messageOf(err) });
+        registerServiceWorker();
+      },
     );
     return pdf;
   }, [replaceDoc, setAlert]);
@@ -513,7 +521,10 @@ export function App() {
    */
   function getClient(forNewFile = false): PdfWorkerClient {
     const current = client.current;
-    if (current && !current.crashed && !(forNewFile && current.troubled)) return current;
+    // A worker that has held a large file is replaced too, to give back its memory (MuPDF's
+    // never shrinks).
+    const replace = forNewFile && (current?.troubled || current?.bloated);
+    if (current && !current.crashed && !replace) return current;
     return startEngine();
   }
 
