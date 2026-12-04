@@ -98,19 +98,22 @@ export function supervise(options: SuperviseOptions): Promise<number> {
         finish(current);
       }
     });
+    // A thread that throws can have its "error" event arrive before the messages it posted
+    // just before, so nothing is decided until "exit", which comes after them.
+    let died: Error | undefined;
     thread.on("error", (err) => {
-      if (finished) return;
-      if (!started) {
-        finished = true;
-        clearTimeout(timer);
-        options.onBroken(err);
-        done(current);
-        return;
-      }
-      fail("crash", `the thread died: ${err.message}`);
+      died ??= err;
     });
     thread.on("exit", () => {
-      if (!finished) fail("crash", "the thread exited");
+      if (finished) return;
+      if (died && !started) {
+        finished = true;
+        clearTimeout(timer);
+        done(current);
+        options.onBroken(died);
+        return;
+      }
+      fail("crash", died ? `the thread died: ${died.message}` : "the thread exited");
     });
   });
 }
