@@ -34,7 +34,7 @@ describe("loadPart", () => {
     );
     const online = await loadPart("The signing tools", fail, () => false).catch((e) => e);
     expect(online.message).toBe(
-      "The signing tools couldn't be downloaded. Check your connection and try again.",
+      "The signing tools couldn't be loaded. Check your connection and try again, or reload the page.",
     );
     expect(online.cause).toBe(failure);
   });

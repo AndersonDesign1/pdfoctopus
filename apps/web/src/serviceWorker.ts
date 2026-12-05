@@ -32,16 +32,19 @@ export function onUpdateReady(listener: () => void): () => void {
 
 /** Watch a registration for a new version that finishes installing. */
 function watch(registration: ServiceWorkerRegistration): void {
-  const sw = navigator.serviceWorker;
-  // A worker that's installed while another controls this page is a new version, waiting.
-  // (With no controller, it's the first install, which takes over by itself.)
-  if (registration.waiting && sw.controller) announceUpdate();
-  registration.addEventListener("updatefound", () => {
-    const installing = registration.installing;
-    installing?.addEventListener("statechange", () => {
-      if (installing.state === "installed" && sw.controller) announceUpdate();
+  // A worker that's installed while another version is active is a new version, waiting.
+  // (With none active, it's the first install, which takes over by itself.) Not the page's
+  // controller: after a hard reload the page has none, but an update still waits.
+  const follow = (worker: ServiceWorker | null) => {
+    worker?.addEventListener("statechange", () => {
+      if (worker.state === "installed" && registration.active) announceUpdate();
     });
-  });
+  };
+  if (registration.waiting && registration.active) announceUpdate();
+  // One already installing (register() normally resolves only after it has finished, but
+  // to be safe), and later ones.
+  follow(registration.installing);
+  registration.addEventListener("updatefound", () => follow(registration.installing));
   // Browsers only look for a new version when a page loads (or about once a day), and a PDF
   // can stay open for hours. Look now and then, and when the connection comes back.
   const check = () => {

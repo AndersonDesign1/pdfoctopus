@@ -3,12 +3,13 @@
 // A small static server for the offline tests, serving a build the way the live site does
 // (Cloudflare Workers static assets, wrangler.jsonc): the headers in its `_headers` file, and
 // single-page-app fallback, so any path that isn't a file gets index.html with status 200.
-// A test can switch it to another build (a new deploy), make paths fail or hang, and stop it.
+// A test can switch it to another build (a new deploy), make paths fail or hang, take the
+// network down, and stop it.
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { Socket } from "node:net";
-import { extname, join, normalize } from "node:path";
+import { extname, join, normalize, sep } from "node:path";
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -23,7 +24,7 @@ const TYPES: Record<string, string> = {
   ".svg": "image/svg+xml",
 };
 
-/** What a path does instead of being served normally. */
+/** What a path does instead of being served normally: fail with a 500, or never answer. */
 export type Fault = "error" | "hang";
 
 export interface TestServer {
@@ -31,8 +32,10 @@ export interface TestServer {
   url: string;
   /** Serve another build from now on (a new deploy). */
   setRoot(root: string): void;
-  /** Make a path (e.g. "/") fail with a 500 or never answer; undefined serves it again. */
+  /** Give a path (e.g. "/") a fault; undefined serves it normally again. */
   setFault(path: string, fault: Fault | undefined): void;
+  /** Drop every connection without an answer, as when the network is down. */
+  setDown(down: boolean): void;
   stop(): Promise<void>;
 }
 
@@ -61,18 +64,26 @@ function matches(pattern: string, path: string): boolean {
 
 export async function serve(initialRoot: string): Promise<TestServer> {
   let root = initialRoot;
+  let down = false;
   const faults = new Map<string, Fault>();
   const sockets = new Set<Socket>();
   const server: Server = createServer((req, res) => {
+    if (down) {
+      req.socket.destroy();
+      return;
+    }
     const path = decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname);
     const fault = faults.get(path);
     if (fault === "hang") return;
     if (fault === "error") {
-      res.writeHead(500, { "Content-Type": "text/plain" }).end("Server error");
+      // Like a real server's error page: HTML.
+      res
+        .writeHead(500, { "Content-Type": "text/html; charset=utf-8" })
+        .end("<!doctype html><h1>Server error</h1>");
       return;
     }
     let file = normalize(join(root, path));
-    const isFile = file.startsWith(root) && existsSync(file) && statSync(file).isFile();
+    const isFile = file.startsWith(root + sep) && existsSync(file) && statSync(file).isFile();
     const hidden = path === "/_headers";
     if (!isFile || hidden) file = join(root, "index.html");
     const headers: Record<string, string> = {
@@ -100,6 +111,10 @@ export async function serve(initialRoot: string): Promise<TestServer> {
     setFault(path, fault) {
       if (fault) faults.set(path, fault);
       else faults.delete(path);
+    },
+    setDown(next) {
+      down = next;
+      if (down) for (const socket of sockets) socket.destroy();
     },
     stop() {
       for (const socket of sockets) socket.destroy();

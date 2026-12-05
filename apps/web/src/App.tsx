@@ -1786,13 +1786,19 @@ export function App() {
   useEffect(() => onUpdateReady(() => setUpdateReady(true)), []);
 
   function updateNow() {
-    // Reloading drops the open document. The new version also takes over every tab at once
-    // (when this is the only one), which must not happen while the user could still cancel.
-    if (unsaved || workingRef.current) {
+    // Reloading drops the open document and whatever is half done. The new version may also
+    // take over at once, so this can't wait for the browser's "Leave the page?" question,
+    // which the user could answer with Cancel.
+    if (unsaved) {
       setStatus("Save your changes first: reloading now would lose them.");
-      return;
+    } else if (drafting || textDraft !== null || pending !== undefined) {
+      // A note or text box being typed, a line of text being edited, a stamp being placed.
+      setStatus("Finish or cancel what you're adding first: reloading now would lose it.");
+    } else if (workingRef.current || busy) {
+      setStatus("Wait for the current task to finish, then reload.");
+    } else {
+      void reloadToUpdate();
     }
-    void reloadToUpdate();
   }
 
   // Desktop: open the PDF the app was launched with ("Open with", double-click), once.

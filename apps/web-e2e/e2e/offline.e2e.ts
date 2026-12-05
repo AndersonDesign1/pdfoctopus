@@ -41,45 +41,68 @@ function signingChunk(dir: string): string {
 }
 
 /**
- * A copy of the build as a new deploy would be: another service worker version, a page that
- * says which build it is, and, with `withoutSigning`, without the old signing chunk (as if the
- * new deploy had renamed it), so only a cached copy can serve it to a tab still running the
- * old version.
+ * A copy of the build as a new deploy would be: another service worker version and a page that
+ * says which build it is.
+ * - `renameSigning`: the signing chunk gets a new name, as a real deploy that changed it would
+ *   give it, and so does every file that refers to it (and every file referring to those),
+ *   with their contents, the page and the service worker's list rewritten. The old name is
+ *   then gone from the server, and the new one is only on the server and in the new version's
+ *   cache.
+ * - `withMissingFile`: a new file listed in the service worker but missing from the server,
+ *   which then falls back to the page.
  */
 function newDeploy({
-  withoutSigning = false,
+  renameSigning = false,
   withMissingFile = false,
 }: {
-  withoutSigning?: boolean;
+  renameSigning?: boolean;
   withMissingFile?: boolean;
 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "pdfoctopus-deploy-"));
   cpSync(DIST, dir, { recursive: true });
+  const assets = join(dir, "assets");
   const swPath = join(dir, "sw.js");
+  const indexPath = join(dir, "index.html");
   const version = `${versionOf(DIST)}-next`;
   let sw = readFileSync(swPath, "utf8").replace(
     /const VERSION = "[^"]+"/,
     `const VERSION = "${version}"`,
   );
-  if (withoutSigning) {
-    const listed = `,"/assets/${signingChunk(dir)}"`;
-    if (!sw.includes(listed)) throw new Error(`sw.js doesn't list ${listed}`);
-    sw = sw.replace(listed, "");
-    rmSync(join(dir, "assets", signingChunk(dir)));
+  let index = readFileSync(indexPath, "utf8").replace(
+    "</head>",
+    '<meta name="test-build" content="next" /></head>',
+  );
+  const renamed = new Map<string, string>();
+  if (renameSigning) {
+    const nextName = (name: string) => name.replace(/\.js$/, "-next.js");
+    renamed.set(signingChunk(dir), nextName(signingChunk(dir)));
+    // A file whose content changes gets a new name too, until nothing else refers to one.
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const name of readdirSync(assets)) {
+        if (!name.endsWith(".js") || renamed.has(name)) continue;
+        const text = readFileSync(join(assets, name), "utf8");
+        if ([...renamed.keys()].some((old) => text.includes(old))) {
+          renamed.set(name, nextName(name));
+          grew = true;
+        }
+      }
+    }
+    const rewrite = (text: string) => {
+      for (const [old, now] of renamed) text = text.replaceAll(old, now);
+      return text;
+    };
+    for (const [old, now] of renamed) {
+      writeFileSync(join(assets, now), rewrite(readFileSync(join(assets, old), "utf8")));
+      rmSync(join(assets, old));
+    }
+    sw = rewrite(sw);
+    index = rewrite(index);
   }
-  // A new file listed in the service worker but missing from the server, which then falls
-  // back to the page.
   if (withMissingFile) sw = sw.replace('"/assets/', '"/assets/new-but-missing.js","/assets/');
   writeFileSync(swPath, sw);
-  const index = join(dir, "index.html");
-  writeFileSync(
-    index,
-    readFileSync(index, "utf8").replace(
-      "</head>",
-      '<meta name="test-build" content="next" /></head>',
-    ),
-  );
-  return { dir, version };
+  writeFileSync(indexPath, index);
+  return { dir, version, renamed };
 }
 
 /** Wait until the service worker has cached the app and controls the page. */
@@ -127,6 +150,10 @@ test("after one visit the app works offline: engine, opening, editing, saving, s
   await useDownloads(context);
   await start(page, server.url);
   await waitForServiceWorker(page);
+  // With nothing to say, the status bar (and the update notice in it) takes no room.
+  expect(await page.locator(".notices").evaluate((el) => el.getBoundingClientRect().height)).toBe(
+    0,
+  );
 
   // Offline as far as the page knows, and the server really gone.
   await context.setOffline(true);
@@ -182,14 +209,12 @@ test("a new deploy waits, is announced, keeps open tabs working, then takes over
   const oldCache = `pdfoctopus-${versionOf(DIST)}`;
   expect(await cacheNames(a)).toEqual([oldCache]);
 
-  // Unsaved work in tab A.
   await openFixture(a, "generated/annotated-contract.pdf");
-  await a.getByRole("button", { name: "Rotate right" }).click();
-  await expect(a.getByRole("status")).toHaveText("Rotated 1 page.");
 
   // Deploy a new version; its signing chunk has a new name, so the old one is gone.
-  const next = newDeploy({ withoutSigning: true });
+  const next = newDeploy({ renameSigning: true });
   cleanup.push(next.dir);
+  expect(next.renamed.size).toBeGreaterThan(1); // the chunk and the page script, at least
   server.setRoot(next.dir);
   await checkForUpdate(a);
   await expect(a.getByText(UPDATE_NOTICE)).toBeVisible();
@@ -198,14 +223,31 @@ test("a new deploy waits, is announced, keeps open tabs working, then takes over
   const found = serious(await audit(a, "update notice"));
   expect(found, report(found)).toEqual([]);
   expect((await cacheNames(a)).sort()).toEqual([oldCache, `pdfoctopus-${next.version}`].sort());
+  await a.evaluate(() => {
+    (window as { notReloaded?: boolean }).notReloaded = true;
+  });
+
+  // A note still being typed isn't in the document yet, so nothing is "unsaved", but "Reload
+  // now" mustn't lose it either.
+  await a.getByRole("button", { name: "Note", exact: true }).click();
+  await a.getByRole("button", { name: "Add a note to page 1" }).focus();
+  await a.keyboard.press("Enter");
+  const noteText = a.getByRole("textbox", { name: "Note text" });
+  await noteText.fill("Not added yet");
+  await a.getByRole("button", { name: "Reload now" }).click();
+  await expect(a.getByRole("status")).toHaveText(
+    "Finish or cancel what you're adding first: reloading now would lose it.",
+  );
+  await expect(noteText).toHaveValue("Not added yet");
+  expect(await a.evaluate(() => (window as { notReloaded?: boolean }).notReloaded)).toBe(true);
+  await noteText.press("Escape"); // Cancel the note,
+  await a.keyboard.press("Escape"); // and put the tool down.
+  await expect(noteText).toHaveCount(0);
 
   // Tab A keeps working on the old version: editing, and loading code it hadn't loaded yet
   // (the signing code, no longer on the server) from the old version's cache.
   await a.getByRole("button", { name: "Rotate right" }).click();
   await expect(a.getByRole("status")).toHaveText("Rotated 1 page.");
-  await a.evaluate(() => {
-    (window as { notReloaded?: boolean }).notReloaded = true;
-  });
   // With unsaved changes, "Reload now" doesn't reload.
   await a.getByRole("button", { name: "Reload now" }).click();
   await expect(a.getByRole("status")).toHaveText(
@@ -228,6 +270,16 @@ test("a new deploy waits, is announced, keeps open tabs working, then takes over
   await engineReady(b);
   await expect(b.getByText(UPDATE_NOTICE)).toBeVisible();
   expect(await cacheNames(b)).toContain(oldCache);
+  // Tab B runs the new page under the old service worker. With the network down, the new
+  // page's signing chunk (a name only the new version has) comes from the waiting version's
+  // cache. (Not from the browser's HTTP cache, where the new version's install left it:
+  // that's cleared first, as the browser may do at any time.)
+  await (await context.newCDPSession(b)).send("Network.clearBrowserCache");
+  server.setDown(true);
+  await openFixture(b, "public-domain/gpo-public-law-118-1-signed.pdf");
+  await expect(b.locator(".sig-banner-text")).not.toContainText("Checking", { timeout: 30_000 });
+  await expect(b.locator(".sig-banner-text")).not.toContainText("couldn't be");
+  server.setDown(false);
   // Tab A still has its document and the old version's files.
   const signedFile = a.locator('input[type="file"][accept*="pdf"]').first();
   a.once("dialog", (dialog) => dialog.accept()); // "Discard unsaved changes?"
@@ -261,25 +313,30 @@ test("missing and failing files are never cached as the HTML page", async ({ pag
   await waitForServiceWorker(page);
   const version = versionOf(DIST);
 
-  // A missing built file: the server falls back to the page (200, HTML). The service worker
-  // answers 404 instead and keeps nothing.
+  // A missing file: the server falls back to the page (200, HTML). The service worker answers
+  // 404 instead and keeps nothing, for built files and the others (icons, the manifest). A
+  // failing one keeps its own status (the server's error page is HTML too).
   server.setFault("/assets/failing-x.js", "error");
   const results = await page.evaluate(async () => {
     const missing = await fetch("/assets/missing-x.js");
+    const missingIcon = await fetch("/missing-icon.png");
     const failing = await fetch("/assets/failing-x.js");
     return {
       missing: [missing.status, missing.headers.get("content-type")],
+      missingIcon: missingIcon.status,
       failing: failing.status,
       cached: [
         !!(await caches.match("/assets/missing-x.js")),
+        !!(await caches.match("/missing-icon.png")),
         !!(await caches.match("/assets/failing-x.js")),
       ],
     };
   });
   expect(results).toEqual({
     missing: [404, "text/plain; charset=utf-8"],
+    missingIcon: 404,
     failing: 500,
-    cached: [false, false],
+    cached: [false, false, false],
   });
 
   // A new deploy with a file missing fails to install: the running version is kept, and

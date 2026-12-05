@@ -1034,7 +1034,7 @@ on the live site (HTTP/2 and 3) prefetches go last.
 
 **Still open (needs a person):** the "Phase 7: offline" checks in [TESTING.md](./TESTING.md):
 Firefox, Safari, an iPhone and an Android phone, a really bad connection, and an update on the
-live site. **For the repo owner:** the app can be installed (a web app manifest), using the
+live site. Tick the Web release box once they pass. **For the repo owner:** the app can be installed (a web app manifest), using the
 desktop app's existing icon at 512 and 256 px. There's no 192 px or "maskable" icon (one with
 room around the logo, which Android crops into a circle or squircle), so on Android the icon
 may show small on a white background. That needs a design decision, not code.
@@ -1047,33 +1047,43 @@ already there; this pass proved it in CI and filled the gaps.
   - A missing built file (`/assets/…`) comes back from the live site as the HTML page with
     status 200 (single-page-app fallback). Installing already refused that, but at run time it
     was cached under the file's name and served from then on. Now it's answered with a 404 and
-    never cached; nothing but the page is ever cached as HTML.
+    never cached, and so is a missing icon or manifest; nothing but the page is ever cached as
+    HTML, and an HTML copy an earlier version stored is skipped. A server error keeps its
+    status.
   - The page is network first, and waited for the network however long it took: on a
     connection that hardly answers, the app didn't open. It now uses the saved copy after 4 s,
     or straight away when the server answers with an error.
   - A tab reloaded while a new version waits gets the new page (network first) from the old
     service worker, whose cache doesn't have the new files it loads later (such as the signing
-    code). It now also looks in the waiting version's cache, which has them all.
+    code). It now also looks in the waiting version's cache, which has them all (for icons
+    and the manifest too, when offline).
 - **Updates** (`apps/web/src/serviceWorker.ts`): an open tab checks for a new version hourly
   and when the connection comes back. When one has installed and waits, the status bar says
   "A new version of PDFoctopus is ready. Reload the page to update." in a polite live region
   of its own (announced once, without interrupting; checked by axe), with a **Reload now**
-  button. Nothing reloads by itself. With unsaved changes (or while saving) the button only
-  says "Save your changes first". Otherwise, if this is the only PDFoctopus tab, the new version
-  takes over (`skipWaiting`, asked for by a message; the service worker counts the tabs itself)
-  and the page reloads; with other tabs open it only reloads, and the new version takes over
-  once they're closed, so they keep the files they need.
+  button. Nothing reloads by itself. The button refuses, saying why, while anything would be
+  lost: unsaved changes (or a form answer being typed), a note or text box being typed, a line
+  of text being edited, a stamp or signature being placed, or a task still running. (Dialogs
+  are modal, so it can't be pressed while one is open.) Otherwise, if this is the only
+  PDFoctopus tab, the new version takes over (`skipWaiting`, asked for by a message; the
+  service worker counts the tabs itself) and the page reloads; with other tabs open it only
+  reloads, and the new version takes over once they're closed, so they keep the files they
+  need. If a window opens just as the new version takes over, the old version's cache is kept
+  (and still served) until only one window is left. An update is noticed whether or not the
+  page has a controller (after a hard reload it has none).
 - **What needs the network, and what it says offline** (`apps/web/src/offline.ts`):
   - The PDF engine, on a first visit that goes offline before it has loaded: "You're offline,
     and the PDF engine hasn't been saved on this device yet. Connect to the internet and try
     again. After one visit online, PDFoctopus works offline." (It follows the connection, so it
     is right even when the browser notices a moment after the download fails.)
   - The signing code, loaded when first needed: "The signing tools couldn't be loaded: you're
-    offline, and they haven't been saved on this device yet." (or "couldn't be downloaded" when
-    online), instead of the browser's "Failed to fetch dynamically imported module".
-  - Trusted timestamps (desktop app only) ask a timestamp server. Offline, the app says
-    "DigiCert's timestamp server couldn't be reached (this device is offline)" straight away
-    instead of after the 30 s timeout, and asks whether to sign without one, as before.
+    offline, and they haven't been saved on this device yet." (online: "…couldn't be loaded.
+    Check your connection and try again, or reload the page.", which also covers a file gone
+    after an update), instead of the browser's "Failed to fetch dynamically imported module".
+  - Trusted timestamps (desktop app only) ask a timestamp server. The request is always tried
+    (the webview's idea of being offline isn't the native side's); if it fails while the device
+    seems offline, the app says "DigiCert's timestamp server couldn't be reached (this device
+    is offline)" and asks whether to sign without one, as before.
   - Nothing else uses the network: fonts are bundled, nothing comes from a CDN, signatures are
     checked without revocation (OCSP/CRL) lookups, and the Office conversion server
     (`services/convert`, Phase 4) isn't built yet. When it is, it must say clearly that it
@@ -1081,22 +1091,27 @@ already there; this pass proved it in CI and filled the gaps.
 - **Installable:** `apps/web/public/manifest.webmanifest` (name, colours, icons; see above).
 - **In CI** (`apps/web-e2e/e2e/offline.e2e.ts`, the `web` job, about 15 s): a small server
   (`server.ts`) serves the build like the live site (its `_headers`, single-page-app fallback)
-  and can be stopped, switched to another build or made to fail. The tests wait on the service
-  worker's own states, never on time. (1) After one visit, offline (`setOffline` and the server
-  stopped) a reload loads the app and the engine, opens a PDF, rotates a page, saves it (the
-  saved file starts with the original bytes: still incremental) and checks a signed file's
-  signatures. (2) A first visit that loses the connection says so. (3) A new deploy (another
-  version, its signing chunk renamed): the tab is told, axe finds nothing, the old tab keeps
-  editing and loads the old signing code from its cache, "Reload now" refuses with unsaved
-  changes, a second tab gets the new page, and once it's the only tab "Reload now" lets the new
-  version take over and the old cache is deleted. (4) A missing asset gets a 404 and a failing
-  one isn't cached; a deploy listing a file the server doesn't have fails to install and leaves
-  the running version alone; a page request that fails or never answers gets the saved copy.
-  The other browser tests still block the service worker.
+  and can be stopped, switched to another build, made to fail or have its network dropped. The
+  tests wait on the service worker's own states, never on time. (1) After one visit, offline
+  (`setOffline` and the server stopped) a reload loads the app and the engine, opens a PDF,
+  rotates a page, saves it (the saved file starts with the original bytes: still incremental)
+  and checks a signed file's signatures; the empty status bar takes no room. (2) A first visit
+  that loses the connection says so. (3) A new deploy in which the signing chunk, and every
+  file that refers to it, has a new name, as a real deploy gives them: the tab is told, axe
+  finds nothing, "Reload now" refuses while a note is being typed (the note is kept) and with
+  unsaved changes, the old tab keeps editing and loads the old signing code (gone from the
+  server) from its cache, a second tab gets the new page and, with the network down, loads the
+  new signing code from the waiting version's cache, and once it's the only tab "Reload now"
+  lets the new version take over and the old cache is deleted. (4) A missing asset or icon gets
+  a 404 and a failing one keeps its 500, none cached; a deploy listing a file the server
+  doesn't have fails to install and leaves the running version alone; a page request that
+  fails or never answers gets the saved copy. The other browser tests still block the service
+  worker.
 - **Not covered:** Firefox, Safari and phones (TESTING.md). Saved files can be deleted by the
   browser when storage runs short (Safari also after weeks without a visit); the app then needs
   one visit online again. The app doesn't ask for persistent storage, nor show whether it's
-  ready to work offline.
+  ready to work offline. Keeping the old cache when a window opens just as "Reload now" takes
+  over is a race CI can't set up reliably, so it isn't tested.
 
 ### Where things are
 
@@ -1462,8 +1477,8 @@ already there; this pass proved it in CI and filled the gaps.
 - [x] First successful deploy of the web app from `main`
 - [x] Live at `pdfoctopus.josanderson25.workers.dev` (temporary address)
 - [ ] Point the chosen domain at it once registered
-- [x] Offline support (service worker) (2026-12-05, Next up #25; hand checks on other browsers
-      and phones are in TESTING.md)
+- [ ] Offline support (service worker): the automated pass is done (2026-12-05, Next up #25);
+      the hand checks in TESTING.md (other browsers, phones, a live deploy) are still open
 
 ### Docs & site
 

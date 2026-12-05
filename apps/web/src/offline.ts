@@ -37,7 +37,9 @@ export async function loadPart<T>(
     const message = offline()
       ? `${what} couldn't be loaded: you're offline, and they haven't been saved on this ` +
         "device yet. Connect to the internet and try again."
-      : `${what} couldn't be downloaded. Check your connection and try again.`;
+      : // Online it may still be the network, or PDFoctopus was updated since the page was
+        // loaded (the old files are gone), or the file is damaged: reloading fixes the last two.
+        `${what} couldn't be loaded. Check your connection and try again, or reload the page.`;
     throw new Error(message, { cause: err });
   }
 }
