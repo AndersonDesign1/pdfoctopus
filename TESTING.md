@@ -654,10 +654,10 @@ CI checks in Chromium, against a server that serves the build like the live site
 signatures), a new deploy waiting, being announced and taking over, and broken or missing files
 never cached as the page. It can't check other browsers, real devices or real bad connections.
 Use the live site. Visit it once online, wait for the loading bar to go, then make sure the app
-has been saved before going offline: reload it once online (only a reload is served by the
-service worker), or in a desktop browser's developer tools (Application → Service workers in
-Chrome or Edge, about:serviceworkers in Firefox, Develop → Service Workers in Safari) check that
-`sw.js` is "activated and running".
+has been saved before going offline: in a desktop browser's developer tools (Application →
+Service workers in Chrome or Edge, about:serviceworkers in Firefox, Develop → Service Workers in
+Safari) check that `sw.js` is "activated and running". On a phone, wait a few seconds after the
+loading bar goes, then reload once while still online.
 
 - [ ] Firefox and Safari (macOS): after one visit, turn the network off (Wi-Fi off, not only
       the browser's offline mode), reload: the app and engine load; open, edit and save a PDF

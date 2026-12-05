@@ -70,9 +70,9 @@ self.addEventListener("install", (event) => {
             const response = await fetch(path, { cache: hashed ? "default" : "no-cache" });
             if (!response.ok) throw new Error(`Could not download ${path}: ${response.status}`);
             // With single-page-app fallback, a missing file comes back as the HTML page with
-            // status 200. Never store that under an asset's name.
+            // status 200. Never store that under any name but the page's ("/").
             const type = response.headers.get("content-type") ?? "";
-            if (path.startsWith("/assets/") && type.includes("text/html")) {
+            if (path !== "/" && type.includes("text/html")) {
               throw new Error(`Could not download ${path}: got an HTML page instead`);
             }
             // Storage being full is not a reason to fail: the app still works online.

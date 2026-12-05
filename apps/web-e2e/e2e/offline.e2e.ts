@@ -48,15 +48,15 @@ function signingChunk(dir: string): string {
  *   with their contents, the page and the service worker's list rewritten. The old name is
  *   then gone from the server, and the new one is only on the server and in the new version's
  *   cache.
- * - `withMissingFile`: a new file listed in the service worker but missing from the server,
- *   which then falls back to the page.
+ * - `missingFile`: a new file (a path) listed in the service worker but missing from the
+ *   server, which then falls back to the page.
  */
 function newDeploy({
   renameSigning = false,
-  withMissingFile = false,
+  missingFile,
 }: {
   renameSigning?: boolean;
-  withMissingFile?: boolean;
+  missingFile?: string;
 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "pdfoctopus-deploy-"));
   cpSync(DIST, dir, { recursive: true });
@@ -99,7 +99,7 @@ function newDeploy({
     sw = rewrite(sw);
     index = rewrite(index);
   }
-  if (withMissingFile) sw = sw.replace('"/assets/', '"/assets/new-but-missing.js","/assets/');
+  if (missingFile) sw = sw.replace('"/assets/', `"${missingFile}","/assets/`);
   writeFileSync(swPath, sw);
   writeFileSync(indexPath, index);
   return { dir, version, renamed };
@@ -340,29 +340,32 @@ test("missing and failing files are never cached as the HTML page", async ({ pag
   });
 
   // A new deploy with a file missing fails to install: the running version is kept, and
-  // nothing of the new one (no HTML in place of the file) is left behind.
-  const next = newDeploy({ withMissingFile: true });
-  cleanup.push(next.dir);
-  server.setRoot(next.dir);
-  const state = await page.evaluate(async () => {
-    const registration = await navigator.serviceWorker.getRegistration();
-    if (!registration) throw new Error("No service worker");
-    const found = new Promise<ServiceWorker>((resolve) => {
-      registration.addEventListener("updatefound", () => {
-        if (registration.installing) resolve(registration.installing);
+  // nothing of the new one (no HTML in place of the file) is left behind. That holds for a
+  // hashed file and for a top-level one like an icon.
+  for (const missingFile of ["/assets/new-but-missing.js", "/new-but-missing-icon.png"]) {
+    const next = newDeploy({ missingFile });
+    cleanup.push(next.dir);
+    server.setRoot(next.dir);
+    const state = await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (!registration) throw new Error("No service worker");
+      const found = new Promise<ServiceWorker>((resolve) => {
+        registration.addEventListener("updatefound", () => {
+          if (registration.installing) resolve(registration.installing);
+        });
       });
+      await registration.update().catch(() => {});
+      const installing = await found;
+      // Installed (waiting) or failed (redundant), whichever it comes to.
+      const outcome = await new Promise<string>((resolve) => {
+        const settled = () => installing.state === "installed" || installing.state === "redundant";
+        if (settled()) resolve(installing.state);
+        installing.addEventListener("statechange", () => settled() && resolve(installing.state));
+      });
+      return { outcome, waiting: registration.waiting, keys: await caches.keys() };
     });
-    await registration.update().catch(() => {});
-    const installing = await found;
-    // Installed (waiting) or failed (redundant), whichever it comes to.
-    const outcome = await new Promise<string>((resolve) => {
-      const settled = () => installing.state === "installed" || installing.state === "redundant";
-      if (settled()) resolve(installing.state);
-      installing.addEventListener("statechange", () => settled() && resolve(installing.state));
-    });
-    return { outcome, waiting: registration.waiting, keys: await caches.keys() };
-  });
-  expect(state).toEqual({ outcome: "redundant", waiting: null, keys: [`pdfoctopus-${version}`] });
+    expect(state).toEqual({ outcome: "redundant", waiting: null, keys: [`pdfoctopus-${version}`] });
+  }
   await expect(page.getByText(UPDATE_NOTICE)).toHaveCount(0);
 
   // A page request that fails or never answers gets the cached copy.
