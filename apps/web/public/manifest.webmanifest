@@ -1,0 +1,16 @@
+{
+  "name": "PDFoctopus",
+  "short_name": "PDFoctopus",
+  "description": "PDFoctopus: eight arms, every PDF job.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#eceef4",
+  "theme_color": "#6b3cf5",
+  "icons": [
+    { "src": "/favicon.png", "sizes": "128x128", "type": "image/png" },
+    { "src": "/icon-256.png", "sizes": "256x256", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

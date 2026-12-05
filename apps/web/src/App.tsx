@@ -61,6 +61,7 @@ import { FieldDrawLayer, FieldEditLayer } from "./form/BuildLayers";
 import { FIELD_KIND_NAMES, FieldDialog, type FieldProperties } from "./form/FieldDialog";
 import { FlattenDialog } from "./form/FlattenDialog";
 import { FormLayer } from "./form/FormLayer";
+import { engineLoadMessage, isOffline, loadSigning } from "./offline";
 import {
   chooseDestination,
   chooseFolder,
@@ -70,7 +71,7 @@ import {
   writeToDestination,
 } from "./saveFile";
 import { SecurityDialog } from "./security/SecurityDialog";
-import { registerServiceWorker } from "./serviceWorker";
+import { onUpdateReady, registerServiceWorker, reloadToUpdate } from "./serviceWorker";
 import type { CertificateChoice } from "./sign/CertificatePanel";
 import { signatureBoxLines, signingTimeText } from "./sign/certificate";
 import { clampRect, formatToday, initialRect, type PageRect, placementKey } from "./sign/ink";
@@ -274,6 +275,18 @@ export function App() {
   const searchInput = useRef<HTMLInputElement>(null);
 
   const [engine, setEngine] = useState<EngineState>({ status: "loading", progress: null });
+  // Whether the device is offline, kept up to date: a load that failed for that reason is
+  // explained as such, even when the browser notices the connection is gone a moment later.
+  const [offline, setOffline] = useState(isOffline);
+  useEffect(() => {
+    const update = () => setOffline(isOffline());
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
   const [doc, setDoc] = useState<OpenDocument>();
   /** The latest document, for code that runs after an await. */
   const docRef = useRef(doc);
@@ -536,7 +549,7 @@ export function App() {
       );
       startEngine();
     } else if (err instanceof EngineLoadError) {
-      setAlert("The PDF engine could not be loaded. Check your connection and try again.");
+      setAlert(engineLoadMessage());
     } else {
       setAlert(`Could not ${action}: ${messageOf(err)}`);
     }
@@ -949,7 +962,7 @@ export function App() {
   ) {
     return runTask("sign with your digital ID", async (pdf) => {
       setStatus(choice.timestamp ? "Signing and getting a timestamp…" : "Signing…");
-      const sign = await import("@pdfoctopus/sign");
+      const sign = await loadSigning();
       const now = new Date();
       // The engine saves the file with room for the signature (more if a timestamp server
       // sends a bigger answer than expected, in which case it's prepared again).
@@ -1020,7 +1033,7 @@ export function App() {
         return;
       }
       setSignatures({ kind: "checking" });
-      const sign = await import("@pdfoctopus/sign");
+      const sign = await loadSigning();
       const checked = await sign.checkSignatures(inspection.file, inspection.signatures);
       if (!current()) return;
       setSignatures({ kind: "checked", signatures: checked, skipped: inspection.skipped });
@@ -1766,6 +1779,27 @@ export function App() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [unsaved]);
+
+  // A new version of the app has been downloaded and waits (serviceWorker.ts). It's only
+  // mentioned: the page is never reloaded for the user.
+  const [updateReady, setUpdateReady] = useState(false);
+  useEffect(() => onUpdateReady(() => setUpdateReady(true)), []);
+
+  function updateNow() {
+    // Reloading drops the open document and whatever is half done. The new version may also
+    // take over at once, so this can't wait for the browser's "Leave the page?" question,
+    // which the user could answer with Cancel.
+    if (unsaved) {
+      setStatus("Save your changes first: reloading now would lose them.");
+    } else if (drafting || textDraft !== null || pending !== undefined) {
+      // A note or text box being typed, a line of text being edited, a stamp being placed.
+      setStatus("Finish or cancel what you're adding first: reloading now would lose it.");
+    } else if (workingRef.current || busy) {
+      setStatus("Wait for the current task to finish, then reload.");
+    } else {
+      void reloadToUpdate();
+    }
+  }
 
   // Desktop: open the PDF the app was launched with ("Open with", double-click), once.
   const startupFileHandled = useRef(false);
@@ -2730,7 +2764,9 @@ export function App() {
       </header>
 
       {/* Always there, even when empty, so screen readers notice when a message appears. */}
-      <div className={engine.status !== "ready" || status ? "notices" : "notices empty"}>
+      <div
+        className={engine.status !== "ready" || status || updateReady ? "notices" : "notices empty"}
+      >
         {engine.status === "loading" && (
           <div className="engine-loading">
             <progress
@@ -2744,7 +2780,7 @@ export function App() {
         {engine.status === "failed" && (
           <div className="engine-loading" role="alert">
             <span className="status" title={engine.message}>
-              The PDF engine could not be loaded. Check your connection and try again.
+              {engineLoadMessage(offline)}
             </span>
             <button type="button" className="button secondary" onClick={startEngine}>
               Try again
@@ -2761,6 +2797,18 @@ export function App() {
           <p className="visually-hidden" aria-live="polite" aria-atomic="true">
             {announcement}
           </p>
+        </div>
+        {/* A polite live region of its own (always in the page, like the status line), so the
+            update is announced without interrupting, and doesn't replace other messages. */}
+        <div className="update-notice">
+          <p className="status" aria-live="polite" aria-atomic="true">
+            {updateReady ? "A new version of PDFoctopus is ready. Reload the page to update." : ""}
+          </p>
+          {updateReady && (
+            <button type="button" className="button secondary" onClick={updateNow}>
+              Reload now
+            </button>
+          )}
         </div>
       </div>
 

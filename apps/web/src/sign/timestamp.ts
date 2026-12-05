@@ -8,6 +8,7 @@
 
 import type { TimestampServer, TimestampTransport } from "@pdfoctopus/sign";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { isOffline } from "../offline";
 
 const KEY = "pdfoctopus.timestampServer";
 
@@ -59,10 +60,20 @@ export function serverName(server: TimestampServer): string {
 /** Sends the timestamp request through the desktop app's native side. */
 export function desktopTransport(server: TimestampServer): TimestampTransport {
   return async (request) => {
-    const answer = await invoke<ArrayBuffer>("timestamp_request", {
-      server,
-      request: Array.from(request),
-    });
-    return new Uint8Array(answer);
+    try {
+      const answer = await invoke<ArrayBuffer>("timestamp_request", {
+        server,
+        request: Array.from(request),
+      });
+      return new Uint8Array(answer);
+    } catch (err) {
+      // Always tried: the webview's idea of being offline isn't the native side's (a VPN or
+      // proxy can still get through). When it fails while the device seems offline, say that
+      // rather than the native error: the message becomes "DigiCert's timestamp server
+      // couldn't be reached (this device is offline)…", and the user is asked whether to
+      // sign without a timestamp.
+      if (isOffline()) throw new Error("this device is offline");
+      throw err;
+    }
   };
 }

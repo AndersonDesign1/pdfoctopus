@@ -293,9 +293,19 @@ textarea {
 .notices.empty {
   padding: 0;
   border: 0;
+  gap: 0;
 }
 
 .live-status {
+  text-align: center;
+}
+
+.update-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
   text-align: center;
 }
 
