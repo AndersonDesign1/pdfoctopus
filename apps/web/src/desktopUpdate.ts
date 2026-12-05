@@ -1,0 +1,293 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// Updates for the desktop app, with Tauri's updater plugin. What it may do on the network:
+// - Nothing until the user has said yes. The first time the app starts it asks "Look for
+//   updates when PDFoctopus starts?"; until that's answered, and whenever the answer is no,
+//   it doesn't look (the footer's "Check for updates" still looks once, when clicked).
+// - Looking downloads one small file from GitHub (latest.json in the newest release), which
+//   says the newest version. Nothing about the user or their files is sent; GitHub sees the
+//   request, as with any download.
+// - An update is downloaded and installed only when the user clicks "Download and install",
+//   and only once nothing would be lost (the same rules as reloading the web app). The
+//   updater checks its signature against the public key in tauri.conf.json before installing.
+// - A build whose tauri.conf.json still has the placeholder key (until the project's key is
+//   made, RELEASING.md) never offers updates: none could be verified.
+//
+// Why ask rather than look by default: PDFoctopus promises that files stay on the device, and
+// whether to have any telemetry is still open (PHASES.md, Launch). A check sends no file, but
+// it does tell GitHub that this computer runs PDFoctopus, and the download count of
+// latest.json would work as a rough usage counter. So, as with trusted timestamps (off until
+// switched on), the user decides.
+
+import { invoke, isTauri } from "@tauri-apps/api/core";
+
+/** Whether to look for updates at start: not asked yet, yes, or no. */
+export type UpdateChecks = "ask" | "on" | "off";
+
+const KEY = "pdfoctopus.updateChecks";
+
+type Store = Pick<Storage, "getItem" | "setItem">;
+
+function storage(): Store | null {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The user's answer, or "ask" if they haven't given one (or it can't be read). */
+export function savedUpdateChecks(store: Store | null = storage()): UpdateChecks {
+  try {
+    const value = store?.getItem(KEY);
+    return value === "on" || value === "off" ? value : "ask";
+  } catch {
+    return "ask";
+  }
+}
+
+export function saveUpdateChecks(choice: "on" | "off", store: Store | null = storage()): void {
+  try {
+    store?.setItem(KEY, choice);
+  } catch {
+    // Not remembered: the question comes back at the next start, and nothing is looked for
+    // without an answer.
+  }
+}
+
+/** An update the server offers. Holds a resource on the native side until used or dropped. */
+export interface AvailableUpdate {
+  version: string;
+  currentVersion: string;
+  /** The release notes, if the release has any. */
+  notes?: string;
+  /** Download it (reporting bytes so far, and the total if known), then install it. */
+  install(onProgress: (done: number, total?: number) => void): Promise<void>;
+  /** Not now: free what the native side holds for it. */
+  close(): Promise<void>;
+}
+
+/** What the app needs from the updater; Tauri's in the app, a stand-in in tests. */
+export interface UpdaterBackend {
+  /** Whether this build has a real updater key (and is the desktop app at all). */
+  configured(): Promise<boolean>;
+  /** Look for an update: null when this is the newest version. */
+  check(): Promise<AvailableUpdate | null>;
+}
+
+export type UpdateState =
+  /** Nothing to show. */
+  | { kind: "idle" }
+  /** First start: should the app look for updates when it starts? */
+  | { kind: "ask" }
+  | { kind: "checking"; manual: boolean }
+  /** A check the user asked for found nothing newer. */
+  | { kind: "latest" }
+  | { kind: "available"; update: AvailableUpdate }
+  | { kind: "downloading"; version: string; done: number; total?: number }
+  /** Downloaded and verified; the installer is starting (and closes the app). */
+  | { kind: "installing"; version: string }
+  | { kind: "failed"; message: string };
+
+/** What's being worked on that restarting the app (or reloading the page) would lose. */
+export interface WorkInProgress {
+  /** Unsaved changes, or a form answer being typed. */
+  unsaved: boolean;
+  /** A note or text box being typed, a line of text being edited, a stamp being placed. */
+  adding: boolean;
+  /** A task still running. */
+  busy: boolean;
+}
+
+/**
+ * Why the app can't reload (web) or restart to install an update (desktop) right now, or null
+ * if nothing would be lost. Both can't wait for a "Leave the page?" question the user could
+ * answer with Cancel: a new web version may take over at once, and the Windows installer
+ * closes the app.
+ */
+export function whyNotNow(work: WorkInProgress, action: "reload" | "install"): string | null {
+  const now = action === "reload" ? "reloading now" : "installing the update now";
+  if (work.unsaved) return `Save your changes first: ${now} would lose them.`;
+  if (work.adding) return `Finish or cancel what you're adding first: ${now} would lose it.`;
+  if (work.busy) {
+    return action === "reload"
+      ? "Wait for the current task to finish, then reload."
+      : "Wait for the current task to finish, then install the update.";
+  }
+  return null;
+}
+
+function megabytes(bytes: number): string {
+  return `${(bytes / 1_000_000).toFixed(1)} MB`;
+}
+
+/** The notice for each state ("" when there's nothing to say). */
+export function updateMessage(state: UpdateState): string {
+  switch (state.kind) {
+    case "idle":
+      return "";
+    case "ask":
+      return (
+        "Look for updates when PDFoctopus starts? It asks GitHub for the newest version number. " +
+        "No files or personal details are sent, and nothing is downloaded without asking you."
+      );
+    case "checking":
+      return state.manual ? "Looking for updates…" : "";
+    case "latest":
+      return "PDFoctopus is up to date.";
+    case "available":
+      return `PDFoctopus ${state.update.version} is available (you have ${state.update.currentVersion}).`;
+    case "downloading": {
+      const soFar =
+        state.total && state.total > 0
+          ? ` ${Math.min(100, Math.floor((state.done / state.total) * 100))}%`
+          : state.done > 0
+            ? ` ${megabytes(state.done)}`
+            : "";
+      return `Downloading PDFoctopus ${state.version}…${soFar}`;
+    }
+    case "installing":
+      return `Installing PDFoctopus ${state.version}. PDFoctopus will close and start again.`;
+    case "failed":
+      return state.message;
+  }
+}
+
+function messageOf(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/**
+ * The update flow, without React: the app shows `state` and calls these methods from its
+ * buttons. `onChange` is called after every change of state.
+ */
+export class UpdateController {
+  state: UpdateState = { kind: "idle" };
+  /** Whether this build can update at all (known after `start`). */
+  available = false;
+  private running = false;
+
+  constructor(
+    private readonly backend: UpdaterBackend,
+    private readonly onChange: (state: UpdateState) => void,
+    private readonly store: Store | null = storage(),
+  ) {}
+
+  private set(state: UpdateState): void {
+    this.state = state;
+    this.onChange(state);
+  }
+
+  /** At start: ask, look for an update, or do nothing, as the user chose. */
+  async start(): Promise<void> {
+    this.available = await this.backend.configured().catch(() => false);
+    if (!this.available) return;
+    const choice = savedUpdateChecks(this.store);
+    if (choice === "ask") this.set({ kind: "ask" });
+    else if (choice === "on") await this.check(false);
+  }
+
+  /** The answer to "Look for updates when PDFoctopus starts?" (or the footer's checkbox). */
+  async choose(on: boolean): Promise<void> {
+    saveUpdateChecks(on ? "on" : "off", this.store);
+    if (this.state.kind === "ask") {
+      this.set({ kind: "idle" });
+      if (on) await this.check(false);
+    }
+  }
+
+  /** "Check for updates": look now, whatever the start-up choice. */
+  async checkNow(): Promise<void> {
+    if (!this.available) return;
+    await this.check(true);
+  }
+
+  private async check(manual: boolean): Promise<void> {
+    if (this.running) return;
+    this.running = true;
+    const previous = this.state;
+    this.set({ kind: "checking", manual });
+    try {
+      const update = await this.backend.check();
+      if (previous.kind === "available") await previous.update.close().catch(() => {});
+      if (update) this.set({ kind: "available", update });
+      else this.set(manual ? { kind: "latest" } : { kind: "idle" });
+    } catch (err) {
+      // A check at start that fails (offline, GitHub down) says nothing: the next start tries
+      // again. One the user asked for says why.
+      this.set(
+        manual
+          ? { kind: "failed", message: `Couldn't look for updates: ${messageOf(err)}` }
+          : { kind: "idle" },
+      );
+    } finally {
+      this.running = false;
+    }
+  }
+
+  /**
+   * "Download and install". Returns why it can't happen yet (for the status line), or null
+   * once it has started. On Windows the installer closes the app when it starts.
+   */
+  async install(work: WorkInProgress): Promise<string | null> {
+    if (this.state.kind !== "available" || this.running) return null;
+    const blocked = whyNotNow(work, "install");
+    if (blocked) return blocked;
+    const { update } = this.state;
+    const version = update.version;
+    this.running = true;
+    this.set({ kind: "downloading", version, done: 0 });
+    try {
+      await update.install((done, total) => {
+        if (done >= (total ?? Number.POSITIVE_INFINITY)) this.set({ kind: "installing", version });
+        else this.set({ kind: "downloading", version, done, total });
+      });
+      this.set({ kind: "installing", version });
+    } catch (err) {
+      this.set({
+        kind: "failed",
+        message: `The update couldn't be installed: ${messageOf(err)}. Nothing was changed.`,
+      });
+    } finally {
+      this.running = false;
+    }
+    return null;
+  }
+
+  /** "Not now", or closing a message. */
+  async dismiss(): Promise<void> {
+    if (this.running) return;
+    const previous = this.state;
+    this.set({ kind: "idle" });
+    if (previous.kind === "available") await previous.update.close().catch(() => {});
+  }
+}
+
+/** The desktop app's updater (Tauri's plugin, loaded only when used). */
+export const tauriUpdater: UpdaterBackend = {
+  async configured() {
+    if (!isTauri()) return false;
+    return (await invoke<boolean>("updates_configured")) === true;
+  },
+  async check() {
+    const { check } = await import("@tauri-apps/plugin-updater");
+    const update = await check({ timeout: 30_000 });
+    if (!update) return null;
+    return {
+      version: update.version,
+      currentVersion: update.currentVersion,
+      notes: update.body?.trim() || undefined,
+      async install(onProgress) {
+        let done = 0;
+        let total: number | undefined;
+        await update.downloadAndInstall((event) => {
+          if (event.event === "Started") total = event.data.contentLength;
+          else if (event.event === "Progress") done += event.data.chunkLength;
+          else done = total ?? done;
+          onProgress(done, total);
+        });
+      },
+      close: () => update.close(),
+    };
+  },
+};

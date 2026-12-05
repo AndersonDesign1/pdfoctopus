@@ -1,0 +1,310 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { describe, expect, test, vi } from "vitest";
+import {
+  type AvailableUpdate,
+  savedUpdateChecks,
+  saveUpdateChecks,
+  tauriUpdater,
+  UpdateController,
+  type UpdaterBackend,
+  type UpdateState,
+  updateMessage,
+  whyNotNow,
+} from "./desktopUpdate";
+
+const invoke = vi.hoisted(() => vi.fn());
+const isTauri = vi.hoisted(() => vi.fn(() => false));
+vi.mock("@tauri-apps/api/core", async (original) => ({
+  ...(await original<typeof import("@tauri-apps/api/core")>()),
+  invoke,
+  isTauri,
+}));
+
+function memory() {
+  const items = new Map<string, string>();
+  return {
+    getItem: (k: string) => items.get(k) ?? null,
+    setItem: (k: string, v: string) => void items.set(k, v),
+  };
+}
+
+const nothing = { unsaved: false, adding: false, busy: false };
+
+function fakeUpdate(overrides: Partial<AvailableUpdate> = {}): AvailableUpdate {
+  return {
+    version: "1.2.0",
+    currentVersion: "1.1.0",
+    install: vi.fn(async (onProgress) => {
+      onProgress(0, 1000);
+      onProgress(400, 1000);
+      onProgress(1000, 1000);
+    }),
+    close: vi.fn(async () => {}),
+    ...overrides,
+  };
+}
+
+function setup(backend: Partial<UpdaterBackend> = {}, store = memory()) {
+  const full: UpdaterBackend = {
+    configured: vi.fn(async () => true),
+    check: vi.fn(async () => null),
+    ...backend,
+  };
+  const states: UpdateState[] = [];
+  const controller = new UpdateController(full, (s) => states.push(s), store);
+  return { controller, backend: full, states, store };
+}
+
+describe("the start-up choice", () => {
+  test("is 'ask' until answered, then remembered", () => {
+    const store = memory();
+    expect(savedUpdateChecks(store)).toBe("ask");
+    saveUpdateChecks("on", store);
+    expect(savedUpdateChecks(store)).toBe("on");
+    saveUpdateChecks("off", store);
+    expect(savedUpdateChecks(store)).toBe("off");
+  });
+
+  test("anything else stored, or storage that throws, means 'ask' (so nothing is looked for)", () => {
+    const store = memory();
+    store.setItem("pdfoctopus.updateChecks", "yes please");
+    expect(savedUpdateChecks(store)).toBe("ask");
+    const broken = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("blocked");
+      },
+    };
+    expect(savedUpdateChecks(broken)).toBe("ask");
+    expect(() => saveUpdateChecks("on", broken)).not.toThrow();
+    expect(savedUpdateChecks(null)).toBe("ask");
+  });
+});
+
+describe("at start", () => {
+  test("a build without a real updater key does nothing at all", async () => {
+    const { controller, backend, states, store } = setup({ configured: async () => false });
+    saveUpdateChecks("on", store);
+    await controller.start();
+    expect(controller.available).toBe(false);
+    expect(backend.check).not.toHaveBeenCalled();
+    expect(states).toEqual([]);
+    await controller.checkNow();
+    expect(backend.check).not.toHaveBeenCalled();
+  });
+
+  test("a failing configuration question counts as not set up", async () => {
+    const { controller, backend } = setup({
+      configured: async () => {
+        throw new Error("not the desktop app");
+      },
+    });
+    await controller.start();
+    expect(controller.available).toBe(false);
+    expect(backend.check).not.toHaveBeenCalled();
+  });
+
+  test("the first time, it asks and doesn't look", async () => {
+    const { controller, backend } = setup();
+    await controller.start();
+    expect(controller.state).toEqual({ kind: "ask" });
+    expect(backend.check).not.toHaveBeenCalled();
+  });
+
+  test("answering no remembers it and doesn't look, now or at the next start", async () => {
+    const { controller, backend, store } = setup();
+    await controller.start();
+    await controller.choose(false);
+    expect(controller.state).toEqual({ kind: "idle" });
+    expect(savedUpdateChecks(store)).toBe("off");
+    const next = setup({ check: backend.check }, store);
+    await next.controller.start();
+    expect(next.controller.state).toEqual({ kind: "idle" });
+    expect(backend.check).not.toHaveBeenCalled();
+  });
+
+  test("answering yes looks straight away, and at the next start", async () => {
+    const update = fakeUpdate();
+    const { controller, backend, store } = setup({ check: vi.fn(async () => update) });
+    await controller.start();
+    await controller.choose(true);
+    expect(backend.check).toHaveBeenCalledTimes(1);
+    expect(controller.state).toEqual({ kind: "available", update });
+    const next = setup({ check: backend.check }, store);
+    await next.controller.start();
+    expect(backend.check).toHaveBeenCalledTimes(2);
+  });
+
+  test("with nothing newer, or a failed check, it says nothing", async () => {
+    const store = memory();
+    saveUpdateChecks("on", store);
+    const quiet = setup({}, store);
+    await quiet.controller.start();
+    expect(quiet.controller.state).toEqual({ kind: "idle" });
+    expect(updateMessage(quiet.states[0] as UpdateState)).toBe("");
+
+    const offline = setup(
+      {
+        check: async () => {
+          throw new Error("error sending request");
+        },
+      },
+      store,
+    );
+    await offline.controller.start();
+    expect(offline.controller.state).toEqual({ kind: "idle" });
+  });
+
+  test("changing the footer checkbox doesn't look by itself", async () => {
+    const store = memory();
+    saveUpdateChecks("off", store);
+    const { controller, backend } = setup({}, store);
+    await controller.start();
+    await controller.choose(true);
+    expect(savedUpdateChecks(store)).toBe("on");
+    expect(backend.check).not.toHaveBeenCalled();
+  });
+});
+
+describe("checking by hand", () => {
+  test("works even when checks at start are off, and says when it's up to date", async () => {
+    const store = memory();
+    saveUpdateChecks("off", store);
+    const { controller, states } = setup({}, store);
+    await controller.start();
+    await controller.checkNow();
+    expect(states.map((s) => s.kind)).toEqual(["checking", "latest"]);
+    expect(updateMessage(states[0] as UpdateState)).toBe("Looking for updates…");
+    expect(updateMessage(controller.state)).toBe("PDFoctopus is up to date.");
+  });
+
+  test("says why it failed", async () => {
+    const { controller } = setup({
+      check: async () => {
+        throw new Error("error sending request");
+      },
+    });
+    await controller.start();
+    await controller.checkNow();
+    expect(updateMessage(controller.state)).toBe(
+      "Couldn't look for updates: error sending request",
+    );
+  });
+
+  test("frees an update found earlier when looking again", async () => {
+    const first = fakeUpdate();
+    const second = fakeUpdate({ version: "1.3.0" });
+    const check = vi.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+    const { controller } = setup({ check });
+    await controller.start();
+    await controller.checkNow();
+    await controller.checkNow();
+    expect(first.close).toHaveBeenCalled();
+    expect(controller.state).toEqual({ kind: "available", update: second });
+  });
+});
+
+describe("installing", () => {
+  async function offered(update = fakeUpdate()) {
+    const s = setup({ check: async () => update });
+    await s.controller.start();
+    await s.controller.checkNow();
+    return { ...s, update };
+  }
+
+  test("is offered with both versions, and only downloads when asked", async () => {
+    const { controller, update } = await offered();
+    expect(updateMessage(controller.state)).toBe("PDFoctopus 1.2.0 is available (you have 1.1.0).");
+    expect(update.install).not.toHaveBeenCalled();
+  });
+
+  test("shows progress, then that the app will restart", async () => {
+    const { controller, states } = await offered();
+    states.length = 0;
+    expect(await controller.install(nothing)).toBeNull();
+    expect(states.map(updateMessage)).toEqual([
+      "Downloading PDFoctopus 1.2.0…",
+      "Downloading PDFoctopus 1.2.0… 0%",
+      "Downloading PDFoctopus 1.2.0… 40%",
+      "Installing PDFoctopus 1.2.0. PDFoctopus will close and start again.",
+      "Installing PDFoctopus 1.2.0. PDFoctopus will close and start again.",
+    ]);
+  });
+
+  test("shows megabytes when the size isn't known", () => {
+    expect(
+      updateMessage({ kind: "downloading", version: "1.2.0", done: 3_400_000, total: undefined }),
+    ).toBe("Downloading PDFoctopus 1.2.0… 3.4 MB");
+  });
+
+  test("refuses while work would be lost, and leaves the offer up", async () => {
+    const { controller, update } = await offered();
+    expect(await controller.install({ ...nothing, unsaved: true })).toBe(
+      "Save your changes first: installing the update now would lose them.",
+    );
+    expect(await controller.install({ ...nothing, adding: true })).toBe(
+      "Finish or cancel what you're adding first: installing the update now would lose it.",
+    );
+    expect(await controller.install({ ...nothing, busy: true })).toBe(
+      "Wait for the current task to finish, then install the update.",
+    );
+    expect(update.install).not.toHaveBeenCalled();
+    expect(controller.state.kind).toBe("available");
+  });
+
+  test("a failed download or a bad signature says so", async () => {
+    const { controller } = await offered(
+      fakeUpdate({
+        install: async () => {
+          throw new Error("The signature verification failed");
+        },
+      }),
+    );
+    await controller.install(nothing);
+    expect(updateMessage(controller.state)).toBe(
+      "The update couldn't be installed: The signature verification failed. Nothing was changed.",
+    );
+  });
+
+  test("'Not now' frees the update and hides the notice", async () => {
+    const { controller, update } = await offered();
+    await controller.dismiss();
+    expect(update.close).toHaveBeenCalled();
+    expect(controller.state).toEqual({ kind: "idle" });
+  });
+});
+
+describe("whyNotNow", () => {
+  test("keeps the web app's reload messages", () => {
+    expect(whyNotNow({ ...nothing, unsaved: true }, "reload")).toBe(
+      "Save your changes first: reloading now would lose them.",
+    );
+    expect(whyNotNow({ ...nothing, adding: true }, "reload")).toBe(
+      "Finish or cancel what you're adding first: reloading now would lose it.",
+    );
+    expect(whyNotNow({ ...nothing, busy: true }, "reload")).toBe(
+      "Wait for the current task to finish, then reload.",
+    );
+    expect(whyNotNow(nothing, "reload")).toBeNull();
+  });
+});
+
+describe("the Tauri updater", () => {
+  test("isn't set up outside the desktop app, and doesn't ask the native side", async () => {
+    isTauri.mockReturnValue(false);
+    expect(await tauriUpdater.configured()).toBe(false);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  test("asks the native side whether the updater key is real", async () => {
+    isTauri.mockReturnValue(true);
+    invoke.mockResolvedValueOnce(false);
+    expect(await tauriUpdater.configured()).toBe(false);
+    invoke.mockResolvedValueOnce(true);
+    expect(await tauriUpdater.configured()).toBe(true);
+    expect(invoke).toHaveBeenCalledWith("updates_configured");
+  });
+});
