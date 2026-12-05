@@ -623,6 +623,30 @@ and VoiceOver + Safari (macOS):
 - [ ] A phone (iOS VoiceOver, Android TalkBack): open a file, swipe through the toolbar and pages
 - [ ] Reduce motion on (macOS, Windows, iOS): nothing in the app slides or fades
 
+## Phase 7: performance
+
+CI checks the sizes of what the first visit downloads and, in Chromium on a fast machine,
+that long files open, render only the pages shown, keep their bitmaps under budget and free
+them, and that a fresh engine follows a very large file (`apps/web-e2e/e2e/performance.e2e.ts`).
+It can't feel a slow phone, a slow connection or the desktop app. Make the big test files with
+`bun apps/web-e2e/e2e/makeBigPdfs.ts <folder>` (a 2,000-page file of 1 MB and a 120 MB file of
+pictures; nothing is uploaded, they're made on your machine).
+
+- [ ] A low-end Android phone (2–3 GB of memory, Chrome), first visit on mobile data: the start
+      screen shows within a few seconds and the loading bar moves; the engine is ready within
+      about 15 s. A second visit (and one in flight mode) is ready within a few seconds
+- [ ] On that phone: open the 2,000-page file and fling through it to the end and back; pages
+      fill in shortly after scrolling stops, the tab doesn't reload ("Aw, Snap" or a blank
+      page means it ran out of memory), and the browser stays responsive
+- [ ] On that phone: open the 120 MB file, scroll a little, then open a small file: both work
+      (the second in a fresh engine), and the tab isn't reloaded
+- [ ] An iPhone (Safari): the same three checks (Safari has a lower memory limit per tab)
+- [ ] Desktop app (Windows), from a cold start (after a restart of the PC): the start screen
+      shows within 2 s and the engine is ready within 3 s; opening the 2,000-page file shows
+      page 1 within 2 s
+- [ ] Desktop app: open the 120 MB file, then another file; Task Manager shows the app's
+      memory falling back (to within about 100 MB of where it started) once the second opens
+
 ## Problems found
 
 _None yet._

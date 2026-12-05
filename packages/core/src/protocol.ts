@@ -187,6 +187,11 @@ export interface LoadProgress {
 export type WorkerEvent =
   | { event: "load-progress"; progress: LoadProgress }
   /** MuPDF reported trouble with a file: start a fresh worker before the next file. */
-  | { event: "troubled" };
+  | { event: "troubled" }
+  /**
+   * The size of MuPDF's WebAssembly memory, sent when it has grown. It never shrinks, so after
+   * a large file the app starts a fresh worker before the next one.
+   */
+  | { event: "memory"; bytes: number };
 
 export type WorkerMessage = WorkerResponse | WorkerEvent;
