@@ -3,9 +3,10 @@
 // The fuzz run's thread supervisor: a thread that hangs or dies is cut off, and the variant
 // it was on is recorded from the bytes it already sent, without making the variant again.
 
+import { EventEmitter } from "node:events";
 import { Worker } from "node:worker_threads";
 import { describe, expect, it } from "vitest";
-import { type Failure, type RunnerMessage, supervise } from "./supervise";
+import { type Failure, type RunnerMessage, supervise, type ThreadLike } from "./supervise";
 
 /** A thread that sends `messages`, then does `then` ("hang" loops for ever). */
 function fakeThread(messages: RunnerMessage[], then: "hang" | "die" | "finish") {
@@ -74,6 +75,33 @@ describe("fuzz thread supervisor", () => {
     await expect(next).resolves.toBe(6);
     expect(failures[0]?.problems[0]?.kind).toBe("crash");
   }, 20_000);
+
+  it("waits for exit when a thread's error arrives before the messages it posted", async () => {
+    // From main's CI: Node can deliver a dying thread's "error" before the messages it posted
+    // just before, which used to be taken for a fuzzer that never started (onBroken).
+    const thread = new EventEmitter() as EventEmitter & ThreadLike;
+    thread.terminate = () => undefined;
+    const failures: Failure[] = [];
+    const broken: Error[] = [];
+    const next = supervise({
+      from: 5,
+      start: () => thread,
+      hangMs: 300,
+      startupMs: 5000,
+      onDone: () => {},
+      onFailure: (f) => failures.push(f),
+      onBroken: (err) => broken.push(err),
+    });
+    thread.emit("error", new Error("boom"));
+    thread.emit("message", { type: "making", index: 5 });
+    thread.emit("message", { type: "start", index: 5, bytes, label: "x" });
+    thread.emit("exit");
+    await expect(next).resolves.toBe(6);
+    expect(broken).toEqual([]);
+    expect(failures).toHaveLength(1);
+    expect(failures[0]?.bytes).toEqual(bytes);
+    expect(failures[0]?.problems[0]?.message).toBe("the thread died: boom");
+  });
 
   it("passes finished variants on and resumes where the thread stopped", async () => {
     const { next, failures, done } = run(
