@@ -33,7 +33,7 @@ jobs:
           FUZZ_ITERATIONS: ${{ inputs.iterations || '3000' }}
           FUZZ_SEED: ${{ inputs.seed }}
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fuzz-crashes
           path: fuzz-crashes/
