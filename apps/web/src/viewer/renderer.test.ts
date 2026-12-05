@@ -35,14 +35,24 @@ describe("BitmapCache", () => {
     expect(cache.get("1@1")).toBeUndefined();
   });
 
-  it("always keeps the newest entries, even over budget", () => {
-    const cache = new BitmapCache(1, 2);
-    const a = fakeBitmap(100, 100);
-    const b = fakeBitmap(100, 100);
-    cache.set("0@1", { bitmap: asBitmap(a), scale: 1 });
-    cache.set("1@1", { bitmap: asBitmap(b), scale: 1 });
-    expect(cache.size).toBe(2);
-    expect(a.closed || b.closed).toBe(false);
+  it("keeps only the newest entry over budget, so the budget is a ceiling", () => {
+    const mb = 1024 * 1024;
+    // Two 64 MB bitmaps (the largest a page renders at) in a 96 MB cache: only one stays.
+    const cache = new BitmapCache(96 * mb);
+    const a = fakeBitmap(4096, 4096);
+    const b = fakeBitmap(4096, 4096);
+    cache.set("0@8", { bitmap: asBitmap(a), scale: 8 });
+    cache.set("1@8", { bitmap: asBitmap(b), scale: 8 });
+    expect(cache.size).toBe(1);
+    expect(cache.totalBytes).toBe(64 * mb);
+    expect(a.closed).toBe(true);
+    expect(b.closed).toBe(false);
+    // A bitmap bigger than the whole budget is still kept, as the newest.
+    const tiny = new BitmapCache(1);
+    const c = fakeBitmap(100, 100);
+    tiny.set("0@1", { bitmap: asBitmap(c), scale: 1 });
+    expect(tiny.size).toBe(1);
+    expect(c.closed).toBe(false);
   });
 
   it("finds the closest scale for a placeholder", () => {

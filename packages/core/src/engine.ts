@@ -1104,6 +1104,8 @@ export class PdfEngine {
     this.signedBytes = null;
     this.password = null;
     this.pageTreeChecked = false;
+    // MuPDF keeps decoded pictures and fonts for reuse: let the next file have that memory. (WebAssembly memory never shrinks, so it's reused rather than given back.)
+    mupdf.emptyStore();
   }
 
   // ---------------------------------------------------------------------------------------

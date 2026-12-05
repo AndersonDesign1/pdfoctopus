@@ -50,6 +50,14 @@ export interface PdfWorkerClientOptions {
 /** Default for PdfWorkerClientOptions.stallTimeoutMs. */
 export const DEFAULT_STALL_TIMEOUT_MS = 5 * 60 * 1000;
 
+/**
+ * Engine memory above which a worker counts as `bloated`. MuPDF starts with about 22 MB, and
+ * ordinary files keep it well under this; a 100 MB file (MuPDF keeps a copy of the file) or
+ * scrolling through many large pictures takes it over. Starting a fresh worker costs a
+ * fraction of a second, as the browser keeps MuPDF's compiled code.
+ */
+export const FRESH_WORKER_ABOVE_BYTES = 128 * 1024 * 1024;
+
 /** Each buffer once: transferring the same buffer twice makes postMessage throw. */
 function uniqueBuffers(arrays: Uint8Array[]): ArrayBuffer[] {
   return [...new Set(arrays.map((a) => a.buffer as ArrayBuffer))];
@@ -63,6 +71,8 @@ export class PdfWorkerClient {
   private fatal: Error | null = null;
   /** See `troubled`. */
   private isTroubled = false;
+  /** See `memoryBytes`. */
+  private engineMemory = 0;
 
   private readonly onFatalError?: (error: Error) => void;
   private readonly stallTimeoutMs: number;
@@ -79,6 +89,7 @@ export class PdfWorkerClient {
       this.restartStallTimer();
       if ("event" in msg) {
         if (msg.event === "troubled") this.isTroubled = true;
+        else if (msg.event === "memory") this.engineMemory = msg.bytes;
         else options.onLoadProgress?.(msg.progress);
         return;
       }
@@ -123,6 +134,23 @@ export class PdfWorkerClient {
    */
   get troubled(): boolean {
     return this.isTroubled;
+  }
+
+  /**
+   * How much memory MuPDF's WebAssembly has taken, in bytes (0 until it has loaded). It grows
+   * with the largest file this worker has held and never shrinks.
+   */
+  get memoryBytes(): number {
+    return this.engineMemory;
+  }
+
+  /**
+   * True when this worker has taken so much memory (FRESH_WORKER_ABOVE_BYTES) that it's best
+   * replaced before the next file, so the memory a large file took is given back: create a
+   * new client then. Like `troubled`, but only about memory.
+   */
+  get bloated(): boolean {
+    return this.engineMemory > FRESH_WORKER_ABOVE_BYTES;
   }
 
   /** Discard the worker after a crash or failed load, and tell the owner once. */

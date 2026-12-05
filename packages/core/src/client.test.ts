@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PdfWorkerClient } from "./client";
+import { FRESH_WORKER_ABOVE_BYTES, PdfWorkerClient } from "./client";
 import { EngineCrashedError, IncrementalSaveError } from "./errors";
 import type { WorkerMessage, WorkerRequest } from "./protocol";
 
@@ -137,6 +137,19 @@ describe("PdfWorkerClient", () => {
     expect(client.troubled).toBe(false);
     FakeWorker.last.reply({ event: "troubled" });
     expect(client.troubled).toBe(true);
+    expect(client.crashed).toBe(false);
+  });
+
+  it("says when MuPDF's memory has grown large, so the next file gets a fresh worker", () => {
+    const client = new PdfWorkerClient();
+    expect(client.memoryBytes).toBe(0);
+    expect(client.bloated).toBe(false);
+    FakeWorker.last.reply({ event: "memory", bytes: 22 * 1024 * 1024 });
+    expect(client.memoryBytes).toBe(22 * 1024 * 1024);
+    expect(client.bloated).toBe(false);
+    FakeWorker.last.reply({ event: "memory", bytes: FRESH_WORKER_ABOVE_BYTES + 1 });
+    expect(client.bloated).toBe(true);
+    expect(client.troubled).toBe(false);
     expect(client.crashed).toBe(false);
   });
 

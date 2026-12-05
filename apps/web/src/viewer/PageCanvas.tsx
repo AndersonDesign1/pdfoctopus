@@ -45,6 +45,17 @@ export function PageCanvas({
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
+  // A page scrolled away frees its pixels now, rather than whenever its canvas is collected
+  // (scrolling through a long file makes thousands of them).
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    return () => {
+      if (!canvas) return;
+      canvas.width = 0;
+      canvas.height = 0;
+    };
+  }, []);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` re-runs the render on Retry
   useEffect(() => {
     const canvas = canvasRef.current;
