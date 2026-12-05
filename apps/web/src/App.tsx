@@ -1833,8 +1833,13 @@ export function App() {
     void updater.current?.choose(on);
   }
 
+  // The update downloads while the app is in use, so it asks again, with this render's
+  // state, just before the installer starts (which closes the app).
+  const currentWork = useRef(workInProgress);
+  currentWork.current = workInProgress;
+
   async function installUpdate() {
-    const blocked = await updater.current?.install(workInProgress());
+    const blocked = await updater.current?.install(() => currentWork.current());
     if (blocked) setStatus(blocked);
   }
 
@@ -2893,6 +2898,20 @@ export function App() {
                   <p>{desktopUpdate.update.notes}</p>
                 </details>
               )}
+            </>
+          )}
+          {desktopUpdate.kind === "downloaded" && (
+            <>
+              <button type="button" className="button secondary" onClick={installUpdate}>
+                Install now
+              </button>
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => void updater.current?.dismiss()}
+              >
+                Not now
+              </button>
             </>
           )}
           {(desktopUpdate.kind === "latest" || desktopUpdate.kind === "failed") && (

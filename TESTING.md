@@ -741,6 +741,10 @@ must be published as a normal release before A can see it.
       network, or the firewall log)
 - [ ] With unsaved changes, **Download and install** says "Save your changes first:
       installing the update now would lose them." and does nothing
+- [ ] Start **Download and install** with nothing unsaved, then edit the PDF while it
+      downloads: once downloaded it says "PDFoctopus B has been downloaded. Save your changes
+      first…" with **Install now**, and the app stays open; after saving, **Install now**
+      installs
 - [ ] With nothing unsaved: the progress shows, the installer runs without questions
       (a progress window), PDFoctopus closes and starts again as B (Settings → Apps shows
       B's version); remembered signatures and settings are still there

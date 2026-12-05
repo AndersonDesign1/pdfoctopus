@@ -35,11 +35,12 @@ function fakeUpdate(overrides: Partial<AvailableUpdate> = {}): AvailableUpdate {
   return {
     version: "1.2.0",
     currentVersion: "1.1.0",
-    install: vi.fn(async (onProgress) => {
+    download: vi.fn(async (onProgress) => {
       onProgress(0, 1000);
       onProgress(400, 1000);
       onProgress(1000, 1000);
     }),
+    install: vi.fn(async () => {}),
     close: vi.fn(async () => {}),
     ...overrides,
   };
@@ -205,6 +206,22 @@ describe("checking by hand", () => {
     expect(first.close).toHaveBeenCalled();
     expect(controller.state).toEqual({ kind: "available", update: second });
   });
+
+  test("frees an update found earlier when the next check fails", async () => {
+    const first = fakeUpdate();
+    const check = vi
+      .fn()
+      .mockResolvedValueOnce(first)
+      .mockRejectedValueOnce(new Error("error sending request"));
+    const { controller } = setup({ check });
+    await controller.start();
+    await controller.checkNow();
+    await controller.checkNow();
+    expect(controller.state.kind).toBe("failed");
+    expect(first.close).toHaveBeenCalledTimes(1);
+    await controller.dismiss();
+    expect(first.close).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("installing", () => {
@@ -218,20 +235,62 @@ describe("installing", () => {
   test("is offered with both versions, and only downloads when asked", async () => {
     const { controller, update } = await offered();
     expect(updateMessage(controller.state)).toBe("PDFoctopus 1.2.0 is available (you have 1.1.0).");
+    expect(update.download).not.toHaveBeenCalled();
     expect(update.install).not.toHaveBeenCalled();
   });
 
   test("shows progress, then that the app will restart", async () => {
     const { controller, states } = await offered();
     states.length = 0;
-    expect(await controller.install(nothing)).toBeNull();
+    expect(await controller.install(() => nothing)).toBeNull();
     expect(states.map(updateMessage)).toEqual([
       "Downloading PDFoctopus 1.2.0…",
       "Downloading PDFoctopus 1.2.0… 0%",
       "Downloading PDFoctopus 1.2.0… 40%",
-      "Installing PDFoctopus 1.2.0. PDFoctopus will close and start again.",
+      "Downloading PDFoctopus 1.2.0… 100%",
       "Installing PDFoctopus 1.2.0. PDFoctopus will close and start again.",
     ]);
+  });
+
+  test("asks again before installing: edits made during the download aren't lost", async () => {
+    const { controller, update } = await offered();
+    let work = nothing;
+    // The user starts editing while the update downloads.
+    vi.mocked(update.download).mockImplementationOnce(async (onProgress) => {
+      onProgress(500, 1000);
+      work = { ...nothing, unsaved: true };
+      onProgress(1000, 1000);
+    });
+    expect(await controller.install(() => work)).toBe(
+      "Save your changes first: installing the update now would lose them.",
+    );
+    expect(update.install).not.toHaveBeenCalled();
+    expect(updateMessage(controller.state)).toBe(
+      "PDFoctopus 1.2.0 has been downloaded. Save your changes first: installing the update now would lose them.",
+    );
+    // "Install now" still refuses while the changes aren't saved, and doesn't download again.
+    work = { ...nothing, adding: true };
+    expect(await controller.install(() => work)).toMatch(/Finish or cancel/);
+    expect(update.install).not.toHaveBeenCalled();
+    // Saved: "Install now" installs what was downloaded.
+    work = nothing;
+    expect(await controller.install(() => work)).toBeNull();
+    expect(update.download).toHaveBeenCalledTimes(1);
+    expect(update.install).toHaveBeenCalledTimes(1);
+  });
+
+  test("'Not now' after the download frees it", async () => {
+    const { controller, update } = await offered();
+    let work = nothing;
+    vi.mocked(update.download).mockImplementationOnce(async () => {
+      work = { ...nothing, busy: true };
+    });
+    await controller.install(() => work);
+    expect(controller.state.kind).toBe("downloaded");
+    await controller.dismiss();
+    expect(update.close).toHaveBeenCalledTimes(1);
+    expect(update.install).not.toHaveBeenCalled();
+    expect(controller.state).toEqual({ kind: "idle" });
   });
 
   test("shows megabytes when the size isn't known", () => {
@@ -242,31 +301,48 @@ describe("installing", () => {
 
   test("refuses while work would be lost, and leaves the offer up", async () => {
     const { controller, update } = await offered();
-    expect(await controller.install({ ...nothing, unsaved: true })).toBe(
+    expect(await controller.install(() => ({ ...nothing, unsaved: true }))).toBe(
       "Save your changes first: installing the update now would lose them.",
     );
-    expect(await controller.install({ ...nothing, adding: true })).toBe(
+    expect(await controller.install(() => ({ ...nothing, adding: true }))).toBe(
       "Finish or cancel what you're adding first: installing the update now would lose it.",
     );
-    expect(await controller.install({ ...nothing, busy: true })).toBe(
+    expect(await controller.install(() => ({ ...nothing, busy: true }))).toBe(
       "Wait for the current task to finish, then install the update.",
     );
     expect(update.install).not.toHaveBeenCalled();
     expect(controller.state.kind).toBe("available");
   });
 
-  test("a failed download or a bad signature says so", async () => {
-    const { controller } = await offered(
+  test("a bad signature says so, and frees the update", async () => {
+    const { controller, update } = await offered(
       fakeUpdate({
-        install: async () => {
+        install: vi.fn(async () => {
           throw new Error("The signature verification failed");
-        },
+        }),
       }),
     );
-    await controller.install(nothing);
+    await controller.install(() => nothing);
     expect(updateMessage(controller.state)).toBe(
       "The update couldn't be installed: The signature verification failed. Nothing was changed.",
     );
+    expect(update.close).toHaveBeenCalledTimes(1);
+  });
+
+  test("a failed download says so, and frees the update", async () => {
+    const { controller, update } = await offered(
+      fakeUpdate({
+        download: vi.fn(async () => {
+          throw new Error("error decoding response body");
+        }),
+      }),
+    );
+    await controller.install(() => nothing);
+    expect(updateMessage(controller.state)).toBe(
+      "The update couldn't be installed: error decoding response body. Nothing was changed.",
+    );
+    expect(update.install).not.toHaveBeenCalled();
+    expect(update.close).toHaveBeenCalledTimes(1);
   });
 
   test("'Not now' frees the update and hides the notice", async () => {

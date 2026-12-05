@@ -61,8 +61,10 @@ export interface AvailableUpdate {
   currentVersion: string;
   /** The release notes, if the release has any. */
   notes?: string;
-  /** Download it (reporting bytes so far, and the total if known), then install it. */
-  install(onProgress: (done: number, total?: number) => void): Promise<void>;
+  /** Download it (reporting bytes so far, and the total if known), without installing. */
+  download(onProgress: (done: number, total?: number) => void): Promise<void>;
+  /** Install what was downloaded (and checked). On Windows the installer closes the app. */
+  install(): Promise<void>;
   /** Not now: free what the native side holds for it. */
   close(): Promise<void>;
 }
@@ -85,6 +87,11 @@ export type UpdateState =
   | { kind: "latest" }
   | { kind: "available"; update: AvailableUpdate }
   | { kind: "downloading"; version: string; done: number; total?: number }
+  /**
+   * Downloaded, but something that would be lost was started during the download: it waits
+   * for "Install now" (`reason` says what to finish first).
+   */
+  | { kind: "downloaded"; update: AvailableUpdate; reason: string }
   /** Downloaded and verified; the installer is starting (and closes the app). */
   | { kind: "installing"; version: string }
   | { kind: "failed"; message: string };
@@ -146,6 +153,8 @@ export function updateMessage(state: UpdateState): string {
             : "";
       return `Downloading PDFoctopus ${state.version}…${soFar}`;
     }
+    case "downloaded":
+      return `PDFoctopus ${state.update.version} has been downloaded. ${state.reason}`;
     case "installing":
       return `Installing PDFoctopus ${state.version}. PDFoctopus will close and start again.`;
     case "failed":
@@ -207,9 +216,11 @@ export class UpdateController {
     this.running = true;
     const previous = this.state;
     this.set({ kind: "checking", manual });
+    // An update found (or downloaded) earlier is replaced by this check's answer, whatever it
+    // is, so free it now: after a failed check nothing could free it any more.
+    await closeHeld(previous);
     try {
       const update = await this.backend.check();
-      if (previous.kind === "available") await previous.update.close().catch(() => {});
       if (update) this.set({ kind: "available", update });
       else this.set(manual ? { kind: "latest" } : { kind: "idle" });
     } catch (err) {
@@ -226,24 +237,40 @@ export class UpdateController {
   }
 
   /**
-   * "Download and install". Returns why it can't happen yet (for the status line), or null
-   * once it has started. On Windows the installer closes the app when it starts.
+   * "Download and install" (or "Install now" once downloaded). `work` says what's being worked
+   * on at the moment it's called: it's asked before downloading and again just before the
+   * installer starts, as the app can be used while the update downloads. Returns why it can't
+   * happen yet (for the status line), or null. On Windows the installer closes the app.
    */
-  async install(work: WorkInProgress): Promise<string | null> {
-    if (this.state.kind !== "available" || this.running) return null;
-    const blocked = whyNotNow(work, "install");
-    if (blocked) return blocked;
-    const { update } = this.state;
+  async install(work: () => WorkInProgress): Promise<string | null> {
+    if (this.running) return null;
+    const state = this.state;
+    if (state.kind !== "available" && state.kind !== "downloaded") return null;
+    const { update } = state;
     const version = update.version;
+    const before = whyNotNow(work(), "install");
+    if (before) {
+      if (state.kind === "downloaded") this.set({ ...state, reason: before });
+      return before;
+    }
     this.running = true;
-    this.set({ kind: "downloading", version, done: 0 });
     try {
-      await update.install((done, total) => {
-        if (done >= (total ?? Number.POSITIVE_INFINITY)) this.set({ kind: "installing", version });
-        else this.set({ kind: "downloading", version, done, total });
-      });
+      if (state.kind === "available") {
+        this.set({ kind: "downloading", version, done: 0 });
+        await update.download((done, total) =>
+          this.set({ kind: "downloading", version, done, total }),
+        );
+        // Edits made while it downloaded would be lost: wait for "Install now".
+        const now = whyNotNow(work(), "install");
+        if (now) {
+          this.set({ kind: "downloaded", update, reason: now });
+          return now;
+        }
+      }
       this.set({ kind: "installing", version });
+      await update.install();
     } catch (err) {
+      await update.close().catch(() => {});
       this.set({
         kind: "failed",
         message: `The update couldn't be installed: ${messageOf(err)}. Nothing was changed.`,
@@ -259,7 +286,14 @@ export class UpdateController {
     if (this.running) return;
     const previous = this.state;
     this.set({ kind: "idle" });
-    if (previous.kind === "available") await previous.update.close().catch(() => {});
+    await closeHeld(previous);
+  }
+}
+
+/** Free the update a state holds, if any. */
+async function closeHeld(state: UpdateState): Promise<void> {
+  if (state.kind === "available" || state.kind === "downloaded") {
+    await state.update.close().catch(() => {});
   }
 }
 
@@ -277,16 +311,18 @@ export const tauriUpdater: UpdaterBackend = {
       version: update.version,
       currentVersion: update.currentVersion,
       notes: update.body?.trim() || undefined,
-      async install(onProgress) {
+      async download(onProgress) {
         let done = 0;
         let total: number | undefined;
-        await update.downloadAndInstall((event) => {
+        await update.download((event) => {
           if (event.event === "Started") total = event.data.contentLength;
           else if (event.event === "Progress") done += event.data.chunkLength;
           else done = total ?? done;
           onProgress(done, total);
         });
       },
+      // Checks the signature against the key in tauri.conf.json, then starts the installer.
+      install: () => update.install(),
       close: () => update.close(),
     };
   },

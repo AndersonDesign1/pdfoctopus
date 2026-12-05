@@ -1162,7 +1162,9 @@ what changed is summarised in the new [CHANGELOG.md](./CHANGELOG.md).
   X is available (you have Y)" with **Download and install**, **Not now** and its notes;
   nothing is downloaded before the click, and installing refuses (with the same rules as the
   web app's "Reload now", now shared in `whyNotNow`) while unsaved changes or half-done work
-  would be lost. Then the installer runs without questions and the app restarts. A failed
+  would be lost. The app stays usable while the update downloads, so this is asked again just
+  before the installer starts: if something was changed meanwhile, the update waits, downloaded,
+  with **Install now**. Then the installer runs without questions and the app restarts. A failed
   check at start says nothing; one the user asked for says why. **Why ask rather than check by
   default:** README promises files stay on the device, and telemetry is still undecided
   (Launch, below); a check sends no file but tells GitHub this computer runs PDFoctopus, and
@@ -1170,8 +1172,10 @@ what changed is summarised in the new [CHANGELOG.md](./CHANGELOG.md).
   trusted timestamps.
 - **Tests:** `apps/web/src/desktopUpdate.test.ts` (asking, remembering the answer, no check
   before a yes or after a no, a build without a key doing nothing, manual checks, progress,
-  refusing while work would be lost, a failed or tampered download, "Not now" freeing the
-  update, the web app's reload messages unchanged); `apps/desktop/release/release.test.ts`
+  refusing while work would be lost, before downloading and again before installing (edits
+  made during the download), a failed or tampered download, every discarded update freed (on
+  "Not now", a newer check, a failed check, a failed download or install), the web app's
+  reload messages unchanged); `apps/desktop/release/release.test.ts`
   (tag and version, CHANGELOG sections, `latest.json`, and that the config keeps one version,
   per-user install, the licence, only GitHub as the update source and the signed version);
   `updates_only_with_a_real_updater_key` in `lib.rs`.
