@@ -56,6 +56,14 @@ import {
 } from "./annotate/tools";
 import { CompressDialog, type CompressOutcome, formatSize } from "./compress/CompressDialog";
 import { CreateDialog } from "./create/CreateDialog";
+import {
+  savedUpdateChecks,
+  tauriUpdater,
+  UpdateController,
+  type UpdateState,
+  updateMessage,
+  whyNotNow,
+} from "./desktopUpdate";
 import { ExportDialog, type ExportProgress } from "./export/ExportDialog";
 import { FieldDrawLayer, FieldEditLayer } from "./form/BuildLayers";
 import { FIELD_KIND_NAMES, FieldDialog, type FieldProperties } from "./form/FieldDialog";
@@ -1785,20 +1793,54 @@ export function App() {
   const [updateReady, setUpdateReady] = useState(false);
   useEffect(() => onUpdateReady(() => setUpdateReady(true)), []);
 
+  // What reloading (web) or restarting to install an update (desktop) would lose.
+  function workInProgress() {
+    return {
+      unsaved,
+      // A note or text box being typed, a line of text being edited, a stamp being placed.
+      adding: drafting || textDraft !== null || pending !== undefined,
+      busy: workingRef.current || busy,
+    };
+  }
+
   function updateNow() {
     // Reloading drops the open document and whatever is half done. The new version may also
     // take over at once, so this can't wait for the browser's "Leave the page?" question,
     // which the user could answer with Cancel.
-    if (unsaved) {
-      setStatus("Save your changes first: reloading now would lose them.");
-    } else if (drafting || textDraft !== null || pending !== undefined) {
-      // A note or text box being typed, a line of text being edited, a stamp being placed.
-      setStatus("Finish or cancel what you're adding first: reloading now would lose it.");
-    } else if (workingRef.current || busy) {
-      setStatus("Wait for the current task to finish, then reload.");
-    } else {
-      void reloadToUpdate();
-    }
+    const blocked = whyNotNow(workInProgress(), "reload");
+    if (blocked) setStatus(blocked);
+    else void reloadToUpdate();
+  }
+
+  // Desktop: updates (desktopUpdate.ts). Nothing is looked for until the user agrees, and
+  // nothing is downloaded until they click "Download and install".
+  const [desktopUpdate, setDesktopUpdate] = useState<UpdateState>({ kind: "idle" });
+  const [updatesAvailable, setUpdatesAvailable] = useState(false);
+  const [checkAtStart, setCheckAtStart] = useState(() => savedUpdateChecks() === "on");
+  const updater = useRef<UpdateController | null>(null);
+  useEffect(() => {
+    if (updater.current) return;
+    const controller = new UpdateController(tauriUpdater, setDesktopUpdate);
+    updater.current = controller;
+    controller
+      .start()
+      .then(() => setUpdatesAvailable(controller.available))
+      .catch(() => {});
+  }, []);
+
+  function chooseUpdateChecks(on: boolean) {
+    setCheckAtStart(on);
+    void updater.current?.choose(on);
+  }
+
+  // The update downloads while the app is in use, so it asks again, with this render's
+  // state, just before the installer starts (which closes the app).
+  const currentWork = useRef(workInProgress);
+  currentWork.current = workInProgress;
+
+  async function installUpdate() {
+    const blocked = await updater.current?.install(() => currentWork.current());
+    if (blocked) setStatus(blocked);
   }
 
   // Desktop: open the PDF the app was launched with ("Open with", double-click), once.
@@ -2765,7 +2807,11 @@ export function App() {
 
       {/* Always there, even when empty, so screen readers notice when a message appears. */}
       <div
-        className={engine.status !== "ready" || status || updateReady ? "notices" : "notices empty"}
+        className={
+          engine.status !== "ready" || status || updateReady || updateMessage(desktopUpdate)
+            ? "notices"
+            : "notices empty"
+        }
       >
         {engine.status === "loading" && (
           <div className="engine-loading">
@@ -2807,6 +2853,74 @@ export function App() {
           {updateReady && (
             <button type="button" className="button secondary" onClick={updateNow}>
               Reload now
+            </button>
+          )}
+        </div>
+        {/* Desktop updates: the same kind of polite notice. Only the desktop app gets here,
+            and only once its build can update (desktopUpdate.ts). */}
+        <div className="update-notice">
+          <p className="status" aria-live="polite" aria-atomic="true">
+            {updateMessage(desktopUpdate)}
+          </p>
+          {desktopUpdate.kind === "ask" && (
+            <>
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => chooseUpdateChecks(true)}
+              >
+                Yes, look for updates
+              </button>
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => chooseUpdateChecks(false)}
+              >
+                No
+              </button>
+            </>
+          )}
+          {desktopUpdate.kind === "available" && (
+            <>
+              <button type="button" className="button secondary" onClick={installUpdate}>
+                Download and install
+              </button>
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => void updater.current?.dismiss()}
+              >
+                Not now
+              </button>
+              {desktopUpdate.update.notes && (
+                <details className="update-notes">
+                  <summary>What's new</summary>
+                  <p>{desktopUpdate.update.notes}</p>
+                </details>
+              )}
+            </>
+          )}
+          {desktopUpdate.kind === "downloaded" && (
+            <>
+              <button type="button" className="button secondary" onClick={installUpdate}>
+                Install now
+              </button>
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => void updater.current?.dismiss()}
+              >
+                Not now
+              </button>
+            </>
+          )}
+          {(desktopUpdate.kind === "latest" || desktopUpdate.kind === "failed") && (
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => void updater.current?.dismiss()}
+            >
+              OK
             </button>
           )}
         </div>
@@ -3198,7 +3312,32 @@ export function App() {
         />
       )}
 
-      <Footer />
+      <Footer>
+        {updatesAvailable && (
+          <span className="footer-updates">
+            <label>
+              <input
+                type="checkbox"
+                checked={checkAtStart}
+                onChange={(e) => chooseUpdateChecks(e.currentTarget.checked)}
+              />{" "}
+              Look for updates at start
+            </label>
+            <button
+              type="button"
+              className="link-button"
+              disabled={
+                desktopUpdate.kind === "checking" ||
+                desktopUpdate.kind === "downloading" ||
+                desktopUpdate.kind === "installing"
+              }
+              onClick={() => void updater.current?.checkNow()}
+            >
+              Check for updates
+            </button>
+          </span>
+        )}
+      </Footer>
     </div>
   );
 }

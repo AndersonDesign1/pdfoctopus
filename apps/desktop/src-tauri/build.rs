@@ -7,6 +7,7 @@ fn main() {
             "startup_file_name",
             "read_startup_file",
             "timestamp_request",
+            "updates_configured",
         ]),
     ))
     .expect("failed to run tauri-build");

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// Native layer for the desktop app: the file it was opened with, and sending timestamp
-// requests for signatures (which browsers can't). Later phases add: native MuPDF (DOCX export),
+// Native layer for the desktop app: the file it was opened with, sending timestamp requests
+// for signatures (which browsers can't), and whether in-app updates are set up. Later phases add: native MuPDF (DOCX export),
 // the Windows certificate store and smart cards, and Microsoft Office automation.
 
 use std::path::PathBuf;
@@ -106,20 +106,56 @@ async fn timestamp_request(server: String, request: Vec<u8>) -> Result<Response,
     Ok(Response::new(body))
 }
 
+/// Whether the updater's public key in tauri.conf.json is a real one. Until the project's
+/// updater key has been made (RELEASING.md), the config holds a placeholder, and the app
+/// must not offer updates: none could be verified. A real key is a minisign public key file,
+/// base64-encoded, so it starts with "untrusted comment:" encoded.
+fn updater_key_is_set(pubkey: Option<&str>) -> bool {
+    pubkey.is_some_and(|key| key.trim().starts_with("dW50cnVzdGVkIGNvbW1lbnQ6"))
+}
+
+/// Whether in-app updates are set up in this build (see `updater_key_is_set`).
+struct UpdaterReady(bool);
+
+/// Whether this build can look for updates. The web app asks before offering to.
+#[tauri::command]
+fn updates_configured(state: State<'_, UpdaterReady>) -> bool {
+    state.0
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let context = tauri::generate_context!();
+    let updater_ready = updater_key_is_set(
+        context
+            .config()
+            .plugins
+            .0
+            .get("updater")
+            .and_then(|updater| updater.get("pubkey"))
+            .and_then(|pubkey| pubkey.as_str()),
+    );
+    let mut builder = tauri::Builder::default()
         .manage(StartupFile(Mutex::new(pdf_from_args())))
+        .manage(UpdaterReady(updater_ready))
         // Native "Save as" and folder dialogs. A file or folder the user picks there is added
         // to the fs scope, so the app can write only where the user chose.
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_fs::init());
+    // The updater only makes network requests when the web app calls it, which it does only
+    // when the user has agreed to (apps/web/src/desktopUpdate.ts). Without a real key it isn't
+    // loaded at all.
+    if updater_ready {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    builder
         .invoke_handler(tauri::generate_handler![
             startup_file_name,
             read_startup_file,
-            timestamp_request
+            timestamp_request,
+            updates_configured
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running PDFoctopus");
 }
 
@@ -139,6 +175,19 @@ mod tests {
         );
         assert_eq!(timestamp_server_url("https://example.com"), None);
         assert_eq!(timestamp_server_url(""), None);
+    }
+
+    #[test]
+    fn updates_only_with_a_real_updater_key() {
+        assert!(!updater_key_is_set(None));
+        assert!(!updater_key_is_set(Some("")));
+        assert!(!updater_key_is_set(Some(
+            "REPLACE_WITH_THE_UPDATER_PUBLIC_KEY"
+        )));
+        // A key made by `tauri signer generate` (a throwaway one, not the project's).
+        assert!(updater_key_is_set(Some(
+            "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNFNjUxMDZBQzY0RDYzODMKUldTRFkwM0dhaEJsUG9DK3lnTkVabnZUYXZtTnZHUlJyc2szSlh2L1NGb3JtbU9vM2RaYTIxRTgK"
+        )));
     }
 
     /// Reaches the real servers, so it's skipped unless asked for:

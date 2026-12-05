@@ -25,8 +25,23 @@ then.
 - (2026-11-19) **A real digital ID for a final check** (optional): a `.p12` / `.pfx` from a
   certificate provider on Adobe's trust list (AATL), or a free personal one, to check a
   signature shows as valid in Acrobat without trusting anything by hand. Never commit it.
+- (2026-12-05) **Desktop release: code signing and the updater key**: choose SignPath or a
+  paid certificate, make the updater key, add the secrets, and try the installer on a real
+  Windows PC. Step by step in PHASES.md, Next up #26, and [RELEASING.md](./RELEASING.md).
 
 Decided (no action needed):
+
+- (2026-12-05) **Desktop update checks are opt-in**: the app asks once, at first start,
+  whether to look for updates when it starts, and looks for nothing until it's answered (no
+  means never, apart from the footer's "Check for updates"). A check sends no file, but it
+  tells GitHub that this computer runs PDFoctopus, and telemetry is still undecided, so the
+  user decides, as with trusted timestamps. Downloading and installing always need a click.
+  Switching to "on by default" would be a one-line change in `desktopUpdate.ts`; say so if
+  you want it.
+- (2026-12-05) **NSIS installer only, no MSI**: Tauri's MSI installs for all users (Program
+  Files, admin rights), and two installers would fight over the same app. The NSIS installer
+  installs for the current user without admin rights and is what the updater installs. An
+  MSI for IT departments can come later.
 
 - (2026-11-20) **Timestamps in the web app**: DigiCert's and Sectigo's timestamp servers don't
   let websites call them (no CORS headers, and DigiCert's is plain http), so the web app shows
@@ -672,6 +687,81 @@ loading bar goes, then reload once while still online.
       another tab) the tab says "A new version of PDFoctopus is ready"; with unsaved changes,
       "Reload now" asks you to save first; once saved, it reloads into the new version
 - [ ] A screen reader (NVDA or VoiceOver) reads the update notice once, without interrupting
+
+## Phase 7: desktop release (Windows installer and updates)
+
+CI can't run the installer: the release workflow builds it on Windows, but nobody has
+installed it yet. Use a real Windows 10 or 11 PC (not the build machine), signed in as an
+ordinary user without admin rights if you can. Get the installer from a dry run first
+(Actions → Release → Run workflow → the "release-dry-run" artifact) and later from the draft
+release. See [RELEASING.md](./RELEASING.md). Check the download first:
+`Get-FileHash .\PDFoctopus_X.Y.Z_x64-setup.exe` in PowerShell must match its line in
+`SHA256SUMS.txt`.
+
+**Installing**
+
+- [ ] SmartScreen, **unsigned** installer (until code signing is set up): Edge may say the
+      download "isn't commonly downloaded" (… → Keep), and running it shows "Windows protected
+      your PC" (More info → Run anyway). Write down exactly what each says
+- [ ] SmartScreen, **signed** installer (once SignPath is set up): the file's Properties →
+      Digital Signatures shows the signer; the UAC or SmartScreen prompt names the publisher.
+      A new certificate may still get the SmartScreen warning until it has a reputation;
+      write down what it says (the Phase 7 exit criterion is no warning)
+- [ ] The installer runs **without asking for admin rights** and installs into
+      `%LOCALAPPDATA%\PDFoctopus`
+- [ ] It shows the licence (the AGPL text) before installing, and the Start menu page
+- [ ] After installing: **PDFoctopus is in the Start menu**, starts, and shows its icon in the
+      taskbar; Settings → Apps lists it with its version and publisher
+- [ ] "Open with" → PDFoctopus on a PDF opens it (and, if chosen as the default, double-click)
+- [ ] Edge WebView2 already present (normal on Windows 10 and 11): nothing extra is
+      downloaded. On a PC without it (rare), the installer fetches it from Microsoft first
+
+**First start and updates.** These need a release with the real updater key (RELEASING.md);
+with the placeholder key the app never mentions updates, which is worth checking too.
+
+- [ ] Placeholder key (a dry run before the key is set up): no update question, no "Check for
+      updates" in the footer, and no network traffic at start (Resource Monitor → Network,
+      or a firewall log)
+- [ ] With the real key, first start: the notice asks "Look for updates when PDFoctopus
+      starts?" and nothing goes to the network before it's answered
+- [ ] Answer **No**: no question at the next start and no check (firewall log); the footer's
+      "Look for updates at start" is unticked; "Check for updates" still looks, once
+- [ ] Answer **Yes** with no newer release: nothing is shown. "Check for updates" says
+      "PDFoctopus is up to date."
+- [ ] Offline, "Check for updates" says it couldn't look and why; a check at start offline
+      says nothing
+
+**Upgrading over an older version.** Install version A (for example 0.1.0), then publish
+version B (0.1.1). The app reads `releases/latest`, which skips drafts and pre-releases, so B
+must be published as a normal release before A can see it.
+
+- [ ] With checks on, starting A shows "PDFoctopus B is available (you have A)." with
+      **Download and install**, **Not now** and "What's new" (B's notes)
+- [ ] **Not now** hides it until the next start; nothing is downloaded (Task Manager →
+      network, or the firewall log)
+- [ ] With unsaved changes, **Download and install** says "Save your changes first:
+      installing the update now would lose them." and does nothing
+- [ ] Start **Download and install** with nothing unsaved, then edit the PDF while it
+      downloads: once downloaded it says "PDFoctopus B has been downloaded. Save your changes
+      first…" with **Install now**, and the app stays open; after saving, **Install now**
+      installs
+- [ ] With nothing unsaved: the progress shows, the installer runs without questions
+      (a progress window), PDFoctopus closes and starts again as B (Settings → Apps shows
+      B's version); remembered signatures and settings are still there
+- [ ] Running B's installer by hand over A (instead of the updater) also upgrades in place,
+      keeping settings; running A's installer over B is refused (no downgrades)
+- [ ] A tampered update is refused: edit `latest.json` in a test release to point at another
+      file, or change a byte of the installer; the app says the update couldn't be installed
+      and nothing changes
+
+**Uninstalling**
+
+- [ ] Settings → Apps → PDFoctopus → Uninstall removes the app and its Start menu entry
+- [ ] **Your files are untouched**: PDFs you opened or saved anywhere (Documents, Desktop) are
+      still there
+- [ ] The uninstaller's "Delete the application data" box is **unticked** by default; left
+      unticked, reinstalling brings back remembered signatures and settings; ticked, they're
+      gone (`%LOCALAPPDATA%\io.github.andersondesign1.pdfoctopus` removed)
 
 ## Problems found
 
