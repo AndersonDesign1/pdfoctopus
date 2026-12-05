@@ -7,6 +7,7 @@
 import type { SignatureFieldInfo } from "@pdfoctopus/core";
 import type { SigningIdentity, TimestampServer } from "@pdfoctopus/sign";
 import { useEffect, useId, useRef, useState } from "react";
+import { loadSigning } from "../offline";
 import { MAX_DIGITAL_ID_BYTES } from "./certificate";
 import { SERVERS, savedServer, saveServer, timestampsAvailable } from "./timestamp";
 
@@ -78,7 +79,7 @@ export function CertificatePanel({
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       // Loaded only when needed: PKI.js is large, and most people never sign this way.
-      const sign = await import("@pdfoctopus/sign");
+      const sign = await loadSigning();
       const loaded = await sign.loadDigitalId(bytes, password);
       bytes.fill(0);
       if (!open.current) return;

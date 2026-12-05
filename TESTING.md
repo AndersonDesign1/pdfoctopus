@@ -647,6 +647,28 @@ pictures; nothing is uploaded, they're made on your machine).
 - [ ] Desktop app: open the 120 MB file, then another file; Task Manager shows the app's
       memory falling back (to within about 100 MB of where it started) once the second opens
 
+## Phase 7: offline
+
+CI checks in Chromium, against a server that serves the build like the live site
+(`apps/web-e2e/e2e/offline.e2e.ts`): working offline after one visit (open, edit, save,
+signatures), a new deploy waiting, being announced and taking over, and broken or missing files
+never cached as the page. It can't check other browsers, real devices or real bad connections.
+Use the live site; visit it once online and wait for the loading bar to go first.
+
+- [ ] Firefox and Safari (macOS): after one visit, turn the network off (Wi-Fi off, not only
+      the browser's offline mode), reload: the app and engine load; open, edit and save a PDF
+- [ ] iPhone (Safari), and the app added to the Home Screen: the same, in flight mode. Safari
+      may delete a site's saved files after weeks without a visit; the app then needs one
+      visit online again, and says so ("You're offline, and the PDF engine hasn't been saved…")
+- [ ] Android (Chrome): the same in flight mode; Chrome offers to install the app (menu →
+      Install app) and the installed app opens offline with the PDFoctopus icon
+- [ ] A slow or flaky connection (a train, a weak café Wi-Fi, or Chrome DevTools' "Slow 3G"):
+      a repeat visit shows the app within about 5 s even when the network hardly answers
+- [ ] After a deploy to the live site, with a tab left open: within an hour (or on reloading
+      another tab) the tab says "A new version of PDFoctopus is ready"; with unsaved changes,
+      "Reload now" asks you to save first; once saved, it reloads into the new version
+- [ ] A screen reader (NVDA or VoiceOver) reads the update notice once, without interrupting
+
 ## Problems found
 
 _None yet._

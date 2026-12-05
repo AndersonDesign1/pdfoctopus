@@ -299,6 +299,15 @@ textarea {
   text-align: center;
 }
 
+.update-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
+  text-align: center;
+}
+
 .status.status-error {
   color: var(--error);
 }

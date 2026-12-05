@@ -7,10 +7,15 @@
 //   offline after the first visit, not only after the second.
 // - /assets/* files have a content hash in their name and never change: cache first.
 // - Everything else (the HTML page, favicon): network first, cached copy when offline,
-//   so a new deploy is picked up on the next visit.
-// - A new version waits until every tab running the old one is closed (no skipWaiting), so
-//   open tabs never lose files they still need. It then activates and deletes cached files
-//   it doesn't use, so old versions don't pile up.
+//   so a new deploy is picked up on the next visit. If the network doesn't answer the page
+//   within a few seconds, or answers with an error, the cached copy is used.
+// - A new version waits until every tab running the old one is closed, so open tabs never
+//   lose files they still need. It then activates and deletes cached files it doesn't use, so
+//   old versions don't pile up. The one exception is the user's own "Reload now" on the
+//   update notice (serviceWorker.ts), which takes over at once, but only when that tab is the
+//   only one open and has nothing unsaved (the page checks that, the worker counts the tabs).
+// - An HTML page is never stored or served under an asset's name: with single-page-app
+//   fallback, a missing file comes back as the page with status 200.
 // - Caching is best effort: if storage is full, responses are still served from the network.
 //
 // Only same-origin GET requests are handled. PDFs never pass through here: they are read
@@ -95,28 +100,95 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+/** Whether a response is an HTML page. */
+function isHtml(response) {
+  return (response.headers.get("content-type") ?? "").includes("text/html");
+}
+
+/** What a missing built file gets instead of the HTML page the server falls back to. */
+function notFound() {
+  return new Response("Not found", {
+    status: 404,
+    statusText: "Not Found",
+    headers: { "Content-Type": "text/plain; charset=utf-8" },
+  });
+}
+
 async function cacheFirst(request) {
   const cache = await caches.open(CACHE);
-  const cached = await cache.match(request, MATCH);
-  if (cached) return cached;
+  // This version's copy, or else another version's: when a new version is waiting to take
+  // over, a tab reloaded meanwhile gets the new page (network first) while this worker still
+  // runs, and the waiting version has already cached every file that page needs. That keeps
+  // it working offline.
+  const cached = (await cache.match(request, MATCH)) ?? (await caches.match(request, MATCH));
+  if (cached && !isHtml(cached)) return cached;
   const response = await fetch(request);
+  if (isHtml(response)) return notFound();
   if (response.ok) await tryPut(cache, request, response.clone());
   return response;
 }
 
-async function networkFirst(request, cacheKey = request) {
+/** How long the page may take from the network before the cached copy is used instead. */
+const PAGE_TIMEOUT_MS = 4000;
+
+/**
+ * The page: from the network, so a new deploy is picked up, and the cached copy when the
+ * network fails, answers with an error, or is too slow to answer (a flaky connection).
+ */
+async function pageNetworkFirst(request) {
+  const cache = await caches.open(CACHE);
+  const cached = await cache.match("/", MATCH);
+  const network = fetch(request).then(async (response) => {
+    if (response.ok && isHtml(response)) await tryPut(cache, "/", response.clone());
+    return response;
+  });
+  if (!cached) return network;
+  network.catch(() => {}); // Handled below; this only stops a late failure being reported.
+  let timer;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(cached), PAGE_TIMEOUT_MS);
+  });
+  try {
+    const response = await Promise.race([network, timeout]);
+    return response.ok ? response : cached;
+  } catch {
+    return cached;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Other files (the favicon, the manifest and its icons): network first, cached copy offline. */
+async function networkFirst(request) {
   const cache = await caches.open(CACHE);
   let response;
   try {
     response = await fetch(request);
   } catch (err) {
-    const cached = await cache.match(cacheKey, MATCH);
+    const cached = await cache.match(request, MATCH);
     if (cached) return cached;
     throw err;
   }
-  if (response.ok) await tryPut(cache, cacheKey, response.clone());
+  // Not the HTML page under another file's name, and not an error.
+  if (response.ok && !isHtml(response)) await tryPut(cache, request, response.clone());
   return response;
 }
+
+// The update notice's "Reload now" (serviceWorker.ts): take over straight away if the tab
+// asking is the only one open, as no other tab can then be left running an old page whose
+// files this version deletes. The tab has already checked that it has nothing unsaved.
+self.addEventListener("message", (event) => {
+  if (event.data?.type !== "update-now") return;
+  const port = event.ports[0];
+  event.waitUntil(
+    (async () => {
+      const tabs = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const alone = tabs.length <= 1;
+      if (alone) await self.skipWaiting();
+      port?.postMessage({ updating: alone });
+    })(),
+  );
+});
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
@@ -129,7 +201,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(cacheFirst(request));
   } else if (request.mode === "navigate") {
     // Every route of the single-page app is the same HTML, so keep one copy under "/".
-    event.respondWith(networkFirst(request, "/"));
+    event.respondWith(pageNetworkFirst(request));
   } else {
     event.respondWith(networkFirst(request));
   }

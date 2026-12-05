@@ -11,9 +11,14 @@ export function fixture(path: string): string {
   return fileURLToPath(new URL(`../../../fixtures/${path}`, import.meta.url));
 }
 
-/** Load the app and wait for the PDF engine. */
-export async function start(page: Page): Promise<void> {
-  await page.goto("/");
+/** Load the app (from `url`, the test server's by default) and wait for the PDF engine. */
+export async function start(page: Page, url = "/"): Promise<void> {
+  await page.goto(url);
+  await engineReady(page);
+}
+
+/** Wait for the start screen and the PDF engine, after a page has loaded or reloaded. */
+export async function engineReady(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { name: "Open a PDF to get started" })).toBeVisible();
   // The loading bar goes once MuPDF is ready. If it fails to load, the "couldn't be loaded"
   // message takes the bar's place (same box), so wait for the box to go.
