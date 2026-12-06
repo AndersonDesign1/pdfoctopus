@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// Export: save pages as pictures (PNG, JPEG), drawings (SVG), plain text or a web page.
-// Pictures and drawings are one file per page, in a ZIP when there are several; text and web
-// pages are one file. Everything happens on this device.
+// Export: save pages as pictures (PNG, JPEG), drawings (SVG), plain text, a web page or, in
+// the desktop app, a Word document (beta). Pictures and drawings are one file per page, in a
+// ZIP when there are several; the others are one file. Everything happens on this device.
 
 import {
   DEFAULT_EXPORT_DPI,
@@ -15,6 +15,17 @@ import {
 } from "@pdfoctopus/core";
 import { useState } from "react";
 import { Modal } from "../ui/Dialogs";
+import {
+  WORD_BROWSER_NOTE,
+  WORD_KINDS,
+  WORD_LABEL,
+  WORD_NOTE,
+  type WordFormat,
+  wordFileName,
+} from "./word";
+
+/** What the dialog offers: the engine's own formats, or a Word document. */
+type Choice = ExportFormat | "word";
 
 const FORMATS: { id: ExportFormat; label: string; detail: string }[] = [
   { id: "png", label: "PNG pictures", detail: "Sharp, lossless pictures of the pages." },
@@ -71,6 +82,8 @@ export function chosenPages(
 export interface ExportProgress {
   done: number;
   total: number;
+  /** Making a Word document: one step, with no progress to show. */
+  word?: boolean;
 }
 
 export function ExportDialog({
@@ -80,7 +93,9 @@ export function ExportDialog({
   selected,
   progress,
   error,
+  wordAvailable,
   onExport,
+  onExportWord,
   onStop,
   onClose,
 }: {
@@ -93,11 +108,15 @@ export function ExportDialog({
   /** While exporting: how far it has got. */
   progress?: ExportProgress;
   error?: string;
+  /** Whether Word documents can be made here (the desktop app); offered, disabled, if not. */
+  wordAvailable: boolean;
   onExport(options: ExportOptions, pages: number[]): void;
+  onExportWord(format: WordFormat, pages: number[]): void;
   onStop(): void;
   onClose(): void;
 }) {
-  const [format, setFormat] = useState<ExportFormat>("png");
+  const [format, setFormat] = useState<Choice>("png");
+  const [wordFormat, setWordFormat] = useState<WordFormat>("docx");
   const [choice, setChoice] = useState<PageChoice>(selected.length > 1 ? "selected" : "all");
   const [range, setRange] = useState("");
   const [dpi, setDpi] = useState(DEFAULT_EXPORT_DPI);
@@ -113,9 +132,12 @@ export function ExportDialog({
   } catch (err) {
     rangeProblem = err instanceof Error ? err.message : String(err);
   }
+  const word = format === "word";
   const output =
     pages.length > 0 && !(choice === "range" && rangeProblem)
-      ? exportFileName(fileName, format, pages, pageCount)
+      ? word
+        ? wordFileName(fileName, wordFormat)
+        : exportFileName(fileName, format, pages, pageCount)
       : null;
 
   const exportNow = () => {
@@ -123,6 +145,7 @@ export function ExportDialog({
     if (choice === "range" && rangeProblem) return setProblem(rangeProblem);
     if (pages.length === 0) return setProblem("Choose at least one page.");
     setProblem(null);
+    if (format === "word") return onExportWord(wordFormat, pages);
     onExport(
       {
         format,
@@ -160,6 +183,19 @@ export function ExportDialog({
               </span>
             </label>
           ))}
+          <label className="pdfo-choice pdfo-preset">
+            <input
+              type="radio"
+              name="pdfo-export-format"
+              checked={word}
+              disabled={working || !wordAvailable}
+              onChange={() => setFormat("word")}
+            />
+            <span>
+              <strong>{WORD_LABEL}</strong>
+              <span className="status">{wordAvailable ? WORD_NOTE : WORD_BROWSER_NOTE}</span>
+            </span>
+          </label>
         </fieldset>
 
         <fieldset className="pdfo-fieldset">
@@ -253,15 +289,37 @@ export function ExportDialog({
           </div>
         )}
 
+        {word && (
+          <div className="pdfo-create-paper">
+            <label className="pdfo-field">
+              File type
+              <select
+                value={wordFormat}
+                disabled={working}
+                onChange={(e) => setWordFormat(e.target.value as WordFormat)}
+              >
+                {(Object.keys(WORD_KINDS) as WordFormat[]).map((kind) => (
+                  <option key={kind} value={kind}>
+                    {kind === "docx" ? "Word (.docx)" : "OpenDocument (.odt)"}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
+
         <p className="status" aria-live="polite">
-          {working
-            ? `Exporting page ${Math.min(progress.done + 1, progress.total)} of ${progress.total}…`
-            : output &&
-              `Saves ${output}${
-                filePerPage(format) && pages.length > 1
-                  ? ` (${pages.length} files in a ZIP archive)`
-                  : ""
-              }. The open file isn't changed.`}
+          {working && progress.word
+            ? `Making the ${wordFormat === "docx" ? "Word document" : "OpenDocument file"} ` +
+              `from ${pageCountText(progress.total)}…`
+            : working
+              ? `Exporting page ${Math.min(progress.done + 1, progress.total)} of ${progress.total}…`
+              : output &&
+                `Saves ${output}${
+                  !word && filePerPage(format) && pages.length > 1
+                    ? ` (${pages.length} files in a ZIP archive)`
+                    : ""
+                }. The open file isn't changed.`}
         </p>
         {(problem || error) && (
           <p className="pdfo-error" role="alert">

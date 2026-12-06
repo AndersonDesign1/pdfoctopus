@@ -17,6 +17,7 @@ change. Buttons are named below as they appear in the app.
 - [Editing text](#editing-text)
 - [Forms](#forms)
 - [Password, compress, export and new PDFs](#password-compress-export-and-new-pdfs)
+- [PDF to Word (beta)](#pdf-to-word-beta)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Working offline](#working-offline)
 - [The desktop app](#the-desktop-app)
@@ -168,9 +169,32 @@ that help.
   applied when you save, which rebuilds the whole file.
 - **Compress** saves a smaller copy: **High quality**, **Balanced** or **Smallest**.
 - **Export** saves pages as **PNG** or **JPEG** pictures, **SVG** drawings, **plain text** or a
-  **web page (HTML)**.
+  **web page (HTML)**, and in the desktop app as a **Word document (beta)** (see
+  [PDF to Word](#pdf-to-word-beta)).
 - **Make a new PDF** (on the start screen): from **Blank pages**, **Pictures**, or **Text**
   (plain text, Markdown or HTML).
+
+## PDF to Word (beta)
+
+In the **desktop app**, **Export → Word document (beta)** turns the chosen pages into a document
+you can edit in Word, LibreOffice or Google Docs. It's made on your computer by MuPDF, the PDF
+engine built into the app, and works offline: nothing is uploaded.
+
+- **File type:** **Word (.docx)**, or **OpenDocument (.odt)** for LibreOffice and other
+  programs that use it. Choose the pages as for other exports; the save dialog asks where to
+  put the file. Unsaved changes (a rotated page, a highlight) are included; the open PDF isn't
+  changed.
+- **What comes through:** the text as paragraphs, with its fonts, sizes, bold and italic, and
+  the pictures (saved as PNG). Text colours, lines and shapes aren't kept.
+- **It's a beta: check the result.** Tables and complex layouts (columns, text boxes, forms)
+  may come through as plain text or only approximately; headers, footers and page numbers
+  become ordinary text. A scanned page has no text to edit, only the picture of the page (there's no
+  text recognition yet).
+- **Stop** ends it; long documents can take a minute, and after 5 minutes it's stopped. The
+  limits are 512 MB for the PDF and for the document made.
+- **In the browser** the option is shown greyed out: the engine the web app uses can't make
+  Word files, and doing it on a server would mean uploading your file, which the web app
+  doesn't do.
 
 ## Converting Word, Excel and PowerPoint files
 
@@ -328,7 +352,8 @@ Word, Excel and PowerPoint to PDF: yes, in the desktop app on Windows when Micro
 installed. It uses your own Office, offline, and nothing is uploaded (see
 [Converting Word, Excel and PowerPoint files](#converting-word-excel-and-powerpoint-files)).
 In the web app, and on PCs without Office, not yet: that will need a conversion server, and
-the app will ask before sending any file to it. PDF to Word isn't available yet either.
+the app will ask before sending any file to it. PDF to Word: in the desktop app, as a beta
+(see [PDF to Word](#pdf-to-word-beta)); not in the web app yet.
 
 **Converting says the file is damaged, or protected with a password.**
 Office couldn't open it. Try opening it in Word, Excel or PowerPoint yourself: if it opens

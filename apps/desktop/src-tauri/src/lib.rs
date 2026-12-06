@@ -3,10 +3,12 @@
 // Native layer for the desktop app: the file it was opened with, sending timestamp requests
 // for signatures (which browsers can't), whether in-app updates are set up, and opening the
 // app's links in the default browser, and converting Word, Excel and PowerPoint files to PDF
-// with the Microsoft Office installed on the PC (Windows; src/office). Later phases add:
-// native MuPDF (DOCX export), and the Windows certificate store and smart cards.
+// with the Microsoft Office installed on the PC (Windows; src/office), and PDF to Word with
+// MuPDF built into the app (src/word). Later phases add: the Windows certificate store and
+// smart cards.
 
 pub mod office;
+pub mod word;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -15,6 +17,7 @@ use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::State;
 
 use office::{Conversions, OfficeError};
+use word::{WordConversions, WordError, WordFormat};
 
 /// The file the app was launched with ("Open with" or double-clicking a file), if any: a PDF,
 /// or an Office file the web app converts. It is handed to the web app once, and only that one
@@ -184,6 +187,43 @@ fn cancel_office_conversion(conversions: State<'_, Arc<Conversions>>) -> bool {
     conversions.cancel()
 }
 
+/// Convert a PDF to a Word (.docx) or OpenDocument (.odt) file, and return the file. The body
+/// is the PDF's bytes (the pages to convert, as the web app has them now); the `x-word-format`
+/// header says which format. Runs off the main thread; nothing goes over the network. The web
+/// app saves the result where the user chose.
+#[tauri::command]
+async fn convert_to_word(
+    request: Request<'_>,
+    conversions: State<'_, Arc<WordConversions>>,
+) -> Result<Response, WordError> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err(WordError::UnknownFormat);
+    };
+    let format = request
+        .headers()
+        .get("x-word-format")
+        .and_then(|value| value.to_str().ok())
+        .and_then(WordFormat::parse)
+        .ok_or(WordError::UnknownFormat)?;
+    // Before copying it.
+    if bytes.len() > word::MAX_INPUT_BYTES {
+        return Err(WordError::TooLarge);
+    }
+    let bytes = bytes.clone();
+    let conversions = Arc::clone(&conversions);
+    let document =
+        tauri::async_runtime::spawn_blocking(move || word::convert(&conversions, bytes, format))
+            .await
+            .map_err(|err| WordError::Failed(err.to_string()))??;
+    Ok(Response::new(document))
+}
+
+/// Stop the PDF to Word conversion running, if any; it then fails with "cancelled".
+#[tauri::command]
+fn cancel_word_conversion(conversions: State<'_, Arc<WordConversions>>) -> bool {
+    conversions.cancel()
+}
+
 /// Whether in-app updates are set up in this build (see `updater_key_is_set`).
 struct UpdaterReady(bool);
 
@@ -208,6 +248,7 @@ pub fn run() {
     let mut builder = tauri::Builder::default()
         .manage(StartupFile(Mutex::new(file_from_args())))
         .manage(Arc::new(Conversions::default()))
+        .manage(Arc::new(WordConversions::default()))
         .manage(UpdaterReady(updater_ready))
         // Native "Save as" and folder dialogs. A file or folder the user picks there is added
         // to the fs scope, so the app can write only where the user chose.
@@ -236,7 +277,9 @@ pub fn run() {
             updates_configured,
             office_apps,
             convert_office,
-            cancel_office_conversion
+            cancel_office_conversion,
+            convert_to_word,
+            cancel_word_conversion
         ])
         .run(context)
         .expect("error while running PDFoctopus");

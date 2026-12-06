@@ -16,6 +16,8 @@
     "allow-office-apps",
     "allow-convert-office",
     "allow-cancel-office-conversion",
+    "allow-convert-to-word",
+    "allow-cancel-word-conversion",
     "updater:allow-check",
     "updater:allow-download",
     "updater:allow-install",

@@ -51,6 +51,7 @@ export {
   type ExportFormat,
   type ExportOptions,
   exportFileName,
+  exportStem,
   filePerPage,
   MAX_EXPORT_DPI,
   MIN_EXPORT_DPI,
