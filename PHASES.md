@@ -16,7 +16,7 @@ tasks needed to finish it and the **exit criteria** that must be true before we 
 ## Next up
 
 Start here if you're picking the project up. Do these in order, and update this list in the
-same PR that changes it. Last updated: 2026-12-06, after the user guide and privacy statement.
+same PR that changes it. Last updated: 2026-12-06, after Office to PDF in the desktop app.
 
 ### 0. Keep `main` green (2026-11-18)
 
@@ -1298,6 +1298,107 @@ needs a person.
 3. **Where the docs live:** the links go to the Markdown on GitHub. When the landing page is
    built, the guide and privacy page could move to the site, and the links with them.
 
+### 28. Phase 4: Office to PDF with the installed Microsoft Office (2026-12-06)
+
+**Still open (needs a person):** the "Phase 4: Office to PDF (desktop)" checks in
+[TESTING.md](./TESTING.md) on a Windows PC with Office: every format, password-protected,
+damaged and macro files, a large file, cancelling, and a PC without Office. No conversion has
+run yet: there's no Windows or Office here. The Phase 4 box is ticked for the code; untick it
+if the hand checks fail.
+
+In the desktop app on Windows, opening a Word, Excel or PowerPoint file (Open, drag and drop,
+or "Open with") converts it to PDF with the Office installed on the PC, offline, and opens the
+PDF as a new unsaved document. The web app gives these files a message and uploads nothing.
+
+- **Native side** (`apps/desktop/src-tauri/src/office/`): `mod.rs` holds everything that
+  isn't COM and is tested on every platform; `com.rs` (`#[cfg(windows)]`) drives Office; on
+  other platforms a stub says "not supported". Three commands in `lib.rs`: `office_apps`
+  (which apps are installed), `convert_office` and `cancel_office_conversion`, each with its
+  own permission and nothing else added to the capability.
+  - **Why COM through the `windows` crate:** late binding through `IDispatch`, as VBScript
+    or PowerShell would, needs no Office type libraries to build, works with Office 2010 and
+    later (32- or 64-bit, Click-to-Run or MSI), and `windows` 0.62 was already in the app
+    (Tauri, WebView2), so only its features were added. The calls are Office's documented
+    object model with named arguments: Word `Documents.Open` + `ExportAsFixedFormat`
+    (headings become bookmarks, tagged), Excel `Workbooks.Open` + `ExportAsFixedFormat`,
+    PowerPoint `Presentations.Open` (no window) + `SaveAs` as PDF (its `ExportAsFixedFormat`
+    is unreliable through late binding).
+  - **No dialogs:** invisible, `DisplayAlerts` off, `AutomationSecurity` =
+    `msoAutomationSecurityForceDisable` (macros don't run), read-only, Word and Excel links not updated,
+    no MRU entries, `OpenAndRepair` off; a dummy password is passed wherever Office would
+    ask for one, so a protected file fails instead of prompting. Otherwise only properties of
+    the automation session are set; Word's saved options that update links and fields
+    (`UpdateLinksAtOpen`, `UpdateLinksAtPrint`, `UpdateFieldsAtPrint`) are turned off for the
+    conversion and put back before Word quits (not if Word had to be ended). Calls Office
+    turns away while busy are retried. **Not controlled:** Excel data connections set to
+    refresh on open and PowerPoint's linked objects (TESTING.md checks what they do).
+  - **Cleanup:** the document is closed without saving and Office is quit whatever happens
+    (`Session`'s Drop), every COM object is released before `CoUninitialize`. If Quit fails,
+    or a call never returns (5 minutes, or Cancel), the Office process this conversion
+    started is ended. Its id is known before any call is made to Office: the app's processes
+    running before and after starting it (ToolHelp), or, if two started at once, its main
+    window (Word: a unique caption found with `FindWindow`; Excel and PowerPoint: their
+    `Hwnd`). A conversion that can't tell stops with an error. Before ending it, it's checked
+    to still be WINWORD.EXE / EXCEL.EXE / POWERPNT.EXE. **An Office the user is using is never
+    quit or ended:** PowerPoint runs only once, so it isn't used at all while it's running
+    (the user is asked to close it); and nothing is quit or ended once a main window of that
+    process is showing or it has other files open (the user opened something in it during
+    the conversion), or when Office can't say whether it's in use. PowerPoint can't be
+    hidden, so the main windows it shows before and right after opening the file are
+    recorded as the conversion's own and don't count (`someone_elses_window`,
+    `leave_running`, both tested). A conversion counts as running (new ones get "busy") until its worker
+    has really ended, even after a timeout or cancel has been reported.
+  - **Files:** the web app sends the bytes (raw IPC body, the name in a URI-encoded header),
+    never a path, so every way of opening goes the same way and Office never sees the
+    original. The copy and the PDF are written to a new folder under `%TEMP%`
+    (`pdfoctopus-office-<pid>-…`, created with `create_dir` so it's always new), named after
+    the file with Windows-unsafe characters and device names removed, and deleted when the
+    conversion ends; folders a crash left behind are deleted after an hour.
+  - **Errors** (`OfficeError`, sent as `{ code, message, app }`): not supported, not
+    installed, in use, password-protected, damaged, timeout, cancelled, busy (one at a time),
+    too large (512 MB), failed (with Office's own words). Password-protected and broken
+    files are mostly caught before Office starts (`inspect_input`: an encrypted 2007+ file is
+    a Compound File with an `EncryptionInfo` stream, PowerPoint 97-2003 has
+    `EncryptedSummary`, a `.docx` that isn't a ZIP is broken); the rest from Word's error
+    numbers (5408, 5792), Office's English messages, and any other failure while opening
+    being reported as a damaged file (so a non-English Office still gets a sensible message).
+  - **Off the main thread:** `convert_office` is async and blocks a pool thread, which runs
+    the COM work on a thread of its own (an STA) and waits with a time limit
+    (`run_with_limit`).
+  - **Which apps are installed** is read from the registry without starting anything:
+    `HKCR\<ProgID>\CLSID`, then the class's `LocalServer32`, whose program must exist (both
+    the 64- and 32-bit registry).
+- **Web side:** `apps/web/src/office/convert.ts` (the extension list, routing, messages,
+  the IPC calls) and `ConvertingDialog.tsx` (an indeterminate progress bar, Cancel,
+  Escape). A cancel always takes effect (`startOfficeConversion`): pressed while the file is
+  still being read, Office is never started; before the native side has registered the
+  conversion, the cancel is sent again until it has; a PDF that arrives afterwards is
+  dropped. In `App.tsx`, `openFile` routes each file: PDFs open, Office files convert
+  (desktop) or get a message (web), anything else is refused as before. The Open dialog
+  lists the Office types this PC can convert; the drop hint and the start screen mention
+  them only then. Unsaved changes are asked about before converting.
+- **Drag and drop on Windows:** Tauri's own drag and drop handling was on, which on Windows
+  keeps dropped files from the page, so dropping even a PDF on the desktop app's window
+  probably did nothing there. `dragDropEnabled` is now off (`tauri.conf.json`); see TESTING.md.
+- **File associations:** not added. Registering for `.docx` and the others would put
+  PDFoctopus in every Office file's "Open with" list (also on PCs without Office) and risks
+  taking over Office's own icons; "Open with → Choose another app" works without it, as the
+  startup file now accepts Office files too.
+- **Tests:** `office/mod.rs` (the extension table, error codes and messages, classifying
+  Office's failures, spotting encrypted and broken files, safe file names, percent-decoding,
+  the temporary folders and their cleanup, the time limit, cancelling, one conversion at a
+  time, the registry check), `lib.rs` (which startup files open), `convert.test.ts` (the
+  extension list matches the Rust table, routing on the web and desktop, the Open dialog's
+  types, the IPC call and its errors, nothing sent from the browser), `release.test.ts` (each
+  command has exactly one permission, and drag and drop stays with the page).
+- **Checked here (Linux):** `bun run check`, `cargo fmt --check`, `cargo clippy --all-targets
+  -D warnings` and `cargo test` for the desktop crate, and `cargo clippy` of the office module
+  for `x86_64-pc-windows-msvc` (so `com.rs` compiles against the real Windows APIs; the whole
+  app can't be built for Windows here). CI's `desktop` job builds it all on Windows.
+- **Not covered:** Office's progress (there is none, so the bar is indeterminate); converting
+  several files at once; the conversion server fallback for PCs without Office (the next
+  Phase 4 box); `PRIVACY.md` is unchanged because nothing new goes over the network.
+
 ### Where things are
 
 - **Engine:** `packages/core` (MuPDF in a Web Worker, plus a promise-based client). Tests:
@@ -1541,7 +1642,8 @@ needs a person.
 
 ### Office → PDF (Word, Excel, PowerPoint)
 
-- [ ] Desktop: use the installed Microsoft Office (COM automation)
+- [x] Desktop: use the installed Microsoft Office (COM automation) (2026-12-06, Next up #28);
+      the hand checks on a Windows PC with Office (TESTING.md) are still open
 - [ ] Desktop fallback when Office isn't installed: conversion server
 - [ ] Web: conversion server (Gotenberg) with explicit opt-in consent
 
