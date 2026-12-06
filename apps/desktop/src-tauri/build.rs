@@ -8,6 +8,9 @@ fn main() {
             "read_startup_file",
             "timestamp_request",
             "updates_configured",
+            "office_apps",
+            "convert_office",
+            "cancel_office_conversion",
         ]),
     ))
     .expect("failed to run tauri-build");

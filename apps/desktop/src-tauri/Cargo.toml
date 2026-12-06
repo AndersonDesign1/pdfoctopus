@@ -34,3 +34,18 @@ tauri-plugin-updater = "2"
 base64 = "0.23"
 minisign-verify = "0.3"
 tauri-plugin-opener = "2"
+
+# Converting Word, Excel and PowerPoint files with the Microsoft Office installed on the PC,
+# through COM automation (src/office/com.rs). Microsoft's own bindings, the version Tauri and
+# WebView2 already bring in.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_System_Com",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Ole",
+  "Win32_System_Registry",
+  "Win32_System_Threading",
+  "Win32_System_Variant",
+  "Win32_UI_WindowsAndMessaging",
+] }

@@ -2573,6 +2573,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-updater",
  "ureq",
+ "windows",
 ]
 
 [[package]]
