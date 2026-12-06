@@ -74,19 +74,19 @@ import { ConvertingDialog } from "./office/ConvertingDialog";
 import {
   acceptList,
   canConvertOffice,
-  cancelOfficeConversion,
   conversionError,
   convertingMessage,
-  convertOfficeFile,
   dropHint,
   NO_OFFICE,
   OFFICE_APP_NAMES,
   type OfficeApp,
   type OfficeAvailability,
+  type OfficeConversion,
   officeAppFor,
   officeAvailability,
   pdfNameFor,
   routeFile,
+  startOfficeConversion,
 } from "./office/convert";
 import { engineLoadMessage, isOffline, loadSigning } from "./offline";
 import { ReleaseNotes } from "./ReleaseNotes";
@@ -460,6 +460,7 @@ export function App() {
   }, []);
   /** The Office file being converted, while Office works on it. */
   const [converting, setConverting] = useState<{ fileName: string; app: OfficeApp }>();
+  const officeConversion = useRef<OfficeConversion | null>(null);
   const [theme, setTheme] = useTheme();
 
   const [zoom, setZoom] = useState<Zoom>({ mode: "fit-width", scale: 1 });
@@ -707,7 +708,9 @@ export function App() {
     setStatus(convertingMessage(file.name, app));
     let pdf: Uint8Array;
     try {
-      pdf = await convertOfficeFile(file);
+      const conversion = startOfficeConversion(file);
+      officeConversion.current = conversion;
+      pdf = await conversion.result;
     } catch (err) {
       const error = conversionError(err);
       if (error.code === "cancelled") setStatus("Conversion cancelled.");
@@ -717,6 +720,7 @@ export function App() {
       workingRef.current = false;
       setBusy(false);
       setConverting(undefined);
+      officeConversion.current = null;
     }
     const converted = new File([pdf as BlobPart], pdfNameFor(file.name), {
       type: "application/pdf",
@@ -3235,7 +3239,7 @@ export function App() {
         <ConvertingDialog
           fileName={converting.fileName}
           app={converting.app}
-          onCancel={() => void cancelOfficeConversion()}
+          onCancel={() => officeConversion.current?.cancel()}
         />
       )}
 

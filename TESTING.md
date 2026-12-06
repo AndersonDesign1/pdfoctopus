@@ -396,7 +396,9 @@ to watch WINWORD.EXE, EXCEL.EXE and POWERPNT.EXE. Afterwards, `%TEMP%` should ha
 - [ ] **Word:** open a `.docx` with headings, a table, pictures and a footnote. A window says
       it's converting with Microsoft Word; the PDF opens as a new unsaved document named after
       the file; it looks like Word's own "Save as PDF"; the headings are bookmarks. No Word
-      window or dialog appears at any point, and WINWORD.EXE is gone from Task Manager after
+      window or dialog appears at any point, and WINWORD.EXE is gone from Task Manager once
+      the PDF has opened. If Word's File → Options → Advanced → "Update automatic links at
+      open" was ticked, it still is afterwards
 - [ ] The same for `.doc`, `.rtf`, `.odt` and a `.docm`
 - [ ] **Excel:** a `.xlsx` with several sheets, one with a print area: every sheet is in the
       PDF, the print area respected. Then `.xls`, `.xlsb`, `.ods` and a `.xlsm`
@@ -428,9 +430,16 @@ to watch WINWORD.EXE, EXCEL.EXE and POWERPNT.EXE. Afterwards, `%TEMP%` should ha
 - [ ] **Cancel:** start a large conversion, then **Cancel** (and once, Escape): it says the
       conversion was cancelled within a few seconds, the Office process is gone, and a new
       conversion can start
-- [ ] **Timeout** (developers): set `TIME_LIMIT` in `office/mod.rs` to 10 seconds and convert a
-      large file: it says the conversion was stopped after the time limit and ends the Office
-      process
+- [ ] **Timeout** (developers): set `TIME_LIMIT` in `office/mod.rs` to 30 seconds and convert a
+      large file: it says Office "took longer than 30 seconds", and the Office process is
+      ended. Start another conversion at once: it works (or says one is still stopping, then
+      works a few seconds later)
+- [ ] **PowerPoint opened during a conversion:** start converting a large `.pptx`, then open
+      another presentation in PowerPoint and edit it: when the conversion ends (or is
+      cancelled), your presentation and PowerPoint stay open
+- [ ] **Network, more:** an Excel file with a data connection set to refresh on open, and a
+      PowerPoint file with a linked chart: note whether anything tries to reach the network
+      (PDFoctopus can't switch those off; only Excel's links and Word's link options are)
 - [ ] **Office not installed** (a PC or VM without Office, or a user without it): the Open
       dialog offers only PDFs; dropping a `.docx` says Microsoft Word isn't installed. With
       only Word installed, the Open dialog offers Word files only and a `.xlsx` says Excel

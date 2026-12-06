@@ -17,6 +17,7 @@ import {
   officeAvailability,
   pdfNameFor,
   routeFile,
+  startOfficeConversion,
 } from "./convert";
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -208,9 +209,69 @@ describe("converting", () => {
 
   test("cancelling asks the desktop app, and never throws", async () => {
     invoke.mockResolvedValueOnce(true);
-    await cancelOfficeConversion();
+    expect(await cancelOfficeConversion()).toBe(true);
     expect(invoke).toHaveBeenCalledWith("cancel_office_conversion");
+    invoke.mockResolvedValueOnce(false);
+    expect(await cancelOfficeConversion()).toBe(false);
     invoke.mockRejectedValueOnce(new Error("gone"));
-    await expect(cancelOfficeConversion()).resolves.toBeUndefined();
+    expect(await cancelOfficeConversion()).toBe(false);
+  });
+
+  test("a read failure is a conversion error", async () => {
+    isTauri.mockReturnValue(true);
+    const file = docx();
+    file.arrayBuffer = () => Promise.reject(new Error("file gone"));
+    const error = await convertOfficeFile(file).catch((err: unknown) => err);
+    expect(error).toBeInstanceOf(OfficeConversionError);
+    expect(error).toMatchObject({ code: "failed" });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  test("cancel before the file is sent: Office is never started", async () => {
+    isTauri.mockReturnValue(true);
+    const file = docx();
+    let finishReading: (buffer: ArrayBuffer) => void = () => {};
+    file.arrayBuffer = () => new Promise((resolve) => (finishReading = resolve));
+    const conversion = startOfficeConversion(file);
+    conversion.cancel();
+    finishReading(new ArrayBuffer(4));
+    await expect(conversion.result).rejects.toMatchObject({ code: "cancelled" });
+    expect(invoke).not.toHaveBeenCalledWith("convert_office", expect.anything(), expect.anything());
+  });
+
+  test("cancel before the native side has the conversion: it's sent again until it has", async () => {
+    isTauri.mockReturnValue(true);
+    let finishConverting: (pdf: ArrayBuffer) => void = () => {};
+    let cancels = 0;
+    invoke.mockImplementation((command: string) => {
+      if (command === "convert_office") {
+        return new Promise((resolve) => (finishConverting = resolve));
+      }
+      // Not registered yet the first two times.
+      cancels++;
+      return Promise.resolve(cancels >= 3);
+    });
+    const conversion = startOfficeConversion(docx());
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
+    conversion.cancel();
+    await vi.waitFor(() => expect(cancels).toBe(3), { timeout: 2000 });
+    // The native side answered with a PDF anyway (too late to stop): it's dropped.
+    finishConverting(new TextEncoder().encode("%PDF-").buffer);
+    await expect(conversion.result).rejects.toMatchObject({ code: "cancelled" });
+    // No more cancels once it's over.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(cancels).toBe(3);
+  });
+
+  test("a cancel that's too late changes nothing", async () => {
+    isTauri.mockReturnValue(true);
+    invoke.mockResolvedValueOnce(new TextEncoder().encode("%PDF-").buffer);
+    const conversion = startOfficeConversion(docx());
+    const pdf = await conversion.result;
+    expect(pdf.length).toBe(5);
+    invoke.mockResolvedValue(false);
+    conversion.cancel();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(invoke).toHaveBeenCalledTimes(1);
   });
 });

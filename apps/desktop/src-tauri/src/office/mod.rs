@@ -58,8 +58,12 @@ pub const TIME_LIMIT: Duration = Duration::from_secs(5 * 60);
 pub const MAX_INPUT_BYTES: usize = 512 * 1024 * 1024;
 /// How often the wait for Office looks at the clock and for a cancel.
 const POLL: Duration = Duration::from_millis(100);
-/// After a timeout or cancel, how long Office gets to close and the folder to be deleted.
+/// After a timeout or cancel, how long Office gets to close and the folder to be deleted
+/// before the user is told. (The conversion still counts as running until it has.)
+#[cfg(not(test))]
 const CLEANUP_WAIT: Duration = Duration::from_secs(20);
+#[cfg(test)]
+const CLEANUP_WAIT: Duration = Duration::from_millis(300);
 /// Temporary folders left by a conversion that never finished (the app was closed or
 /// crashed) are deleted once they're this old.
 const STALE_AFTER: Duration = Duration::from_secs(60 * 60);
@@ -212,8 +216,9 @@ impl OfficeError {
                 "This file is too big to convert here (the limit is {} MB).",
                 MAX_INPUT_BYTES / (1024 * 1024)
             ),
-            OfficeError::Busy => "Another file is being converted. Wait for it to finish, or \
-                cancel it, then try again."
+            OfficeError::Busy => "Another file is being converted, or Office is still stopping \
+                after one. Wait for it to finish, or cancel it, then try again. If this keeps \
+                happening, restart PDFoctopus."
                 .to_string(),
             OfficeError::NotInstalled(app) => format!(
                 "{} isn't installed on this PC, so PDFoctopus can't convert this {}. Open it in \
@@ -237,10 +242,10 @@ impl OfficeError {
                 app.kind()
             ),
             OfficeError::Timeout(app) => format!(
-                "{} took longer than {} minutes, so the conversion was stopped. Try again, or \
-                 open the file in {} and save it as a PDF there.",
+                "{} took longer than {}, so the conversion was stopped. Try again, or open the \
+                 file in {} and save it as a PDF there.",
                 app.name(),
-                TIME_LIMIT.as_secs() / 60,
+                duration_text(TIME_LIMIT),
                 app.name()
             ),
             OfficeError::Cancelled => "The conversion was cancelled.".to_string(),
@@ -256,6 +261,17 @@ impl OfficeError {
             }
         }
     }
+}
+
+/// "5 minutes", "1 minute", "30 seconds".
+fn duration_text(duration: Duration) -> String {
+    let seconds = duration.as_secs();
+    let (count, unit) = if seconds >= 60 && seconds.is_multiple_of(60) {
+        (seconds / 60, "minute")
+    } else {
+        (seconds, "second")
+    };
+    format!("{count} {unit}{}", if count == 1 { "" } else { "s" })
 }
 
 /// `text`, trimmed and ending with a full stop.
@@ -586,21 +602,24 @@ impl Job {
     }
 }
 
-/// The conversion running, if any (one at a time: Office is slow enough with one).
+/// The conversion running, if any (one at a time: Office is slow enough with one). A
+/// conversion counts as running until its worker thread has finished, even after a timeout or
+/// cancel has been reported: a new one can't start while Office may still be stopping.
 #[derive(Default)]
 pub struct Conversions {
-    current: Mutex<Option<Arc<Job>>>,
+    current: Arc<Mutex<Option<Arc<Job>>>>,
 }
 
-/// Marks a conversion as running until dropped.
-struct Running<'a> {
-    conversions: &'a Conversions,
+/// Marks a conversion as running until dropped. `run_with_limit` hands it to the worker
+/// thread, which drops it when it ends.
+pub struct Running {
+    current: Arc<Mutex<Option<Arc<Job>>>>,
     job: Arc<Job>,
 }
 
-impl Drop for Running<'_> {
+impl Drop for Running {
     fn drop(&mut self) {
-        if let Ok(mut current) = self.conversions.current.lock() {
+        if let Ok(mut current) = self.current.lock() {
             if current
                 .as_ref()
                 .is_some_and(|job| Arc::ptr_eq(job, &self.job))
@@ -612,7 +631,7 @@ impl Drop for Running<'_> {
 }
 
 impl Conversions {
-    fn start(&self) -> Result<Running<'_>, OfficeError> {
+    fn start(&self) -> Result<Running, OfficeError> {
         let mut current = self
             .current
             .lock()
@@ -623,7 +642,7 @@ impl Conversions {
         let job = Arc::new(Job::default());
         *current = Some(job.clone());
         Ok(Running {
-            conversions: self,
+            current: self.current.clone(),
             job,
         })
     }
@@ -643,20 +662,25 @@ impl Conversions {
 /// Runs `work` on a thread of its own (COM objects belong to the thread that made them) and
 /// waits for it for at most `limit`, or until the job is cancelled. Then the work is told to
 /// stop, `stop` ends the Office process the job started (which ends a call that would never
-/// return), and the work gets a little longer to close Office and delete its files.
+/// return), and the work gets a little longer to close Office and delete its files. The
+/// conversion stays `running` until the work has really ended, however long that takes.
 pub fn run_with_limit<T: Send + 'static>(
     app: OfficeApp,
-    job: &Arc<Job>,
+    running: Running,
     limit: Duration,
     work: impl FnOnce(Arc<Job>) -> Result<T, OfficeError> + Send + 'static,
     stop: impl Fn(u32),
 ) -> Result<T, OfficeError> {
     let (sender, receiver) = mpsc::channel();
+    let job = running.job.clone();
     let worker_job = job.clone();
     std::thread::Builder::new()
         .name("office-to-pdf".to_string())
         .spawn(move || {
-            let _ = sender.send(work(worker_job));
+            let result = work(worker_job);
+            // Free the slot before answering, so the next conversion can start at once.
+            drop(running);
+            let _ = sender.send(result);
         })
         .map_err(|err| OfficeError::Internal(err.to_string()))?;
     let deadline = Instant::now() + limit;
@@ -718,7 +742,7 @@ pub fn convert(
 
     let pdf = run_with_limit(
         app,
-        &running.job,
+        running,
         TIME_LIMIT,
         move |job| {
             let deadline = Instant::now() + TIME_LIMIT;
@@ -1108,28 +1132,39 @@ mod tests {
         std::fs::remove_dir_all(&base).unwrap();
     }
 
+    /// A conversion slot of its own, for a test.
+    fn slot() -> (Arc<Conversions>, Running, Arc<Job>) {
+        let conversions = Arc::new(Conversions::default());
+        let running = conversions.start().unwrap();
+        let job = running.job.clone();
+        (conversions, running, job)
+    }
+
     #[test]
     fn a_conversion_returns_what_the_work_returns() {
-        let job = Arc::new(Job::default());
+        let (conversions, running, _) = slot();
         let result = run_with_limit(
             OfficeApp::Word,
-            &job,
+            running,
             Duration::from_secs(10),
             |_| Ok(vec![1, 2, 3]),
             |_| panic!("nothing to stop"),
         );
         assert_eq!(result, Ok(vec![1, 2, 3]));
+        // Free again as soon as the answer is in.
+        let running = conversions.start().unwrap();
         let result: Result<(), _> = run_with_limit(
             OfficeApp::Word,
-            &job,
+            running,
             Duration::from_secs(10),
             |_| Err(OfficeError::Corrupt(OfficeApp::Word)),
             |_| {},
         );
         assert_eq!(result, Err(OfficeError::Corrupt(OfficeApp::Word)));
+        let running = conversions.start().unwrap();
         let result: Result<(), _> = run_with_limit(
             OfficeApp::Word,
-            &job,
+            running,
             Duration::from_secs(10),
             |_| panic!("Office went away"),
             |_| {},
@@ -1138,6 +1173,7 @@ mod tests {
             result,
             Err(OfficeError::Failed(OfficeApp::Word, _))
         ));
+        assert!(conversions.start().is_ok());
     }
 
     /// Work that hangs like a COM call stuck behind an invisible dialog: it returns only once
@@ -1156,13 +1192,13 @@ mod tests {
 
     #[test]
     fn a_conversion_that_takes_too_long_is_stopped() {
-        let job = Arc::new(Job::default());
+        let (_conversions, running, job) = slot();
         let ended = Arc::new(AtomicBool::new(false));
         let stopped = Arc::new(Mutex::new(Vec::new()));
         let start = Instant::now();
         let result = run_with_limit(
             OfficeApp::Excel,
-            &job,
+            running,
             Duration::from_millis(300),
             hanging_work(ended.clone()),
             {
@@ -1196,7 +1232,7 @@ mod tests {
         };
         let result = run_with_limit(
             OfficeApp::Word,
-            &running.job,
+            running,
             Duration::from_secs(60),
             hanging_work(ended.clone()),
             {
@@ -1207,28 +1243,48 @@ mod tests {
         canceller.join().unwrap();
         assert_eq!(result, Err(OfficeError::Cancelled));
         assert!(ended.load(Ordering::SeqCst));
-        drop(running);
-        // Finished: the next one can start.
+        // The work has ended (within the cleanup wait): the next one can start.
         assert!(conversions.start().is_ok());
     }
 
     #[test]
-    fn a_stuck_conversion_without_its_own_office_process_is_left_behind() {
-        // (Office the user had open.) The wait still ends; nothing is ended.
-        let job = Arc::new(Job::default());
+    fn a_stuck_conversion_keeps_new_ones_out_until_it_ends() {
+        // No Office process to end (it couldn't be stopped), and the work doesn't notice the
+        // cancel: the wait still ends, but the slot stays taken until the work really ends.
+        let (conversions, running, _) = slot();
+        let release = Arc::new(AtomicBool::new(false));
         let result: Result<(), _> = run_with_limit(
             OfficeApp::PowerPoint,
-            &job,
+            running,
             Duration::from_millis(100),
-            |job| {
-                while !job.cancelled() {
-                    std::thread::sleep(Duration::from_millis(10));
+            {
+                let release = release.clone();
+                move |_| {
+                    while !release.load(Ordering::SeqCst) {
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                    Err(OfficeError::Cancelled)
                 }
-                Err(OfficeError::Cancelled)
             },
-            |_| panic!("not ours to end"),
+            |_| panic!("no process to end"),
         );
         assert_eq!(result, Err(OfficeError::Timeout(OfficeApp::PowerPoint)));
+        assert_eq!(conversions.start().err(), Some(OfficeError::Busy));
+        release.store(true, Ordering::SeqCst);
+        let start = Instant::now();
+        while conversions.start().is_err() {
+            assert!(start.elapsed() < Duration::from_secs(5));
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn durations_read_naturally() {
+        assert_eq!(duration_text(Duration::from_secs(300)), "5 minutes");
+        assert_eq!(duration_text(Duration::from_secs(60)), "1 minute");
+        assert_eq!(duration_text(Duration::from_secs(30)), "30 seconds");
+        assert_eq!(duration_text(Duration::from_secs(90)), "90 seconds");
+        assert_eq!(duration_text(Duration::from_secs(1)), "1 second");
     }
 
     #[test]

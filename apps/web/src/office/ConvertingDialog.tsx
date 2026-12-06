@@ -2,7 +2,8 @@
 //
 // Shown while Microsoft Office converts a Word, Excel or PowerPoint file (desktop app only).
 // Office doesn't say how far it has got, so the bar only shows that it's working; Cancel (or
-// Escape) stops Office.
+// Escape) stops Office. A cancel always takes effect (startOfficeConversion): before Office
+// has started, it never starts, and a PDF that arrives afterwards is dropped.
 
 import { useId, useState } from "react";
 import { Modal } from "../ui/Dialogs";
@@ -38,7 +39,9 @@ export function ConvertingDialog({
         <button
           type="button"
           className="button secondary"
-          disabled={cancelling}
+          // Not `disabled`, which would drop the focus out of the dialog; pressing it again
+          // does nothing.
+          aria-disabled={cancelling}
           onClick={cancel}
           data-autofocus
         >

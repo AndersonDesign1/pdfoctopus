@@ -164,6 +164,10 @@ async fn convert_office(
         .and_then(|value| value.to_str().ok())
         .and_then(office::percent_decode)
         .ok_or(OfficeError::UnknownType)?;
+    // Before copying it.
+    if bytes.len() > office::MAX_INPUT_BYTES {
+        return Err(OfficeError::TooLarge);
+    }
     let bytes = bytes.clone();
     let conversions = Arc::clone(&conversions);
     let pdf =

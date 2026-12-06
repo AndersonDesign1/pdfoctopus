@@ -1326,18 +1326,25 @@ PDF as a new unsaved document. The web app gives these files a message and uploa
   - **No dialogs:** invisible, `DisplayAlerts` off, `AutomationSecurity` =
     `msoAutomationSecurityForceDisable` (macros don't run), read-only, links never updated,
     no MRU entries, `OpenAndRepair` off; a dummy password is passed wherever Office would
-    ask for one, so a protected file fails instead of prompting. Only properties of the
-    automation session are set, never the user's saved options. Calls Office turns away while
-    busy are retried.
+    ask for one, so a protected file fails instead of prompting. Otherwise only properties of
+    the automation session are set; Word's saved options that update links and fields
+    (`UpdateLinksAtOpen`, `UpdateLinksAtPrint`, `UpdateFieldsAtPrint`) are turned off for the
+    conversion and put back before Word quits (not if Word had to be ended). Calls Office
+    turns away while busy are retried. **Not controlled:** Excel data connections set to
+    refresh on open and PowerPoint's linked objects (TESTING.md checks what they do).
   - **Cleanup:** the document is closed without saving and Office is quit whatever happens
     (`Session`'s Drop), every COM object is released before `CoUninitialize`. If Quit fails,
     or a call never returns (5 minutes, or Cancel), the Office process this conversion
-    started is ended: its id comes from its main window (Word: a unique caption found with
-    `FindWindow`; Excel and PowerPoint: their `Hwnd`), and it's checked to still be
-    WINWORD.EXE / EXCEL.EXE / POWERPNT.EXE first. **An Office the user has open is never
-    touched:** PowerPoint runs only once, so if the automation object turns out to be the
-    user's (visible, or with files open) it's released without quitting and the user is
-    asked to close PowerPoint.
+    started is ended. Its id is known before any call is made to Office: the app's processes
+    running before and after starting it (ToolHelp), or, if two started at once, its main
+    window (Word: a unique caption found with `FindWindow`; Excel and PowerPoint: their
+    `Hwnd`). A conversion that can't tell stops with an error. Before ending it, it's checked
+    to still be WINWORD.EXE / EXCEL.EXE / POWERPNT.EXE. **An Office the user is using is never
+    quit or ended:** PowerPoint runs only once, so it isn't used at all while it's running
+    (the user is asked to close it); and nothing is quit or ended once a main window of that
+    process is showing or it has other files open (the user opened something in it during
+    the conversion). A conversion counts as running (new ones get "busy") until its worker
+    has really ended, even after a timeout or cancel has been reported.
   - **Files:** the web app sends the bytes (raw IPC body, the name in a URI-encoded header),
     never a path, so every way of opening goes the same way and Office never sees the
     original. The copy and the PDF are written to a new folder under `%TEMP%`
@@ -1360,7 +1367,10 @@ PDF as a new unsaved document. The web app gives these files a message and uploa
     the 64- and 32-bit registry).
 - **Web side:** `apps/web/src/office/convert.ts` (the extension list, routing, messages,
   the IPC calls) and `ConvertingDialog.tsx` (an indeterminate progress bar, Cancel,
-  Escape). In `App.tsx`, `openFile` routes each file: PDFs open, Office files convert
+  Escape). A cancel always takes effect (`startOfficeConversion`): pressed while the file is
+  still being read, Office is never started; before the native side has registered the
+  conversion, the cancel is sent again until it has; a PDF that arrives afterwards is
+  dropped. In `App.tsx`, `openFile` routes each file: PDFs open, Office files convert
   (desktop) or get a message (web), anything else is refused as before. The Open dialog
   lists the Office types this PC can convert; the drop hint and the start screen mention
   them only then. Unsaved changes are asked about before converting.

@@ -10,25 +10,37 @@
 //
 // Office runs invisibly and must never show a dialog nobody can answer: alerts are off,
 // macros are disabled (AutomationSecurity = msoAutomationSecurityForceDisable), files are
-// opened read-only without updating links, and a password prompt is answered with a dummy
+// opened read-only without updating links (Word's own "update links" options are turned off
+// for the conversion and put back afterwards), and a password prompt is answered with a dummy
 // password, which makes Office fail instead of asking. Whatever happens, the document is
 // closed without saving and Office is quit (`Session`'s Drop), and every COM object is
-// released before COM is shut down on this thread (`Apartment`). If a call never returns,
-// `run_with_limit` (mod.rs) ends the Office process this conversion started.
+// released before COM is shut down on this thread (`Apartment`).
+//
+// Office is only ever started fresh and stopped by us: the Office process this conversion
+// started is known before any call is made to it (the processes running before and after
+// starting it), so a call that never returns can always be ended (`run_with_limit` in mod.rs
+// calls `end_process`). A conversion that can't tell which process it started stops there.
+// An Office the user is using is never quit or ended: PowerPoint runs only once, so it isn't
+// used at all while it's running, and nothing is quit or ended once a main window of the
+// process is showing (the user opened something in it meanwhile).
 
 use std::mem::ManuallyDrop;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use windows::core::BOOL;
 use windows::core::{BSTR, GUID, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{
-    CloseHandle, DISP_E_EXCEPTION, ERROR_SUCCESS, HWND, RPC_E_CALL_REJECTED,
+    CloseHandle, DISP_E_EXCEPTION, ERROR_SUCCESS, HWND, LPARAM, RPC_E_CALL_REJECTED,
     RPC_E_SERVERCALL_RETRYLATER, VARIANT_FALSE, VARIANT_TRUE,
 };
 use windows::Win32::System::Com::{
     CLSIDFromProgID, CoCreateInstance, CoInitializeEx, CoUninitialize, IDispatch,
     CLSCTX_LOCAL_SERVER, COINIT, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, DISPATCH_FLAGS,
     DISPATCH_METHOD, DISPATCH_PROPERTYGET, DISPATCH_PROPERTYPUT, DISPPARAMS, EXCEPINFO,
+};
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
 use windows::Win32::System::Ole::DISPID_PROPERTYPUT;
 use windows::Win32::System::Registry::{
@@ -43,7 +55,9 @@ use windows::Win32::System::Variant::{
     VariantClear, VARENUM, VARIANT, VARIANT_0_0_0, VT_BOOL, VT_BSTR, VT_DISPATCH, VT_I2, VT_I4,
     VT_I8, VT_INT, VT_UI4,
 };
-use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GetWindowThreadProcessId};
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, FindWindowW, GetClassNameW, GetWindowThreadProcessId, IsWindowVisible,
+};
 
 use super::{classify_failure, Job, OfficeApp, OfficeError, Stage};
 
@@ -342,8 +356,11 @@ struct Session {
     app: OfficeApp,
     application: Object,
     document: Option<Object>,
-    quit: bool,
-    process: Option<u32>,
+    /// The Office process this conversion started.
+    process: u32,
+    /// Word's saved options turned off for the conversion, to turn back on: the Options
+    /// object and the names of the options that were on.
+    restore: Option<(Object, Vec<&'static str>)>,
 }
 
 impl Drop for Session {
@@ -358,18 +375,26 @@ impl Drop for Session {
             };
             let _ = document.call("Close", arguments);
         }
-        if !self.quit {
-            return;
+        if let Some((mut options, names)) = self.restore.take() {
+            options.deadline = deadline;
+            for name in names {
+                let _ = options.put(name, Var::bool(true));
+            }
         }
         self.application.deadline = deadline;
+        // The user may have opened something in it meanwhile (PowerPoint, if they started it
+        // during the conversion): then it's theirs, and stays open.
+        if main_window_shown(self.app, self.process)
+            || in_use(self.app, &self.application).unwrap_or(false)
+        {
+            return;
+        }
         let arguments = match self.app {
             OfficeApp::Word => vec![("SaveChanges", Var::int(WD_DO_NOT_SAVE_CHANGES))],
             _ => Vec::new(),
         };
         if self.application.call("Quit", arguments).is_err() {
-            if let Some(pid) = self.process {
-                end_process(self.app, pid);
-            }
+            end_process(self.app, self.process);
         }
     }
 }
@@ -387,11 +412,88 @@ fn in_use(app: OfficeApp, application: &Object) -> Result<bool, ComError> {
     Ok(visible || open > 0)
 }
 
+/// The ids of the running processes of `app` (WINWORD.EXE and so on).
+fn office_processes(app: OfficeApp) -> Vec<u32> {
+    let mut found = Vec::new();
+    let Ok(snapshot) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else {
+        return found;
+    };
+    let mut entry = PROCESSENTRY32W {
+        dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+        ..Default::default()
+    };
+    let mut more = unsafe { Process32FirstW(snapshot, &mut entry) }.is_ok();
+    while more {
+        let end = entry
+            .szExeFile
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(entry.szExeFile.len());
+        let name = String::from_utf16_lossy(&entry.szExeFile[..end]);
+        if name.eq_ignore_ascii_case(app.executable()) {
+            found.push(entry.th32ProcessID);
+        }
+        more = unsafe { Process32NextW(snapshot, &mut entry) }.is_ok();
+    }
+    unsafe {
+        let _ = CloseHandle(snapshot);
+    }
+    found
+}
+
+/// The main window's class of each app.
+fn main_window_class(app: OfficeApp) -> &'static str {
+    match app {
+        OfficeApp::Word => "OpusApp",
+        OfficeApp::Excel => "XLMAIN",
+        OfficeApp::PowerPoint => "PPTFrameClass",
+    }
+}
+
+struct WindowSearch {
+    pid: u32,
+    class: Vec<u16>,
+    found: bool,
+}
+
+unsafe extern "system" fn find_shown_window(window: HWND, search: LPARAM) -> BOOL {
+    let search = unsafe { &mut *(search.0 as *mut WindowSearch) };
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
+    if pid == search.pid && unsafe { IsWindowVisible(window) }.as_bool() {
+        let mut class = [0u16; 64];
+        let length = unsafe { GetClassNameW(window, &mut class) };
+        if usize::try_from(length).is_ok_and(|length| class[..length] == search.class[..]) {
+            search.found = true;
+            return BOOL(0);
+        }
+    }
+    BOOL(1)
+}
+
+/// Whether a main Office window of process `pid` is showing: someone is using it (the
+/// conversion's own windows are hidden; a stuck dialog isn't a main window).
+fn main_window_shown(app: OfficeApp, pid: u32) -> bool {
+    let mut search = WindowSearch {
+        pid,
+        class: main_window_class(app).encode_utf16().collect(),
+        found: false,
+    };
+    unsafe {
+        let _ = EnumWindows(
+            Some(find_shown_window),
+            LPARAM(&mut search as *mut WindowSearch as isize),
+        );
+    }
+    search.found
+}
+
 /// The id of the Office process behind `application`, from its main window (hidden, but there).
 fn process_of(app: OfficeApp, application: &Object) -> Option<u32> {
     let window = match app {
         OfficeApp::Word => {
             // Word doesn't say which window is its own; give it a caption no other window has.
+            // (Only called for a Word this conversion started.)
             let nanos = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |time| time.as_nanos());
@@ -407,16 +509,46 @@ fn process_of(app: OfficeApp, application: &Object) -> Option<u32> {
     (pid != 0).then_some(pid)
 }
 
-/// Invisible, quiet, and with macros off. Only properties of this Office session are set,
-/// none of the user's saved options.
-fn settle(app: OfficeApp, application: &Object) -> Result<(), ComError> {
+/// Word's saved options that would update links or fields, which can reach the network (a
+/// linked file or picture on a web server): off while converting, put back by `Session`.
+const WORD_LINK_OPTIONS: [&str; 3] = [
+    "UpdateLinksAtOpen",
+    "UpdateLinksAtPrint",
+    "UpdateFieldsAtPrint",
+];
+
+/// Invisible, quiet, with macros off and links not updated. Properties of this Office session
+/// are set; Word's saved link options are turned off and put back when the session ends.
+fn settle(session: &mut Session) -> Result<(), ComError> {
+    let application = &session.application;
     let security = Var::int(MSO_AUTOMATION_SECURITY_FORCE_DISABLE);
-    match app {
+    match session.app {
         OfficeApp::Word => {
             application.put("Visible", Var::bool(false))?;
             application.put("ScreenUpdating", Var::bool(false))?;
             application.put("DisplayAlerts", Var::int(WD_ALERTS_NONE))?;
             application.put("AutomationSecurity", security)?;
+            let options = application.get_object("Options")?;
+            let mut changed = Vec::new();
+            let mut result = Ok(());
+            for name in WORD_LINK_OPTIONS {
+                match options.number(name) {
+                    Ok(0) => {}
+                    Ok(_) => match options.put(name, Var::bool(false)) {
+                        Ok(()) => changed.push(name),
+                        Err(err) => {
+                            result = Err(err);
+                            break;
+                        }
+                    },
+                    Err(err) => {
+                        result = Err(err);
+                        break;
+                    }
+                }
+            }
+            session.restore = Some((options, changed));
+            result?;
         }
         OfficeApp::Excel => {
             application.put("Visible", Var::bool(false))?;
@@ -547,26 +679,53 @@ pub fn export_pdf(
     let _apartment = Apartment::enter().map_err(at(Stage::Start))?;
     let class = unsafe { CLSIDFromProgID(&HSTRING::from(app.prog_id())) }
         .map_err(|err| ComError::from_windows(&err).at(app, Stage::Start))?;
+    // PowerPoint runs only once: while the user has it running, automation would get theirs.
+    let before = office_processes(app);
+    if app == OfficeApp::PowerPoint && !before.is_empty() {
+        return Err(OfficeError::InUse(app));
+    }
     let dispatch: IDispatch = unsafe { CoCreateInstance(&class, None, CLSCTX_LOCAL_SERVER) }
         .map_err(|err| ComError::from_windows(&err).at(app, Stage::Start))?;
     let application = Object { dispatch, deadline };
+    // The process just started, known before any call is made to it, so a call that hangs can
+    // be ended. If two started at once (the user opened Word just then), its main window says.
+    let started: Vec<u32> = office_processes(app)
+        .into_iter()
+        .filter(|pid| !before.contains(pid))
+        .collect();
+    let process = match started[..] {
+        [pid] => Some(pid),
+        _ => process_of(app, &application).filter(|pid| !before.contains(pid)),
+    };
+    let Some(process) = process else {
+        // Quit only if nobody is using it (hidden, nothing open), so a hidden copy isn't left
+        // running; otherwise released as it is.
+        if !in_use(app, &application).unwrap_or(true) {
+            let _ = application.call("Quit", Vec::new());
+        }
+        return Err(OfficeError::Failed(
+            app,
+            format!(
+                "PDFoctopus couldn't tell which {0} it started, so it couldn't be sure of \
+                 stopping it. Close {0} and try again.",
+                app.name()
+            ),
+        ));
+    };
+    job.set_process(process);
     if in_use(app, &application).map_err(at(Stage::Start))? {
         // Released without quitting: it's the user's.
         return Err(OfficeError::InUse(app));
-    }
-    let process = process_of(app, &application);
-    if let Some(pid) = process {
-        job.set_process(pid);
     }
     let mut session = Session {
         app,
         application,
         document: None,
-        quit: true,
         process,
+        restore: None,
     };
     stop_if_cancelled(job)?;
-    settle(app, &session.application).map_err(at(Stage::Start))?;
+    settle(&mut session).map_err(at(Stage::Start))?;
     stop_if_cancelled(job)?;
     session.document = Some(open(app, &session.application, input).map_err(at(Stage::Open))?);
     stop_if_cancelled(job)?;
@@ -576,8 +735,12 @@ pub fn export_pdf(
     Ok(())
 }
 
-/// Ends an Office process this app started, if it's still Office (a process id can be reused).
+/// Ends an Office process this app started, if it's still Office (a process id can be reused)
+/// and nobody is using it (no main window showing).
 pub fn end_process(app: OfficeApp, pid: u32) {
+    if main_window_shown(app, pid) {
+        return;
+    }
     let access = PROCESS_ACCESS_RIGHTS(PROCESS_TERMINATE.0 | PROCESS_QUERY_LIMITED_INFORMATION.0);
     let Ok(handle) = (unsafe { OpenProcess(access, false, pid) }) else {
         return;

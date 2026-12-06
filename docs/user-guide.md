@@ -189,9 +189,14 @@ with the Microsoft Office installed on your PC. It works offline: nothing is upl
 - **The result** opens as a new PDF that isn't saved yet, named after the file ("Report.pdf"
   for "Report.docx"). **Save** asks where to put it. Your original file isn't changed: Office
   works on a temporary copy, which is deleted afterwards.
-- **Office runs in the background**, never shown, with its macros turned off. Close PowerPoint
-  before converting a presentation: PowerPoint runs only once, so PDFoctopus won't use it while
-  you have it open.
+- **Office runs in the background**, with its macros turned off and without updating links.
+  Word and Excel are hidden; PowerPoint can't be hidden, but the presentation is opened
+  without a window (PowerPoint may still show briefly on some PCs). Word's "update links"
+  options are turned off during a conversion and back on afterwards.
+- **Close PowerPoint before converting a presentation, and don't open it until the conversion
+  is over.** PowerPoint runs only once, so PDFoctopus won't use it while you have it open. If
+  you open a presentation during a conversion, PDFoctopus leaves PowerPoint running rather
+  than close it, but stopping a conversion that hangs could still close it: save your work.
 - **Password-protected files** can't be converted: open the file in Office, save a copy
   without the password, and convert that.
 - **What it looks like:** the PDF is what Office's own "Save as PDF" makes: Word headings

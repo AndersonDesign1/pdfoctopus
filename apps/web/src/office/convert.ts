@@ -185,28 +185,71 @@ export function conversionError(err: unknown): OfficeConversionError {
   return new OfficeConversionError("failed", `The file couldn't be converted: ${detail}`);
 }
 
+const cancelled = () => new OfficeConversionError("cancelled", "The conversion was cancelled.");
+
 /** Converts an Office file to PDF with the desktop app. Throws an OfficeConversionError. */
-export async function convertOfficeFile(file: File): Promise<Uint8Array> {
+export async function convertOfficeFile(file: File, signal?: AbortSignal): Promise<Uint8Array> {
   if (!isTauri()) {
     const app = officeAppFor(file.name) ?? "word";
     throw new OfficeConversionError("not-supported", browserOfficeMessage(file.name, app));
   }
-  const bytes = new Uint8Array(await file.arrayBuffer());
   try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    // Cancelled while the file was being read: Office is never started.
+    if (signal?.aborted) throw cancelled();
     const pdf = await invoke<ArrayBuffer>("convert_office", bytes, {
       headers: { "x-file-name": encodeURIComponent(file.name) },
     });
+    // Cancelled too late to stop Office: the PDF is dropped.
+    if (signal?.aborted) throw cancelled();
     return new Uint8Array(pdf);
   } catch (err) {
     throw conversionError(err);
   }
 }
 
-/** Cancels the conversion running, if any; it then fails with the code "cancelled". */
-export async function cancelOfficeConversion(): Promise<void> {
+/**
+ * Asks the desktop app to cancel the conversion running. False when none is running (yet):
+ * the native side registers it a moment after the file arrives.
+ */
+export async function cancelOfficeConversion(): Promise<boolean> {
   try {
-    await invoke("cancel_office_conversion");
+    return (await invoke<boolean>("cancel_office_conversion")) === true;
   } catch {
-    // Nothing running, or the app is gone: nothing to cancel.
+    // The app is gone: nothing to cancel.
+    return false;
   }
+}
+
+/** A conversion that can be cancelled at any point, before Office has even started. */
+export interface OfficeConversion {
+  result: Promise<Uint8Array>;
+  /** Stops it: `result` then fails with the code "cancelled". */
+  cancel(): void;
+}
+
+/** How often a cancel is sent again until the native side has the conversion to cancel. */
+const CANCEL_RETRY_MS = 200;
+
+export function startOfficeConversion(file: File): OfficeConversion {
+  const abort = new AbortController();
+  let settled = false;
+  const result = convertOfficeFile(file, abort.signal).finally(() => {
+    settled = true;
+  });
+  return {
+    result,
+    cancel() {
+      if (abort.signal.aborted) return;
+      abort.abort();
+      // The file may still be on its way to the native side, which registers the conversion
+      // only once it has it: keep asking until it's cancelled there, or over.
+      const send = async () => {
+        while (!settled && !(await cancelOfficeConversion())) {
+          await new Promise((resolve) => setTimeout(resolve, CANCEL_RETRY_MS));
+        }
+      };
+      void send();
+    },
+  };
 }
