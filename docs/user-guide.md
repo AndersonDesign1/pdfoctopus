@@ -203,7 +203,8 @@ with the Microsoft Office installed on your PC. It works offline: nothing is upl
   isn't changed. In an `.xlsb` workbook only the links to other files are cleaned (see below).
   A file that can't be cleaned isn't converted: a damaged one, or one where a part that has
   to be read to check the file (one holding links or refresh settings, or the file's list of
-  parts and links) is bigger than 64 MB.
+  parts and links) is bigger than 64 MB, or one that unpacks to far more data or has far more
+  parts than a real document (as a ZIP bomb does).
 - **Links that Office may still follow:**
   - older files (`.doc`, `.xls`, `.ppt`, `.pps`), RTF and OpenDocument files aren't cleaned,
     so a data connection or linked object in them can still refresh or update (Word's
