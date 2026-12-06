@@ -5,11 +5,12 @@
 _Last updated: 2026-12-06. This describes what the code does today, in the web app and the
 Windows desktop app._
 
-**In short:** your PDFs never leave your device. PDFoctopus has no accounts, no tracking
-and no telemetry, and the apps contain no analytics code. The website's host counts visits
-and keeps short-lived request logs (see [Hosting](#hosting)). The only things that go over the network are the app itself
-being downloaded, the web app checking for a new version of itself, a few small requests in
-the desktop app that you switch on yourself, and links you click.
+**In short:** your PDFs never leave your device. PDFoctopus has no accounts, and the apps'
+own code has no tracking, telemetry or analytics. The website is different: its host,
+Cloudflare, counts visits and keeps request logs for up to 7 days (see [Hosting](#hosting)).
+Apart from that, the only things that go over the network are the app itself being
+downloaded, the web app checking for a new version of itself, a few small requests in the
+desktop app that you switch on yourself, and links you click.
 
 ## What stays on your device
 
@@ -37,6 +38,7 @@ the desktop app that you switch on yourself, and links you click.
 | What                                     | When                                                                                                                                 | Sent to                                                  | What's sent                                                                               |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | Loading the web app                      | Automatically: when you open the site, then a check for a new version every hour while it's open and when your connection comes back | The site's host, Cloudflare                              | Ordinary web requests for the app's files. No PDF.                                        |
+| Visit counting (website only)            | When a page of the site loads, if Cloudflare adds its counting script to it                                                          | Cloudflare Web Analytics                                 | The page address, the referring site, and browser and device type. No cookies, no PDF.    |
 | Trusted timestamp (desktop app only)     | Only when you tick **Add a trusted timestamp** while signing (off by default)                                                        | DigiCert or Sectigo, whichever you choose                | A fingerprint (SHA-256 hash) of the signature and a random number. Never the file.        |
 | Update check (desktop app only)          | Only if you said yes to checking at start, or click **Check for updates**                                                            | GitHub (the project's release page)                      | A request for one small file listing the newest version. Nothing about you or your files. |
 | Downloading an update (desktop app only) | Only when you click **Download and install**                                                                                         | GitHub                                                   | A normal download request.                                                                |

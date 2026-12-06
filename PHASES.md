@@ -1262,10 +1262,11 @@ needs a person.
     IndexedDB, no recent-files list.
   - **Conversion server:** not built, so nothing is uploaded; the page says what Phase 4
     promises and that it will be updated first.
-  - **Hosting:** Cloudflare (neutral wording, no specifics claimed) and GitHub, each under
-    its own privacy policy. `wrangler.jsonc` turns on no extra logging.
-  - **Telemetry:** none today; any change is announced in CHANGELOG.md and the page is updated
-    before release.
+  - **Hosting:** Cloudflare and GitHub, each under its own privacy policy. Cloudflare Web
+    Analytics (cookieless visit counts) and Workers Logs (up to 7 days) are on in the
+    dashboard, and PRIVACY.md says what each records; `wrangler.jsonc` adds nothing.
+  - **Telemetry:** none in the apps today; any change is announced in CHANGELOG.md and the
+    page is updated before release.
 - **User guide** (`docs/user-guide.md`): task by task (opening and viewing, saving, pages,
   signing and digital IDs, annotating and redaction, text editing, forms, password /
   compress / export / new PDFs), keyboard shortcuts (from `App.tsx`'s key handler, the
