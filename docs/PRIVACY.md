@@ -106,8 +106,9 @@ instead of fetching anything:
 
 Hyperlinks are kept as they are: Office doesn't follow them while converting, and they stay
 clickable in the PDF. Your own file isn't changed, only the temporary copy. If a file can't be
-cleaned (because it's damaged, or a part holding links or refresh settings is bigger than
-64 MB), it isn't converted.
+cleaned (because it's damaged, or a part it has to read to check the file, such as one
+holding links or refresh settings or the file's list of parts, is bigger than 64 MB), it isn't
+converted.
 
 What isn't cleaned, so Office may still reach another file or the network:
 

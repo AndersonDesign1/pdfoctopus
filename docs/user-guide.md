@@ -201,8 +201,9 @@ with the Microsoft Office installed on your PC. It works offline: nothing is upl
   uses what the file has saved: a linked chart or picture shows its saved copy, or is left
   empty if the file has none. Hyperlinks are kept and stay clickable in the PDF. Your own file
   isn't changed. In an `.xlsb` workbook only the links to other files are cleaned (see below).
-  A file that can't be cleaned isn't converted: a damaged one, or one where a part holding
-  links or refresh settings is bigger than 64 MB.
+  A file that can't be cleaned isn't converted: a damaged one, or one where a part that has
+  to be read to check the file (one holding links or refresh settings, or the file's list of
+  parts and links) is bigger than 64 MB.
 - **Links that Office may still follow:**
   - older files (`.doc`, `.xls`, `.ppt`, `.pps`), RTF and OpenDocument files aren't cleaned,
     so a data connection or linked object in them can still refresh or update (Word's

@@ -1471,8 +1471,8 @@ uses what the file has saved.
   - Word field codes (`INCLUDETEXT`, `INCLUDEPICTURE`, `LINK`) aren't rewritten. Their
     pictures are external relationships, which are cut; otherwise they rely on Word's
     `UpdateFieldsAtPrint` and `UpdateLinksAtOpen` being off (as before).
-  - A part that needs cleaning and is bigger than 64 MB: the conversion is refused rather
-    than streamed. Rare (connections, relationships and slides are small); a sheet with a
+  - A part held in memory (one that needs cleaning, a `.rels` or `[Content_Types].xml`) and
+    bigger than 64 MB: the conversion is refused rather than streamed. Rare (connections, relationships and slides are small); a sheet with a
     linked OLE object would have to be that big.
   - Links inside embedded OLE objects' own binary data, and external references inside SVG
     pictures.
