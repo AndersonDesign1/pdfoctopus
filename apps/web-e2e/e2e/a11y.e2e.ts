@@ -82,6 +82,8 @@ test("landmarks, headings and names in the accessibility tree", async ({ page })
         - img "Page 2 of 2"
     - contentinfo:
       - link "Source code"
+      - link "Help"
+      - link "Privacy"
   `);
 });
 

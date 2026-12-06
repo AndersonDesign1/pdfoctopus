@@ -15,6 +15,13 @@
     "allow-updates-configured",
     "updater:allow-check",
     "updater:allow-download",
-    "updater:allow-install"
+    "updater:allow-install",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "https://github.com/AndersonDesign1/pdfoctopus" },
+        { "url": "https://github.com/AndersonDesign1/pdfoctopus/*" }
+      ]
+    }
   ]
 }

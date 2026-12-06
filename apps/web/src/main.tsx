@@ -3,10 +3,14 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { openExternalLinksInBrowser } from "./externalLinks";
 import "./styles.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
+
+// Desktop app only: links to web pages open in the default browser (externalLinks.ts).
+openExternalLinksInBrowser();
 
 // The service worker is registered once a PDF engine has loaded successfully, not on a
 // failed load (see serviceWorker.ts and startEngine in App.tsx).

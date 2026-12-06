@@ -14,6 +14,12 @@ import {
 const root = new URL("../../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
 
+/** A capability permission: a name, or a name with a scope. */
+type Permission = string | { identifier: string; allow?: unknown[]; deny?: unknown[] };
+const permissions = (): Permission[] =>
+  JSON.parse(read("apps/desktop/src-tauri/capabilities/default.json")).permissions;
+const permissionId = (p: Permission) => (typeof p === "string" ? p : p.identifier);
+
 const CHANGELOG = `# Changelog
 
 All notable changes.
@@ -167,10 +173,34 @@ describe("the repository's own files", () => {
       "updater:allow-download",
       "updater:allow-install",
     ]);
-    const granted = JSON.parse(read("apps/desktop/src-tauri/capabilities/default.json"))
-      .permissions.filter((p: string) => p.startsWith("updater:"))
+    const granted = permissions()
+      .map(permissionId)
+      .filter((id) => id.startsWith("updater:"))
       .sort();
     expect(granted).toEqual(wanted);
+  });
+
+  test("links can be opened in the browser only to the project's GitHub pages", () => {
+    // externalLinks.ts opens the footer's links with the opener plugin. Its permission must be
+    // the scoped one only: not opener:default (any http, https, mailto or tel address, and
+    // revealing files) nor opening files.
+    const opener = permissions().filter((p) => permissionId(p).startsWith("opener:"));
+    expect(opener).toEqual([
+      {
+        identifier: "opener:allow-open-url",
+        allow: [
+          { url: "https://github.com/AndersonDesign1/pdfoctopus" },
+          { url: "https://github.com/AndersonDesign1/pdfoctopus/*" },
+        ],
+      },
+    ]);
+    // The footer's links are all inside that scope.
+    const footer = read("packages/ui/src/Footer.tsx");
+    expect(footer).toContain('SOURCE_CODE_URL = "https://github.com/AndersonDesign1/pdfoctopus"');
+    expect(footer).toMatch(/USER_GUIDE_URL = `\$\{SOURCE_CODE_URL\}\//);
+    expect(footer).toMatch(/PRIVACY_URL = `\$\{SOURCE_CODE_URL\}\//);
+    // The plugin's own click script is off: the web app routes the clicks itself.
+    expect(read("apps/desktop/src-tauri/src/lib.rs")).toContain(".open_js_links_on_click(false)");
   });
 
   test("installs for the current user, shows the licence, and never builds updater files by itself", () => {
