@@ -70,6 +70,24 @@ import { FieldDrawLayer, FieldEditLayer } from "./form/BuildLayers";
 import { FIELD_KIND_NAMES, FieldDialog, type FieldProperties } from "./form/FieldDialog";
 import { FlattenDialog } from "./form/FlattenDialog";
 import { FormLayer } from "./form/FormLayer";
+import { ConvertingDialog } from "./office/ConvertingDialog";
+import {
+  acceptList,
+  canConvertOffice,
+  cancelOfficeConversion,
+  conversionError,
+  convertingMessage,
+  convertOfficeFile,
+  dropHint,
+  NO_OFFICE,
+  OFFICE_APP_NAMES,
+  type OfficeApp,
+  type OfficeAvailability,
+  officeAppFor,
+  officeAvailability,
+  pdfNameFor,
+  routeFile,
+} from "./office/convert";
 import { engineLoadMessage, isOffline, loadSigning } from "./offline";
 import { ReleaseNotes } from "./ReleaseNotes";
 import {
@@ -431,6 +449,17 @@ export function App() {
   const exportStop = useRef(false);
   const [sidebar, setSidebar] = useState(true);
   const [dragging, setDragging] = useState(false);
+  // Desktop app: which Office apps can convert Word, Excel and PowerPoint files on this PC.
+  const [officeApps, setOfficeApps] = useState<OfficeAvailability>(NO_OFFICE);
+  useEffect(() => {
+    let current = true;
+    void officeAvailability().then((apps) => current && setOfficeApps(apps));
+    return () => {
+      current = false;
+    };
+  }, []);
+  /** The Office file being converted, while Office works on it. */
+  const [converting, setConverting] = useState<{ fileName: string; app: OfficeApp }>();
   const [theme, setTheme] = useTheme();
 
   const [zoom, setZoom] = useState<Zoom>({ mode: "fit-width", scale: 1 });
@@ -566,16 +595,30 @@ export function App() {
   }
 
   /**
-   * Open a PDF file. `fresh`: a PDF just made (New PDF), which isn't saved anywhere yet.
-   * `confirmed`: the user already agreed to drop unsaved changes.
+   * Open a PDF file, or (desktop app) convert a Word, Excel or PowerPoint file and open the
+   * PDF. `fresh`: a PDF just made (New PDF, or converted), which isn't saved anywhere yet.
+   * `confirmed`: the user already agreed to drop unsaved changes. `convertedFrom`: what the
+   * status line says a converted PDF came from.
    */
-  async function openFile(file: File, { fresh = false, confirmed = false } = {}) {
+  async function openFile(
+    file: File,
+    {
+      fresh = false,
+      confirmed = false,
+      convertedFrom,
+    }: { fresh?: boolean; confirmed?: boolean; convertedFrom?: string } = {},
+  ) {
     // A ref, not the `busy` state: callbacks holding an older render's openFile (the
     // desktop startup file, a drop) would otherwise see a stale `busy` and run in parallel
     // with another open or a save.
     if (workingRef.current) return;
-    if (!isPdfFile(file)) {
-      setStatus(`${file.name} isn't a PDF.`);
+    const route = routeFile(file.name, file.type, isTauri());
+    if (route.kind === "refuse") {
+      setStatus(route.message);
+      return;
+    }
+    if (route.kind === "convert") {
+      await convertAndOpen(file, route.app, confirmed);
       return;
     }
     // Opening replaces the document and its undo history: never drop unsaved edits silently
@@ -626,7 +669,8 @@ export function App() {
         // Not saved anywhere yet: closing warns, and the first Save asks where to put it.
         setDirty(true);
         setStatus(
-          `New PDF, ${countPages(info.pageCount)}. It isn't saved yet: Save it to keep it.`,
+          `${convertedFrom ?? "New PDF"}, ${countPages(info.pageCount)}. ` +
+            "It isn't saved yet: Save it to keep it.",
         );
       } else {
         setStatus(formNotice(info.form));
@@ -637,6 +681,51 @@ export function App() {
       workingRef.current = false;
       setBusy(false);
     }
+  }
+
+  /**
+   * Desktop app: convert a Word, Excel or PowerPoint file with Microsoft Office, then open the
+   * PDF as a new, unsaved document (so the first Save asks where to put it, and the original
+   * is never written to).
+   */
+  async function convertAndOpen(file: File, app: OfficeApp, confirmed: boolean) {
+    if (workingRef.current) return;
+    // Asked before converting, as the PDF replaces the open document.
+    if (
+      !confirmed &&
+      (dirtyRef.current || formDraft.current !== null) &&
+      !window.confirm(
+        `You have unsaved changes to ${docRef.current?.fileName ?? "this PDF"}.\n\n` +
+          `Open ${file.name} anyway? Your changes will be lost.`,
+      )
+    ) {
+      return;
+    }
+    workingRef.current = true;
+    setBusy(true);
+    setConverting({ fileName: file.name, app });
+    setStatus(convertingMessage(file.name, app));
+    let pdf: Uint8Array;
+    try {
+      pdf = await convertOfficeFile(file);
+    } catch (err) {
+      const error = conversionError(err);
+      if (error.code === "cancelled") setStatus("Conversion cancelled.");
+      else setAlert(error.message);
+      return;
+    } finally {
+      workingRef.current = false;
+      setBusy(false);
+      setConverting(undefined);
+    }
+    const converted = new File([pdf as BlobPart], pdfNameFor(file.name), {
+      type: "application/pdf",
+    });
+    await openFile(converted, {
+      fresh: true,
+      confirmed: true,
+      convertedFrom: `Converted ${file.name} with ${OFFICE_APP_NAMES[app]}`,
+    });
   }
 
   /**
@@ -1856,7 +1945,9 @@ export function App() {
       const name = await invoke<string | null>("startup_file_name");
       if (!name) return;
       const bytes = await invoke<ArrayBuffer>("read_startup_file");
-      await openFile(new File([bytes], name, { type: "application/pdf" }));
+      // A Word, Excel or PowerPoint file ("Open with") is converted first.
+      const type = officeAppFor(name) ? "" : "application/pdf";
+      await openFile(new File([bytes], name, { type }));
     })().catch((err) => setAlert(`Could not open the file: ${messageOf(err)}`));
   });
 
@@ -2183,7 +2274,7 @@ export function App() {
         ref={fileInput}
         className="visually-hidden"
         type="file"
-        accept="application/pdf,.pdf"
+        accept={acceptList(officeApps)}
         disabled={busy}
         onChange={(e) => {
           const file = e.target.files?.[0];
@@ -3123,6 +3214,12 @@ export function App() {
             >
               Make a new PDF
             </button>
+            {canConvertOffice(officeApps) && (
+              <p className="status">
+                Word, Excel and PowerPoint files are converted to PDF with the Microsoft Office on
+                this PC.
+              </p>
+            )}
             <p className="status">Your files stay on your device.</p>
           </div>
         )}
@@ -3130,10 +3227,16 @@ export function App() {
 
       {dragging && (
         <div className="drop-overlay" aria-hidden="true">
-          {dropPictureRef.current
-            ? "Drop a PDF to open it, or a picture to put it on the page"
-            : "Drop a PDF to open it"}
+          {dropHint(officeApps, !!dropPictureRef.current)}
         </div>
+      )}
+
+      {converting && (
+        <ConvertingDialog
+          fileName={converting.fileName}
+          app={converting.app}
+          onCancel={() => void cancelOfficeConversion()}
+        />
       )}
 
       {passwordPrompt && (

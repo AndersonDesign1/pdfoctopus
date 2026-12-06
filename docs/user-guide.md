@@ -35,6 +35,9 @@ The first visit downloads the PDF engine (about 10 MB); after that it starts qui
 
 - **Open a PDF:** click **Open**, press **Ctrl+O**, or drag a file onto the window. In the
   desktop app you can also use "Open with → PDFoctopus" on a PDF in File Explorer.
+- **Open a Word, Excel or PowerPoint file (desktop app on Windows, with Microsoft Office
+  installed):** open it the same way, and it's converted to PDF first. See
+  [Converting Word, Excel and PowerPoint files](#converting-word-excel-and-powerpoint-files).
 - **Password-protected files** ask for their password when opened.
 - **Move around:** scroll, type a page number, or use the previous / next page buttons. The
   **Pages** button shows or hides the page thumbnails; click one to go to that page.
@@ -170,6 +173,33 @@ that help.
 - **Make a new PDF** (on the start screen): from **Blank pages**, **Pictures**, or **Text**
   (plain text, Markdown or HTML).
 
+## Converting Word, Excel and PowerPoint files
+
+In the **desktop app on Windows**, PDFoctopus converts Word, Excel and PowerPoint files to PDF
+with the Microsoft Office installed on your PC. It works offline: nothing is uploaded.
+
+- **Which files:** Word (`.doc`, `.docx`, `.docm`, `.rtf`, `.odt`), Excel (`.xls`, `.xlsx`,
+  `.xlsm`, `.xlsb`, `.ods`) and PowerPoint (`.ppt`, `.pptx`, `.pptm`, `.pps`, `.ppsx`, `.odp`).
+  Each needs its own Office app: a Word file needs Word, and so on. The **Open** dialog lists
+  the kinds your PC can convert.
+- **How:** click **Open** and choose the file, drag it onto the window, or use "Open with →
+  Choose another app → PDFoctopus" in File Explorer. A window shows that Office is working;
+  **Cancel** (or Escape) stops it. Large files can take a few minutes; after 5 minutes the
+  conversion is stopped.
+- **The result** opens as a new PDF that isn't saved yet, named after the file ("Report.pdf"
+  for "Report.docx"). **Save** asks where to put it. Your original file isn't changed: Office
+  works on a temporary copy, which is deleted afterwards.
+- **Office runs in the background**, never shown, with its macros turned off. Close PowerPoint
+  before converting a presentation: PowerPoint runs only once, so PDFoctopus won't use it while
+  you have it open.
+- **Password-protected files** can't be converted: open the file in Office, save a copy
+  without the password, and convert that.
+- **What it looks like:** the PDF is what Office's own "Save as PDF" makes: Word headings
+  become bookmarks, and Excel converts every sheet, using each sheet's print area and page
+  setup.
+- **In the browser** this isn't available yet: an Office file gets a message, and nothing is
+  uploaded.
+
 ## Keyboard shortcuts
 
 On a Mac, use Cmd instead of Ctrl.
@@ -213,6 +243,8 @@ Shortcuts don't work while a dialog is open; dialogs close with Escape.
 
 - **Installing:** the Windows installer installs for your user account only, with no admin
   rights needed, adds a Start menu entry and offers PDFoctopus in "Open with" for PDFs. It
+  doesn't register itself for Word, Excel or PowerPoint files (pick it with "Open with →
+  Choose another app" to convert one). It
   shows the licence before installing. Until the app is code-signed, Windows may warn that
   it's from an unknown publisher (More info → Run anyway). Downloads will be on the project's
   [GitHub Releases](https://github.com/AndersonDesign1/pdfoctopus/releases) page once the first
@@ -259,8 +291,15 @@ as a whole paragraph. Click the grey dashed box around a line to see why, or ope
 help next to **Edit text**.
 
 **Can I convert Word, Excel or PowerPoint files to PDF, or a PDF to Word?**
-Not yet. These are planned and would need a conversion server; the app will ask before sending
-any file to it.
+Word, Excel and PowerPoint to PDF: yes, in the desktop app on Windows when Microsoft Office is
+installed. It uses your own Office, offline, and nothing is uploaded (see
+[Converting Word, Excel and PowerPoint files](#converting-word-excel-and-powerpoint-files)).
+In the web app, and on PCs without Office, not yet: that will need a conversion server, and
+the app will ask before sending any file to it. PDF to Word isn't available yet either.
+
+**Converting says the file is damaged, or protected with a password.**
+Office couldn't open it. Try opening it in Word, Excel or PowerPoint yourself: if it opens
+there, save a copy (without a password) and convert that copy.
 
 **Is there a Mac or Linux app?**
 Not yet: the desktop app is Windows only for now. The web app works on any recent browser.

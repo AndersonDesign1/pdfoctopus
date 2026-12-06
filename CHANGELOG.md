@@ -35,6 +35,13 @@ The first release is still to come. What's in it so far, by phase (details in
   entry and opens PDFs ("Open with"); uninstalling leaves your files alone. The app can look
   for updates if you agree to it, and only downloads one when you ask. Not yet tried on a
   real Windows PC; updates work only once the project's updater key is set up.
+- **Word, Excel and PowerPoint to PDF (desktop app on Windows):** open a `.docx`, `.xlsx`,
+  `.pptx` (or older or OpenDocument) file and it's converted with the Microsoft Office
+  installed on the PC, offline, then opened as a new unsaved PDF. Office runs invisibly with
+  macros off; conversions can be cancelled and stop after 5 minutes; password-protected or
+  damaged files, and Office not being installed, each get their own message. Nothing is
+  uploaded. Dropping files on the desktop app's window now reaches the app on Windows too. Not
+  yet tried on a real Windows PC.
 - **Help and privacy:** a user guide with an FAQ (`docs/user-guide.md`) and a privacy
   statement (`docs/PRIVACY.md`) saying what stays on your device and what uses the network,
   and when. The app's footer links to both; in the desktop app, its links open in the default

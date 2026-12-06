@@ -180,6 +180,38 @@ describe("the repository's own files", () => {
     expect(granted).toEqual(wanted);
   });
 
+  test("the app's own commands are each allowed once, and are all the app defines", () => {
+    // build.rs lists the commands so each needs a permission; a listed command without one
+    // fails only when it's called, and a permission without a command means a stale name.
+    const build = read("apps/desktop/src-tauri/build.rs");
+    const listed = build.slice(build.indexOf(".commands(&["), build.indexOf("])"));
+    const commands = [...listed.matchAll(/"(\w+)"/g)].map(([, name]) => name ?? "").sort();
+    expect(commands).toContain("convert_office");
+    const allowed = permissions()
+      .map(permissionId)
+      .filter((id) => /^allow-[a-z-]+$/.test(id))
+      .map((id) => id.slice("allow-".length).replaceAll("-", "_"))
+      .sort();
+    expect(allowed).toEqual(commands);
+    const lib = read("apps/desktop/src-tauri/src/lib.rs");
+    const handler = lib.slice(
+      lib.indexOf("generate_handler!["),
+      lib.indexOf("])", lib.indexOf("generate_handler![")),
+    );
+    const handled = [...handler.matchAll(/\b([a-z_]+)\b/g)]
+      .map(([, name]) => name ?? "")
+      .filter((name) => name !== "generate_handler")
+      .sort();
+    expect(handled).toEqual(commands);
+  });
+
+  test("files dropped on the window reach the web app", () => {
+    // On Windows, Tauri's own drag and drop handling would keep dropped files from the page
+    // (App.tsx's drop handler opens PDFs and converts Office files).
+    const config = JSON.parse(read("apps/desktop/src-tauri/tauri.conf.json"));
+    expect(config.app.windows[0].dragDropEnabled).toBe(false);
+  });
+
   test("links can be opened in the browser only to the project's GitHub pages", () => {
     // externalLinks.ts opens the footer's links with the opener plugin. Its permission must be
     // the scoped one only: not opener:default (any http, https, mailto or tel address, and
