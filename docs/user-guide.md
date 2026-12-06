@@ -233,8 +233,10 @@ No. PDFs are opened, changed and saved on your device, in the web app and the de
 See [Privacy](./PRIVACY.md) for the few things that do use the network, and when.
 
 **Does PDFoctopus collect usage data?**
-No. There is no analytics, tracking or telemetry. If that ever changes, it will be announced in
-the [changelog](../CHANGELOG.md) first.
+The apps don't: there is no tracking or telemetry, and nothing about your files is collected.
+The website's host, Cloudflare, counts visits without cookies and keeps request logs for a few
+days ([Privacy](./PRIVACY.md#hosting)). If anything changes, it will be announced in the
+[changelog](../CHANGELOG.md) first.
 
 **Will saving change how my PDF looks?**
 It shouldn't. Changes are added on top of the original file rather than rebuilding it. When a

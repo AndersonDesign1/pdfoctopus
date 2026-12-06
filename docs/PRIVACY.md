@@ -5,8 +5,9 @@
 _Last updated: 2026-12-06. This describes what the code does today, in the web app and the
 Windows desktop app._
 
-**In short:** your PDFs never leave your device. PDFoctopus has no accounts, no analytics,
-no tracking and no telemetry. The only things that go over the network are the app itself
+**In short:** your PDFs never leave your device. PDFoctopus has no accounts, no tracking
+and no telemetry, and the apps contain no analytics code. The website's host counts visits
+and keeps short-lived request logs (see [Hosting](#hosting)). The only things that go over the network are the app itself
 being downloaded, the web app checking for a new version of itself, a few small requests in
 the desktop app that you switch on yourself, and links you click.
 
@@ -66,8 +67,17 @@ Some details worth knowing:
 The web app is served by Cloudflare (currently at the temporary address
 `pdfoctopus.josanderson25.workers.dev`). Cloudflare handles every request for the app's files,
 as any web host does, and processes data such as IP addresses to deliver the site and protect
-it from abuse. The project's configuration turns on no analytics or extra logging. Cloudflare's own
-privacy policy covers what it does with this data. The source code and desktop downloads are
+it from abuse. Two Cloudflare features are switched on for the site:
+
+- **Web Analytics**, which counts visits (pages viewed, the referring site, country, browser
+  and device type) without cookies, so the project can see roughly how many people use the
+  site. It doesn't see your files.
+- **Workers Logs**, which record each request to the site (time, address requested, response
+  and request details such as IP address and browser) for up to 7 days, to find and fix
+  problems.
+
+Neither runs in the desktop app. Cloudflare's own privacy policy covers what it does with
+this data. The source code and desktop downloads are
 hosted on GitHub, under GitHub's privacy policy.
 
 ## Office conversion (not available yet)
@@ -83,7 +93,8 @@ announced in the [changelog](../CHANGELOG.md) and this page will be updated befo
 is released. The code is open: everything above can be checked in the
 [source code](https://github.com/AndersonDesign1/pdfoctopus).
 
-Questions? Open an issue on [GitHub](https://github.com/AndersonDesign1/pdfoctopus/issues).
+Questions? Email [hello@andersonjoseph.com](mailto:hello@andersonjoseph.com) or open an
+issue on [GitHub](https://github.com/AndersonDesign1/pdfoctopus/issues).
 To report a privacy or security problem without posting it publicly, use GitHub's
 [private vulnerability reporting](https://github.com/AndersonDesign1/pdfoctopus/security/advisories/new)
 (the repository's **Security** tab → **Report a vulnerability**).

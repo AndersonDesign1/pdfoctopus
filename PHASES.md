@@ -1290,12 +1290,10 @@ needs a person.
 
 **Questions for the repo owner:**
 
-1. **Cloudflare dashboard:** the code adds no analytics or logging, but Workers Logs or Web
-   Analytics can be switched on in the dashboard without any code change. Check that they're
-   off (or tell us, and PRIVACY.md will say so).
-2. **Private contact:** besides GitHub issues, PRIVACY.md now points to GitHub's private
-   vulnerability reporting (it's switched on for the repository) for problems people don't
-   want to post publicly. A general privacy contact address is still your call.
+1. **Cloudflare dashboard (answered 2026-12-06):** Workers Logs and Web Analytics are on.
+   PRIVACY.md says so, under Hosting. The apps themselves still contain no analytics code.
+2. **Privacy contact (answered 2026-12-06):** hello@andersonjoseph.com, in PRIVACY.md next
+   to GitHub issues and private vulnerability reporting.
 3. **Where the docs live:** the links go to the Markdown on GitHub. When the landing page is
    built, the guide and privacy page could move to the site, and the links with them.
 
