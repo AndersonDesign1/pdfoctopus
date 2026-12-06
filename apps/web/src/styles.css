@@ -761,11 +761,21 @@ textarea {
   flex-basis: 100%;
   max-width: 60ch;
   text-align: left;
+  /* Release notes can hold long URLs or paths: wrap them rather than widen the bar. */
+  overflow-wrap: anywhere;
 }
 
-.update-notes p {
+.release-notes p,
+.release-notes ul {
   margin: 4px 0 0;
-  white-space: pre-wrap;
+}
+
+.release-notes ul {
+  padding-left: 1.25em;
+}
+
+.release-notes-heading {
+  font-weight: 600;
 }
 
 @media (max-width: 720px) {

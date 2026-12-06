@@ -33,4 +33,5 @@ The first release is still to come. What's in it so far, by phase (details in
   use of the web app after one visit.
 - **Desktop app for Windows:** a per-user installer that shows the licence, adds a Start menu
   entry and opens PDFs ("Open with"); uninstalling leaves your files alone. The app can look
-  for updates if you agree to it, and only downloads one when you ask.
+  for updates if you agree to it, and only downloads one when you ask. Not yet tried on a
+  real Windows PC; updates work only once the project's updater key is set up.

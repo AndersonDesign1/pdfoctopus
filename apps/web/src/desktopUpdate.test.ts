@@ -3,12 +3,14 @@
 import { describe, expect, test, vi } from "vitest";
 import {
   type AvailableUpdate,
+  releaseNoteBlocks,
   savedUpdateChecks,
   saveUpdateChecks,
   tauriUpdater,
   UpdateController,
   type UpdaterBackend,
   type UpdateState,
+  updateAnnouncement,
   updateMessage,
   whyNotNow,
 } from "./desktopUpdate";
@@ -97,6 +99,27 @@ describe("at start", () => {
     expect(backend.check).not.toHaveBeenCalled();
   });
 
+  test("says it can update as soon as it knows, before the check at start finishes", async () => {
+    const store = memory();
+    saveUpdateChecks("on", store);
+    let answer: (update: AvailableUpdate | null) => void = () => {};
+    const seen: boolean[] = [];
+    const backend: UpdaterBackend = {
+      configured: async () => true,
+      check: () => new Promise((resolve) => (answer = resolve)),
+    };
+    const controller: UpdateController = new UpdateController(
+      backend,
+      () => seen.push(controller.available),
+      store,
+    );
+    const started = controller.start();
+    await vi.waitFor(() => expect(controller.state.kind).toBe("checking"));
+    expect(seen[0]).toBe(true);
+    answer(null);
+    await started;
+  });
+
   test("a failing configuration question counts as not set up", async () => {
     const { controller, backend } = setup({
       configured: async () => {
@@ -176,6 +199,7 @@ describe("checking by hand", () => {
     saveUpdateChecks("off", store);
     const { controller, states } = setup({}, store);
     await controller.start();
+    states.length = 0;
     await controller.checkNow();
     expect(states.map((s) => s.kind)).toEqual(["checking", "latest"]);
     expect(updateMessage(states[0] as UpdateState)).toBe("Looking for updates…");
@@ -382,5 +406,53 @@ describe("the Tauri updater", () => {
     invoke.mockResolvedValueOnce(true);
     expect(await tauriUpdater.configured()).toBe(true);
     expect(invoke).toHaveBeenCalledWith("updates_configured");
+  });
+});
+
+describe("the download's announcement", () => {
+  test("is said once, without the progress (the bar shows that)", () => {
+    const at = (done: number) =>
+      updateAnnouncement({ kind: "downloading", version: "1.2.0", done, total: 1000 });
+    expect(at(0)).toBe("Downloading PDFoctopus 1.2.0…");
+    expect(at(400)).toBe(at(0));
+    expect(updateAnnouncement({ kind: "latest" })).toBe("PDFoctopus is up to date.");
+  });
+});
+
+describe("release notes", () => {
+  test("become headings, list items and paragraphs of plain text", () => {
+    const notes = [
+      "Dry run: these are the Unreleased notes.",
+      "",
+      "### Added",
+      "",
+      "- **Viewer:** open and view PDFs; see [PHASES.md](./PHASES.md),",
+      "  and `bun run check`.",
+      "* Second item with a_snake_case name and *emphasis*",
+      "1. Numbered",
+      "",
+      "## [1.2.0] - 2027-01-10",
+      "A paragraph",
+      "over two lines.",
+    ].join("\n");
+    expect(releaseNoteBlocks(notes)).toEqual([
+      { kind: "paragraph", text: "Dry run: these are the Unreleased notes." },
+      { kind: "heading", text: "Added" },
+      {
+        kind: "item",
+        text: "Viewer: open and view PDFs; see PHASES.md, and bun run check.",
+      },
+      { kind: "item", text: "Second item with a_snake_case name and emphasis" },
+      { kind: "item", text: "Numbered" },
+      { kind: "heading", text: "[1.2.0] - 2027-01-10" },
+      { kind: "paragraph", text: "A paragraph over two lines." },
+    ]);
+  });
+
+  test("keep markup as text: nothing is HTML", () => {
+    expect(releaseNoteBlocks("<img src=x onerror=alert(1)>")).toEqual([
+      { kind: "paragraph", text: "<img src=x onerror=alert(1)>" },
+    ]);
+    expect(releaseNoteBlocks("\n\n")).toEqual([]);
   });
 });

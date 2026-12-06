@@ -3,8 +3,10 @@
 How to make a Windows release of PDFoctopus. The web app doesn't need this: Cloudflare
 deploys `main` by itself.
 
-A release is made by `.github/workflows/release.yml` when a tag `vX.Y.Z` is pushed. It runs
-the same checks as every pull request, builds the installer on Windows, signs it (when
+A release is made by `.github/workflows/release.yml` when a tag `vX.Y.Z` is pushed. It only
+goes on if the tagged commit is on `main` (it was merged through a reviewed pull request); a
+tag on any other commit stops the run before anything is built or signed. It runs the same
+checks as every pull request, builds the installer on Windows, signs it (when
 signing is set up) and creates a **draft** GitHub Release. Nothing reaches anyone until a
 person publishes the draft.
 
@@ -35,8 +37,8 @@ with a `v`: `v1.2.3`. The workflow stops if they don't match.
      `## [X.Y.Z] - YYYY-MM-DD` below it, and leave `## [Unreleased]` empty above it;
    - `bun run check`, commit with `git commit -s`, push, and open the pull request.
      Merge it once every CI job is green.
-2. **A dry run (recommended).** In GitHub: Actions → Release → Run workflow, on `main`. It
-   does everything but publish, and keeps the result as the `release-dry-run` artifact of
+2. **A dry run (recommended).** In GitHub: Actions → Release → Run workflow, on `main` (it
+   refuses any other branch). It does everything but publish, and keeps the result as the `release-dry-run` artifact of
    that run. Download it and install the app on a Windows PC (TESTING.md, "Phase 7: desktop
    release").
 3. **The tag**, on the merged commit of `main`:
@@ -55,8 +57,9 @@ with a `v`: `v1.2.3`. The workflow stops if they don't match.
    the updater key isn't set up yet, and the run shows a warning saying so), and the notes are
    right. Download the installer, compare `Get-FileHash` with `SHA256SUMS.txt`, install it.
 6. **Publish** it, as a normal release (not "pre-release"; installed copies only look at the
-   newest normal release). From then on, copies of the app with update checks on are offered
-   this version the next time they start.
+   newest normal release). If the updater key is set up (so the draft has `latest.json`),
+   copies of the app with update checks on are offered this version the next time they
+   start. Without it, people install the new version by hand.
 
 ### If something goes wrong
 
@@ -71,6 +74,28 @@ with a `v`: `v1.2.3`. The workflow stops if they don't match.
 
 Both kinds of signing are optional: without them the workflow still makes a release, with a
 warning saying what's missing.
+
+### The `release` environment and the tag ruleset (do these first)
+
+The signing secrets below only protect anything if nobody else can make the workflow use
+them. Two settings do that:
+
+1. **An environment.** Settings → Environments → New environment, named exactly `release`
+   (the build job uses it). In it:
+   - **Deployment branches and tags:** "Selected branches and tags", add the branch `main`
+     and the tag pattern `v*`;
+   - **Required reviewers:** yourself (and any other maintainer), so every run, the dry run
+     too, waits for a click before it can see a secret;
+   - put the secrets and variables from the two sections below **in this environment**
+     ("Environment secrets", "Environment variables"), not in the repository's secrets.
+2. **A tag ruleset.** Settings → Rules → Rulesets → New ruleset → New tag ruleset: name it
+   `release tags`, enforcement **Active**, target tags matching `v*`, rules **Restrict
+   creations**, **Restrict updates** and **Restrict deletions**, and under bypass list add
+   only **Repository admin**. Then only admins can create, move or delete a release tag.
+
+The workflow also checks by itself that a tag (or a dry run's branch) is on `main` before
+anything that uses a secret runs, so a tag pushed on an unreviewed commit is refused even
+without these settings.
 
 ### The updater key (needed for in-app updates)
 
@@ -90,7 +115,7 @@ signing. The app only installs updates signed with it, and, until its public key
    its password is lost, installed copies can never be updated again; everyone would have to
    install a new version by hand. Never commit the private key, and never paste it anywhere
    but the secret below.
-3. In GitHub: Settings → Secrets and variables → Actions → **New repository secret**:
+3. In GitHub: Settings → Environments → `release` → **Add environment secret** (see above):
    - `TAURI_SIGNING_PRIVATE_KEY`: the whole content of `pdfoctopus-updater.key`;
    - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: its password.
 4. In a pull request, replace `REPLACE_WITH_THE_UPDATER_PUBLIC_KEY` in
@@ -131,13 +156,12 @@ some antivirus programs are suspicious of it. Two options:
      </artifact-configuration>
      ```
 
-   - note the **signing policy** slug (usually `release-signing`; `test-signing` for trying
-     it out with a test certificate);
+   - note the **signing policy** slug (usually `release-signing`);
    - create a **CI user**, make it a submitter for that signing policy, and create an **API
      token** for it.
-3. In GitHub: Settings → Secrets and variables → Actions:
-   - secret `SIGNPATH_API_TOKEN`: the CI user's API token;
-   - variables (the **Variables** tab; they aren't secret): `SIGNPATH_ORGANIZATION_ID`,
+3. In GitHub: Settings → Environments → `release` (see above):
+   - environment secret `SIGNPATH_API_TOKEN`: the CI user's API token;
+   - environment variables (they aren't secret): `SIGNPATH_ORGANIZATION_ID`,
      `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG`.
 4. Do a dry run (above). The run signs the app and the installer, then checks both signatures
    with `Get-AuthenticodeSignature`, and stops if either isn't valid. In the dry run's
@@ -158,6 +182,5 @@ into the installer and the installer after.
 
 ### Recommended repository settings
 
-- Settings → Rules → a **tag ruleset** for `v*` that only maintainers can create, update or
-  delete, so nobody else can start a release.
+- The `release` environment and the `v*` tag ruleset above.
 - Watch the first runs: the workflow has never run on GitHub before this was merged.

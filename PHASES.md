@@ -1115,8 +1115,8 @@ already there; this pass proved it in CI and filled the gaps.
 
 ### 26. Phase 7: desktop release, pipeline and updates (2026-12-05)
 
-**Still open (needs a person):** the steps below (code signing, the updater key, the first
-runs on GitHub) and the "Phase 7: desktop release" checks in [TESTING.md](./TESTING.md) on a
+**Still open (needs a person):** the steps below (the `release` environment and the `v*` tag
+ruleset, code signing, the updater key, the first runs on GitHub) and the "Phase 7: desktop release" checks in [TESTING.md](./TESTING.md) on a
 real Windows PC. None of the four Desktop release boxes is ticked yet: each needs one of
 these. Tick them as they pass.
 
@@ -1135,13 +1135,16 @@ what changed is summarised in the new [CHANGELOG.md](./CHANGELOG.md).
   (`"version": "../package.json"`). The workflow refuses a tag that isn't `v` + that version,
   or a version with a suffix.
 - **Release workflow** (`.github/workflows/release.yml`): a pushed `v*` tag runs CI's own
-  jobs (`ci.yml` can now be called by other workflows), checks the version, takes the notes
+  jobs (`ci.yml` can now be called by other workflows), checks that the commit is on `main`
+  (`git merge-base --is-ancestor`; a dry run may only start from `main`), checks the version, takes the notes
   from the version's CHANGELOG.md section, builds the app on `windows-latest`, makes the
-  installer, signs what can be signed, and creates a **draft** release with the installer,
-  `latest.json` and `SHA256SUMS.txt`. Run by hand it's a dry run: everything is kept as the
+  installer, signs what can be signed, and creates a **draft** release with the installer and
+  `SHA256SUMS.txt`, plus the update signature and `latest.json` when the updater key is set. Run by hand it's a dry run: everything is kept as the
   `release-dry-run` workflow artifact and nothing is published. Actions are pinned to commit
-  SHAs; each job gets only the permissions it needs (`contents: write` only for the job that
-  creates the draft, and only on a tag push); no Rust cache in release builds.
+  SHAs (in `ci.yml` too); each job gets only the permissions it needs (`contents: write` only
+  for the job that creates the draft, and only on a tag push); no Rust cache in release
+  builds. The only job that sees the signing secrets runs in the GitHub environment `release`
+  and only after the `main` check.
 - **Code signing (optional):** separate steps that run only when the SignPath secret and
   variables exist, and otherwise warn and carry on unsigned. Built for SignPath's GitHub
   Actions connector, which signs workflow artifacts: the app is built without the installer
@@ -1150,10 +1153,10 @@ what changed is summarised in the new [CHANGELOG.md](./CHANGELOG.md).
   signed and put back, and both signatures are checked with `Get-AuthenticodeSignature`.
 - **Updates** (Tauri's updater plugin): the release's `latest.json` names the installer and
   its minisign signature, made by `tauri signer sign --app-version` only when
-  `TAURI_SIGNING_PRIVATE_KEY` exists, after code signing. The app requires the version to be
+  `TAURI_SIGNING_PRIVATE_KEY` and its password exist, after code signing. The app requires the version to be
   inside the signature (`requireSignedVersion`), so an old installer can't be offered as a new
-  version. The public key in `tauri.conf.json` is a placeholder for now; while it is,
-  `updates_configured` (`lib.rs`) says no, the plugin isn't even loaded and the app never
+  version. The public key in `tauri.conf.json` is a placeholder for now; while it is (or
+  while it isn't a key minisign can read), `updates_configured` (`lib.rs`) says no, the plugin isn't even loaded and the app never
   mentions updates.
 - **Asking first** (`apps/web/src/desktopUpdate.ts`): the app makes no network request for
   updates until the user agrees. At first start a notice asks "Look for updates when
@@ -1164,7 +1167,10 @@ what changed is summarised in the new [CHANGELOG.md](./CHANGELOG.md).
   web app's "Reload now", now shared in `whyNotNow`) while unsaved changes or half-done work
   would be lost. The app stays usable while the update downloads, so this is asked again just
   before the installer starts: if something was changed meanwhile, the update waits, downloaded,
-  with **Install now**. Then the installer runs without questions and the app restarts. A failed
+  with **Install now**. Then the installer runs without questions and the app restarts. The
+  download shows a progress bar; screen readers hear "Downloading PDFoctopus X…" once, not
+  every percent (`updateAnnouncement`). The notes are shown as headings, lists and paragraphs
+  of plain text (`ReleaseNotes.tsx`, `releaseNoteBlocks`), never as HTML. A failed
   check at start says nothing; one the user asked for says why. **Why ask rather than check by
   default:** README promises files stay on the device, and telemetry is still undecided
   (Launch, below); a check sends no file but tells GitHub this computer runs PDFoctopus, and
@@ -1174,10 +1180,12 @@ what changed is summarised in the new [CHANGELOG.md](./CHANGELOG.md).
   before a yes or after a no, a build without a key doing nothing, manual checks, progress,
   refusing while work would be lost, before downloading and again before installing (edits
   made during the download), a failed or tampered download, every discarded update freed (on
-  "Not now", a newer check, a failed check, a failed download or install), the web app's
-  reload messages unchanged); `apps/desktop/release/release.test.ts`
+  "Not now", a newer check, a failed check, a failed download or install), the footer's
+  update items showing before the first check ends, release notes as plain text, the web
+  app's reload messages unchanged); `apps/desktop/release/release.test.ts`
   (tag and version, CHANGELOG sections, `latest.json`, and that the config keeps one version,
-  per-user install, the licence, only GitHub as the update source and the signed version);
+  per-user install, the licence, only GitHub as the update source, the signed version and
+  updater permissions matching the calls `desktopUpdate.ts` makes);
   `updates_only_with_a_real_updater_key` in `lib.rs`.
 - **Checked here (Linux):** `bun run check`, `bun run build`, `cargo clippy --all-targets -D
   warnings`, `cargo test` and `cargo fmt --check` for the desktop crate, `tauri build
@@ -1192,7 +1200,8 @@ what changed is summarised in the new [CHANGELOG.md](./CHANGELOG.md).
 **Step by step, for the repository owner:**
 
 1. **Dry run.** Once this is merged: Actions → Release → Run workflow (on `main`). It should
-   finish with two warnings (not code-signed, no update signature). Download the
+   finish with three warnings (not code-signed, no update signature, no latest.json). First
+   set up the `release` environment (RELEASING.md): with required reviewers, approve the run. Download the
    `release-dry-run` artifact and install it on a Windows PC: TESTING.md, "Phase 7: desktop
    release", the Installing and Uninstalling parts. If it fails, open an issue with the log.
 2. **Choose code signing.** SignPath Foundation is free for open source and the workflow is
@@ -1202,15 +1211,15 @@ what changed is summarised in the new [CHANGELOG.md](./CHANGELOG.md).
    RELEASING.md, "Code signing": the project, the GitHub trusted build system, the artifact
    configuration (the XML is in RELEASING.md), a CI user and its API token; then add the
    secret `SIGNPATH_API_TOKEN` and the variables `SIGNPATH_ORGANIZATION_ID`,
-   `SIGNPATH_PROJECT_SLUG` and `SIGNPATH_SIGNING_POLICY_SLUG` (Settings → Secrets and
-   variables → Actions). Run the dry run again: it must pass the signature check, and the
+   `SIGNPATH_PROJECT_SLUG` and `SIGNPATH_SIGNING_POLICY_SLUG` to the `release` environment
+   (Settings → Environments). Run the dry run again: it must pass the signature check, and the
    installer's Properties → Digital Signatures must show the certificate. Then tick "Code
    signing".
 3. **Make the updater key**, on your own computer:
    `bun run --cwd apps/desktop tauri signer generate -w ~/.tauri/pdfoctopus-updater.key`
    with a long password. Back up the key file and the password (losing either means installed
    copies can never update). Add the secrets `TAURI_SIGNING_PRIVATE_KEY` (the whole key
-   file) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. In a pull request, put the whole content of
+   file) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` to the `release` environment. In a pull request, put the whole content of
    `~/.tauri/pdfoctopus-updater.key.pub` in place of `REPLACE_WITH_THE_UPDATER_PUBLIC_KEY` in
    `tauri.conf.json`. Never commit the private key.
 4. **First release** (RELEASING.md, "Cutting a release"): a pull request setting the version
@@ -1220,7 +1229,10 @@ what changed is summarised in the new [CHANGELOG.md](./CHANGELOG.md).
 5. **Updates:** release `0.1.1` the same way and check that 0.1.0 offers it, installs it after
    asking, and restarts as 0.1.1 (TESTING.md, "Upgrading over an older version"). Then tick
    "Auto-update".
-6. Optional: a tag ruleset so only maintainers can create `v*` tags (RELEASING.md).
+6. **Before the first tag:** the `release` environment (signing secrets in it, required
+   reviewers, only `main` and `v*`) and a `v*` tag ruleset that only admins can bypass for
+   creating, updating or deleting tags (RELEASING.md, "The `release` environment and the tag
+   ruleset").
 
 ### Where things are
 

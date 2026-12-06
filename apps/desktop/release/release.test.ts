@@ -150,6 +150,29 @@ describe("the repository's own files", () => {
     ).toBe(true);
   });
 
+  test("the app may call exactly the updater functions desktopUpdate.ts uses", () => {
+    // Tauri refuses a call its capability doesn't allow, so a missing permission would only
+    // show up when someone tries to update.
+    const source = read("apps/web/src/desktopUpdate.ts");
+    const calls = new Set<string>();
+    if (/\bawait check\(/.test(source)) calls.add("check");
+    for (const [, name] of source.matchAll(/\bupdate\.(download|install|downloadAndInstall)\(/g)) {
+      calls.add(name ?? "");
+    }
+    const wanted = [...calls]
+      .map((name) => `updater:allow-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`)
+      .sort();
+    expect(wanted).toEqual([
+      "updater:allow-check",
+      "updater:allow-download",
+      "updater:allow-install",
+    ]);
+    const granted = JSON.parse(read("apps/desktop/src-tauri/capabilities/default.json"))
+      .permissions.filter((p: string) => p.startsWith("updater:"))
+      .sort();
+    expect(granted).toEqual(wanted);
+  });
+
   test("installs for the current user, shows the licence, and never builds updater files by itself", () => {
     const bundle = JSON.parse(read("apps/desktop/src-tauri/tauri.conf.json")).bundle;
     expect(bundle.targets).toEqual(["nsis"]);

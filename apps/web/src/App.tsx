@@ -61,6 +61,7 @@ import {
   tauriUpdater,
   UpdateController,
   type UpdateState,
+  updateAnnouncement,
   updateMessage,
   whyNotNow,
 } from "./desktopUpdate";
@@ -70,6 +71,7 @@ import { FIELD_KIND_NAMES, FieldDialog, type FieldProperties } from "./form/Fiel
 import { FlattenDialog } from "./form/FlattenDialog";
 import { FormLayer } from "./form/FormLayer";
 import { engineLoadMessage, isOffline, loadSigning } from "./offline";
+import { ReleaseNotes } from "./ReleaseNotes";
 import {
   chooseDestination,
   chooseFolder,
@@ -1820,12 +1822,14 @@ export function App() {
   const updater = useRef<UpdateController | null>(null);
   useEffect(() => {
     if (updater.current) return;
-    const controller = new UpdateController(tauriUpdater, setDesktopUpdate);
+    // `start` reports a change as soon as it knows this build can update, before the check
+    // at start (which can take a while), so the footer's settings show straight away.
+    const controller: UpdateController = new UpdateController(tauriUpdater, (state) => {
+      setDesktopUpdate(state);
+      setUpdatesAvailable(controller.available);
+    });
     updater.current = controller;
-    controller
-      .start()
-      .then(() => setUpdatesAvailable(controller.available))
-      .catch(() => {});
+    controller.start().catch(() => {});
   }, []);
 
   function chooseUpdateChecks(on: boolean) {
@@ -2859,9 +2863,18 @@ export function App() {
         {/* Desktop updates: the same kind of polite notice. Only the desktop app gets here,
             and only once its build can update (desktopUpdate.ts). */}
         <div className="update-notice">
+          {/* Announced once per step: the download's progress is the bar, not this text. */}
           <p className="status" aria-live="polite" aria-atomic="true">
-            {updateMessage(desktopUpdate)}
+            {updateAnnouncement(desktopUpdate)}
           </p>
+          {desktopUpdate.kind === "downloading" && (
+            <progress
+              // Without a known size the bar just shows that something is happening.
+              value={desktopUpdate.total ? desktopUpdate.done : undefined}
+              max={desktopUpdate.total || undefined}
+              aria-label="Update download"
+            />
+          )}
           {desktopUpdate.kind === "ask" && (
             <>
               <button
@@ -2895,7 +2908,7 @@ export function App() {
               {desktopUpdate.update.notes && (
                 <details className="update-notes">
                   <summary>What's new</summary>
-                  <p>{desktopUpdate.update.notes}</p>
+                  <ReleaseNotes markdown={desktopUpdate.update.notes} />
                 </details>
               )}
             </>

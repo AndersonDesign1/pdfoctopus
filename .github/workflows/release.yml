@@ -41,6 +41,8 @@ jobs:
   checks:
     uses: ./.github/workflows/ci.yml
 
+  # No secrets here. The build job, the only one that can see the signing secrets, needs this
+  # one, so nothing signs a commit that hasn't been through review onto main.
   prepare:
     runs-on: ubuntu-latest
     outputs:
@@ -49,6 +51,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Every branch, so origin/main is there to compare with.
+          fetch-depth: 0
+      - name: Only main, or a tag on main
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/main | refs/tags/v*) ;;
+            *)
+              echo "::error title=Not a release ref::Releases are made only from main or from a v* tag on main; this run is for $GITHUB_REF."
+              exit 1
+              ;;
+          esac
+          if ! git rev-parse --verify --quiet origin/main > /dev/null; then
+            echo "::error::origin/main wasn't fetched, so the commit can't be checked."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error title=Not on main::$GITHUB_REF is commit $GITHUB_SHA, which isn't on main. Tag a commit of main that went through a pull request (RELEASING.md)."
+            exit 1
+          fi
+          echo "$GITHUB_REF ($GITHUB_SHA) is on main."
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       # The tag must be "v" + the version in apps/desktop/package.json (a dry run takes that
       # version as it is).
@@ -77,6 +99,9 @@ jobs:
     needs: [checks, prepare]
     runs-on: windows-latest
     timeout-minutes: 150
+    # The signing secrets belong in this environment (Settings, Environments, "release"), so
+    # the owner can require a reviewer and limit it to v* tags before any of them is used.
+    environment: release
     permissions:
       contents: read
       # SignPath's connector reads this run's details and downloads the uploaded artifacts.
@@ -109,6 +134,7 @@ jobs:
           SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
           SIGNPATH_SIGNING_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           if [ -n "$SIGNPATH_API_TOKEN" ] && [ -n "$SIGNPATH_ORGANIZATION_ID" ] &&
             [ -n "$SIGNPATH_PROJECT_SLUG" ] && [ -n "$SIGNPATH_SIGNING_POLICY_SLUG" ]; then
@@ -117,8 +143,11 @@ jobs:
             echo "code=false" >> "$GITHUB_OUTPUT"
             echo "::warning title=Not code-signed::SignPath isn't set up, so the app and installer aren't code-signed and Windows SmartScreen will warn about them. See RELEASING.md."
           fi
-          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ]; then
             echo "updater=true" >> "$GITHUB_OUTPUT"
+          elif [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "updater=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=No update signature::TAURI_SIGNING_PRIVATE_KEY is set but TAURI_SIGNING_PRIVATE_KEY_PASSWORD isn't, so the installer isn't signed for updates, there's no latest.json and installed copies won't be offered this version. See RELEASING.md."
           else
             echo "updater=false" >> "$GITHUB_OUTPUT"
             echo "::warning title=No update signature::TAURI_SIGNING_PRIVATE_KEY isn't set, so there's no latest.json and installed copies won't be offered this version. See RELEASING.md."
@@ -146,9 +175,18 @@ jobs:
           wait-for-completion: true
           wait-for-completion-timeout-in-seconds: 1800
           output-artifact-directory: signed-app
-      - name: "Code signing: use the signed app"
+      - name: "Code signing: use the signed app, and check its signature"
         if: steps.signing.outputs.code == 'true'
-        run: cp signed-app/pdfoctopus.exe "$APP"
+        shell: pwsh
+        # Checked before it goes into the installer, so a bad signature stops the run here.
+        run: |
+          Copy-Item signed-app/pdfoctopus.exe $env:APP -Force
+          $signature = Get-AuthenticodeSignature $env:APP
+          if ($signature.Status -ne "Valid") {
+            Write-Error "$($env:APP): the code signature is $($signature.Status)"
+            exit 1
+          }
+          Write-Output "$($env:APP): signed by $($signature.SignerCertificate.Subject)"
 
       # The app isn't patched with its bundle type (Tauri would change the signed file);
       # latest.json has the plain "windows-x86_64" entry such copies look up.

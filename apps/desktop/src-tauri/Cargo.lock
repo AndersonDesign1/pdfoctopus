@@ -2351,6 +2351,8 @@ dependencies = [
 name = "pdfoctopus"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
+ "minisign-verify",
  "serde",
  "serde_json",
  "tauri",

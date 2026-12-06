@@ -162,6 +162,72 @@ export function updateMessage(state: UpdateState): string {
   }
 }
 
+/**
+ * What the notice's live region says: the same as `updateMessage`, but without the download's
+ * progress, so a screen reader announces the download once rather than at every chunk. The
+ * progress is shown by a progress bar beside it.
+ */
+export function updateAnnouncement(state: UpdateState): string {
+  return state.kind === "downloading"
+    ? `Downloading PDFoctopus ${state.version}…`
+    : updateMessage(state);
+}
+
+/** A block of release notes, as the app shows them. */
+export interface NoteBlock {
+  kind: "heading" | "item" | "paragraph";
+  text: string;
+}
+
+/** Markdown's inline marks, taken off: links keep their text, code and emphasis their words. */
+function plainText(text: string): string {
+  return text
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/(\*\*|__)(.+?)\1/g, "$2")
+    .replace(/(^|[\s(])\*(\S(?:.*?\S)?)\*(?=[\s).,;:!?]|$)/g, "$1$2")
+    .replace(/\\([\\`*_[\]()#+\-.!])/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * The release notes (a CHANGELOG.md section, in Markdown) as headings, list items and
+ * paragraphs of plain text, for the app to show as ordinary elements: nothing in them is ever
+ * used as HTML. A list item's indented continuation lines join it.
+ */
+export function releaseNoteBlocks(markdown: string): NoteBlock[] {
+  const blocks: NoteBlock[] = [];
+  let open: NoteBlock | null = null;
+  const finish = () => {
+    if (open) {
+      open.text = plainText(open.text);
+      if (open.text) blocks.push(open);
+    }
+    open = null;
+  };
+  for (const line of markdown.replace(/\r\n?/g, "\n").split("\n")) {
+    const heading = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/.exec(line);
+    const item = /^\s*(?:[-*+]|\d+[.)])\s+(.*)$/.exec(line);
+    if (line.trim() === "") {
+      finish();
+    } else if (heading) {
+      finish();
+      open = { kind: "heading", text: heading[1] ?? "" };
+      finish();
+    } else if (item) {
+      finish();
+      open = { kind: "item", text: item[1] ?? "" };
+    } else if (open) {
+      open.text += ` ${line}`;
+    } else {
+      open = { kind: "paragraph", text: line };
+    }
+  }
+  finish();
+  return blocks;
+}
+
 function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
@@ -191,6 +257,8 @@ export class UpdateController {
   async start(): Promise<void> {
     this.available = await this.backend.configured().catch(() => false);
     if (!this.available) return;
+    // Tell the app now, so it shows its update settings without waiting for the check below.
+    this.onChange(this.state);
     const choice = savedUpdateChecks(this.store);
     if (choice === "ask") this.set({ kind: "ask" });
     else if (choice === "on") await this.check(false);

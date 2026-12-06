@@ -29,3 +29,7 @@ ureq = { version = "3", default-features = false, features = ["rustls"] }
 # In-app updates, looked for and installed only when the user agrees (apps/web/src/
 # desktopUpdate.ts). Every update is checked against the public key in tauri.conf.json.
 tauri-plugin-updater = "2"
+# Checking that the updater's public key in tauri.conf.json is a real one, decoded as the
+# updater decodes it (src/lib.rs). Both are already used by the updater plugin.
+base64 = "0.23"
+minisign-verify = "0.3"

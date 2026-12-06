@@ -109,9 +109,18 @@ async fn timestamp_request(server: String, request: Vec<u8>) -> Result<Response,
 /// Whether the updater's public key in tauri.conf.json is a real one. Until the project's
 /// updater key has been made (RELEASING.md), the config holds a placeholder, and the app
 /// must not offer updates: none could be verified. A real key is a minisign public key file,
-/// base64-encoded, so it starts with "untrusted comment:" encoded.
+/// base64-encoded, as `tauri signer generate` writes it. It's decoded the way the updater
+/// does, so a truncated or mangled key also leaves updates off instead of offering checks that
+/// could never verify anything.
 fn updater_key_is_set(pubkey: Option<&str>) -> bool {
-    pubkey.is_some_and(|key| key.trim().starts_with("dW50cnVzdGVkIGNvbW1lbnQ6"))
+    use base64::Engine;
+    let Some(key) = pubkey else {
+        return false;
+    };
+    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(key.trim()) else {
+        return false;
+    };
+    std::str::from_utf8(&bytes).is_ok_and(|text| minisign_verify::PublicKey::decode(text).is_ok())
 }
 
 /// Whether in-app updates are set up in this build (see `updater_key_is_set`).
@@ -185,9 +194,14 @@ mod tests {
             "REPLACE_WITH_THE_UPDATER_PUBLIC_KEY"
         )));
         // A key made by `tauri signer generate` (a throwaway one, not the project's).
-        assert!(updater_key_is_set(Some(
-            "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNFNjUxMDZBQzY0RDYzODMKUldTRFkwM0dhaEJsUG9DK3lnTkVabnZUYXZtTnZHUlJyc2szSlh2L1NGb3JtbU9vM2RaYTIxRTgK"
-        )));
+        let key = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNFNjUxMDZBQzY0RDYzODMKUldTRFkwM0dhaEJsUG9DK3lnTkVabnZUYXZtTnZHUlJyc2szSlh2L1NGb3JtbU9vM2RaYTIxRTgK";
+        assert!(updater_key_is_set(Some(key)));
+        // Cut short, or with only the comment line: not a key.
+        assert!(!updater_key_is_set(Some(&key[..80])));
+        assert!(!updater_key_is_set(Some(&key[..60])));
+        assert!(!updater_key_is_set(Some("dW50cnVzdGVkIGNvbW1lbnQ6")));
+        // Valid base64 of something that isn't a key.
+        assert!(!updater_key_is_set(Some("aGVsbG8gd29ybGQK")));
     }
 
     /// Reaches the real servers, so it's skipped unless asked for:
