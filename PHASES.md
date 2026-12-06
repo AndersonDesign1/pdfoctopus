@@ -16,7 +16,7 @@ tasks needed to finish it and the **exit criteria** that must be true before we 
 ## Next up
 
 Start here if you're picking the project up. Do these in order, and update this list in the
-same PR that changes it. Last updated: 2026-12-05, after the desktop release pipeline.
+same PR that changes it. Last updated: 2026-12-06, after the user guide and privacy statement.
 
 ### 0. Keep `main` green (2026-11-18)
 
@@ -1235,6 +1235,63 @@ what changed is summarised in the new [CHANGELOG.md](./CHANGELOG.md).
    creating, updating or deleting tags (RELEASING.md, "The `release` environment and the tag
    ruleset").
 
+### 27. Phase 7: user guide and privacy statement (2026-12-06)
+
+**Still open (for the repo owner):** the questions at the end of this section. Nothing else
+needs a person.
+
+- **Privacy statement** (`docs/PRIVACY.md`): short and user-facing, written from an audit of
+  the code, not from plans. Every network request the apps can make, and when:
+  - **Web app:** only same-origin requests to the host (the app's files, the PDF engine, the
+    service worker's hourly update check, `apps/web/public/sw.js` and
+    `apps/web/src/serviceWorker.ts`). No `fetch` anywhere else in `apps/web` or `packages`;
+    fonts are bundled; no analytics or CDN. PDFs are never fetched or sent.
+  - **Desktop app:** the webview's CSP allows `connect-src` only to itself and IPC
+    (`tauri.conf.json`). The native side makes two kinds of request: trusted timestamps
+    (`timestamp_request` in `lib.rs`; off by default, desktop only, a SHA-256 hash and a nonce
+    to DigiCert over plain http or Sectigo over https) and the updater (only after a yes,
+    or "Check for updates"; one static URL on GitHub, user agent
+    `tauri-plugin-updater/<version>`, no app version or machine details in the request,
+    checked in the plugin's source). The installer fetches WebView2 from Microsoft only when
+    it's missing (`webviewInstallMode`).
+  - **Signatures:** checked locally, no OCSP/CRL lookups in `packages/sign`. The digital ID
+    and its password are never stored.
+  - **Stored on the device** (localStorage): `pdfoctopus.savedSignatures.v1` (only with
+    "Remember on this device"), `pdfoctopus.theme`, `pdfoctopus.timestampServer`,
+    `pdfoctopus.updateChecks`; plus the service worker's cache of the app's own files. No
+    IndexedDB, no recent-files list.
+  - **Conversion server:** not built, so nothing is uploaded; the page says what Phase 4
+    promises and that it will be updated first.
+  - **Hosting:** Cloudflare (neutral wording, no specifics claimed) and GitHub, each under
+    its own privacy policy. `wrangler.jsonc` turns on no extra logging.
+  - **Telemetry:** none today; any change is announced in CHANGELOG.md and the page is updated
+    before release.
+- **User guide** (`docs/user-guide.md`): task by task (opening and viewing, saving, pages,
+  signing and digital IDs, annotating and redaction, text editing, forms, password /
+  compress / export / new PDFs), keyboard shortcuts (from `App.tsx`'s key handler, the
+  thumbnail list and placement keys), offline use, installing, updating and uninstalling the
+  desktop app, and an FAQ. Button names are as in the app. The web address is the temporary
+  `pdfoctopus.josanderson25.workers.dev`; change it when the domain is chosen.
+- **In the app:** the footer (`packages/ui/src/Footer.tsx`) now has **Help** and **Privacy**
+  links next to **Source code**, to the two pages on GitHub (`main`). The footer wraps on
+  narrow screens; `a11y.e2e.ts` checks the links in the accessibility tree, and its 320 px
+  test still finds nothing past the edge.
+- **README.md** links both; CHANGELOG.md has an Unreleased entry.
+
+**Questions for the repo owner:**
+
+1. **Cloudflare dashboard:** the code adds no analytics or logging, but Workers Logs or Web
+   Analytics can be switched on in the dashboard without any code change. Check that they're
+   off (or tell us, and PRIVACY.md will say so).
+2. **Contact:** PRIVACY.md points to GitHub issues for questions. A privacy contact address
+   may be wanted (some users won't want to ask in public).
+3. **Desktop links:** the footer's links (Source code, and now Help and Privacy) use
+   `target="_blank"`. Whether WebView2 opens them in the browser, in a new app window, or not
+   at all hasn't been checked on Windows; it may need Tauri's opener plugin. A check for it is
+   now in TESTING.md, "Phase 7: desktop release".
+4. **Where the docs live:** the links go to the Markdown on GitHub. When the landing page is
+   built, the guide and privacy page could move to the site, and the links with them.
+
 ### Where things are
 
 - **Engine:** `packages/core` (MuPDF in a Web Worker, plus a promise-based client). Tests:
@@ -1611,8 +1668,10 @@ what changed is summarised in the new [CHANGELOG.md](./CHANGELOG.md).
 ### Docs & site
 
 - [ ] Landing page on the chosen domain
-- [ ] User guide / FAQ
-- [ ] Privacy statement (what stays local, what is uploaded and when)
+- [x] User guide / FAQ: [docs/user-guide.md](./docs/user-guide.md) (2026-12-06, Next up #27)
+- [x] Privacy statement (what stays local, what is uploaded and when):
+      [docs/PRIVACY.md](./docs/PRIVACY.md) (2026-12-06, Next up #27); update it before any
+      change to what the app sends
 - [ ] Screenshots and a short demo video
 
 ### Launch

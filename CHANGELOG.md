@@ -35,3 +35,6 @@ The first release is still to come. What's in it so far, by phase (details in
   entry and opens PDFs ("Open with"); uninstalling leaves your files alone. The app can look
   for updates if you agree to it, and only downloads one when you ask. Not yet tried on a
   real Windows PC; updates work only once the project's updater key is set up.
+- **Help and privacy:** a user guide with an FAQ (`docs/user-guide.md`) and a privacy
+  statement (`docs/PRIVACY.md`) saying what stays on your device and what uses the network,
+  and when. The app's footer links to both.

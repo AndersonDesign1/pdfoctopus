@@ -730,6 +730,9 @@ with the placeholder key the app never mentions updates, which is worth checking
       "PDFoctopus is up to date."
 - [ ] Offline, "Check for updates" says it couldn't look and why; a check at start offline
       says nothing
+- [ ] The footer's **Source code**, **Help** and **Privacy** links open in the default
+      browser (not inside the app, and not nothing at all). If they don't, note what happens
+      under "Problems found": the app may need Tauri's opener plugin
 
 **Upgrading over an older version.** Install version A (for example 0.1.0), then publish
 version B (0.1.1). The app reads `releases/latest`, which skips drafts and pre-releases, so B

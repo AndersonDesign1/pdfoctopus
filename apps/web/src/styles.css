@@ -715,8 +715,9 @@ textarea {
 
 .pdfo-footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 16px;
+  gap: 2px 16px;
   padding: 4px 16px;
   font-size: 0.8rem;
   color: var(--muted);

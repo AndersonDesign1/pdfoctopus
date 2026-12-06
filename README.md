@@ -47,6 +47,13 @@ subscriptions. PDFoctopus aims to fix that.
 People who work with PDFs every day (contracts, invoices, forms, reports) and want one
 dependable tool that respects their documents and their privacy.
 
+## Using it
+
+- [User guide and FAQ](./docs/user-guide.md): opening, page tools, signing, annotating,
+  forms, keyboard shortcuts, offline use and the desktop app.
+- [Privacy](./docs/PRIVACY.md): what stays on your device, and the few things that use the
+  network, and when.
+
 ## Contributing
 
 PDFoctopus is in its early days. Contributions are welcome. Please read

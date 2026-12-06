@@ -1,0 +1,83 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
+# Privacy
+
+_Last updated: 2026-12-06. This describes what the code does today, in the web app and the
+Windows desktop app._
+
+**In short:** your PDFs never leave your device. PDFoctopus has no accounts, no analytics,
+no tracking and no telemetry. The only things that go over the network are the app itself
+being downloaded, a few small requests that you switch on yourself, and links you click.
+
+## What stays on your device
+
+- **Your files.** PDFs are opened, edited, signed and saved on your own computer or in your own
+  browser tab. They are never uploaded, by the web app or the desktop app.
+- **Digital IDs.** A `.p12` / `.pfx` file and its password are used in memory to sign and then
+  forgotten. They are never stored or sent anywhere.
+- **What the app remembers**, in your browser's local storage (in the desktop app, its own
+  storage on your PC):
+  - signatures and initials you chose to keep with **Remember on this device** (✕ next to one
+    forgets it);
+  - the light or dark theme you picked;
+  - which timestamp server you chose last (see below);
+  - desktop app only: your answer to "Look for updates when PDFoctopus starts?".
+
+  There is no list of recent files, and no copy of any PDF is kept. Clearing the site's data
+  in your browser removes all of this. Uninstalling the desktop app keeps it unless you tick
+  **Delete the application data**.
+
+- **The web app's offline copy.** After your first visit the browser keeps a copy of the app's
+  own files (not your PDFs) so it works offline. Clearing the site's data removes it.
+
+## What goes over the network, and when
+
+| What                                     | When                                                                          | Sent to                                                  | What's sent                                                                               |
+| ---------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Loading the web app                      | When you open the site, and an hourly check for a new version while it's open | The site's host, Cloudflare                              | Ordinary web requests for the app's files. No PDF.                                        |
+| Trusted timestamp (desktop app only)     | Only when you tick **Add a trusted timestamp** while signing (off by default) | DigiCert or Sectigo, whichever you choose                | A fingerprint (SHA-256 hash) of the signature and a random number. Never the file.        |
+| Update check (desktop app only)          | Only if you said yes to checking at start, or click **Check for updates**     | GitHub (the project's release page)                      | A request for one small file listing the newest version. Nothing about you or your files. |
+| Downloading an update (desktop app only) | Only when you click **Download and install**                                  | GitHub                                                   | A normal download request.                                                                |
+| Installing the desktop app               | Only on a PC without Microsoft Edge WebView2 (rare on Windows 10 and 11)      | Microsoft                                                | The installer downloads WebView2, which the app needs to run.                             |
+| Links you click                          | When you click one (for example **Source code** in the footer)                | Wherever the link goes (GitHub, for the app's own links) | A normal visit to that page.                                                              |
+
+Like any server you connect to, each of these sees your IP address and the usual request
+details (such as your browser or app type and the address requested). They don't receive any
+PDF.
+
+Some details worth knowing:
+
+- **Timestamps.** DigiCert's timestamp server only works over plain `http`, so the hash it
+  receives isn't encrypted on the way. A hash can't be turned back into your document. The
+  web app can't add timestamps at all (browsers aren't allowed to reach these servers).
+- **Updates.** The desktop app asks the first time it starts whether to look for updates, and
+  makes no update request before you answer. A check tells GitHub that a computer at your IP
+  address is running PDFoctopus; that's why it's your choice. Updates are only offered once
+  the project's update signing key is set up.
+- **Checking signatures.** Signatures in a PDF are checked on your device. PDFoctopus does not
+  contact certificate authorities (no OCSP or CRL lookups).
+- **Fonts and code** are bundled with the app. Nothing is loaded from other websites or CDNs.
+
+## Hosting
+
+The web app is served by Cloudflare (currently at the temporary address
+`pdfoctopus.josanderson25.workers.dev`). Cloudflare handles every request for the app's files,
+as any web host does, and processes data such as IP addresses to deliver the site and protect
+it from abuse. The project hasn't added any analytics or extra logging. Cloudflare's own
+privacy policy covers what it does with this data. The source code and desktop downloads are
+hosted on GitHub, under GitHub's privacy policy.
+
+## Office conversion (not available yet)
+
+A conversion server for Word, Excel and PowerPoint files is planned but doesn't exist yet. If
+it is added, it will only be used for those conversions, the app will ask you before any file
+is sent, files will be deleted right after conversion, and this page will be updated first.
+
+## Changes
+
+If anything here changes (for example, if opt-in crash reports are ever added), it will be
+announced in the [changelog](../CHANGELOG.md) and this page will be updated before the change
+is released. The code is open: everything above can be checked in the
+[source code](https://github.com/AndersonDesign1/pdfoctopus).
+
+Questions? Open an issue on [GitHub](https://github.com/AndersonDesign1/pdfoctopus/issues).

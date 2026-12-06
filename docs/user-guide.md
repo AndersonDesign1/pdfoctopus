@@ -1,0 +1,265 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
+# PDFoctopus user guide
+
+PDFoctopus is a free PDF tool that runs in your web browser or as a Windows app. Everything
+happens on your own device: your files are not uploaded (see [Privacy](./PRIVACY.md)).
+
+PDFoctopus is still in development and hasn't had its first release yet, so some things may
+change. Buttons are named below as they appear in the app.
+
+- [Getting started](#getting-started)
+- [Opening and viewing](#opening-and-viewing)
+- [Saving](#saving)
+- [Pages](#pages)
+- [Signing](#signing)
+- [Annotating](#annotating)
+- [Editing text](#editing-text)
+- [Forms](#forms)
+- [Password, compress, export and new PDFs](#password-compress-export-and-new-pdfs)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Working offline](#working-offline)
+- [The desktop app](#the-desktop-app)
+- [FAQ](#faq)
+
+## Getting started
+
+- **In a browser:** go to `https://pdfoctopus.josanderson25.workers.dev` (a temporary address
+  until the project has its own domain) in an up-to-date browser. Your browser may offer to
+  install it as an app.
+- **On Windows:** install the desktop app (see [The desktop app](#the-desktop-app)).
+
+The first visit downloads the PDF engine (about 10 MB); after that it starts quickly.
+
+## Opening and viewing
+
+- **Open a PDF:** click **Open**, press **Ctrl+O**, or drag a file onto the window. In the
+  desktop app you can also use "Open with → PDFoctopus" on a PDF in File Explorer.
+- **Password-protected files** ask for their password when opened.
+- **Move around:** scroll, type a page number, or use the previous / next page buttons. The
+  **Pages** button shows or hides the page thumbnails; click one to go to that page.
+- **Zoom:** the zoom buttons and menu (including **Fit width** and **Fit page**), or Ctrl
+  with + / − / 0.
+- **Find text:** **Ctrl+F**, type, then **Enter** for the next match and **Shift+Enter** for
+  the previous one.
+- **Properties** shows the file's size, page count and page size, and the document's title,
+  author, dates and encryption.
+- **Theme:** the theme button in the top bar switches between the light theme, the dark theme
+  and following your system's setting (Auto).
+- **Signed files:** if a PDF has digital signatures, a bar at the top says whether they're
+  valid. **Signatures** shows each one: who signed, when, and whether the file was changed
+  afterwards.
+
+## Saving
+
+- **Save** (Ctrl+S) and **Save as** (Ctrl+Shift+S). A dot on Save means there are unsaved
+  changes, and the app warns you before you close the tab or open another file.
+- In the desktop app and in Chrome or Edge, you pick where the file goes, and later saves go
+  back to the same file. Other browsers download a copy instead.
+- **Your original stays intact.** Changes are added to the end of the original file rather
+  than rebuilding it, so the layout doesn't shift and existing digital signatures stay
+  checkable. A few things have to rebuild the whole file: applying redactions, adding or
+  removing a password, and saving a damaged file that had to be repaired. You are always told
+  or asked first.
+- **Undo / redo:** the undo and redo buttons, Ctrl+Z and Ctrl+Y.
+
+## Pages
+
+Select pages in the thumbnail list (Ctrl-click to add one, Shift-click for a range, Ctrl+A
+for all, Escape to clear), then use the page tools:
+
+- **Rotate left / Rotate right**
+- **Delete** (or the Delete key in the thumbnail list)
+- **Move:** move the selected pages to another place, or drag thumbnails
+- **Extract:** save the selected pages as a new PDF
+- **Blank page:** insert a blank page after the selection
+- **Insert PDF:** insert pages from another PDF after the selection
+- **Merge:** add other PDFs to this one (at the end, by default)
+- **Split:** cut the file into several PDFs: one per page range, every so many pages, or every
+  page as its own file
+
+## Signing
+
+- **Sign** opens a dialog with these tabs:
+  - **Draw** with a mouse, finger or pen;
+  - **Type** your name in a handwriting style;
+  - **Upload** a photo or scan of your signature (tick **Remove the paper background** to keep
+    just the ink);
+  - **Digital ID** to sign with a certificate (see below).
+- Tick **Remember on this device** to reuse a signature next time. ✕ forgets a saved one.
+- **Initials** and **Date** (today's date) work the same way.
+- **Place it:** the signature appears on the page. Drag it, resize it from the corner, or click
+  elsewhere to move it. With the keyboard: arrow keys move it (Shift for bigger steps), + and −
+  resize it, Enter applies and Escape cancels.
+- **Stamp** adds a stamp such as Approved or Draft. **Image** adds a picture such as a logo; you
+  can also drop a picture on the page.
+
+### Digital signatures
+
+A digital signature uses a certificate from a certificate provider, in a `.p12` or `.pfx`
+file. It shows who signed and whether the file was changed afterwards. In **Sign → Digital ID**,
+choose the file, enter its password, and choose where the signature goes (an empty signature
+field in the form, or a new box you place). The file and password are used only on your device
+and are not stored.
+
+**Add a trusted timestamp** (desktop app only, off by default) proves when you signed, even
+after your certificate expires. It sends a fingerprint of the signature, never the file, to
+DigiCert or Sectigo. If the timestamp server can't be reached, you're asked whether to sign
+without one.
+
+## Annotating
+
+The **Annotate** toolbar has **Highlight**, **Underline**, **Strikethrough**, **Pen**,
+**Rectangle**, **Ellipse**, **Line**, **Arrow**, **Note**, **Text box** and **White-out**, with
+a choice of colour and line width.
+
+- **Select** an annotation to move, resize, recolour or delete it (Delete key). Arrow keys
+  nudge it. Escape lets go of the selection, and pressing it again puts the tool down.
+- **Redact** marks areas to remove. Searching for a word and clicking **Redact all** marks every
+  match. **Apply redactions** (shown once there are marks) removes what's under the marks for good (text, pictures and
+  drawings, not just covered up). Applying rebuilds the whole file and can't be undone after
+  saving.
+
+## Editing text
+
+**Edit text** lets you change the PDF's own text, in its own font:
+
+- Click a line, change it, then press Enter to apply or Escape to cancel.
+- For a whole paragraph, click one of its lines, then **Edit paragraph**. The text reflows
+  inside the paragraph; Ctrl+Enter applies. Nothing else on the page moves.
+- Lines with a purple box can be edited. Lines with a grey dashed box can't; hover or click to
+  see why. The **?** button next to Edit text lists what can't be edited yet (for example
+  tables, text flowing between columns or pages, and the hidden text of scans).
+- If the file's font doesn't have a character you type, a standard font is used instead, and
+  you're told first.
+
+Hebrew, Arabic, Chinese, Japanese and Korean text can be edited, with some limits explained in
+that help.
+
+## Forms
+
+- **Fill in a form:** click a field and type, or tick and choose. Save when you're done.
+- **Build a form:** the **Form** toolbar adds text fields, checkboxes, radio buttons,
+  dropdowns, lists, date fields, signature fields and buttons. **Edit fields** changes or
+  deletes one.
+- **Flatten form** turns the fields into ordinary page content, so they can't be changed any
+  more.
+
+## Password, compress, export and new PDFs
+
+- **Password:** **Require a password to open the file** (AES-256), and/or **Limit what people
+  can do with it** (print, copy, change the content, comment, fill in forms and sign,
+  rearrange pages). You can also remove a password. A file that already limits what can be
+  done asks for its permissions password before these can be changed. The new password is
+  applied when you save, which rebuilds the whole file.
+- **Compress** saves a smaller copy: **High quality**, **Balanced** or **Smallest**.
+- **Export** saves pages as **PNG** or **JPEG** pictures, **SVG** drawings, **plain text** or a
+  **web page (HTML)**.
+- **Make a new PDF** (on the start screen): from **Blank pages**, **Pictures**, or **Text**
+  (plain text, Markdown or HTML).
+
+## Keyboard shortcuts
+
+On a Mac, use Cmd instead of Ctrl.
+
+| Keys                                | What it does                                                            |
+| ----------------------------------- | ----------------------------------------------------------------------- |
+| Ctrl+O                              | Open a PDF                                                              |
+| Ctrl+S                              | Save                                                                    |
+| Ctrl+Shift+S                        | Save as                                                                 |
+| Ctrl+Z                              | Undo                                                                    |
+| Ctrl+Y or Ctrl+Shift+Z              | Redo                                                                    |
+| Ctrl+F                              | Find in document                                                        |
+| Enter / Shift+Enter (in Find)       | Next / previous match                                                   |
+| Ctrl++ / Ctrl+− / Ctrl+0            | Zoom in / out / fit width                                               |
+| Home / End                          | First / last page                                                       |
+| ← / →                               | Previous / next page (when the page isn't wider than the window)        |
+| Delete                              | Delete the selected annotation, or selected pages in the thumbnail list |
+| Arrow keys (Shift for bigger steps) | Move the selected annotation, or a signature or stamp being placed      |
+| + / −                               | Resize a signature or stamp being placed                                |
+| Enter / Escape                      | Apply / cancel what you're placing or editing                           |
+| Escape                              | Let go of the selection, then put the tool down                         |
+| Ctrl+A (in the thumbnail list)      | Select all pages                                                        |
+| Ctrl+Enter                          | Apply a paragraph edit                                                  |
+
+Shortcuts don't work while a dialog is open; dialogs close with Escape.
+
+## Working offline
+
+- **Web app:** after one visit online (once the PDF engine has loaded), the whole app works
+  without a connection: opening, editing, signing and saving. If you go offline before the
+  first visit has finished loading, the app tells you. Your browser may delete its offline
+  copy when storage runs low (Safari also after weeks without a visit); one visit online
+  brings it back.
+- **New versions** of the web app download in the background. When one is ready, the status
+  bar says so with a **Reload now** button. Nothing reloads by itself, and Reload now waits if
+  you have unsaved changes.
+- **Desktop app:** works offline all the time. Only trusted timestamps and update checks need
+  the internet.
+
+## The desktop app
+
+- **Installing:** the Windows installer installs for your user account only, with no admin
+  rights needed, adds a Start menu entry and offers PDFoctopus in "Open with" for PDFs. It
+  shows the licence before installing. Until the app is code-signed, Windows may warn that
+  it's from an unknown publisher (More info → Run anyway). Downloads will be on the project's
+  [GitHub Releases](https://github.com/AndersonDesign1/pdfoctopus/releases) page once the first
+  version is published.
+- **Updates:** the first time it starts, the app asks "Look for updates when PDFoctopus
+  starts?". Nothing is checked until you answer. You can change this later with **Look for
+  updates at start** in the footer, or check once with **Check for updates**. When there's a
+  new version, nothing is downloaded until you click **Download and install**, and it won't
+  install while you have unsaved changes. Updates appear only in builds where the project's
+  update signing is set up.
+- **Uninstalling** (Windows Settings → Apps) leaves your PDFs alone. Saved signatures and
+  settings are kept unless you tick **Delete the application data**.
+
+## FAQ
+
+**Are my files uploaded anywhere?**
+No. PDFs are opened, changed and saved on your device, in the web app and the desktop app.
+See [Privacy](./PRIVACY.md) for the few things that do use the network, and when.
+
+**Does PDFoctopus collect usage data?**
+No. There is no analytics, tracking or telemetry. If that ever changes, it will be announced in
+the [changelog](../CHANGELOG.md) first.
+
+**Will saving change how my PDF looks?**
+It shouldn't. Changes are added on top of the original file rather than rebuilding it. When a
+full rebuild is needed (redactions, passwords, repairing a damaged file) you're told or asked.
+
+**I edited a signed PDF. Is the signature still valid?**
+The original signature still checks out for the part it signed, and the Signatures panel shows
+what was changed after signing. Rebuilding the file (see above) breaks existing signatures,
+which is why you're asked first.
+
+**Why can't I add a trusted timestamp in the browser?**
+The public timestamp servers don't accept requests from web pages. The desktop app can send
+them.
+
+**Why can't I edit some text?**
+Some text can't be edited safely yet, for example tables, text in graphics or scans, and
+paragraphs that mix fonts. Click the grey dashed box around a line to see why, or open the
+**?** help next to **Edit text**.
+
+**Can I convert Word, Excel or PowerPoint files to PDF, or a PDF to Word?**
+Not yet. These are planned and would need a conversion server; the app will ask before sending
+any file to it.
+
+**Is there a Mac or Linux app?**
+Not yet: the desktop app is Windows only for now. The web app works on any recent browser.
+
+**It says I'm offline and the PDF engine hasn't been saved.**
+The first visit needs the internet to download the engine. Connect once and reload; after
+that it works offline.
+
+**Where are my saved signatures stored, and how do I delete them?**
+In your browser's storage on this device (or the desktop app's). Click ✕ next to one in the
+Sign dialog, or clear the site's data in your browser.
+
+**Is it free?**
+Yes, and open source under the AGPL-3.0-or-later licence. The source code is on
+[GitHub](https://github.com/AndersonDesign1/pdfoctopus).
+
+**I found a bug or have an idea.**
+Please open an issue on [GitHub](https://github.com/AndersonDesign1/pdfoctopus/issues).
