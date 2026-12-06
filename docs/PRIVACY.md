@@ -93,6 +93,10 @@ which is deleted afterwards. Office itself may still follow what the file asks f
 data connection set to refresh on open, or a linked object in a presentation, can reach another
 file or the network. The [user guide](user-guide.md) says how to remove them first.
 
+Office also sends Microsoft its own diagnostic data while it works, as it does whenever you use
+it. How much depends on your Office version and its privacy settings (in Office: **File >
+Account > Account Privacy**). PDFoctopus doesn't control or see that data.
+
 The web app doesn't convert Office files. There is no conversion server. If one is ever added,
 it will only be used for those conversions, the app will ask you before any file is sent, files
 will be deleted right after conversion, and this page will be updated first.
