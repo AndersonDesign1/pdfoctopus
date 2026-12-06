@@ -764,8 +764,14 @@ pub fn run_with_limit<T: Send + 'static>(
 /// cleaned on the way (`sanitize`): links to other files and the network are cut, so Office
 /// uses what the file has saved. A package that can't be cleaned isn't converted: falling
 /// back to the file as it was would let Office follow those links. Other formats (the old
-/// binary ones, RTF, OpenDocument) are written as they are.
-pub fn write_copy(path: &Path, ext: &str, bytes: &[u8]) -> Result<(), OfficeError> {
+/// binary ones, RTF, OpenDocument) are written as they are. `stop` says when the conversion
+/// was cancelled or ran out of time, which ends the cleaning.
+pub fn write_copy(
+    path: &Path,
+    ext: &str,
+    bytes: &[u8],
+    stop: &dyn Fn() -> bool,
+) -> Result<(), OfficeError> {
     let write_failed = |err: io::Error| {
         OfficeError::Internal(format!("A temporary copy couldn't be written ({err})"))
     };
@@ -773,14 +779,17 @@ pub fn write_copy(path: &Path, ext: &str, bytes: &[u8]) -> Result<(), OfficeErro
         return std::fs::write(path, bytes).map_err(write_failed);
     }
     let file = std::fs::File::create(path).map_err(write_failed)?;
-    let (writer, _cleaned) = sanitize::sanitize(bytes, io::BufWriter::new(file), &sanitize::LIMITS)
-        .map_err(|err| {
-            OfficeError::Internal(format!(
-                "PDFoctopus checks Office files for links to other files and websites before \
+    let (writer, _cleaned) =
+        sanitize::sanitize(bytes, io::BufWriter::new(file), &sanitize::LIMITS, stop).map_err(
+            |err| match err {
+                sanitize::SanitizeError::Stopped => OfficeError::Cancelled,
+                err => OfficeError::Internal(format!(
+                    "PDFoctopus checks Office files for links to other files and websites before \
                  Office opens them, and couldn't check this one. {}",
-                sentence(&err.detail())
-            ))
-        })?;
+                    sentence(&err.detail())
+                )),
+            },
+        )?;
     writer
         .into_inner()
         .map_err(|err| write_failed(err.into_error()))?;
@@ -791,7 +800,7 @@ pub fn write_copy(path: &Path, ext: &str, bytes: &[u8]) -> Result<(), OfficeErro
 /// main thread.
 pub fn convert(
     conversions: &Conversions,
-    bytes: &[u8],
+    bytes: Vec<u8>,
     name: &str,
 ) -> Result<Vec<u8>, OfficeError> {
     let ext = office_extension(name).ok_or(OfficeError::UnknownType)?;
@@ -802,7 +811,7 @@ pub fn convert(
     if bytes.len() > MAX_INPUT_BYTES {
         return Err(OfficeError::TooLarge);
     }
-    inspect_input(app, &ext, bytes)?;
+    inspect_input(app, &ext, &bytes)?;
     let running = conversions.start()?;
 
     let base = std::env::temp_dir();
@@ -813,7 +822,6 @@ pub fn convert(
     let stem = safe_stem(name);
     let input = dir.file(&stem, &ext);
     let output = dir.file(&stem, "pdf");
-    write_copy(&input, &ext, bytes)?;
 
     let pdf = run_with_limit(
         app,
@@ -821,6 +829,9 @@ pub fn convert(
         TIME_LIMIT,
         move |job| {
             let deadline = Instant::now() + TIME_LIMIT;
+            // Written (and cleaned) here, under the time limit, where Cancel reaches it.
+            write_copy(&input, &ext, &bytes, &|| job.cancelled())?;
+            drop(bytes);
             platform::export_pdf(app, &input, &output, &job, deadline)?;
             let pdf = std::fs::read(&output)
                 .map_err(|_| OfficeError::Failed(app, "It didn't write a PDF.".to_string()))?;
@@ -1403,12 +1414,12 @@ mod tests {
     fn conversion_checks_come_first() {
         let conversions = Conversions::default();
         assert_eq!(
-            convert(&conversions, b"x", "notes.txt"),
+            convert(&conversions, b"x".to_vec(), "notes.txt"),
             Err(OfficeError::UnknownType)
         );
         if !platform::SUPPORTED {
             assert_eq!(
-                convert(&conversions, b"PK\x03\x04", "Report.docx"),
+                convert(&conversions, b"PK\x03\x04".to_vec(), "Report.docx"),
                 Err(OfficeError::NotSupported)
             );
         }

@@ -171,7 +171,7 @@ async fn convert_office(
     let bytes = bytes.clone();
     let conversions = Arc::clone(&conversions);
     let pdf =
-        tauri::async_runtime::spawn_blocking(move || office::convert(&conversions, &bytes, &name))
+        tauri::async_runtime::spawn_blocking(move || office::convert(&conversions, bytes, &name))
             .await
             .map_err(|err| OfficeError::Internal(err.to_string()))??;
     Ok(Response::new(pdf))

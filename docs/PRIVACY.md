@@ -92,8 +92,9 @@ on your PC. PDFoctopus sends nothing anywhere: Office works on a temporary copy 
 which is deleted afterwards.
 
 Before Office opens that copy, PDFoctopus cleans it if it's a Word, Excel or PowerPoint 2007 or
-later file (`.docx`, `.docm`, `.xlsx`, `.xlsm`, `.xlsb`, `.pptx`, `.pptm`, `.ppsx`), so that
-Office uses what the file has saved instead of fetching anything:
+later file (`.docx`, `.docm`, `.xlsx`, `.xlsm`, `.xlsb`, `.pptx`, `.pptm`, `.ppsx`, told apart by
+what's inside, so a renamed one counts too), so that Office uses what the file has saved
+instead of fetching anything:
 
 - Links to other files or websites (linked pictures, linked objects, attached templates,
   subdocuments, links to other workbooks, linked audio and video, mail merge data sources) are
@@ -105,7 +106,8 @@ Office uses what the file has saved instead of fetching anything:
 
 Hyperlinks are kept as they are: Office doesn't follow them while converting, and they stay
 clickable in the PDF. Your own file isn't changed, only the temporary copy. If a file can't be
-cleaned (because it's damaged, for example), it isn't converted.
+cleaned (because it's damaged, or a part holding links or refresh settings is bigger than
+64 MB), it isn't converted.
 
 What isn't cleaned, so Office may still reach another file or the network:
 
@@ -117,6 +119,9 @@ What isn't cleaned, so Office may still reach another file or the network:
   their links to other files are cleaned.
 - Excel formulas that fetch data themselves, such as `WEBSERVICE`, `IMAGE` or `RTD`, if Excel
   recalculates them while opening the file.
+- Word field codes such as `INCLUDETEXT` and `LINK`, which are left as they are. Word's
+  options to update fields and links are off during a conversion, so Word shouldn't update
+  them; pictures from `INCLUDEPICTURE` are cleaned like other linked pictures.
 - Links stored inside an embedded object's own data or inside an SVG picture, which PDFoctopus
   doesn't look into.
 

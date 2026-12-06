@@ -193,21 +193,33 @@ with the Microsoft Office installed on your PC. It works offline: nothing is upl
   PowerPoint can't be hidden, but the presentation is opened without a window (PowerPoint may
   still show briefly on some PCs). Word's "update links" options are turned off during a
   conversion and back on afterwards, and Excel is told not to update links to other workbooks.
-- **Links to other files and websites:** before Office opens a `.docx`, `.docm`, `.xlsx`,
-  `.xlsm`, `.xlsb`, `.pptx`, `.pptm` or `.ppsx` file, PDFoctopus cleans the temporary copy:
-  linked pictures, linked objects, attached templates and links to other workbooks point
-  nowhere, Excel data connections and pivot tables don't refresh, and linked objects don't
-  update. Office then uses what the file has saved: a linked chart or picture shows its saved
-  copy, or is left empty if the file has none. Hyperlinks are kept and stay clickable in the
-  PDF. Your own file isn't changed. A file that can't be cleaned (a damaged one, say) isn't
-  converted.
-- **Links that Office may still follow:** older files (`.doc`, `.xls`, `.ppt`, `.pps`), RTF
-  and OpenDocument files aren't cleaned, so a data connection or linked object in them can
-  still refresh or update; so can data connections and pivot tables in an `.xlsb` workbook,
-  and Excel formulas that fetch data themselves (`WEBSERVICE`, `IMAGE`, `RTD`). Any of these
-  can reach another file or the network. Convert files you trust, save an older file in the
-  newer format first, or remove those links first (Excel: **Data → Queries & Connections**
-  and **Data → Edit Links**; Word and PowerPoint: **File → Info → Edit Links to Files**).
+- **Links to other files and websites:** before Office opens a Word, Excel or PowerPoint 2007
+  or later file (`.docx`, `.docm`, `.xlsx`, `.xlsm`, `.pptx`, `.pptm`, `.ppsx`, or one of
+  these renamed to another extension), PDFoctopus cleans the temporary copy: linked pictures,
+  linked objects, attached templates and links to other workbooks point nowhere, Excel data
+  connections and pivot tables don't refresh, and linked objects don't update. Office then
+  uses what the file has saved: a linked chart or picture shows its saved copy, or is left
+  empty if the file has none. Hyperlinks are kept and stay clickable in the PDF. Your own file
+  isn't changed. In an `.xlsb` workbook only the links to other files are cleaned (see below).
+  A file that can't be cleaned isn't converted: a damaged one, or one where a part holding
+  links or refresh settings is bigger than 64 MB.
+- **Links that Office may still follow:**
+  - older files (`.doc`, `.xls`, `.ppt`, `.pps`), RTF and OpenDocument files aren't cleaned,
+    so a data connection or linked object in them can still refresh or update (Word's
+    "update links" options are still off, and Excel still doesn't update links to other
+    workbooks);
+  - data connections and pivot tables in an `.xlsb` workbook (they're stored in binary form);
+  - Excel formulas that fetch data themselves (`WEBSERVICE`, `IMAGE`, `RTD`), if Excel
+    recalculates them while opening the file;
+  - Word field codes such as `INCLUDETEXT` and `LINK` aren't changed; they rely on Word's
+    options to update fields and links being off during the conversion (pictures from
+    `INCLUDEPICTURE` are cleaned like other linked pictures);
+  - links inside an embedded object's own data, or inside an SVG picture.
+
+  Any of these can reach another file or the network. Convert files you trust, save an older
+  file in the newer format first, or remove those links first (Excel: **Data → Queries &
+  Connections** and **Data → Edit Links**; Word and PowerPoint: **File → Info → Edit Links to
+  Files**).
 - **Close PowerPoint before converting a presentation, and don't open it until the conversion
   is over.** PowerPoint runs only once, so PDFoctopus won't use it while you have it open. If
   you open a presentation during a conversion, PDFoctopus leaves PowerPoint running rather

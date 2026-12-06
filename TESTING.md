@@ -461,6 +461,10 @@ to watch WINWORD.EXE, EXCEL.EXE and POWERPNT.EXE. Afterwards, `%TEMP%` should ha
 - [ ] **Links not cut (older formats):** the same Excel connection and PowerPoint linked chart
       saved as `.xls` and `.ppt`: note whether anything reaches the network (these aren't
       cleaned; Word's link options and Excel's "don't update links" still apply)
+- [ ] **Renamed:** the `.docx` with the linked picture renamed to `.doc`: still no request
+      (it's cleaned by what's inside, not its name)
+- [ ] **Cancel while cleaning:** a large `.xlsx` (100+ MB): press Cancel right away; it says
+      cancelled within a few seconds, and Office never starts
 - [ ] **A damaged 2007+ file** (a `.docx` with a linked picture, its
       `word/_rels/document.xml.rels` edited into broken XML): says it couldn't be checked for
       links, and Office isn't started
