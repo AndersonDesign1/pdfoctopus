@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 [package]
 name = "pdfoctopus"
+# Not the app's version: that is in apps/desktop/package.json, which tauri.conf.json reads
+# (one place to change for a release; see RELEASING.md).
 version = "0.0.0"
 description = "PDFoctopus: eight arms, every PDF job."
 authors = ["PDFoctopus contributors"]
@@ -24,3 +26,10 @@ serde_json = "1"
 # Timestamp requests to the two public timestamp servers (src/lib.rs). Rustls with its default
 # (ring) crypto and bundled Mozilla root certificates, so nothing depends on the system.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
+# In-app updates, looked for and installed only when the user agrees (apps/web/src/
+# desktopUpdate.ts). Every update is checked against the public key in tauri.conf.json.
+tauri-plugin-updater = "2"
+# Checking that the updater's public key in tauri.conf.json is a real one, decoded as the
+# updater decodes it (src/lib.rs). Both are already used by the updater plugin.
+base64 = "0.23"
+minisign-verify = "0.3"

@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to PDFoctopus are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html). The release workflow takes a
+release's notes from its section below (see [RELEASING.md](./RELEASING.md)).
+
+## [Unreleased]
+
+The first release is still to come. What's in it so far, by phase (details in
+[PHASES.md](./PHASES.md)):
+
+### Added
+
+- **Viewer and page tools:** open, view and search PDFs; rotate, delete, move, insert, merge,
+  extract and split pages, with undo and redo. Saving adds the changes to the end of the
+  original file instead of rewriting it, unless you agree to a rewrite.
+- **Signatures, annotations and forms:** draw, type or upload a signature, initials and
+  dates; stamps and pictures; highlights, underlines, strikethroughs, drawings, shapes, notes
+  and text boxes, which can be moved, resized, recoloured and deleted; redaction that really
+  removes what's under it; filling in forms, flattening them and building new ones.
+- **Security, compress and create:** add or remove a password and set what others may do
+  (AES-256); make smaller copies with three presets; make new PDFs from blank pages,
+  pictures, text, Markdown or HTML.
+- **Export:** pages as PNG, JPEG or SVG, the text as plain text, or a web page.
+- **Digital signatures:** sign with a `.p12`/`.pfx` digital ID (PAdES B-B), optionally with a
+  trusted timestamp (B-T, desktop app); a panel that checks every signature in a file and
+  says what changed after signing.
+- **Text editing:** edit a line of text or reflow a paragraph in the PDF's own font,
+  including columns, right-to-left scripts and Chinese, Japanese and Korean text.
+- **Quality:** a fuzzer for damaged and hostile files, an accessibility pass (keyboard,
+  screen readers, contrast), a performance pass (startup, large files, memory) and offline
+  use of the web app after one visit.
+- **Desktop app for Windows:** a per-user installer that shows the licence, adds a Start menu
+  entry and opens PDFs ("Open with"); uninstalling leaves your files alone. The app can look
+  for updates if you agree to it, and only downloads one when you ask. Not yet tried on a
+  real Windows PC; updates work only once the project's updater key is set up.

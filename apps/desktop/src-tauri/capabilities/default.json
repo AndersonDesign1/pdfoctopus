@@ -11,6 +11,10 @@
     "fs:allow-exists",
     "allow-startup-file-name",
     "allow-read-startup-file",
-    "allow-timestamp-request"
+    "allow-timestamp-request",
+    "allow-updates-configured",
+    "updater:allow-check",
+    "updater:allow-download",
+    "updater:allow-install"
   ]
 }

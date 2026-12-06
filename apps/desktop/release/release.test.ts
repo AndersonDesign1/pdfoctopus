@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { readFileSync } from "node:fs";
+import { describe, expect, test } from "vitest";
+import {
+  changelogSection,
+  installerName,
+  isReleaseVersion,
+  releaseNotes,
+  updateManifest,
+  versionForTag,
+} from "./release";
+
+const root = new URL("../../../", import.meta.url);
+const read = (path: string) => readFileSync(new URL(path, root), "utf8");
+
+const CHANGELOG = `# Changelog
+
+All notable changes.
+
+## [Unreleased]
+
+### Added
+
+- Something new.
+
+## [1.2.0] - 2027-01-10
+
+### Fixed
+
+- A bug.
+- Another one.
+
+## [1.1.0] - 2026-12-20
+
+- First.
+
+[Unreleased]: https://github.com/o/r/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/o/r/compare/v1.1.0...v1.2.0
+`;
+
+describe("versions", () => {
+  test("only three plain numbers are release versions", () => {
+    expect(isReleaseVersion("1.2.3")).toBe(true);
+    expect(isReleaseVersion("0.1.0")).toBe(true);
+    expect(isReleaseVersion("1.2")).toBe(false);
+    expect(isReleaseVersion("1.2.3-beta.1")).toBe(false);
+    expect(isReleaseVersion("01.2.3")).toBe(false);
+    expect(isReleaseVersion("v1.2.3")).toBe(false);
+  });
+
+  test("the tag must be the app's version with a v", () => {
+    expect(versionForTag("v1.2.3", "1.2.3")).toBe("1.2.3");
+    expect(() => versionForTag("v1.2.4", "1.2.3")).toThrow(/doesn't match the app's version/);
+    expect(() => versionForTag("1.2.3", "1.2.3")).toThrow(/doesn't match/);
+    expect(() => versionForTag("v1.2.3-rc.1", "1.2.3-rc.1")).toThrow(/three numbers/);
+  });
+});
+
+describe("release notes", () => {
+  test("are the version's own section, dated or not", () => {
+    expect(changelogSection(CHANGELOG, "1.2.0")).toBe("### Fixed\n\n- A bug.\n- Another one.");
+    expect(changelogSection(CHANGELOG, "Unreleased")).toBe("### Added\n\n- Something new.");
+    expect(changelogSection(CHANGELOG, "unreleased")).toBe("### Added\n\n- Something new.");
+  });
+
+  test("stop at the link definitions at the end", () => {
+    expect(changelogSection(CHANGELOG, "1.1.0")).toBe("- First.");
+  });
+
+  test("don't match a version that only starts the same", () => {
+    expect(changelogSection(CHANGELOG, "1.2")).toBeNull();
+    expect(changelogSection(CHANGELOG, "2.0.0")).toBeNull();
+  });
+
+  test("handle Windows line endings", () => {
+    expect(changelogSection(CHANGELOG.replace(/\n/g, "\r\n"), "1.1.0")).toBe("- First.");
+  });
+
+  test("a release needs its own section; a dry run may use Unreleased", () => {
+    expect(releaseNotes(CHANGELOG, "1.2.0")).toBe("### Fixed\n\n- A bug.\n- Another one.");
+    expect(() => releaseNotes(CHANGELOG, "1.3.0")).toThrow(/no "## \[1.3.0\]" section/);
+    expect(releaseNotes(CHANGELOG, "1.3.0", true)).toBe(
+      "Dry run: these are the Unreleased notes.\n\n### Added\n\n- Something new.",
+    );
+    expect(() => releaseNotes("# Changelog\n\n## [Unreleased]\n\n", "1.3.0", true)).toThrow();
+  });
+});
+
+describe("latest.json", () => {
+  const input = {
+    version: "1.2.0",
+    notes: "- A bug.",
+    pubDate: "2027-01-10T12:00:00.000Z",
+    repository: "AndersonDesign1/pdfoctopus",
+    tag: "v1.2.0",
+    signature: "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZQo=\n",
+  };
+
+  test("points both Windows targets at the release's installer, with its signature", () => {
+    const manifest = JSON.parse(updateManifest(input));
+    const target = {
+      signature: "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZQo=",
+      url: "https://github.com/AndersonDesign1/pdfoctopus/releases/download/v1.2.0/PDFoctopus_1.2.0_x64-setup.exe",
+    };
+    expect(manifest).toEqual({
+      version: "1.2.0",
+      notes: "- A bug.",
+      pub_date: "2027-01-10T12:00:00.000Z",
+      platforms: { "windows-x86_64-nsis": target, "windows-x86_64": target },
+    });
+  });
+
+  test("refuses an empty signature or a version that isn't a release", () => {
+    expect(() => updateManifest({ ...input, signature: " \n" })).toThrow(/empty/);
+    expect(() => updateManifest({ ...input, version: "1.2.0-beta" })).toThrow();
+  });
+
+  test("names the installer as Tauri does", () => {
+    expect(installerName("1.2.0")).toBe("PDFoctopus_1.2.0_x64-setup.exe");
+  });
+});
+
+describe("the repository's own files", () => {
+  test("the app's version has one source, apps/desktop/package.json", () => {
+    const conf = JSON.parse(read("apps/desktop/src-tauri/tauri.conf.json"));
+    expect(conf.version).toBe("../package.json");
+    const version = JSON.parse(read("apps/desktop/package.json")).version;
+    expect(isReleaseVersion(version)).toBe(true);
+  });
+
+  test("CHANGELOG.md has notes for a dry run of the current version", () => {
+    // Its own section once the version is bumped for a release, the Unreleased one before.
+    const version = JSON.parse(read("apps/desktop/package.json")).version;
+    expect(releaseNotes(read("CHANGELOG.md"), version, true)).toBeTruthy();
+  });
+
+  test("updates go only to the project's GitHub releases, verified against a key", () => {
+    const updater = JSON.parse(read("apps/desktop/src-tauri/tauri.conf.json")).plugins.updater;
+    expect(updater.endpoints).toEqual([
+      "https://github.com/AndersonDesign1/pdfoctopus/releases/latest/download/latest.json",
+    ]);
+    expect(updater.requireSignedVersion).toBe(true);
+    expect(updater.dangerousInsecureTransportProtocol).toBeUndefined();
+    // The placeholder, or a real minisign public key (base64 of "untrusted comment: …"). The
+    // app offers no updates while the placeholder is there (updater_key_is_set in lib.rs).
+    expect(
+      updater.pubkey === "REPLACE_WITH_THE_UPDATER_PUBLIC_KEY" ||
+        updater.pubkey.startsWith("dW50cnVzdGVkIGNvbW1lbnQ6"),
+    ).toBe(true);
+  });
+
+  test("the app may call exactly the updater functions desktopUpdate.ts uses", () => {
+    // Tauri refuses a call its capability doesn't allow, so a missing permission would only
+    // show up when someone tries to update.
+    const source = read("apps/web/src/desktopUpdate.ts");
+    const calls = new Set<string>();
+    if (/\bawait check\(/.test(source)) calls.add("check");
+    for (const [, name] of source.matchAll(/\bupdate\.(download|install|downloadAndInstall)\(/g)) {
+      calls.add(name ?? "");
+    }
+    const wanted = [...calls]
+      .map((name) => `updater:allow-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`)
+      .sort();
+    expect(wanted).toEqual([
+      "updater:allow-check",
+      "updater:allow-download",
+      "updater:allow-install",
+    ]);
+    const granted = JSON.parse(read("apps/desktop/src-tauri/capabilities/default.json"))
+      .permissions.filter((p: string) => p.startsWith("updater:"))
+      .sort();
+    expect(granted).toEqual(wanted);
+  });
+
+  test("installs for the current user, shows the licence, and never builds updater files by itself", () => {
+    const bundle = JSON.parse(read("apps/desktop/src-tauri/tauri.conf.json")).bundle;
+    expect(bundle.targets).toEqual(["nsis"]);
+    expect(bundle.windows.nsis.installMode).toBe("currentUser");
+    expect(bundle.licenseFile).toBe("../../../LICENSE");
+    // release.yml signs the final installer itself (after code signing), so a local build
+    // never needs the updater's private key.
+    expect(bundle.createUpdaterArtifacts).toBe(false);
+  });
+});
