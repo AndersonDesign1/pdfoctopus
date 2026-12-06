@@ -170,6 +170,25 @@ describe("exportPage", () => {
     expect(engine.unlockPermissions("owner")).not.toBeNull();
     expect(decode(engine.exportPage(0, { format: "text" }))).toContain("Secret");
   });
+
+  it("refuses pages for conversion (Word) when copying isn't allowed, until unlocked", () => {
+    const first = open(textPdf(["Secret"]));
+    first.setPassword({
+      permissionsPassword: "owner",
+      permissions: { ...ALL_PERMISSIONS, copy: false },
+    });
+    const engine = open(first.save());
+    expect(() => engine.pagesForConversion([0])).toThrow(/doesn't allow copying/);
+    expect(engine.unlockPermissions("owner")).not.toBeNull();
+    const copy = open(engine.pagesForConversion([0]));
+    expect(decode(copy.exportPage(0, { format: "text" }))).toContain("Secret");
+  });
+
+  it("gives pages for conversion of an unrestricted file", () => {
+    const engine = open(textPdf(["One", "Two"]));
+    const copy = open(engine.pagesForConversion([1]));
+    expect(decode(copy.exportPage(0, { format: "text" }))).toContain("Two");
+  });
 });
 
 describe("export files", () => {

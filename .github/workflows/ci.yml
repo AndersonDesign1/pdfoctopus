@@ -41,8 +41,8 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml
       # PDF to Word: MuPDF is built from source with MSBuild here, so this links it with MSVC
-      # and converts the test files on Windows (src/word/tests.rs). The other tests run on
-      # Linux; these are the ones that depend on the Windows build.
+      # and converts the test files on Windows (src/word/tests.rs). These are the only Rust
+      # tests CI runs: the rest of the crate's tests are run by hand (`cargo test`).
       - run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib "word::"
 
   # Independent check that the signed test files still validate as documented in

@@ -84,6 +84,8 @@ export interface ExportProgress {
   total: number;
   /** Making a Word document: one step, with no progress to show. */
   word?: boolean;
+  /** The document is being written where it goes: too late to stop. */
+  saving?: boolean;
 }
 
 export function ExportDialog({
@@ -309,17 +311,19 @@ export function ExportDialog({
         )}
 
         <p className="status" aria-live="polite">
-          {working && progress.word
-            ? `Making the ${wordFormat === "docx" ? "Word document" : "OpenDocument file"} ` +
-              `from ${pageCountText(progress.total)}…`
-            : working
-              ? `Exporting page ${Math.min(progress.done + 1, progress.total)} of ${progress.total}…`
-              : output &&
-                `Saves ${output}${
-                  !word && filePerPage(format) && pages.length > 1
-                    ? ` (${pages.length} files in a ZIP archive)`
-                    : ""
-                }. The open file isn't changed.`}
+          {working && progress.saving
+            ? "Saving…"
+            : working && progress.word
+              ? `Making the ${wordFormat === "docx" ? "Word document" : "OpenDocument file"} ` +
+                `from ${pageCountText(progress.total)}…`
+              : working
+                ? `Exporting page ${Math.min(progress.done + 1, progress.total)} of ${progress.total}…`
+                : output &&
+                  `Saves ${output}${
+                    !word && filePerPage(format) && pages.length > 1
+                      ? ` (${pages.length} files in a ZIP archive)`
+                      : ""
+                  }. The open file isn't changed.`}
         </p>
         {(problem || error) && (
           <p className="pdfo-error" role="alert">
@@ -327,7 +331,12 @@ export function ExportDialog({
           </p>
         )}
         <div className="pdfo-dialog-actions">
-          <button type="button" className="button secondary" onClick={working ? onStop : onClose}>
+          <button
+            type="button"
+            className="button secondary"
+            disabled={progress?.saving}
+            onClick={working ? onStop : onClose}
+          >
             {working ? "Stop" : "Cancel"}
           </button>
           <button type="button" className="button" disabled={working} onClick={exportNow}>

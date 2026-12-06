@@ -130,7 +130,8 @@ impl ToWord {
 }
 
 /// The size to draw a `width` × `height` picture at: the same, or scaled down to at most
-/// `MAX_IMAGE_PIXELS`. None for an empty picture.
+/// `MAX_IMAGE_PIXELS`. None for an empty picture. A very thin picture keeps at least one pixel
+/// across, and its length is then cut to stay within the limit.
 pub fn picture_size(width: u32, height: u32) -> Option<(u32, u32)> {
     if width == 0 || height == 0 {
         return None;
@@ -141,7 +142,14 @@ pub fn picture_size(width: u32, height: u32) -> Option<(u32, u32)> {
     }
     let scale = (MAX_IMAGE_PIXELS as f64 / pixels).sqrt();
     let scaled = |side: u32| ((f64::from(side) * scale).floor() as u32).max(1);
-    Some((scaled(width), scaled(height)))
+    let (w, h) = (scaled(width), scaled(height));
+    // Both are at least 1; the longer side is cut so the area stays within the limit.
+    let most = |across: u32| (MAX_IMAGE_PIXELS as u64 / u64::from(across)) as u32;
+    Some(if w >= h {
+        (w.min(most(h)), h)
+    } else {
+        (w, h.min(most(w)))
+    })
 }
 
 /// Draws a picture into a white `w` × `h` pixmap and returns it as a PNG.
@@ -338,7 +346,44 @@ mod tests {
         assert!(u64::from(w) * u64::from(h) <= MAX_IMAGE_PIXELS as u64);
         // The shape is kept.
         assert!((f64::from(w) / f64::from(h) - 2.0).abs() < 0.01);
-        // A 1-pixel-high strip far too long still gets a pixel.
-        assert_eq!(picture_size(u32::MAX, 1).map(|(_, h)| h), Some(1));
+        // A strip far too long still gets a pixel across, and its length is cut to the limit.
+        let limit = MAX_IMAGE_PIXELS as u32;
+        assert_eq!(picture_size(u32::MAX, 1), Some((limit, 1)));
+        assert_eq!(picture_size(1, u32::MAX), Some((1, limit)));
+        assert_eq!(picture_size(100_000_000, 1), Some((limit, 1)));
+        for (width, height) in [
+            (u32::MAX, u32::MAX),
+            (u32::MAX, 2),
+            (u32::MAX, 300),
+            (7, u32::MAX),
+        ] {
+            let (w, h) = picture_size(width, height).unwrap();
+            assert!(w >= 1 && h >= 1);
+            assert!(
+                u64::from(w) * u64::from(h) <= MAX_IMAGE_PIXELS as u64,
+                "{w}×{h}"
+            );
+        }
+    }
+
+    /// A 3 × 4 grey picture whose top row is black and the rest white, as MuPDF holds it
+    /// (row 0 first), drawn through `picture_as_png` and read back.
+    #[test]
+    fn pictures_stay_the_right_way_up() {
+        let grey = Colorspace::device_gray();
+        let mut source = Pixmap::new_with_w_h(&grey, 3, 4, false).unwrap();
+        source.clear_with(255).unwrap();
+        source.samples_mut()[..3].fill(0);
+        let image = Image::from_pixmap(&source).unwrap();
+        let png = picture_as_png(3, 4, true, |device, ctm| {
+            device.fill_image(&image, ctm, 1.0, ColorParams::default())
+        })
+        .unwrap();
+        let drawn = Image::from_bytes(&png).unwrap().to_pixmap().unwrap();
+        assert_eq!((drawn.width(), drawn.height(), drawn.n()), (3, 4, 1));
+        let stride = drawn.stride() as usize;
+        let row = |y: usize| drawn.samples()[y * stride..y * stride + 3].to_vec();
+        assert_eq!(row(0), [0, 0, 0], "the black row is still at the top");
+        assert_eq!(row(3), [255, 255, 255]);
     }
 }

@@ -177,15 +177,17 @@ that help.
 ## PDF to Word (beta)
 
 In the **desktop app**, **Export → Word document (beta)** turns the chosen pages into a document
-you can edit in Word, LibreOffice or Google Docs. It's made on your computer by MuPDF, the PDF
+you can edit in a word processor. It's made on your computer by MuPDF, the PDF
 engine built into the app, and works offline: nothing is uploaded.
 
 - **File type:** **Word (.docx)**, or **OpenDocument (.odt)** for LibreOffice and other
   programs that use it. Choose the pages as for other exports; the save dialog asks where to
   put the file. Unsaved changes (a rotated page, a highlight) are included; the open PDF isn't
-  changed.
+  changed. As with the other exports, a file that doesn't allow copying its content needs its
+  permissions password first (**Password**).
 - **What comes through:** the text as paragraphs, with its fonts, sizes, bold and italic, and
-  the pictures (saved as PNG). Text colours, lines and shapes aren't kept.
+  the pictures (saved as PNG). Text colours aren't kept, and lines and shapes are only used to
+  find tables (whose borders come out as thin grey lines), not copied.
 - **It's a beta: check the result.** Tables and complex layouts (columns, text boxes, forms)
   may come through as plain text or only approximately; headers, footers and page numbers
   become ordinary text. A scanned page has no text to edit, only the picture of the page (there's no

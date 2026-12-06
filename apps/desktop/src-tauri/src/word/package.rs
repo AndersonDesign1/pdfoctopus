@@ -19,15 +19,24 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use super::{WordFormat, MAX_OUTPUT_BYTES};
 
-/// The fixed package. Fails if it isn't a readable ZIP with the format's text part.
+/// The error for a part larger than `MAX_OUTPUT_BYTES` once unpacked: the document is too
+/// large, rather than broken.
+pub const PART_TOO_LARGE: &str = "a part of the document is too large";
+
+/// The fixed package. Fails if it isn't a readable ZIP with the format's text part, or with
+/// `PART_TOO_LARGE` if a part it reads is over `MAX_OUTPUT_BYTES` unpacked.
 pub fn tidy(package: &[u8], format: WordFormat) -> ZipResult<Vec<u8>> {
+    tidy_within(package, format, MAX_OUTPUT_BYTES)
+}
+
+fn tidy_within(package: &[u8], format: WordFormat, limit: usize) -> ZipResult<Vec<u8>> {
     let mut archive = ZipArchive::new(Cursor::new(package))?;
-    let main = read_part(&mut archive, format.main_part())?;
+    let main = read_part(&mut archive, format.main_part(), limit)?;
     let mut writer = ZipWriter::new(Cursor::new(Vec::with_capacity(package.len())));
     let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
     match format {
         WordFormat::Odt => {
-            let mimetype = read_part(&mut archive, "mimetype")?;
+            let mimetype = read_part(&mut archive, "mimetype", limit)?;
             writer.start_file(
                 "mimetype",
                 SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
@@ -58,14 +67,27 @@ pub fn tidy(package: &[u8], format: WordFormat) -> ZipResult<Vec<u8>> {
     Ok(writer.finish()?.into_inner())
 }
 
-/// A part, read in full (which checks it isn't cut short), up to `MAX_OUTPUT_BYTES`.
-fn read_part(archive: &mut ZipArchive<Cursor<&[u8]>>, name: &str) -> ZipResult<Vec<u8>> {
+/// A part, read in full (which checks it isn't cut short). One larger than `limit` is refused
+/// (`PART_TOO_LARGE`), never cut short.
+fn read_part(
+    archive: &mut ZipArchive<Cursor<&[u8]>>,
+    name: &str,
+    limit: usize,
+) -> ZipResult<Vec<u8>> {
     let mut data = Vec::new();
     archive
         .by_name(name)?
-        .take(MAX_OUTPUT_BYTES as u64)
+        .take(limit as u64 + 1)
         .read_to_end(&mut data)?;
+    if data.len() > limit {
+        return Err(ZipError::InvalidArchive(PART_TOO_LARGE.into()));
+    }
     Ok(data)
+}
+
+/// Whether `tidy` failed because a part was too large.
+pub fn is_too_large(error: &ZipError) -> bool {
+    matches!(error, ZipError::InvalidArchive(message) if message == PART_TOO_LARGE)
 }
 
 /// `<w:sz w:val="39.980000"/>` → `<w:sz w:val="40"/>`, and the same for `w:szCs`. Anything
@@ -105,6 +127,38 @@ pub fn whole_font_sizes(xml: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A Word package whose text part is `text`.
+    fn docx(text: &str) -> Vec<u8> {
+        let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+        writer
+            .start_file("word/document.xml", SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(text.as_bytes()).unwrap();
+        writer.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn a_part_over_the_limit_is_refused_not_cut_short() {
+        let text = r#"<w:t>0123456789</w:t>"#;
+        let package = docx(text);
+        // Exactly at the limit: kept whole.
+        let tidied = tidy_within(&package, WordFormat::Docx, text.len()).unwrap();
+        let mut archive = ZipArchive::new(Cursor::new(tidied.as_slice())).unwrap();
+        let mut back = String::new();
+        archive
+            .by_name("word/document.xml")
+            .unwrap()
+            .read_to_string(&mut back)
+            .unwrap();
+        assert_eq!(back, text);
+        // One byte over: refused, and reported as too large.
+        let error = tidy_within(&package, WordFormat::Docx, text.len() - 1).unwrap_err();
+        assert!(is_too_large(&error), "{error:?}");
+        // Anything else that's wrong isn't "too large".
+        let error = tidy(b"not a zip", WordFormat::Docx).unwrap_err();
+        assert!(!is_too_large(&error), "{error:?}");
+    }
 
     #[test]
     fn font_sizes_become_whole_half_points() {

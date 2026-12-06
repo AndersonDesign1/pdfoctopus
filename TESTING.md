@@ -487,9 +487,10 @@ to watch WINWORD.EXE, EXCEL.EXE and POWERPNT.EXE. Afterwards, `%TEMP%` should ha
 
 ## Phase 4: PDF to Word, beta (desktop)
 
-CI converts the test files on Windows and Linux (`src/word/tests.rs`: the text is there, every
-picture is a PNG, the package is complete), and the results open in LibreOffice on Linux. No
-one has opened one in Microsoft Word yet. Use a Windows 10 or 11 PC with the desktop app
+CI converts the test files on Windows only, in the `desktop` job
+(`apps/desktop/src-tauri/src/word/tests.rs`: the text is there, every picture is a PNG, the
+package is complete). On Linux the tests were run by hand, and the results opened in LibreOffice;
+no CI job runs them there. No one has opened one in Microsoft Word yet. Use a Windows 10 or 11 PC with the desktop app
 (`bun run desktop`, or an installer from the release dry run) and, if you have it, Word 2016 or
 later. Afterwards, `%TEMP%` should have no `pdfoctopus-word-*` folder left.
 

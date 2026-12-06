@@ -169,6 +169,14 @@ fn files_that_arent_pdfs_or_are_locked_are_refused() {
     assert!(write(&fixture("generated/malformed-bad-startxref.pdf")).is_ok());
 }
 
+/// A `Stop` that counts how often it's asked, and says stop from the `from`th time on.
+fn counting(from: usize) -> (Stop, Arc<AtomicUsize>) {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&calls);
+    let stop: Stop = Arc::new(move || counted.fetch_add(1, Ordering::SeqCst) + 1 >= from);
+    (stop, calls)
+}
+
 #[test]
 fn cancel_stops_between_pages_and_within_a_page() {
     let dir = scratch();
@@ -180,15 +188,29 @@ fn cancel_stops_between_pages_and_within_a_page() {
         write_word(&pdf, WordFormat::Docx, &output, &stopped),
         Err(WordError::Cancelled)
     );
-    // Cancelled while a page is drawn: asked from inside the page, then never again.
-    let calls = Arc::new(AtomicUsize::new(0));
-    let counted = Arc::clone(&calls);
-    let stop: Stop = Arc::new(move || counted.fetch_add(1, Ordering::SeqCst) >= 3);
+    // Cancelled while a page is drawn, on a one-page file. Outside the page, Cancel is asked
+    // once before it and twice while the file is finished (3 times), so a run that's never
+    // stopped asking more often than that shows it's asked inside the page too.
+    let pdf = fixture("generated/invoice.pdf");
+    assert_eq!(
+        Document::from_bytes(&pdf, "")
+            .unwrap()
+            .page_count()
+            .unwrap(),
+        1
+    );
+    let (stop, calls) = counting(usize::MAX);
+    assert!(write_word(&pdf, WordFormat::Docx, &output, &stop).is_ok());
+    let whole = calls.load(Ordering::SeqCst);
+    assert!(whole > 3 + 2, "Cancel was asked {whole} times");
+    // Stopped the second time it's asked, which is inside the page: the page is left there
+    // and nothing more is drawn.
+    let (stop, calls) = counting(2);
     assert_eq!(
         write_word(&pdf, WordFormat::Docx, &output, &stop),
         Err(WordError::Cancelled)
     );
-    assert!(calls.load(Ordering::SeqCst) < 50);
+    assert!(calls.load(Ordering::SeqCst) < whole);
 }
 
 /// The tests that call `convert` run one at a time: they look at this process's temporary
@@ -235,8 +257,10 @@ fn word_dirs() -> Vec<String> {
 fn convert_refuses_big_files_and_a_second_conversion() {
     let _one = one_at_a_time();
     let conversions = WordConversions::default();
+    // The limit `convert` checks first, without making a 512 MB file.
+    assert_eq!(check_input_size(MAX_INPUT_BYTES), Ok(()));
     assert_eq!(
-        convert(&conversions, vec![0; MAX_INPUT_BYTES + 1], WordFormat::Docx),
+        check_input_size(MAX_INPUT_BYTES + 1),
         Err(WordError::TooLarge)
     );
     let running = conversions.0.start().unwrap();
@@ -262,23 +286,24 @@ fn cancel_reaches_a_running_conversion() {
     let _one = one_at_a_time();
     let conversions = Arc::new(WordConversions::default());
     let canceller = Arc::clone(&conversions);
+    let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let finished = Arc::clone(&done);
     let cancelling = std::thread::spawn(move || {
-        // Until the conversion has started.
-        while !canceller.cancel() {
+        // Until the conversion has started (or, which would fail the test, has ended).
+        while !canceller.cancel() && !finished.load(Ordering::SeqCst) {
             std::thread::yield_now();
         }
     });
+    // 500 pages take seconds; the cancel lands within moments of the start.
     let result = convert(
         &conversions,
         fixture("generated/report-500-pages.pdf"),
         WordFormat::Docx,
     );
+    done.store(true, Ordering::SeqCst);
     cancelling.join().unwrap();
-    // A cancel that lands after the last page is too late: the document is there.
-    assert!(
-        matches!(result, Err(WordError::Cancelled)) || result.is_ok(),
-        "{result:?}"
-    );
+    assert_eq!(result.map(|_| ()), Err(WordError::Cancelled));
+    assert!(!conversions.cancel(), "the slot is free again");
 }
 
 #[test]

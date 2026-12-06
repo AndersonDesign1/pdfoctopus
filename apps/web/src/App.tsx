@@ -1692,7 +1692,7 @@ export function App() {
       if (!destination) return;
       setExportDialog({ progress: { done: 0, total: pages.length, word: true } });
       try {
-        const copy = await pdf.extractPages(pages);
+        const copy = await pdf.pagesForConversion(pages);
         if (exportStop.current) return stopped();
         const conversion = startWordConversion(copy, format);
         wordConversion.current = conversion;
@@ -1703,6 +1703,10 @@ export function App() {
           wordConversion.current = undefined;
         }
         if (exportStop.current) return stopped();
+        // From here on it's saved: Stop is disabled while the file is written.
+        setExportDialog({
+          progress: { done: pages.length, total: pages.length, word: true, saving: true },
+        });
         const outcome = await writeToDestination(destination, bytes);
         setExportDialog(undefined);
         setStatus(

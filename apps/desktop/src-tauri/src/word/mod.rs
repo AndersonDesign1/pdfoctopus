@@ -184,7 +184,8 @@ pub struct Written {
 }
 
 /// Writes `pdf` as a Word or OpenDocument file at `output`. Blocking and CPU-bound: run it
-/// on a worker (`convert`). `stop` is asked between pages and while each page is drawn.
+/// on a worker (`convert`). `stop` is asked between pages, while each page is drawn and
+/// between the steps that finish the file.
 pub fn write_word(
     pdf: &[u8],
     format: WordFormat,
@@ -247,7 +248,12 @@ pub fn write_word(
         written.skipped_images += outcome.skipped_images;
         written.pages += 1;
     }
+    // Closing the writer (it puts the package together) can't be interrupted; Cancel is
+    // checked again as soon as it returns, and after each step below.
     drop(writer);
+    if stop() {
+        return Err(WordError::Cancelled);
+    }
     let size = std::fs::metadata(output)
         .map_err(|_| failed("no document was written"))?
         .len();
@@ -255,8 +261,19 @@ pub fn write_word(
         return Err(WordError::OutputTooLarge);
     }
     let document = std::fs::read(output).map_err(|_| failed("no document was written"))?;
-    let document = package::tidy(&document, format)
-        .map_err(|_| failed("what was written isn't a complete document"))?;
+    let document = package::tidy(&document, format).map_err(|error| {
+        if package::is_too_large(&error) {
+            WordError::OutputTooLarge
+        } else {
+            failed("what was written isn't a complete document")
+        }
+    })?;
+    if document.len() > MAX_OUTPUT_BYTES {
+        return Err(WordError::OutputTooLarge);
+    }
+    if stop() {
+        return Err(WordError::Cancelled);
+    }
     std::fs::write(output, document).map_err(failed)?;
     Ok(written)
 }
@@ -272,6 +289,14 @@ impl WordConversions {
     }
 }
 
+/// Refuses a PDF larger than `MAX_INPUT_BYTES`.
+fn check_input_size(len: usize) -> Result<(), WordError> {
+    if len > MAX_INPUT_BYTES {
+        return Err(WordError::TooLarge);
+    }
+    Ok(())
+}
+
 /// Converts a PDF (its bytes) to a Word or OpenDocument file and returns the file's bytes.
 /// Blocking: run it off the main thread. Nothing leaves the device.
 pub fn convert(
@@ -279,9 +304,7 @@ pub fn convert(
     pdf: Vec<u8>,
     format: WordFormat,
 ) -> Result<Vec<u8>, WordError> {
-    if pdf.len() > MAX_INPUT_BYTES {
-        return Err(WordError::TooLarge);
-    }
+    check_input_size(pdf.len())?;
     let running = conversions.0.start().map_err(|err| match err {
         OfficeError::Busy => WordError::Busy,
         err => failed(err),
@@ -310,6 +333,7 @@ pub fn convert(
             Halt::Cancelled => WordError::Cancelled,
             Halt::Timeout => WordError::Timeout,
             Halt::Vanished => failed("the conversion stopped unexpectedly"),
+            Halt::NotStarted(err) => failed(format!("the conversion couldn't be started: {err}")),
         },
     )
 }

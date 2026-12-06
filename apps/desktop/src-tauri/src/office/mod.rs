@@ -719,12 +719,14 @@ impl Conversions {
 }
 
 /// Why `run_job` stopped waiting for the work.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Halt {
     Cancelled,
     Timeout,
-    /// The worker ended without an answer (it panicked), or couldn't be started.
+    /// The worker ended without an answer (it panicked).
     Vanished,
+    /// The worker thread couldn't be started, with the system's reason. Nothing ran.
+    NotStarted(String),
 }
 
 /// The worker thread's stack. MuPDF (PDF to Word, `crate::word`) can recurse deeply through
@@ -756,8 +758,8 @@ pub fn run_job<T: Send + 'static, E: Send + 'static>(
             drop(running);
             let _ = sender.send(result);
         });
-    if spawned.is_err() {
-        return Err(halted(Halt::Vanished));
+    if let Err(err) = spawned {
+        return Err(halted(Halt::NotStarted(err.to_string())));
     }
     let deadline = Instant::now() + limit;
     let reason = loop {
@@ -805,6 +807,8 @@ pub fn run_with_limit<T: Send + 'static>(
             Halt::Vanished => {
                 OfficeError::Failed(app, "The conversion stopped unexpectedly.".to_string())
             }
+            // As before run_job: the thread's error, as an internal one.
+            Halt::NotStarted(err) => OfficeError::Internal(err),
         },
     )
 }

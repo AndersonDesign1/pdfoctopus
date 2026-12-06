@@ -683,19 +683,24 @@ export class PdfEngine {
     if (!Number.isInteger(index) || index < 0 || index >= doc.countPages()) {
       throw new Error("There's no such page");
     }
-    const security = this.securityInfo();
-    if (security.encrypted && !security.permissions.copy && !this.ownerUnlocked) {
-      throw new Error(
-        "This file doesn't allow copying its content. To export it, unlock its permissions " +
-          "with the permissions password first (Password).",
-      );
-    }
+    this.requireCopyAllowed();
     this.checkDrawable(index);
     const page = doc.loadPage(index);
     try {
       return exportPage(page, index, options);
     } finally {
       page.destroy();
+    }
+  }
+
+  /** Refuse when the file doesn't allow copying its content, unless it was unlocked. */
+  private requireCopyAllowed() {
+    const security = this.securityInfo();
+    if (security.encrypted && !security.permissions.copy && !this.ownerUnlocked) {
+      throw new Error(
+        "This file doesn't allow copying its content. To export it, unlock its permissions " +
+          "with the permissions password first (Password).",
+      );
     }
   }
 
@@ -1280,6 +1285,17 @@ export class PdfEngine {
     } finally {
       out.destroy();
     }
+  }
+
+  /**
+   * Pages copied into a new PDF to have their content converted to another format (Word). Like
+   * exportPage, refused when the file doesn't allow copying its content, unless its permissions
+   * were unlocked.
+   */
+  pagesForConversion(pages: readonly number[]): Uint8Array {
+    this.requirePdf();
+    this.requireCopyAllowed();
+    return this.extractPages(pages);
   }
 
   /** Split into one new PDF per group of pages. The open document is unchanged. */

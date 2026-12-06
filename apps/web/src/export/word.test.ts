@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { ExportDialog } from "./ExportDialog";
+import { ExportDialog, type ExportProgress } from "./ExportDialog";
 import {
   cancelWordConversion,
   canExportWord,
@@ -33,7 +33,7 @@ beforeEach(() => {
 });
 
 /** The export dialog's markup, in the desktop app or a browser. */
-function dialog(wordAvailable: boolean): string {
+function dialog(wordAvailable: boolean, progress?: ExportProgress): string {
   return renderToStaticMarkup(
     createElement(ExportDialog, {
       fileName: "Report.pdf",
@@ -41,6 +41,7 @@ function dialog(wordAvailable: boolean): string {
       current: 0,
       selected: [],
       wordAvailable,
+      progress,
       onExport() {},
       onExportWord() {},
       onStop() {},
@@ -75,6 +76,16 @@ describe("the Word option in the export dialog", () => {
     expect(html).not.toContain(WORD_NOTE.replaceAll("'", "&#x27;"));
     // The other formats stay available.
     expect(html).toContain("PNG pictures");
+  });
+
+  test("Stop works while the document is made, not once it's being saved", () => {
+    const stopButton = (html: string) => html.match(/<button[^>]*>Stop<\/button>/)?.[0];
+    const making = dialog(true, { done: 0, total: 3, word: true });
+    expect(stopButton(making)).toBeDefined();
+    expect(stopButton(making)).not.toMatch(/disabled/);
+    const saving = dialog(true, { done: 3, total: 3, word: true, saving: true });
+    expect(saving).toContain("Saving…");
+    expect(stopButton(saving)).toMatch(/disabled=""/);
   });
 
   test("only the desktop app can make Word documents", () => {

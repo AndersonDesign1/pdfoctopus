@@ -290,6 +290,14 @@ export class PdfWorkerClient {
     return this.call<"extractPages">({ type: "extractPages", pages });
   }
 
+  /**
+   * Pages copied into a new PDF for converting their content (Word). Refused, like exportPage,
+   * when the file doesn't allow copying its content.
+   */
+  pagesForConversion(pages: number[]) {
+    return this.call<"pagesForConversion">({ type: "pagesForConversion", pages });
+  }
+
   /** Split into one new PDF per group of pages. The open document is unchanged. */
   splitPages(groups: number[][]) {
     return this.call<"splitPages">({ type: "splitPages", groups });

@@ -31,7 +31,7 @@ export const WORD_KINDS: Readonly<Record<WordFormat, FileKind>> = {
 /** What the export offers, and the note that goes with it. */
 export const WORD_LABEL = "Word document (beta)";
 export const WORD_NOTE =
-  "Text you can edit in Word, LibreOffice or Google Docs. Beta: tables and complex layouts " +
+  "Text you can edit in a word processor. Beta: tables and complex layouts " +
   "may come through as plain text or only approximately, so check the result.";
 export const WORD_BROWSER_NOTE =
   "Only in the PDFoctopus desktop app for now: it converts on your computer, and the web " +

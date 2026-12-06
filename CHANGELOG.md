@@ -56,8 +56,8 @@ The first release is still to come. What's in it so far, by phase (details in
   MuPDF, which is now built into the desktop app. Tables and complex layouts may come through
   as plain text or only approximately. Pictures are kept (as PNG). It can be stopped, and
   stops after 5 minutes. The web app shows the option greyed out: it would need a server, and
-  nothing is uploaded. Not yet tried on a real Windows PC or opened in Microsoft Word (checked
-  with tests on Linux and Windows).
+  nothing is uploaded. Not yet tried on a real Windows PC or opened in Microsoft Word (tested
+  in CI on Windows and by hand on Linux, and opened in LibreOffice).
 - **Help and privacy:** a user guide with an FAQ (`docs/user-guide.md`) and a privacy
   statement (`docs/PRIVACY.md`) saying what stays on your device and what uses the network,
   and when. The app's footer links to both; in the desktop app, its links open in the default
