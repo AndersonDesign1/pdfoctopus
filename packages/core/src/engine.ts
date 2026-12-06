@@ -1290,11 +1290,14 @@ export class PdfEngine {
   /**
    * Pages copied into a new PDF to have their content converted to another format (Word). Like
    * exportPage, refused when the file doesn't allow copying its content, unless its permissions
-   * were unlocked.
+   * were unlocked, and when a page can't be drawn safely (a drawing that contains itself or is
+   * nested too deeply): the converter draws each page with MuPDF too, in the desktop app's own
+   * process.
    */
   pagesForConversion(pages: readonly number[]): Uint8Array {
     this.requirePdf();
     this.requireCopyAllowed();
+    for (const index of pages) this.checkDrawable(index);
     return this.extractPages(pages);
   }
 
