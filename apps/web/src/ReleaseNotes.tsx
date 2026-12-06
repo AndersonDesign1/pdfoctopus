@@ -26,10 +26,12 @@ export function ReleaseNotes({ markdown }: { markdown: string }) {
             ))}
           </ul>
         ) : group.kind === "heading" ? (
+          // A real heading, so screen readers can move through the notes by heading. h2: the
+          // page's only other headings are its h1 and the start screen's h2.
           // biome-ignore lint/suspicious/noArrayIndexKey: as above
-          <p key={i} className="release-notes-heading">
+          <h2 key={i} className="release-notes-heading">
             {group.text}
-          </p>
+          </h2>
         ) : (
           // biome-ignore lint/suspicious/noArrayIndexKey: as above
           <p key={i}>{group.text}</p>

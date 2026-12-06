@@ -1199,9 +1199,10 @@ what changed is summarised in the new [CHANGELOG.md](./CHANGELOG.md).
 
 **Step by step, for the repository owner:**
 
-1. **Dry run.** Once this is merged: Actions → Release → Run workflow (on `main`). It should
-   finish with three warnings (not code-signed, no update signature, no latest.json). First
-   set up the `release` environment (RELEASING.md): with required reviewers, approve the run. Download the
+1. **Dry run.** Once this is merged, and after setting up the `release` environment and the
+   tag ruleset (step 6; RELEASING.md): Actions → Release → Run workflow (on `main`), and
+   approve the run if the environment has required reviewers. It should finish with three
+   warnings (not code-signed, no update signature, no latest.json). Download the
    `release-dry-run` artifact and install it on a Windows PC: TESTING.md, "Phase 7: desktop
    release", the Installing and Uninstalling parts. If it fails, open an issue with the log.
 2. **Choose code signing.** SignPath Foundation is free for open source and the workflow is
@@ -1229,7 +1230,7 @@ what changed is summarised in the new [CHANGELOG.md](./CHANGELOG.md).
 5. **Updates:** release `0.1.1` the same way and check that 0.1.0 offers it, installs it after
    asking, and restarts as 0.1.1 (TESTING.md, "Upgrading over an older version"). Then tick
    "Auto-update".
-6. **Before the first tag:** the `release` environment (signing secrets in it, required
+6. **Before the dry run (step 1) and the first tag:** the `release` environment (signing secrets in it, required
    reviewers, only `main` and `v*`) and a `v*` tag ruleset that only admins can bypass for
    creating, updating or deleting tags (RELEASING.md, "The `release` environment and the tag
    ruleset").

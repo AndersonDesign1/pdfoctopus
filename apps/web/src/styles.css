@@ -775,6 +775,8 @@ textarea {
 }
 
 .release-notes-heading {
+  margin: 8px 0 0;
+  font-size: inherit;
   font-weight: 600;
 }
 
