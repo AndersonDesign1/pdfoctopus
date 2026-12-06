@@ -437,9 +437,33 @@ to watch WINWORD.EXE, EXCEL.EXE and POWERPNT.EXE. Afterwards, `%TEMP%` should ha
 - [ ] **PowerPoint opened during a conversion:** start converting a large `.pptx`, then open
       another presentation in PowerPoint and edit it: when the conversion ends (or is
       cancelled), your presentation and PowerPoint stay open
-- [ ] **Network, more:** an Excel file with a data connection set to refresh on open, and a
-      PowerPoint file with a linked chart: note whether anything tries to reach the network
-      (PDFoctopus can't switch those off; only Excel's links and Word's link options are)
+- [ ] **Links are cut (2007+ files):** make one file of each kind below, with each link
+      pointing at a web server you can watch (Fiddler, or a small local server on another PC)
+      and, once, at a shared folder on another PC. Convert each with Resource Monitor →
+      Network (filter on WINWORD.EXE / EXCEL.EXE / POWERPNT.EXE) or Fiddler running: no
+      request reaches the server or the share, no "update links?" or repair question appears,
+      and the conversion finishes
+  - [ ] `.docx`: a picture inserted with **Insert → Pictures → Link to File** (only linked),
+        one with **Insert and Link** (linked and saved), a linked Excel range (**Paste
+        Special → Paste link**), and a template attached from a web address (**Developer →
+        Document Template**). The linked-and-saved picture and the Excel range show their
+        saved copy in the PDF; the only-linked picture is empty (a box or red cross)
+  - [ ] `.xlsx`: a data connection to a web page or database with **Refresh data when opening
+        the file** and **Refresh every 1 minute** ticked, a pivot table on it with **Refresh
+        data when opening the file**, and a formula linked to another workbook on the share.
+        The PDF shows the saved values
+  - [ ] `.pptx`: a linked Excel chart or worksheet (**Paste Special → Paste link**) with
+        automatic update, and a video linked from the web. The chart shows its saved picture
+  - [ ] Hyperlinks in each (to a web page and to a file): still clickable in the PDF, and
+        nothing was fetched while converting
+  - [ ] The original files are unchanged (same modified date and size), and opening them in
+        Office afterwards still shows every link
+- [ ] **Links not cut (older formats):** the same Excel connection and PowerPoint linked chart
+      saved as `.xls` and `.ppt`: note whether anything reaches the network (these aren't
+      cleaned; Word's link options and Excel's "don't update links" still apply)
+- [ ] **A damaged 2007+ file** (a `.docx` with a linked picture, its
+      `word/_rels/document.xml.rels` edited into broken XML): says it couldn't be checked for
+      links, and Office isn't started
 - [ ] **Office not installed** (a PC or VM without Office, or a user without it): the Open
       dialog offers only PDFs; dropping a `.docx` says Microsoft Word isn't installed. With
       only Word installed, the Open dialog offers Word files only and a `.xlsx` says Excel

@@ -193,12 +193,21 @@ with the Microsoft Office installed on your PC. It works offline: nothing is upl
   PowerPoint can't be hidden, but the presentation is opened without a window (PowerPoint may
   still show briefly on some PCs). Word's "update links" options are turned off during a
   conversion and back on afterwards, and Excel is told not to update links to other workbooks.
-- **Links that Office may still follow:** an Excel data connection set to refresh when the
-  file opens (to a database, a web page or another file) can still refresh, and PowerPoint
-  can update linked objects (a chart or picture linked to another file) when it exports.
-  Either can reach another file or the network. Convert files you trust, or remove those
-  links first (Excel: **Data → Queries & Connections**; PowerPoint: **File → Info → Edit
-  Links to Files**).
+- **Links to other files and websites:** before Office opens a `.docx`, `.docm`, `.xlsx`,
+  `.xlsm`, `.xlsb`, `.pptx`, `.pptm` or `.ppsx` file, PDFoctopus cleans the temporary copy:
+  linked pictures, linked objects, attached templates and links to other workbooks point
+  nowhere, Excel data connections and pivot tables don't refresh, and linked objects don't
+  update. Office then uses what the file has saved: a linked chart or picture shows its saved
+  copy, or is left empty if the file has none. Hyperlinks are kept and stay clickable in the
+  PDF. Your own file isn't changed. A file that can't be cleaned (a damaged one, say) isn't
+  converted.
+- **Links that Office may still follow:** older files (`.doc`, `.xls`, `.ppt`, `.pps`), RTF
+  and OpenDocument files aren't cleaned, so a data connection or linked object in them can
+  still refresh or update; so can data connections and pivot tables in an `.xlsb` workbook,
+  and Excel formulas that fetch data themselves (`WEBSERVICE`, `IMAGE`, `RTD`). Any of these
+  can reach another file or the network. Convert files you trust, save an older file in the
+  newer format first, or remove those links first (Excel: **Data → Queries & Connections**
+  and **Data → Edit Links**; Word and PowerPoint: **File → Info → Edit Links to Files**).
 - **Close PowerPoint before converting a presentation, and don't open it until the conversion
   is over.** PowerPoint runs only once, so PDFoctopus won't use it while you have it open. If
   you open a presentation during a conversion, PDFoctopus leaves PowerPoint running rather

@@ -42,6 +42,12 @@ The first release is still to come. What's in it so far, by phase (details in
   damaged files, and Office not being installed, each get their own message. Nothing is
   uploaded. Dropping files on the desktop app's window now reaches the app on Windows too. Not
   yet tried on a real Windows PC.
+- **Office conversion doesn't follow links (2007 and later files):** before Office opens the
+  temporary copy of a `.docx`, `.xlsx`, `.pptx` (or their macro and `.xlsb`/`.ppsx`
+  variants), PDFoctopus points its links to other files and websites at nothing, stops Excel
+  data connections and pivot tables refreshing, and stops linked objects updating, so Office
+  uses what the file has saved. Hyperlinks are kept. Older formats, RTF and OpenDocument files
+  aren't cleaned yet (see `docs/PRIVACY.md`).
 - **Help and privacy:** a user guide with an FAQ (`docs/user-guide.md`) and a privacy
   statement (`docs/PRIVACY.md`) saying what stays on your device and what uses the network,
   and when. The app's footer links to both; in the desktop app, its links open in the default

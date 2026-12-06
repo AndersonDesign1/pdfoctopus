@@ -11,8 +11,8 @@ Cloudflare, counts visits and keeps request logs for up to 7 days (see [Hosting]
 Apart from that, the only things that go over the network are the app itself being
 downloaded, the web app checking for a new version of itself, a few small requests in the
 desktop app that you switch on yourself, links you click, and, when you convert an Office file
-in the desktop app, any data connection or linked object inside that file (see
-[Office conversion](#office-conversion)).
+in the desktop app, a few kinds of link inside that file that PDFoctopus can't switch off yet
+(see [Office conversion](#office-conversion)).
 
 ## What stays on your device
 
@@ -37,16 +37,16 @@ in the desktop app, any data connection or linked object inside that file (see
 
 ## What goes over the network, and when
 
-| What                                     | When                                                                                                                                 | Sent to                                                  | What's sent                                                                                   |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Loading the web app                      | Automatically: when you open the site, then a check for a new version every hour while it's open and when your connection comes back | The site's host, Cloudflare                              | Ordinary web requests for the app's files. No PDF.                                            |
-| Visit counting (website only)            | When a page of the site loads, if Cloudflare adds its counting script to it                                                          | Cloudflare Web Analytics                                 | The page address, the referring site, and browser and device type. No cookies, no PDF.        |
-| Trusted timestamp (desktop app only)     | Only when you tick **Add a trusted timestamp** while signing (off by default)                                                        | DigiCert or Sectigo, whichever you choose                | A fingerprint (SHA-256 hash) of the signature and a random number. Never the file.            |
-| Update check (desktop app only)          | Only if you said yes to checking at start, or click **Check for updates**                                                            | GitHub (the project's release page)                      | A request for one small file listing the newest version. Nothing about you or your files.     |
-| Downloading an update (desktop app only) | Only when you click **Download and install**                                                                                         | GitHub                                                   | A normal download request.                                                                    |
-| Installing the desktop app               | Only on a PC without Microsoft Edge WebView2 (rare on Windows 10 and 11)                                                             | Microsoft                                                | The installer downloads WebView2, which the app needs to run.                                 |
-| Office conversion (desktop app only)     | Only when you convert an Office file that has an Excel data connection set to refresh on open, or a linked object in a presentation  | Wherever that connection or link points                  | What the file's connection or link asks for, sent by Microsoft Office itself. Never your PDF. |
-| Links you click                          | When you click one (for example **Source code** in the footer)                                                                       | Wherever the link goes (GitHub, for the app's own links) | A normal visit to that page.                                                                  |
+| What                                     | When                                                                                                                                                                                                                                                                                             | Sent to                                                  | What's sent                                                                                   |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Loading the web app                      | Automatically: when you open the site, then a check for a new version every hour while it's open and when your connection comes back                                                                                                                                                             | The site's host, Cloudflare                              | Ordinary web requests for the app's files. No PDF.                                            |
+| Visit counting (website only)            | When a page of the site loads, if Cloudflare adds its counting script to it                                                                                                                                                                                                                      | Cloudflare Web Analytics                                 | The page address, the referring site, and browser and device type. No cookies, no PDF.        |
+| Trusted timestamp (desktop app only)     | Only when you tick **Add a trusted timestamp** while signing (off by default)                                                                                                                                                                                                                    | DigiCert or Sectigo, whichever you choose                | A fingerprint (SHA-256 hash) of the signature and a random number. Never the file.            |
+| Update check (desktop app only)          | Only if you said yes to checking at start, or click **Check for updates**                                                                                                                                                                                                                        | GitHub (the project's release page)                      | A request for one small file listing the newest version. Nothing about you or your files.     |
+| Downloading an update (desktop app only) | Only when you click **Download and install**                                                                                                                                                                                                                                                     | GitHub                                                   | A normal download request.                                                                    |
+| Installing the desktop app               | Only on a PC without Microsoft Edge WebView2 (rare on Windows 10 and 11)                                                                                                                                                                                                                         | Microsoft                                                | The installer downloads WebView2, which the app needs to run.                                 |
+| Office conversion (desktop app only)     | Only when you convert an Office file with a link that isn't switched off: mostly older formats (`.doc`, `.xls`, `.ppt`), RTF and OpenDocument files with a data connection or linked object set to update, and workbooks whose formulas fetch data (see [Office conversion](#office-conversion)) | Wherever that connection or link points                  | What the file's connection or link asks for, sent by Microsoft Office itself. Never your PDF. |
+| Links you click                          | When you click one (for example **Source code** in the footer)                                                                                                                                                                                                                                   | Wherever the link goes (GitHub, for the app's own links) | A normal visit to that page.                                                                  |
 
 Like any server you connect to, each of these sees your IP address and the usual request
 details (such as your browser or app type and the address requested). They don't receive any
@@ -89,9 +89,38 @@ hosted on GitHub, under GitHub's privacy policy.
 
 The Windows app converts Word, Excel and PowerPoint files with the Microsoft Office installed
 on your PC. PDFoctopus sends nothing anywhere: Office works on a temporary copy on your device,
-which is deleted afterwards. Office itself may still follow what the file asks for: an Excel
-data connection set to refresh on open, or a linked object in a presentation, can reach another
-file or the network. The [user guide](user-guide.md) says how to remove them first.
+which is deleted afterwards.
+
+Before Office opens that copy, PDFoctopus cleans it if it's a Word, Excel or PowerPoint 2007 or
+later file (`.docx`, `.docm`, `.xlsx`, `.xlsm`, `.xlsb`, `.pptx`, `.pptm`, `.ppsx`), so that
+Office uses what the file has saved instead of fetching anything:
+
+- Links to other files or websites (linked pictures, linked objects, attached templates,
+  subdocuments, links to other workbooks, linked audio and video, mail merge data sources) are
+  pointed at a file that doesn't exist.
+- Excel data connections, pivot tables and queries are set not to refresh when the file opens
+  or on a timer.
+- Linked objects and linked charts are set not to update automatically. Where the file has a
+  saved picture of them, that picture is used.
+
+Hyperlinks are kept as they are: Office doesn't follow them while converting, and they stay
+clickable in the PDF. Your own file isn't changed, only the temporary copy. If a file can't be
+cleaned (because it's damaged, for example), it isn't converted.
+
+What isn't cleaned, so Office may still reach another file or the network:
+
+- Files in the older formats (`.doc`, `.xls`, `.ppt`, `.pps`), RTF and OpenDocument (`.odt`,
+  `.ods`, `.odp`). Word's "update links" options are still turned off during a conversion and
+  Excel still doesn't update links to other workbooks, but a data connection or linked object
+  in these files can still refresh or update.
+- In `.xlsb` workbooks, data connections and pivot tables (they're stored in a binary form);
+  their links to other files are cleaned.
+- Excel formulas that fetch data themselves, such as `WEBSERVICE`, `IMAGE` or `RTD`, if Excel
+  recalculates them while opening the file.
+- Links stored inside an embedded object's own data or inside an SVG picture, which PDFoctopus
+  doesn't look into.
+
+The [user guide](user-guide.md) says how to remove these first.
 
 Office also sends Microsoft its own diagnostic data while it works, as it does whenever you use
 it. How much depends on your Office version and its privacy settings (in Office: **File >

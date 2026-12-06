@@ -10,6 +10,8 @@
 // dropped on the window or passed by "Open with" all go the same way, and Office only ever
 // sees a copy in a folder of its own under the temporary folder: the original is never
 // opened by Office, locked, or written to. The folder is deleted when the conversion ends.
+// A Word, Excel or PowerPoint 2007+ copy is cleaned as it's written (`sanitize.rs`), so
+// Office doesn't follow its links to other files or the network.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -20,6 +22,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::ser::SerializeStruct;
 use serde::Serialize;
+
+pub mod sanitize;
 
 #[cfg(windows)]
 mod com;
@@ -756,6 +760,33 @@ pub fn run_with_limit<T: Send + 'static>(
     Err(reason)
 }
 
+/// Writes the copy Office opens to `path`. A Word, Excel or PowerPoint 2007+ file (OOXML) is
+/// cleaned on the way (`sanitize`): links to other files and the network are cut, so Office
+/// uses what the file has saved. A package that can't be cleaned isn't converted: falling
+/// back to the file as it was would let Office follow those links. Other formats (the old
+/// binary ones, RTF, OpenDocument) are written as they are.
+pub fn write_copy(path: &Path, ext: &str, bytes: &[u8]) -> Result<(), OfficeError> {
+    let write_failed = |err: io::Error| {
+        OfficeError::Internal(format!("A temporary copy couldn't be written ({err})"))
+    };
+    if !sanitize::is_ooxml(ext, bytes) {
+        return std::fs::write(path, bytes).map_err(write_failed);
+    }
+    let file = std::fs::File::create(path).map_err(write_failed)?;
+    let (writer, _cleaned) = sanitize::sanitize(bytes, io::BufWriter::new(file), &sanitize::LIMITS)
+        .map_err(|err| {
+            OfficeError::Internal(format!(
+                "PDFoctopus checks Office files for links to other files and websites before \
+                 Office opens them, and couldn't check this one. {}",
+                sentence(&err.detail())
+            ))
+        })?;
+    writer
+        .into_inner()
+        .map_err(|err| write_failed(err.into_error()))?;
+    Ok(())
+}
+
 /// Converts an Office file (its bytes, and the name it had) to PDF. Blocking: run it off the
 /// main thread.
 pub fn convert(
@@ -782,9 +813,7 @@ pub fn convert(
     let stem = safe_stem(name);
     let input = dir.file(&stem, &ext);
     let output = dir.file(&stem, "pdf");
-    std::fs::write(&input, bytes).map_err(|err| {
-        OfficeError::Internal(format!("A temporary copy couldn't be written ({err})"))
-    })?;
+    write_copy(&input, &ext, bytes)?;
 
     let pdf = run_with_limit(
         app,
