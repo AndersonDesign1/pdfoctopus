@@ -82,11 +82,17 @@ Neither runs in the desktop app. Cloudflare's own privacy policy covers what it 
 this data. The source code and desktop downloads are
 hosted on GitHub, under GitHub's privacy policy.
 
-## Office conversion (not available yet)
+## Office conversion
 
-A conversion server for Word, Excel and PowerPoint files is planned but doesn't exist yet. If
-it is added, it will only be used for those conversions, the app will ask you before any file
-is sent, files will be deleted right after conversion, and this page will be updated first.
+The Windows app converts Word, Excel and PowerPoint files with the Microsoft Office installed
+on your PC. PDFoctopus sends nothing anywhere: Office works on a temporary copy on your device,
+which is deleted afterwards. Office itself may still follow what the file asks for: an Excel
+data connection set to refresh on open, or a linked object in a presentation, can reach another
+file or the network. The [user guide](user-guide.md) says how to remove them first.
+
+The web app doesn't convert Office files. There is no conversion server. If one is ever added,
+it will only be used for those conversions, the app will ask you before any file is sent, files
+will be deleted right after conversion, and this page will be updated first.
 
 ## Changes
 
