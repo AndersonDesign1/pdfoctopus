@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // Native layer for the desktop app: the file it was opened with, sending timestamp requests
-// for signatures (which browsers can't), and whether in-app updates are set up. Later phases add: native MuPDF (DOCX export),
+// for signatures (which browsers can't), whether in-app updates are set up, and opening the
+// app's links in the default browser. Later phases add: native MuPDF (DOCX export),
 // the Windows certificate store and smart cards, and Microsoft Office automation.
 
 use std::path::PathBuf;
@@ -150,7 +151,16 @@ pub fn run() {
         // Native "Save as" and folder dialogs. A file or folder the user picks there is added
         // to the fs scope, so the app can write only where the user chose.
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_fs::init());
+        .plugin(tauri_plugin_fs::init())
+        // Opening the app's links (Source code, Help, Privacy) in the default browser: the
+        // webview can't open new windows. The web app routes the clicks itself
+        // (apps/web/src/externalLinks.ts), so the plugin's own click script is off, and the
+        // capability allows only the project's GitHub pages.
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        );
     // The updater only makes network requests when the web app calls it, which it does only
     // when the user has agreed to (apps/web/src/desktopUpdate.ts). Without a real key it isn't
     // loaded at all.

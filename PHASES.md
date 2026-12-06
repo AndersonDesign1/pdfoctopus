@@ -1276,6 +1276,16 @@ needs a person.
   links next to **Source code**, to the two pages on GitHub (`main`). The footer wraps on
   narrow screens; `a11y.e2e.ts` checks the links in the accessibility tree, and its 320 px
   test still finds nothing past the edge.
+- **Links in the desktop app** (found in review): the webview can't open new windows, so a
+  `target="_blank"` link did nothing there, including the AGPL's **Source code** link. Now
+  `apps/web/src/externalLinks.ts` (desktop only; the web app is unchanged) sends left clicks on
+  http(s) links to other sites to Tauri's opener plugin (`tauri-plugin-opener` 2.7.3 and
+  `@tauri-apps/plugin-opener`), which opens them in the default browser. The plugin's own
+  click script is off (`lib.rs`), and its permission (`capabilities/default.json`) allows
+  opening only `https://github.com/AndersonDesign1/pdfoctopus` and pages under it.
+  `release.test.ts` pins that scope and checks the footer's links are inside it;
+  `externalLinks.test.ts` covers which clicks are routed. Not tried on Windows yet
+  (TESTING.md, "Phase 7: desktop release").
 - **README.md** links both; CHANGELOG.md has an Unreleased entry.
 
 **Questions for the repo owner:**
@@ -1283,13 +1293,10 @@ needs a person.
 1. **Cloudflare dashboard:** the code adds no analytics or logging, but Workers Logs or Web
    Analytics can be switched on in the dashboard without any code change. Check that they're
    off (or tell us, and PRIVACY.md will say so).
-2. **Contact:** PRIVACY.md points to GitHub issues for questions. A privacy contact address
-   may be wanted (some users won't want to ask in public).
-3. **Desktop links:** the footer's links (Source code, and now Help and Privacy) use
-   `target="_blank"`. Whether WebView2 opens them in the browser, in a new app window, or not
-   at all hasn't been checked on Windows; it may need Tauri's opener plugin. A check for it is
-   now in TESTING.md, "Phase 7: desktop release".
-4. **Where the docs live:** the links go to the Markdown on GitHub. When the landing page is
+2. **Private contact:** besides GitHub issues, PRIVACY.md now points to GitHub's private
+   vulnerability reporting (it's switched on for the repository) for problems people don't
+   want to post publicly. A general privacy contact address is still your call.
+3. **Where the docs live:** the links go to the Markdown on GitHub. When the landing page is
    built, the guide and privacy page could move to the site, and the links with them.
 
 ### Where things are

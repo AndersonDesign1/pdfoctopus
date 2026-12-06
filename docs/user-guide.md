@@ -113,12 +113,24 @@ The **Annotate** toolbar has **Highlight**, **Underline**, **Strikethrough**, **
 **Rectangle**, **Ellipse**, **Line**, **Arrow**, **Note**, **Text box** and **White-out**, with
 a choice of colour and line width.
 
-- **Select** an annotation to move, resize, recolour or delete it (Delete key). Arrow keys
-  nudge it. Escape lets go of the selection, and pressing it again puts the tool down.
+- **Select** an annotation to move or delete it (Delete key), and to recolour it where that's
+  possible. Arrow keys nudge it. Rectangles, ellipses, text boxes, signatures, stamps,
+  pictures and redaction areas also have a corner handle to resize them. Escape lets go of
+  the selection, and pressing it again puts the tool down.
 - **Redact** marks areas to remove. Searching for a word and clicking **Redact all** marks every
-  match. **Apply redactions** (shown once there are marks) removes what's under the marks for good (text, pictures and
-  drawings, not just covered up). Applying rebuilds the whole file and can't be undone after
-  saving.
+  match. **Apply redactions** (shown once there are marks) removes what's under the marks from
+  the pages for good, not just covered up, and draws black boxes in their place:
+  - **Removed:** the text and pictures under the marks; any drawing a mark touches (a line, a
+    table border, a shape), even the part outside the mark; and comments, highlights and links
+    under the marks.
+  - **Not changed:** the document's title and other properties, bookmarks, attachments and
+    hidden layers. Redaction is not a full clean-up of the file, so check those before you
+    share it.
+  - **Refused:** a mark over a form field (its value is stored in the form, not only on the
+    page). Flatten the form first, or move the mark.
+
+  Applying rebuilds the whole file when you save, which breaks any digital signatures. It can
+  be undone until you save; after that it's final.
 
 ## Editing text
 
@@ -140,8 +152,8 @@ that help.
 
 - **Fill in a form:** click a field and type, or tick and choose. Save when you're done.
 - **Build a form:** the **Form** toolbar adds text fields, checkboxes, radio buttons,
-  dropdowns, lists, date fields, signature fields and buttons. **Edit fields** changes or
-  deletes one.
+  dropdowns, date fields and signature fields. **Edit fields** changes or deletes one. List
+  boxes already in a form can be filled in, but new lists and buttons can't be added yet.
 - **Flatten form** turns the fields into ordinary page content, so they can't be changed any
   more.
 
@@ -238,9 +250,10 @@ The public timestamp servers don't accept requests from web pages. The desktop a
 them.
 
 **Why can't I edit some text?**
-Some text can't be edited safely yet, for example tables, text in graphics or scans, and
-paragraphs that mix fonts. Click the grey dashed box around a line to see why, or open the
-**?** help next to **Edit text**.
+Some text can't be edited safely yet, for example tables and text in graphics or scans. A
+paragraph that mixes fonts or sizes (a bold word, say) can be edited a line at a time, but not
+as a whole paragraph. Click the grey dashed box around a line to see why, or open the **?**
+help next to **Edit text**.
 
 **Can I convert Word, Excel or PowerPoint files to PDF, or a PDF to Word?**
 Not yet. These are planned and would need a conversion server; the app will ask before sending

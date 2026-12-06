@@ -7,7 +7,8 @@ Windows desktop app._
 
 **In short:** your PDFs never leave your device. PDFoctopus has no accounts, no analytics,
 no tracking and no telemetry. The only things that go over the network are the app itself
-being downloaded, a few small requests that you switch on yourself, and links you click.
+being downloaded, the web app checking for a new version of itself, a few small requests in
+the desktop app that you switch on yourself, and links you click.
 
 ## What stays on your device
 
@@ -32,14 +33,14 @@ being downloaded, a few small requests that you switch on yourself, and links yo
 
 ## What goes over the network, and when
 
-| What                                     | When                                                                          | Sent to                                                  | What's sent                                                                               |
-| ---------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Loading the web app                      | When you open the site, and an hourly check for a new version while it's open | The site's host, Cloudflare                              | Ordinary web requests for the app's files. No PDF.                                        |
-| Trusted timestamp (desktop app only)     | Only when you tick **Add a trusted timestamp** while signing (off by default) | DigiCert or Sectigo, whichever you choose                | A fingerprint (SHA-256 hash) of the signature and a random number. Never the file.        |
-| Update check (desktop app only)          | Only if you said yes to checking at start, or click **Check for updates**     | GitHub (the project's release page)                      | A request for one small file listing the newest version. Nothing about you or your files. |
-| Downloading an update (desktop app only) | Only when you click **Download and install**                                  | GitHub                                                   | A normal download request.                                                                |
-| Installing the desktop app               | Only on a PC without Microsoft Edge WebView2 (rare on Windows 10 and 11)      | Microsoft                                                | The installer downloads WebView2, which the app needs to run.                             |
-| Links you click                          | When you click one (for example **Source code** in the footer)                | Wherever the link goes (GitHub, for the app's own links) | A normal visit to that page.                                                              |
+| What                                     | When                                                                                                                                 | Sent to                                                  | What's sent                                                                               |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Loading the web app                      | Automatically: when you open the site, then a check for a new version every hour while it's open and when your connection comes back | The site's host, Cloudflare                              | Ordinary web requests for the app's files. No PDF.                                        |
+| Trusted timestamp (desktop app only)     | Only when you tick **Add a trusted timestamp** while signing (off by default)                                                        | DigiCert or Sectigo, whichever you choose                | A fingerprint (SHA-256 hash) of the signature and a random number. Never the file.        |
+| Update check (desktop app only)          | Only if you said yes to checking at start, or click **Check for updates**                                                            | GitHub (the project's release page)                      | A request for one small file listing the newest version. Nothing about you or your files. |
+| Downloading an update (desktop app only) | Only when you click **Download and install**                                                                                         | GitHub                                                   | A normal download request.                                                                |
+| Installing the desktop app               | Only on a PC without Microsoft Edge WebView2 (rare on Windows 10 and 11)                                                             | Microsoft                                                | The installer downloads WebView2, which the app needs to run.                             |
+| Links you click                          | When you click one (for example **Source code** in the footer)                                                                       | Wherever the link goes (GitHub, for the app's own links) | A normal visit to that page.                                                              |
 
 Like any server you connect to, each of these sees your IP address and the usual request
 details (such as your browser or app type and the address requested). They don't receive any
@@ -56,6 +57,8 @@ Some details worth knowing:
   the project's update signing key is set up.
 - **Checking signatures.** Signatures in a PDF are checked on your device. PDFoctopus does not
   contact certificate authorities (no OCSP or CRL lookups).
+- **Links.** In the desktop app, the app's own links (Source code, Help, Privacy) open in your
+  default browser; it can't open any other web address.
 - **Fonts and code** are bundled with the app. Nothing is loaded from other websites or CDNs.
 
 ## Hosting
@@ -63,7 +66,7 @@ Some details worth knowing:
 The web app is served by Cloudflare (currently at the temporary address
 `pdfoctopus.josanderson25.workers.dev`). Cloudflare handles every request for the app's files,
 as any web host does, and processes data such as IP addresses to deliver the site and protect
-it from abuse. The project hasn't added any analytics or extra logging. Cloudflare's own
+it from abuse. The project's configuration turns on no analytics or extra logging. Cloudflare's own
 privacy policy covers what it does with this data. The source code and desktop downloads are
 hosted on GitHub, under GitHub's privacy policy.
 
@@ -81,3 +84,6 @@ is released. The code is open: everything above can be checked in the
 [source code](https://github.com/AndersonDesign1/pdfoctopus).
 
 Questions? Open an issue on [GitHub](https://github.com/AndersonDesign1/pdfoctopus/issues).
+To report a privacy or security problem without posting it publicly, use GitHub's
+[private vulnerability reporting](https://github.com/AndersonDesign1/pdfoctopus/security/advisories/new)
+(the repository's **Security** tab → **Report a vulnerability**).
