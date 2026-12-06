@@ -34,6 +34,13 @@ tauri-plugin-updater = "2"
 base64 = "0.23"
 minisign-verify = "0.3"
 tauri-plugin-opener = "2"
+# Cleaning the temporary copy of a Word, Excel or PowerPoint file before Office opens it
+# (src/office/sanitize.rs). Both pure Rust and already in the build: `zip` (the updater uses
+# it) and `quick-xml` (Tauri's build tooling). Only Deflate is enabled (what OOXML uses), with
+# flate2's Rust backend (miniz_oxide), so nothing needs a C compiler or links zlib.
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+quick-xml = "0.42"
 
 # Converting Word, Excel and PowerPoint files with the Microsoft Office installed on the PC,
 # through COM automation (src/office/com.rs). Microsoft's own bindings, the version Tauri and

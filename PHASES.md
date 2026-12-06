@@ -16,7 +16,8 @@ tasks needed to finish it and the **exit criteria** that must be true before we 
 ## Next up
 
 Start here if you're picking the project up. Do these in order, and update this list in the
-same PR that changes it. Last updated: 2026-12-06, after Office to PDF in the desktop app.
+same PR that changes it. Last updated: 2026-12-06, after cleaning Office files' links before
+conversion.
 
 ### 0. Keep `main` green (2026-11-18)
 
@@ -1330,8 +1331,9 @@ PDF as a new unsaved document. The web app gives these files a message and uploa
     the automation session are set; Word's saved options that update links and fields
     (`UpdateLinksAtOpen`, `UpdateLinksAtPrint`, `UpdateFieldsAtPrint`) are turned off for the
     conversion and put back before Word quits (not if Word had to be ended). Calls Office
-    turns away while busy are retried. **Not controlled:** Excel data connections set to
-    refresh on open and PowerPoint's linked objects (TESTING.md checks what they do).
+    turns away while busy are retried. **Not controlled here:** Excel data connections set to
+    refresh on open and PowerPoint's linked objects; for 2007+ files these are now cleaned
+    out of the copy before Office opens it (#29 below).
   - **Cleanup:** the document is closed without saving and Office is quit whatever happens
     (`Session`'s Drop), every COM object is released before `CoUninitialize`. If Quit fails,
     or a call never returns (5 minutes, or Cancel), the Office process this conversion
@@ -1398,6 +1400,83 @@ PDF as a new unsaved document. The web app gives these files a message and uploa
 - **Not covered:** Office's progress (there is none, so the bar is indeterminate); converting
   several files at once; the conversion server fallback for PCs without Office (the next
   Phase 4 box); `PRIVACY.md` is unchanged because nothing new goes over the network.
+
+### 29. Office conversion: links cut before Office opens the file (2026-12-06)
+
+**Still open (needs a person):** the "Links are cut" checks in [TESTING.md](./TESTING.md) on a
+Windows PC with Office, watching the network with Resource Monitor or Fiddler. Nothing has
+been tried with real Office yet: the cleaning is unit-tested on Linux only.
+
+Office used to follow some links in the file it converted: Excel data connections set to
+refresh on open, PowerPoint's linked objects, linked pictures, attached templates. Now the
+temporary copy of a 2007+ file is cleaned as it's written, before Office starts, so Office
+uses what the file has saved.
+
+- **Where:** `apps/desktop/src-tauri/src/office/sanitize.rs` (not `cfg(windows)`, so it's
+  built and tested everywhere), called from `write_copy` in `office/mod.rs`. The copy is
+  now written (and cleaned) on the conversion's worker thread, under the 5-minute limit and
+  with the conversion slot held; the cleaning asks the job's cancel flag between parts and
+  every 256 KB unpacked, so Cancel and the time limit stop it. Which files: a ZIP with an
+  OOXML extension (`.docx`, `.docm`, `.xlsx`, `.xlsm`, `.xlsb`, `.pptx`, `.pptm`, `.ppsx`,
+  templates) **or**, whatever its extension, a `[Content_Types].xml` (a `.docx` renamed `.doc`
+  is still cleaned: Office goes by the content); a ZIP whose directory can't be read is sent
+  to the cleaning too, which refuses it. `.xlsb`: relationships only. Everything else
+  (OpenDocument, old binary formats, RTF) is written as it was.
+- **What changes:** relationships with `TargetMode="External"` other than hyperlinks get the
+  target `pdfoctopus-removed-link`, a relative name that doesn't exist in the conversion's
+  own temporary folder. The relationship is kept (removing it would leave dangling `r:id`s
+  and make Office offer a repair). Excel: `refreshOnLoad` and `interval` on connections,
+  `refreshOnLoad` on pivot caches and query tables, `refreshAllConnections` on `workbookPr`
+  set to `0`. Linked objects set to update automatically switched to manual: PowerPoint
+  `p:link updateAutomatic`, Word `w:objectLink w:updateMode` and VML `o:OLEObject
+  UpdateMode`, Excel `oleObject oleUpdate`, chart `c:autoUpdate`. Hyperlinks are unchanged.
+- **Which parts:** every `.rels`; every `.xml` part (including `customXml/`); every part
+  `[Content_Types].xml` gives an XML content type (Override or Default, part names
+  percent-decoded); and every part an internal relationship points at, except pictures,
+  media, fonts and embedded objects. So a connections part named `customXml/conn.bin` is
+  still found. Attribute values are compared with character and entity references decoded
+  (`TargetMode="&#73;nternal"` is internal, a `.../hyperlin&#107;` type is a hyperlink).
+- **How:** each part is first scanned as it's unpacked, in 256 KB chunks, without keeping it;
+  only a part that mentions one of the settings (as an attribute or element name), or holds
+  a NUL byte (UTF-16, with or without a BOM), is unpacked into memory and parsed
+  (quick-xml). Only the start tags that change are rewritten and the rest of the part is
+  copied as it was; every other part is copied byte for byte, still compressed
+  (`raw_copy_file`).
+- **Limits:** at most 20,000 parts; 2 GB unpacked in total (as declared, and as actually
+  unpacked by the scan); 64 MB for a part held in memory (one that needs cleaning, a `.rels`
+  or `[Content_Types].xml`), which keeps peak memory around a few hundred MB on top of the
+  file itself. A package over a limit, that isn't a readable ZIP, or that has a part to change
+  that isn't readable XML stops the conversion with "couldn't check this one for links" (code
+  `failed`) rather than falling back to the uncleaned file. A large sheet with nothing to
+  clean is only scanned, so big workbooks still convert.
+- **Dependencies:** `zip` 9 (no default features, Deflate through flate2's pure-Rust backend)
+  and `quick-xml` 0.42, both already in the lockfile (the updater uses `zip`, Tauri's build
+  tooling `quick-xml`), so nothing new is downloaded or audited.
+- **Tests** (`sanitize.rs`): a `.docx` with an external picture, OLE link, subdocument,
+  attached template and a hyperlink; a `.xlsx` with connections, pivot cache, query table,
+  workbook setting, OLE object, linked chart and an external workbook link; a `.pptx` with a
+  linked OLE object and linked video. Each checks what changed, that hyperlinks and every
+  other part are unchanged, cleaning twice changes nothing. Also: detection by content
+  (renamed `.docx`, OpenDocument, damaged ZIP), parts found by relationship and content type,
+  decoded references, UTF-16 with and without a BOM, quote escaping, damaged packages, the
+  limits (a ZIP bomb, a big part that only needs scanning, the scanned total), cancelling,
+  and `write_copy` (cleaned copy, RTF unchanged, damaged file refused).
+- **Still not covered:**
+  - The older binary formats (`.doc`, `.xls`, `.ppt`, `.pps`), RTF and OpenDocument aren't
+    cleaned. Word's link options and Excel's `UpdateLinks:=0` still apply to them.
+  - `.xlsb` connections and pivot caches (binary parts).
+  - Excel formulas that fetch data themselves (`WEBSERVICE`, `IMAGE`, `RTD`) if Excel
+    recalculates on open. Switching calculation to manual would show stale or empty values
+    in files that rely on recalculation, so it wasn't done.
+  - Word field codes (`INCLUDETEXT`, `INCLUDEPICTURE`, `LINK`) aren't rewritten. Their
+    pictures are external relationships, which are cut; otherwise they rely on Word's
+    `UpdateFieldsAtPrint` and `UpdateLinksAtOpen` being off (as before).
+  - A part held in memory (one that needs cleaning, a `.rels` or `[Content_Types].xml`) and
+    bigger than 64 MB: the conversion is refused rather than streamed. Rare (connections, relationships and slides are small); a sheet with a
+    linked OLE object would have to be that big.
+  - Links inside embedded OLE objects' own binary data, and external references inside SVG
+    pictures.
+  - Microsoft's own Office diagnostic data is out of PDFoctopus's control (PRIVACY.md).
 
 ### Where things are
 
