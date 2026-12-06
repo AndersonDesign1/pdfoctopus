@@ -1324,7 +1324,7 @@ PDF as a new unsaved document. The web app gives these files a message and uploa
     PowerPoint `Presentations.Open` (no window) + `SaveAs` as PDF (its `ExportAsFixedFormat`
     is unreliable through late binding).
   - **No dialogs:** invisible, `DisplayAlerts` off, `AutomationSecurity` =
-    `msoAutomationSecurityForceDisable` (macros don't run), read-only, links never updated,
+    `msoAutomationSecurityForceDisable` (macros don't run), read-only, Word and Excel links not updated,
     no MRU entries, `OpenAndRepair` off; a dummy password is passed wherever Office would
     ask for one, so a protected file fails instead of prompting. Otherwise only properties of
     the automation session are set; Word's saved options that update links and fields
@@ -1343,7 +1343,10 @@ PDF as a new unsaved document. The web app gives these files a message and uploa
     quit or ended:** PowerPoint runs only once, so it isn't used at all while it's running
     (the user is asked to close it); and nothing is quit or ended once a main window of that
     process is showing or it has other files open (the user opened something in it during
-    the conversion). A conversion counts as running (new ones get "busy") until its worker
+    the conversion), or when Office can't say whether it's in use. PowerPoint can't be
+    hidden, so the main windows it shows before and right after opening the file are
+    recorded as the conversion's own and don't count (`someone_elses_window`,
+    `leave_running`, both tested). A conversion counts as running (new ones get "busy") until its worker
     has really ended, even after a timeout or cancel has been reported.
   - **Files:** the web app sends the bytes (raw IPC body, the name in a URI-encoded header),
     never a path, so every way of opening goes the same way and Office never sees the

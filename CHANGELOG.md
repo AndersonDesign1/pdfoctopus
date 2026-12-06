@@ -37,7 +37,7 @@ The first release is still to come. What's in it so far, by phase (details in
   real Windows PC; updates work only once the project's updater key is set up.
 - **Word, Excel and PowerPoint to PDF (desktop app on Windows):** open a `.docx`, `.xlsx`,
   `.pptx` (or older or OpenDocument) file and it's converted with the Microsoft Office
-  installed on the PC, offline, then opened as a new unsaved PDF. Office runs invisibly with
+  installed on the PC, offline, then opened as a new unsaved PDF. Office runs in the background with
   macros off; conversions can be cancelled and stop after 5 minutes; password-protected or
   damaged files, and Office not being installed, each get their own message. Nothing is
   uploaded. Dropping files on the desktop app's window now reaches the app on Windows too. Not

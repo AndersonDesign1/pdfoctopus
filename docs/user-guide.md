@@ -189,10 +189,16 @@ with the Microsoft Office installed on your PC. It works offline: nothing is upl
 - **The result** opens as a new PDF that isn't saved yet, named after the file ("Report.pdf"
   for "Report.docx"). **Save** asks where to put it. Your original file isn't changed: Office
   works on a temporary copy, which is deleted afterwards.
-- **Office runs in the background**, with its macros turned off and without updating links.
-  Word and Excel are hidden; PowerPoint can't be hidden, but the presentation is opened
-  without a window (PowerPoint may still show briefly on some PCs). Word's "update links"
-  options are turned off during a conversion and back on afterwards.
+- **Office runs in the background**, with its macros turned off. Word and Excel are hidden;
+  PowerPoint can't be hidden, but the presentation is opened without a window (PowerPoint may
+  still show briefly on some PCs). Word's "update links" options are turned off during a
+  conversion and back on afterwards, and Excel is told not to update links to other workbooks.
+- **Links that Office may still follow:** an Excel data connection set to refresh when the
+  file opens (to a database, a web page or another file) can still refresh, and PowerPoint
+  can update linked objects (a chart or picture linked to another file) when it exports.
+  Either can reach another file or the network. Convert files you trust, or remove those
+  links first (Excel: **Data → Queries & Connections**; PowerPoint: **File → Info → Edit
+  Links to Files**).
 - **Close PowerPoint before converting a presentation, and don't open it until the conversion
   is over.** PowerPoint runs only once, so PDFoctopus won't use it while you have it open. If
   you open a presentation during a conversion, PDFoctopus leaves PowerPoint running rather

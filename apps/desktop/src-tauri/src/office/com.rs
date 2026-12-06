@@ -22,7 +22,9 @@
 // calls `end_process`). A conversion that can't tell which process it started stops there.
 // An Office the user is using is never quit or ended: PowerPoint runs only once, so it isn't
 // used at all while it's running, and nothing is quit or ended once a main window of the
-// process is showing (the user opened something in it meanwhile).
+// process is showing (the user opened something in it meanwhile) other than the conversion's
+// own (PowerPoint can't hide its windows, so those it shows are recorded), or when Office
+// can't say whether it's in use.
 
 use std::mem::ManuallyDrop;
 use std::path::Path;
@@ -59,7 +61,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowW, GetClassNameW, GetWindowThreadProcessId, IsWindowVisible,
 };
 
-use super::{classify_failure, Job, OfficeApp, OfficeError, Stage};
+use super::{
+    classify_failure, leave_running, someone_elses_window, Job, OfficeApp, OfficeError, Stage,
+    Usage,
+};
 
 pub const SUPPORTED: bool = true;
 
@@ -358,6 +363,10 @@ struct Session {
     document: Option<Object>,
     /// The Office process this conversion started.
     process: u32,
+    /// Its main windows that the conversion showed itself (PowerPoint's can't be hidden).
+    own_windows: Vec<isize>,
+    /// Whether opening the file made Office visible (PowerPoint can't be hidden either).
+    made_visible: bool,
     /// Word's saved options turned off for the conversion, to turn back on: the Options
     /// object and the names of the options that were on.
     restore: Option<(Object, Vec<&'static str>)>,
@@ -383,10 +392,12 @@ impl Drop for Session {
         }
         self.application.deadline = deadline;
         // The user may have opened something in it meanwhile (PowerPoint, if they started it
-        // during the conversion): then it's theirs, and stays open.
-        if main_window_shown(self.app, self.process)
-            || in_use(self.app, &self.application).unwrap_or(false)
-        {
+        // during the conversion): then it's theirs, and stays open. The conversion's own
+        // windows don't count, and if Office can't say whether it's in use, it's left alone.
+        let others_window =
+            someone_elses_window(&shown_windows(self.app, self.process), &self.own_windows);
+        let usage = usage(self.app, &self.application).ok();
+        if leave_running(others_window, usage, self.made_visible) {
             return;
         }
         let arguments = match self.app {
@@ -394,7 +405,7 @@ impl Drop for Session {
             _ => Vec::new(),
         };
         if self.application.call("Quit", arguments).is_err() {
-            end_process(self.app, self.process);
+            end_process(self.app, self.process, &self.own_windows);
         }
     }
 }
@@ -402,14 +413,23 @@ impl Drop for Session {
 /// Whether the user is using this Office instance: it's visible, or has files open.
 /// PowerPoint runs only once, so automation gets the user's PowerPoint when it's open.
 fn in_use(app: OfficeApp, application: &Object) -> Result<bool, ComError> {
+    let usage = usage(app, application)?;
+    Ok(usage.visible || usage.open_files > 0)
+}
+
+/// Whether this Office instance is visible, and how many files it has open.
+fn usage(app: OfficeApp, application: &Object) -> Result<Usage, ComError> {
     let visible = application.number("Visible")? != 0;
     let collection = match app {
         OfficeApp::Word => "Documents",
         OfficeApp::Excel => "Workbooks",
         OfficeApp::PowerPoint => "Presentations",
     };
-    let open = application.get_object(collection)?.number("Count")?;
-    Ok(visible || open > 0)
+    let open_files = application.get_object(collection)?.number("Count")?;
+    Ok(Usage {
+        visible,
+        open_files,
+    })
 }
 
 /// The ids of the running processes of `app` (WINWORD.EXE and so on).
@@ -453,7 +473,7 @@ fn main_window_class(app: OfficeApp) -> &'static str {
 struct WindowSearch {
     pid: u32,
     class: Vec<u16>,
-    found: bool,
+    found: Vec<isize>,
 }
 
 unsafe extern "system" fn find_shown_window(window: HWND, search: LPARAM) -> BOOL {
@@ -464,20 +484,20 @@ unsafe extern "system" fn find_shown_window(window: HWND, search: LPARAM) -> BOO
         let mut class = [0u16; 64];
         let length = unsafe { GetClassNameW(window, &mut class) };
         if usize::try_from(length).is_ok_and(|length| class[..length] == search.class[..]) {
-            search.found = true;
-            return BOOL(0);
+            search.found.push(window.0 as isize);
         }
     }
     BOOL(1)
 }
 
-/// Whether a main Office window of process `pid` is showing: someone is using it (the
-/// conversion's own windows are hidden; a stuck dialog isn't a main window).
-fn main_window_shown(app: OfficeApp, pid: u32) -> bool {
+/// The main Office windows of process `pid` that are showing. Word's and Excel's for the
+/// conversion are hidden; PowerPoint's may not be, so those are recorded as its own (see
+/// `someone_elses_window`). A stuck dialog isn't a main window.
+fn shown_windows(app: OfficeApp, pid: u32) -> Vec<isize> {
     let mut search = WindowSearch {
         pid,
         class: main_window_class(app).encode_utf16().collect(),
-        found: false,
+        found: Vec::new(),
     };
     unsafe {
         let _ = EnumWindows(
@@ -717,17 +737,36 @@ pub fn export_pdf(
         // Released without quitting: it's the user's.
         return Err(OfficeError::InUse(app));
     }
+    // PowerPoint can't be hidden: any window it shows now, hidden and with nothing open, or
+    // once it has opened the file, is the conversion's own.
+    let record_own = |job: &Job| {
+        if app == OfficeApp::PowerPoint {
+            job.add_own_windows(&shown_windows(app, process));
+        }
+    };
+    record_own(job);
     let mut session = Session {
         app,
         application,
         document: None,
         process,
+        own_windows: job.own_windows(),
+        made_visible: false,
         restore: None,
     };
     stop_if_cancelled(job)?;
     settle(&mut session).map_err(at(Stage::Start))?;
     stop_if_cancelled(job)?;
     session.document = Some(open(app, &session.application, input).map_err(at(Stage::Open))?);
+    if app == OfficeApp::PowerPoint {
+        record_own(job);
+        session.own_windows = job.own_windows();
+        // It was hidden before (`in_use` said so).
+        session.made_visible = session
+            .application
+            .number("Visible")
+            .is_ok_and(|visible| visible != 0);
+    }
     stop_if_cancelled(job)?;
     if let Some(document) = &session.document {
         export(app, document, output).map_err(at(Stage::Export))?;
@@ -736,9 +775,9 @@ pub fn export_pdf(
 }
 
 /// Ends an Office process this app started, if it's still Office (a process id can be reused)
-/// and nobody is using it (no main window showing).
-pub fn end_process(app: OfficeApp, pid: u32) {
-    if main_window_shown(app, pid) {
+/// and nobody is using it (no main window showing other than the conversion's own).
+pub fn end_process(app: OfficeApp, pid: u32, own_windows: &[isize]) {
+    if someone_elses_window(&shown_windows(app, pid), own_windows) {
         return;
     }
     let access = PROCESS_ACCESS_RIGHTS(PROCESS_TERMINATE.0 | PROCESS_QUERY_LIMITED_INFORMATION.0);

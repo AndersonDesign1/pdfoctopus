@@ -45,7 +45,7 @@ mod platform {
         Err(OfficeError::NotSupported)
     }
 
-    pub fn end_process(_app: OfficeApp, _pid: u32) {}
+    pub fn end_process(_app: OfficeApp, _pid: u32, _own_windows: &[isize]) {}
 
     pub fn read_class_value(_subkey: &str) -> Option<String> {
         None
@@ -579,6 +579,9 @@ pub fn remove_stale_dirs(base: &Path, older_than: Duration) {
 pub struct Job {
     cancelled: AtomicBool,
     process: Mutex<Option<u32>>,
+    /// The main windows of that process that the conversion itself showed (PowerPoint can't
+    /// hide its own), told apart from a window the user opened in it.
+    own_windows: Mutex<Vec<isize>>,
 }
 
 impl Job {
@@ -599,6 +602,49 @@ impl Job {
 
     fn process(&self) -> Option<u32> {
         self.process.lock().ok().and_then(|process| *process)
+    }
+
+    pub fn add_own_windows(&self, windows: &[isize]) {
+        if let Ok(mut own) = self.own_windows.lock() {
+            for window in windows {
+                if !own.contains(window) {
+                    own.push(*window);
+                }
+            }
+        }
+    }
+
+    pub fn own_windows(&self) -> Vec<isize> {
+        self.own_windows
+            .lock()
+            .map(|own| own.clone())
+            .unwrap_or_default()
+    }
+}
+
+/// Whether a main Office window is showing that isn't one of the conversion's own: someone is
+/// using that Office, so it's left running.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn someone_elses_window(shown: &[isize], own: &[isize]) -> bool {
+    shown.iter().any(|window| !own.contains(window))
+}
+
+/// What Office says about itself once the conversion's file is closed.
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Clone, Copy, Debug)]
+pub struct Usage {
+    pub visible: bool,
+    pub open_files: i64,
+}
+
+/// Whether to leave Office running at the end instead of quitting it: someone else's window is
+/// showing, files are still open, it's visible and the conversion didn't make it so, or it
+/// can't say (`None`: unknown counts as in use).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn leave_running(others_window: bool, usage: Option<Usage>, made_visible: bool) -> bool {
+    match usage {
+        None => true,
+        Some(usage) => others_window || usage.open_files > 0 || (usage.visible && !made_visible),
     }
 }
 
@@ -669,7 +715,7 @@ pub fn run_with_limit<T: Send + 'static>(
     running: Running,
     limit: Duration,
     work: impl FnOnce(Arc<Job>) -> Result<T, OfficeError> + Send + 'static,
-    stop: impl Fn(u32),
+    stop: impl Fn(u32, &[isize]),
 ) -> Result<T, OfficeError> {
     let (sender, receiver) = mpsc::channel();
     let job = running.job.clone();
@@ -704,7 +750,7 @@ pub fn run_with_limit<T: Send + 'static>(
     };
     job.cancel();
     if let Some(pid) = job.process() {
-        stop(pid);
+        stop(pid, &job.own_windows());
     }
     let _ = receiver.recv_timeout(CLEANUP_WAIT);
     Err(reason)
@@ -753,7 +799,7 @@ pub fn convert(
             drop(dir);
             Ok(pdf)
         },
-        |pid| platform::end_process(app, pid),
+        |pid, own_windows| platform::end_process(app, pid, own_windows),
     )?;
     if !pdf.starts_with(b"%PDF-") {
         return Err(OfficeError::Failed(
@@ -1148,7 +1194,7 @@ mod tests {
             running,
             Duration::from_secs(10),
             |_| Ok(vec![1, 2, 3]),
-            |_| panic!("nothing to stop"),
+            |_, _| panic!("nothing to stop"),
         );
         assert_eq!(result, Ok(vec![1, 2, 3]));
         // Free again as soon as the answer is in.
@@ -1158,7 +1204,7 @@ mod tests {
             running,
             Duration::from_secs(10),
             |_| Err(OfficeError::Corrupt(OfficeApp::Word)),
-            |_| {},
+            |_, _| {},
         );
         assert_eq!(result, Err(OfficeError::Corrupt(OfficeApp::Word)));
         let running = conversions.start().unwrap();
@@ -1167,7 +1213,7 @@ mod tests {
             running,
             Duration::from_secs(10),
             |_| panic!("Office went away"),
-            |_| {},
+            |_, _| {},
         );
         assert!(matches!(
             result,
@@ -1183,6 +1229,8 @@ mod tests {
     ) -> impl FnOnce(Arc<Job>) -> Result<(), OfficeError> + Send + 'static {
         move |job: Arc<Job>| {
             job.set_process(4242);
+            job.add_own_windows(&[7, 8]);
+            job.add_own_windows(&[8]);
             while !ended.load(Ordering::SeqCst) {
                 std::thread::sleep(Duration::from_millis(10));
             }
@@ -1203,7 +1251,8 @@ mod tests {
             hanging_work(ended.clone()),
             {
                 let (ended, stopped) = (ended.clone(), stopped.clone());
-                move |pid| {
+                move |pid, own: &[isize]| {
+                    assert_eq!(own, [7, 8]);
                     stopped.lock().unwrap().push(pid);
                     ended.store(true, Ordering::SeqCst);
                 }
@@ -1237,7 +1286,7 @@ mod tests {
             hanging_work(ended.clone()),
             {
                 let ended = ended.clone();
-                move |_| ended.store(true, Ordering::SeqCst)
+                move |_, _: &[isize]| ended.store(true, Ordering::SeqCst)
             },
         );
         canceller.join().unwrap();
@@ -1266,7 +1315,7 @@ mod tests {
                     Err(OfficeError::Cancelled)
                 }
             },
-            |_| panic!("no process to end"),
+            |_, _| panic!("no process to end"),
         );
         assert_eq!(result, Err(OfficeError::Timeout(OfficeApp::PowerPoint)));
         assert_eq!(conversions.start().err(), Some(OfficeError::Busy));
@@ -1276,6 +1325,40 @@ mod tests {
             assert!(start.elapsed() < Duration::from_secs(5));
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    #[test]
+    fn only_someone_elses_window_counts() {
+        // PowerPoint shows the conversion's own window: that one doesn't keep it running.
+        assert!(!someone_elses_window(&[], &[]));
+        assert!(!someone_elses_window(&[11], &[11, 12]));
+        assert!(someone_elses_window(&[11, 13], &[11, 12]));
+        assert!(someone_elses_window(&[13], &[]));
+    }
+
+    #[test]
+    fn office_is_left_running_only_for_someone_else() {
+        let idle = Usage {
+            visible: false,
+            open_files: 0,
+        };
+        let open = Usage {
+            visible: false,
+            open_files: 1,
+        };
+        let visible = Usage {
+            visible: true,
+            open_files: 0,
+        };
+        assert!(!leave_running(false, Some(idle), false));
+        assert!(leave_running(true, Some(idle), false));
+        assert!(leave_running(false, Some(open), true));
+        assert!(leave_running(false, Some(visible), false));
+        // Visible only because the conversion made it so (PowerPoint): quit.
+        assert!(!leave_running(false, Some(visible), true));
+        // Office can't say: unknown counts as in use.
+        assert!(leave_running(false, None, false));
+        assert!(leave_running(false, None, true));
     }
 
     #[test]
