@@ -69,8 +69,8 @@ Some details worth knowing:
 
 ## Hosting
 
-The web app is served by Cloudflare (currently at the temporary address
-`pdfoctopus.josanderson25.workers.dev`). Cloudflare handles every request for the app's files,
+The web app is served by Cloudflare (at
+`pdfoctopus.app`). Cloudflare handles every request for the app's files,
 as any web host does, and processes data such as IP addresses to deliver the site and protect
 it from abuse. Two Cloudflare features are switched on for the site:
 

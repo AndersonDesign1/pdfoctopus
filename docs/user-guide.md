@@ -24,8 +24,7 @@ change. Buttons are named below as they appear in the app.
 
 ## Getting started
 
-- **In a browser:** go to `https://pdfoctopus.josanderson25.workers.dev` (a temporary address
-  until the project has its own domain) in an up-to-date browser. Your browser may offer to
+- **In a browser:** go to `https://pdfoctopus.app` in an up-to-date browser. Your browser may offer to
   install it as an app.
 - **On Windows:** install the desktop app (see [The desktop app](#the-desktop-app)).
 
