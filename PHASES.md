@@ -87,7 +87,7 @@ What was built, for reference:
 
 ### 3. Admin tasks still open from Phase 0
 
-The domain, SignPath, Oracle Cloud and the trademark check (see
+SignPath, Oracle Cloud and the trademark check (the domain is done: `pdfoctopus.app`, see
 [Phase 0](#phase-0-foundations)). Also confirm the exit criteria on a real Windows machine:
 `bun run desktop`, and "Open with" for PDFs, which has only been compiled so far.
 
