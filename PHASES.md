@@ -1272,7 +1272,7 @@ needs a person.
   compress / export / new PDFs), keyboard shortcuts (from `App.tsx`'s key handler, the
   thumbnail list and placement keys), offline use, installing, updating and uninstalling the
   desktop app, and an FAQ. Button names are as in the app. The web address is the temporary
-  `pdfoctopus.josanderson25.workers.dev`; change it when the domain is chosen.
+  `pdfoctopus.app` (registered 2026-12-06; `wrangler.jsonc` routes it and `www` to the Worker).
 - **In the app:** the footer (`packages/ui/src/Footer.tsx`) now has **Help** and **Privacy**
   links next to **Source code**, to the two pages on GitHub (`main`). The footer wraps on
   narrow screens; `a11y.e2e.ts` checks the links in the accessibility tree, and its 320 px
@@ -1338,8 +1338,7 @@ needs a person.
 
 ### Accounts & admin
 
-- [ ] Choose and register the domain (`pdfoctopus.com` or `pdfoctopus.fyi`) on Cloudflare.
-      Until then, the web app will be served from `pdfoctopus.josanderson25.workers.dev` (Cloudflare Workers)
+- [x] Choose and register the domain on Cloudflare: `pdfoctopus.app` (2026-12-06)
 - [ ] Apply to SignPath's free code-signing program for open source
 - [ ] Create an Oracle Cloud account and try to claim an Always Free ARM VM
 - [ ] Quick trademark check on the name before any commercial use
@@ -1667,7 +1666,7 @@ needs a person.
 - [x] GitHub repo connected to Cloudflare Workers Builds (auto-deploys `main`)
 - [x] First successful deploy of the web app from `main`
 - [x] Live at `pdfoctopus.josanderson25.workers.dev` (temporary address)
-- [ ] Point the chosen domain at it once registered
+- [x] Point the chosen domain at it: `pdfoctopus.app` via `routes` in `wrangler.jsonc` (2026-12-06)
 - [ ] Offline support (service worker): the automated pass is done (2026-12-05, Next up #25);
       the hand checks in TESTING.md (other browsers, phones, a live deploy) are still open
 
