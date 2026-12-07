@@ -56,10 +56,17 @@ export function isReason(value: unknown): value is Reason {
 }
 
 /**
- * More about a `failed` answer: the file is protected with a password, couldn't be read, or
- * the conversion server couldn't be reached (which isn't counted).
+ * More about a `failed` answer: the file is protected with a password, couldn't be read, has
+ * no pages, would unpack or convert to too much, or the conversion server had a problem of
+ * its own (couldn't be reached, or failed itself: either way not counted).
  */
-export type FailedDetail = "password" | "corrupt" | "no_pages" | "output_too_large" | "server";
+export type FailedDetail =
+  | "password"
+  | "corrupt"
+  | "no_pages"
+  | "output_too_large"
+  | "unpacks_too_large"
+  | "server";
 
 /** The body of every error answer. */
 export interface ErrorBody {
@@ -101,7 +108,9 @@ export const HEADERS = {
 
 /**
  * Office files the server converts to PDF, by extension: the same list the desktop app
- * converts (apps/web/src/office/convert.ts, OFFICE_EXTENSIONS; a test keeps them equal).
+ * converts (apps/web/src/office/convert.ts, OFFICE_EXTENSIONS) and the conversion server
+ * accepts (services/convert/server/src/office.rs, OFFICE_TYPES). A test in
+ * apps/web/src/office/convert.test.ts keeps all three equal.
  */
 export const OFFICE_TYPES: readonly string[] = [
   "doc",

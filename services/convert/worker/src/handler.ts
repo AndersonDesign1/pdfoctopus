@@ -14,7 +14,9 @@
  *  6. The daily counts and a free conversion server (the `ConvertLimits` Durable Object):
  *     "daily_ip", "daily_global", "busy". Only from here on is the conversion counted.
  *  7. The conversion server: the file, or "timeout", "failed" (with a detail) or
- *     "unsupported". If the server couldn't be reached at all, the conversion is handed back.
+ *     "unsupported". If the server couldn't be reached, or failed itself (`detail: "server"`,
+ *     502), the conversion is handed back. If the browser goes away (Cancel), the request to
+ *     the conversion server is aborted, and the conversion stays counted: it had started.
  *
  * Nothing about the file is logged: not its name (which is never sent), nor its contents.
  */
@@ -43,6 +45,11 @@ import {
 
 export interface Limits {
   status(ip: string): Promise<Counts>;
+  /**
+   * The key the per-minute limiter counts `ip` under: keyed with the day's secret salt
+   * (limits.ts, `LimitBook.rateKey`), so it can't be matched to an address.
+   */
+  rateKey(ip: string): Promise<string>;
   reserve(ip: string): Promise<Reservation>;
   finish(lease: string, counted: boolean, ip: string): Promise<Counts>;
 }
@@ -118,21 +125,15 @@ function countHeaders(counts: Counts): Record<string, string> {
   };
 }
 
-/** The key the per-minute limiter counts under: a hash, so the address isn't sent as is. */
-export async function rateKey(ip: string, now: number): Promise<string> {
-  const data = new TextEncoder().encode(
-    `pdfoctopus-rate\n${new Date(now).toISOString().slice(0, 10)}\n${ip}`,
-  );
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
-  return [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-/** Whether a browser sent this from another site (requests without `Origin` aren't). */
+/**
+ * Whether a browser sent this from another origin (requests without `Origin` aren't): the
+ * scheme and port must match too, so `http://pdfoctopus.app` is another origin.
+ */
 export function crossSite(request: Request): boolean {
   const origin = request.headers.get("Origin");
   if (origin === null) return false;
   try {
-    return new URL(origin).host !== new URL(request.url).host;
+    return new URL(origin).origin !== new URL(request.url).origin;
   } catch {
     return true;
   }
@@ -178,7 +179,8 @@ const FAILED_MESSAGES: Record<FailedDetail, string> = {
   corrupt: "The file couldn't be read. It may be damaged.",
   no_pages: "The file has no pages to convert.",
   output_too_large: "The converted file would be too large.",
-  server: "The conversion server couldn't be reached. This conversion wasn't counted.",
+  unpacks_too_large: "The file unpacks to far more than its size suggests.",
+  server: "The conversion server had a problem. This conversion wasn't counted.",
 };
 
 async function convert(request: Request, ip: string, deps: Deps): Promise<Response> {
@@ -203,7 +205,7 @@ async function convert(request: Request, ip: string, deps: Deps): Promise<Respon
       job.kind === "word" ? "That isn't a PDF." : "That isn't a Word, Excel or PowerPoint file.",
     );
   }
-  if (!(await deps.rateLimit(await rateKey(ip, deps.now())))) {
+  if (!(await deps.rateLimit(await deps.limits.rateKey(ip)))) {
     return refuse("rate_minute", `Up to ${LIMITS.perMinute} conversions a minute.`, {
       retryAfterSeconds: LIMITS.minuteRetrySeconds,
     });
@@ -235,9 +237,10 @@ async function convert(request: Request, ip: string, deps: Deps): Promise<Respon
   const { lease, slot } = reservation;
   const abort = new AbortController();
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let leave = () => {};
   // Not only the signal: a Durable Object's fetch may not stop when it's aborted, so the
-  // wait itself is limited too.
-  const outOfTime = new Promise<never>((_, reject) => {
+  // wait itself ends too, when time is up or the browser has gone away.
+  const stopped = new Promise<never>((_, reject) => {
     timer = setTimeout(
       () => {
         abort.abort();
@@ -245,12 +248,27 @@ async function convert(request: Request, ip: string, deps: Deps): Promise<Respon
       },
       deps.answerTimeoutMs ?? (LIMITS.timeoutSeconds + 15) * 1000,
     );
+    // The browser went away (Cancel, a closed tab): the request to the conversion server is
+    // aborted too. (`request.signal` fires on a disconnect with the `enable_request_signal`
+    // compatibility flag, wrangler.jsonc.) Still counted: the conversion had started.
+    leave = () => {
+      abort.abort();
+      reject(new Error("gone"));
+    };
   });
+  if (request.signal.aborted) leave();
+  else request.signal.addEventListener("abort", leave, { once: true });
   let answer: Response;
   try {
-    answer = await Promise.race([deps.convert(slot, job, file, abort.signal), outOfTime]);
+    answer = await Promise.race([deps.convert(slot, job, file, abort.signal), stopped]);
   } catch {
     clearTimeout(timer);
+    request.signal.removeEventListener("abort", leave);
+    if (request.signal.aborted) {
+      // Nobody is waiting for this answer.
+      const counts = await deps.limits.finish(lease, true, ip);
+      return withCounts(refuse("failed", "The conversion was stopped.", {}, 499), counts);
+    }
     if (abort.signal.aborted) {
       const counts = await deps.limits.finish(lease, true, ip);
       return withCounts(
@@ -262,6 +280,7 @@ async function convert(request: Request, ip: string, deps: Deps): Promise<Respon
     return withCounts(refuse("failed", FAILED_MESSAGES.server, { detail: "server" }, 502), counts);
   }
   clearTimeout(timer);
+  request.signal.removeEventListener("abort", leave);
   if (answer.ok) {
     const counts = await deps.limits.finish(lease, true, ip);
     return new Response(answer.body, {
@@ -300,7 +319,8 @@ async function convert(request: Request, ip: string, deps: Deps): Promise<Respon
             ? (FAILED_MESSAGES[detail] ?? "The file couldn't be converted.")
             : "The file couldn't be converted.";
   const extra = detail ? { detail } : {};
-  return withCounts(refuse(reason, message, extra), counts);
+  // The server's own failure is a bad gateway, not a problem with the file (422).
+  return withCounts(refuse(reason, message, extra, counted ? undefined : 502), counts);
 }
 
 function withCounts(response: Response, counts: Counts): Response {

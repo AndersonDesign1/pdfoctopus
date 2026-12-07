@@ -103,7 +103,7 @@ export function looksRight(job: Job, bytes: Uint8Array): boolean {
     return false;
   }
   // An Office file is a ZIP (2007+ and OpenDocument), a Compound File (97-2003, and any
-  // password-protected 2007+ file) or RTF, whatever its extension says: Word saves RTF as
-  // .doc, and a renamed file is still converted by its content.
+  // password-protected 2007+ file) or RTF, whatever its extension says: Word opens RTF saved
+  // as .doc, and a renamed file is still converted by its content.
   return startsWith(bytes, ZIP) || startsWith(bytes, CFB) || startsWith(bytes, RTF);
 }

@@ -18,6 +18,9 @@
   "name": "pdfoctopus",
   "main": "services/convert/worker/src/index.ts",
   "compatibility_date": "2026-11-01",
+  // `request.signal` fires when the browser goes away (Cancel), so the Worker stops waiting
+  // for the conversion server and aborts its request (services/convert/worker/src/handler.ts).
+  "compatibility_flags": ["enable_request_signal"],
   // Keep variables set in the dashboard (CONVERSIONS_ENABLED) when deploying. Without this,
   // every deploy would delete them and switch conversions off.
   "keep_vars": true,

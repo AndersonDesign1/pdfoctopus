@@ -53,6 +53,12 @@ export class ConvertLimits extends DurableObject<Env> {
     return counts;
   }
 
+  async rateKey(ip: string): Promise<string> {
+    const key = await this.book.rateKey(ip);
+    await scheduleReset(this.ctx.storage, Date.now());
+    return key;
+  }
+
   async reserve(ip: string): Promise<Reservation> {
     const reservation = await this.book.reserve(ip);
     await scheduleReset(this.ctx.storage, Date.now());
@@ -86,6 +92,7 @@ function deps(env: Env): Deps {
     },
     limits: {
       status: (ip) => book().status(ip) as Promise<Counts>,
+      rateKey: (ip) => book().rateKey(ip) as Promise<string>,
       reserve: (ip) => book().reserve(ip) as Promise<Reservation>,
       finish: (lease, counted, ip) => book().finish(lease, counted, ip) as Promise<Counts>,
     },

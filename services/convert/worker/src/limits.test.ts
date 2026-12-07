@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { LIMITS } from "@pdfoctopus/convert-api";
 import { describe, expect, test } from "vitest";
 import {
   ALARM_DELAY_MS,
@@ -7,6 +8,7 @@ import {
   LEASE_MS,
   LimitBook,
   type LimitOptions,
+  rateKeyFor,
   type Store,
   scheduleReset,
 } from "./limits";
@@ -183,6 +185,24 @@ describe("no address is stored", () => {
     expect(await hashIp("a", "203.0.113.1")).not.toBe(await hashIp("a", "203.0.113.2"));
   });
 
+  test("the per-minute key is made with the day's secret salt, and isn't the stored hash", async () => {
+    const { book, store, clock } = setup();
+    const key = await book.rateKey("203.0.113.1");
+    expect(key).toMatch(/^[0-9a-f]{64}$/);
+    expect(key).toBe(await rateKeyFor("salt-1", "203.0.113.1"));
+    // Only the salt is stored for it, never the address or the key.
+    expect(JSON.stringify([...store.data])).not.toContain("203.0.113.1");
+    expect(JSON.stringify([...store.data])).not.toContain(key);
+    // The same all day, so the limiter counts the address under one key.
+    expect(await book.rateKey("203.0.113.1")).toBe(key);
+    expect(await book.rateKey("203.0.113.2")).not.toBe(key);
+    expect(key).not.toBe(await hashIp("salt-1", "203.0.113.1"));
+    // A new day, a new salt: yesterday's key can't be made again.
+    clock.now = Date.parse("2026-12-08T00:00:01Z");
+    expect(await book.rateKey("203.0.113.1")).toBe(await rateKeyFor("salt-2", "203.0.113.1"));
+    expect(store.data.has("salt:2026-12-07")).toBe(false);
+  });
+
   test("a real salt is 32 random bytes", async () => {
     const { newSalt } = await import("./limits");
     expect(newSalt()).toMatch(/^[0-9a-f]{64}$/);
@@ -220,7 +240,7 @@ describe("conversion servers", () => {
   });
 
   test("the lease covers the conversion's 60 seconds and the upload", () => {
-    expect(LEASE_MS).toBeGreaterThan(60_000);
+    expect(LEASE_MS).toBeGreaterThanOrEqual(LIMITS.timeoutSeconds * 1000 + 30_000);
   });
 });
 

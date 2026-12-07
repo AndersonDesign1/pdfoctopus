@@ -2,7 +2,7 @@
 
 import { type ErrorBody, HEADERS, LIMITS, type Status } from "@pdfoctopus/convert-api";
 import { describe, expect, test, vi } from "vitest";
-import { crossSite, type Deps, handleApi, rateKey } from "./handler";
+import { crossSite, type Deps, handleApi } from "./handler";
 import type { Counts, Reservation } from "./limits";
 
 const NOW = Date.parse("2026-12-07T10:00:00Z");
@@ -31,6 +31,7 @@ function makeDeps(overrides: Partial<Deps> = {}) {
     rateLimit: vi.fn(async () => true),
     limits: {
       status: vi.fn(async () => counts(17, 251)),
+      rateKey: vi.fn(async (ip: string) => `key-for-${ip.length}`),
       reserve: vi.fn(
         async (): Promise<Reservation> => ({
           ok: true,
@@ -154,6 +155,12 @@ describe("refused before anything is counted", () => {
     expect(
       crossSite(new Request("https://pdfoctopus.app/x", { headers: { Origin: "null" } })),
     ).toBe(true);
+    // The same host on another scheme or port is another origin.
+    for (const origin of ["http://pdfoctopus.app", "https://pdfoctopus.app:8443"]) {
+      expect(
+        crossSite(new Request("https://pdfoctopus.app/x", { headers: { Origin: origin } })),
+      ).toBe(true);
+    }
   });
 
   test("an unknown type or format: unsupported", async () => {
@@ -217,13 +224,11 @@ describe("refused before anything is counted", () => {
     expect(deps.limits.reserve).not.toHaveBeenCalled();
   });
 
-  test("the minute limiter counts a hash of the address, not the address", async () => {
+  test("the minute limiter counts the keyed hash the limits object makes, not the address", async () => {
     const { deps } = makeDeps();
     await handleApi(post("/api/convert/pdf-to-word", PDF), IP, deps);
-    const key = vi.mocked(deps.rateLimit).mock.calls[0]?.[0];
-    expect(key).toBe(await rateKey(IP, NOW));
-    expect(key).toMatch(/^[0-9a-f]{64}$/);
-    expect(key).not.toContain(IP);
+    expect(deps.limits.rateKey).toHaveBeenCalledWith(IP);
+    expect(deps.rateLimit).toHaveBeenCalledWith(`key-for-${IP.length}`);
   });
 
   test.each([
@@ -310,10 +315,13 @@ describe("converting", () => {
       ),
     });
     const response = await handleApi(post("/api/convert/office-to-pdf?type=docx", DOCX), IP, deps);
-    expect(response.status).toBe(422);
+    // A bad gateway, not a problem with the file.
+    expect(response.status).toBe(502);
     const body = await error(response);
     expect(body).toMatchObject({ reason: "failed", detail: "server" });
-    expect(body.message).toMatch(/wasn't counted|not counted/i);
+    expect(body.message).toBe(
+      "The conversion server had a problem. This conversion wasn't counted.",
+    );
     expect(finish).toHaveBeenCalledWith("lease:1", false, IP);
   });
 
@@ -349,6 +357,32 @@ describe("converting", () => {
     expect(await error(response)).toMatchObject({ reason: "failed", detail: "server" });
     expect(finish).toHaveBeenCalledWith("lease:1", false, IP);
     expect(response.headers.get(HEADERS.ipLeft)).toBe("17");
+  });
+
+  test("the browser going away aborts the conversion server's request; still counted", async () => {
+    let seen: AbortSignal | undefined;
+    const { deps, finish } = makeDeps({
+      convert: vi.fn((_slot, _job, _file, signal: AbortSignal) => {
+        seen = signal;
+        // A fetch that never ends by itself, as a Durable Object's might not on abort.
+        return new Promise<Response>(() => {});
+      }),
+      answerTimeoutMs: 60_000,
+    });
+    const browser = new AbortController();
+    const request = new Request("https://pdfoctopus.app/api/convert/pdf-to-word", {
+      method: "POST",
+      body: PDF,
+      signal: browser.signal,
+    });
+    const answered = handleApi(request, IP, deps);
+    await vi.waitFor(() => expect(seen).toBeDefined());
+    expect(seen?.aborted).toBe(false);
+    browser.abort();
+    const response = await answered;
+    expect(seen?.aborted).toBe(true);
+    expect(finish).toHaveBeenCalledWith("lease:1", true, IP);
+    expect(response.status).toBe(499);
   });
 
   test("a server that was busy after all: busy, handed back", async () => {

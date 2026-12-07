@@ -9,7 +9,9 @@
  *   `dailyGlobal`. Both start again at 00:00 UTC.
  * - No IP address is stored: each is kept as a SHA-256 hash with a random salt made for that
  *   day. The salt is deleted with the day's counts, so yesterday's hashes can't be matched to
- *   an address afterwards (not even by trying every IPv4 address).
+ *   an address afterwards (not even by trying every IPv4 address). The key the per-minute
+ *   limiter counts under (`rateKey`) is made with the same secret salt, so it can't be
+ *   matched to an address either; the salt itself never leaves this object.
  * - At most `servers` conversions run at once, one per conversion server. A conversion holds
  *   a slot (a lease) from `reserve` to `finish`; a lease the Worker never finished (it was
  *   ended mid-request) runs out after `LEASE_MS`.
@@ -88,6 +90,14 @@ export async function hashIp(salt: string, ip: string): Promise<string> {
   return hex(await crypto.subtle.digest("SHA-256", data));
 }
 
+/**
+ * The key the per-minute limiter counts the address under: like `hashIp`, but labelled, so
+ * it's never the same as the hash the daily counts are kept under.
+ */
+export async function rateKeyFor(salt: string, ip: string): Promise<string> {
+  return hashIp(salt, `rate\n${ip}`);
+}
+
 /** The alarm goes off this long after midnight, so it never runs before the day has changed. */
 export const ALARM_DELAY_MS = 60_000;
 
@@ -144,13 +154,23 @@ export class LimitBook {
     return false;
   }
 
-  private async ipHash(day: string, ip: string): Promise<string> {
+  private async daySalt(day: string): Promise<string> {
     let salt = await this.store.get<string>(saltKey(day));
     if (!salt) {
       salt = this.salt();
       await this.store.put(saltKey(day), salt);
     }
-    return hashIp(salt, ip);
+    return salt;
+  }
+
+  private async ipHash(day: string, ip: string): Promise<string> {
+    return hashIp(await this.daySalt(day), ip);
+  }
+
+  /** The key the per-minute limiter counts `ip` under today (`rateKeyFor`). */
+  async rateKey(ip: string): Promise<string> {
+    const day = await this.rollover();
+    return rateKeyFor(await this.daySalt(day), ip);
   }
 
   private async counts(day: string, hash: string) {
