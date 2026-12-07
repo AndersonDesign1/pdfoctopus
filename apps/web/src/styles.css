@@ -803,6 +803,16 @@ textarea {
     flex: none;
     height: 85dvh;
   }
+
+  /* With a document, the pages themselves keep 85% of the height, under the view bar. */
+  .app-main:has(.view-area) {
+    height: auto;
+  }
+
+  .view-area > .pdfo-scroller {
+    flex: none;
+    height: 85dvh;
+  }
 }
 
 .empty-state {
