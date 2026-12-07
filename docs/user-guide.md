@@ -334,8 +334,8 @@ convert**. See [Privacy](./PRIVACY.md) for the few things that use the network, 
 
 **Does PDFoctopus collect usage data?**
 The apps don't: there is no tracking or telemetry, and your files are never uploaded except
-for a conversion you agree to in the web app, which is deleted from the server as soon as it's
-done (an opt-in trusted timestamp sends only a one-way fingerprint of the signature). The website's host,
+for a conversion you agree to in the web app; the file you send is deleted from the server as
+soon as the answer is ready (an opt-in trusted timestamp sends only a one-way fingerprint of the signature). The website's host,
 Cloudflare, counts visits without cookies and keeps request logs for up to 7 days
 ([Privacy](./PRIVACY.md#hosting)). If anything changes, it will be announced in the
 [changelog](../CHANGELOG.md) first.

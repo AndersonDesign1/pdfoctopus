@@ -75,8 +75,21 @@ Containers need the Workers Paid plan.
 Workers Builds deploys `wrangler.jsonc` as before and is expected to build the container
 image from `services/convert/server/Dockerfile` (with the repository root as the build
 context) and push it to Cloudflare's registry. **Not verified yet:** that happens for the
-first time on the first deploy. Check it worked (the deploy log, then the `curl` calls
-below against `https://pdfoctopus.app/api/convert/…`) before setting `CONVERSIONS_ENABLED`.
+first time on the first deploy. Check it worked before setting `CONVERSIONS_ENABLED`: the
+deploy log should show the image pushed, and the status should answer (`"enabled":false` until
+the variable is set):
+
+```bash
+curl https://pdfoctopus.app/api/convert/status
+```
+
+Once it's set, convert a file for real (this counts against that day's limits):
+
+```bash
+curl -H 'Content-Type: application/octet-stream' --data-binary @fixtures/generated/invoice.pdf \
+  -o invoice.docx 'https://pdfoctopus.app/api/convert/pdf-to-word?format=docx'
+```
+
 By hand, with Docker running:
 
 ```bash

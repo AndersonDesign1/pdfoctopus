@@ -160,7 +160,9 @@ runs on Cloudflare at `pdfoctopus.app/api/convert/`. The desktop app never uses 
   file (`.docx`, `.xlsx`, `.pptx` and their variants), links to other files and websites are
   also cut before LibreOffice opens it, as in the desktop app (above); clickable hyperlinks are
   kept and stay links in the PDF. Older formats, RTF and OpenDocument files are converted as
-  they are: with no internet access, their links have nothing to reach either.
+  they are: their links can't reach the internet, and a link to a file could reach only the
+  conversion server's own program files, never another person's file (each server converts
+  one file at a time and deletes it before the next).
 - **Limits, without storing who you are:** 3 conversions a minute (counted per Cloudflare
   location, so roughly) and 20 a day per IP address, 300 a day for everyone, files up to
   25 MB. The daily counts, and the key the per-minute limit is counted under, are made from a
