@@ -9,6 +9,8 @@ describe("formatKeys", () => {
     expect(formatKeys("Control+Shift+S", false)).toBe("Ctrl+Shift+S");
     expect(formatKeys("Control+K Meta+K", true)).toBe("⌘K");
     expect(formatKeys("Control+Shift+s", true)).toBe("⌘⇧S");
+    expect(formatKeys("Control++", false)).toBe("Ctrl++");
+    expect(formatKeys("Control+-", true)).toBe("⌘-");
   });
 
   it("is empty without a shortcut", () => {

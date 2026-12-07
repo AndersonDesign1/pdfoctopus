@@ -81,7 +81,8 @@ export async function listRecent(): Promise<RecentFile[]> {
 
 /** Keep a copy of a file opened or saved, and drop the oldest past the limit. */
 export async function rememberRecent(name: string, data: Blob): Promise<void> {
-  if (data.size === 0 || data.size > RECENT_MAX_BYTES) return;
+  // Too big to keep: drop any older copy under that name, so Recent never opens a stale one.
+  if (data.size === 0 || data.size > RECENT_MAX_BYTES) return forgetRecent(name);
   await run("readwrite", (s) => s.put({ name, at: Date.now(), size: data.size, data } as Stored));
   const all = ((await run("readonly", (s) => s.getAll())) ?? []) as Stored[];
   const old = all.sort((a, b) => b.at - a.at).slice(RECENT_LIMIT);

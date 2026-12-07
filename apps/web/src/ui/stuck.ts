@@ -69,7 +69,7 @@ export function useStuck(watching: boolean, progress: unknown): [boolean, () => 
     };
     const timer = window.setInterval(() => {
       // Not while a dialog, a menu or the tour is up: those are being used.
-      if (document.querySelector("[role='dialog'], .menu-list, .pdfo-tour")) return;
+      if (document.querySelector("dialog[open], [role='dialog'], .menu-list, .pdfo-tour")) return;
       if (looksStuck(Date.now() - since.current, clicks.current, active.current)) {
         shownThisSession = true;
         setStuck(true);

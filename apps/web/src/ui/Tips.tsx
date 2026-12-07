@@ -14,7 +14,8 @@ import { useEffect, useRef, useState } from "react";
 
 const DELAY_MS = 450;
 /** Controls that get a card. Plain text with a title (a file name cut short) gets one too. */
-const TARGET = "[data-tip], [title], button[aria-label], [role='tab'][aria-label]";
+const TARGET =
+  "[data-tip], [title], [aria-keyshortcuts], button[aria-label], [role='tab'][aria-label]";
 
 interface Tip {
   id: number;
@@ -32,7 +33,8 @@ const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator
 export function formatKeys(shortcuts: string | null, onMac = mac): string {
   const first = shortcuts?.trim().split(/\s+/)[0];
   if (!first) return "";
-  const parts = first.split("+").filter(Boolean);
+  // Split on the pluses between keys, keeping a plus that is itself the key ("Control++").
+  const parts = first.split(/\+(?=.)/).filter(Boolean);
   if (onMac) {
     const sym: Record<string, string> = { Control: "⌘", Meta: "⌘", Shift: "⇧", Alt: "⌥" };
     return parts.map((p) => sym[p] ?? p.toUpperCase()).join("");

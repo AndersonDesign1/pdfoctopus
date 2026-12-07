@@ -3665,147 +3665,6 @@ export function App() {
               />
             )}
             <div className="view-area">
-              <Viewer
-                ref={viewer}
-                id="pdfo-document"
-                pages={doc.info.pages}
-                labels={doc.info.labels}
-                renderer={doc.renderer}
-                zoom={zoom}
-                onZoomChange={setZoom}
-                onScaleChange={setScale}
-                onCurrentPageChange={onCurrentPageChange}
-                hits={hits}
-                currentHit={currentHit}
-                onPageClick={pending && !busy ? movePendingTo : undefined}
-                // A draft, or the selection (so it stays up to date), keeps its page loaded.
-                keepPage={draftPage ?? formDraftPage ?? selectedAnnot?.page ?? textDraft?.page}
-                renderPageOverlay={(index, viewScale) => {
-                  const size = doc.info.pages[index] ?? { width: 1, height: 1 };
-                  if (pending) {
-                    return pending.page === index ? (
-                      <Placement
-                        rect={pending.rect}
-                        page={size}
-                        scale={viewScale}
-                        imageUrl={pending.image.dataUrl}
-                        noun={STAMP_NOUN[pending.kind]}
-                        busy={busy}
-                        onChange={(rect) => setPending((p) => (p ? { ...p, rect } : p))}
-                        onApply={applyPending}
-                        onCancel={cancelPending}
-                      />
-                    ) : null;
-                  }
-                  if (editingText) {
-                    return (
-                      <TextEditLayer
-                        key={`${editVersion}:${index}`}
-                        scale={viewScale}
-                        busy={busy}
-                        list={() => getClient().listTextLines(index)}
-                        editing={textDraft?.page === index ? textDraft : null}
-                        onEditingChange={(draft) =>
-                          setTextDraft(draft ? { ...draft, page: index } : null)
-                        }
-                        onEdit={(line, text, signed) => editText(index, line, text, signed)}
-                        onEditParagraph={(paragraph, line, text, signed) =>
-                          editParagraphText(index, paragraph, line, text, signed)
-                        }
-                        onExplain={(reason) => setStatus(reason ?? "This text can't be edited.")}
-                      />
-                    );
-                  }
-                  if (selecting) {
-                    return (
-                      <SelectLayer
-                        key={`${editVersion}:${index}`}
-                        pageIndex={index}
-                        page={size}
-                        scale={viewScale}
-                        busy={busy}
-                        blocked={drafting && draftPage !== index}
-                        selectedId={
-                          selectedAnnot?.page === index ? selectedAnnot.annotation.id : null
-                        }
-                        list={() => getClient().listAnnotations(index)}
-                        onSelect={(a) => selectAnnotation(index, a)}
-                        onRefresh={(annotation) => setSelectedAnnot({ page: index, annotation })}
-                        onEdit={(a, change) => editAnnotation(index, a, change)}
-                        onDelete={(a) => deleteAnnotation(index, a)}
-                        onDetails={(a) => {
-                          setSelectedAnnot({ page: index, annotation: a });
-                          setDetails(true);
-                        }}
-                        onDraftChange={setDraftPage}
-                      />
-                    );
-                  }
-                  if (formTool === "edit") {
-                    return (
-                      <FieldEditLayer
-                        key={`${editVersion}:${index}`}
-                        scale={viewScale}
-                        busy={busy}
-                        list={() => getClient().listFields(index)}
-                        onPick={(field) => setFieldDialog({ mode: "edit", page: index, field })}
-                      />
-                    );
-                  }
-                  if (formTool) {
-                    return (
-                      <FieldDrawLayer
-                        kind={formTool}
-                        pageIndex={index}
-                        centre={() => viewer.current?.visibleCentre(index) ?? null}
-                        page={size}
-                        scale={viewScale}
-                        busy={busy}
-                        onDraw={(rect) => openAddDialog(formTool, index, rect)}
-                      />
-                    );
-                  }
-                  if (!tool) {
-                    if (doc.info.form.fields === 0) return null;
-                    return (
-                      <FormLayer
-                        key={`${editVersion}:${index}`}
-                        pageIndex={index}
-                        scale={viewScale}
-                        busy={busy || drafting}
-                        list={() => getClient().listFields(index)}
-                        onSet={(field, value) => setField(index, field, value)}
-                        onDraft={(field, value) => setFormDraftValue(index, field, value)}
-                        focusId={focusedField}
-                        onFocusField={setFocusedField}
-                      />
-                    );
-                  }
-                  const picked = toolById(tool);
-                  return (
-                    <AnnotateLayer
-                      // A fresh layer after every edit, so nothing half-done carries over to
-                      // whatever page now has this index.
-                      key={`${editVersion}:${index}`}
-                      pageIndex={index}
-                      page={size}
-                      scale={viewScale}
-                      tool={picked}
-                      color={toolColors[tool] ?? picked.defaultColor}
-                      width={lineWidth}
-                      busy={busy}
-                      selectText={(from, to) => getClient().selectText(index, from, to)}
-                      onCommit={addAnnotation}
-                      onDraftChange={setDraftPage}
-                      blocked={drafting && draftPage !== index}
-                      centre={() => {
-                        const at = viewer.current?.visibleCentre(index);
-                        return at ? [at.x, at.y] : null;
-                      }}
-                    />
-                  );
-                }}
-              />
               <div className="view-pill" role="toolbar" aria-label="View">
                 <button
                   type="button"
@@ -4007,6 +3866,147 @@ export function App() {
                   </button>
                 )}
               </div>
+              <Viewer
+                ref={viewer}
+                id="pdfo-document"
+                pages={doc.info.pages}
+                labels={doc.info.labels}
+                renderer={doc.renderer}
+                zoom={zoom}
+                onZoomChange={setZoom}
+                onScaleChange={setScale}
+                onCurrentPageChange={onCurrentPageChange}
+                hits={hits}
+                currentHit={currentHit}
+                onPageClick={pending && !busy ? movePendingTo : undefined}
+                // A draft, or the selection (so it stays up to date), keeps its page loaded.
+                keepPage={draftPage ?? formDraftPage ?? selectedAnnot?.page ?? textDraft?.page}
+                renderPageOverlay={(index, viewScale) => {
+                  const size = doc.info.pages[index] ?? { width: 1, height: 1 };
+                  if (pending) {
+                    return pending.page === index ? (
+                      <Placement
+                        rect={pending.rect}
+                        page={size}
+                        scale={viewScale}
+                        imageUrl={pending.image.dataUrl}
+                        noun={STAMP_NOUN[pending.kind]}
+                        busy={busy}
+                        onChange={(rect) => setPending((p) => (p ? { ...p, rect } : p))}
+                        onApply={applyPending}
+                        onCancel={cancelPending}
+                      />
+                    ) : null;
+                  }
+                  if (editingText) {
+                    return (
+                      <TextEditLayer
+                        key={`${editVersion}:${index}`}
+                        scale={viewScale}
+                        busy={busy}
+                        list={() => getClient().listTextLines(index)}
+                        editing={textDraft?.page === index ? textDraft : null}
+                        onEditingChange={(draft) =>
+                          setTextDraft(draft ? { ...draft, page: index } : null)
+                        }
+                        onEdit={(line, text, signed) => editText(index, line, text, signed)}
+                        onEditParagraph={(paragraph, line, text, signed) =>
+                          editParagraphText(index, paragraph, line, text, signed)
+                        }
+                        onExplain={(reason) => setStatus(reason ?? "This text can't be edited.")}
+                      />
+                    );
+                  }
+                  if (selecting) {
+                    return (
+                      <SelectLayer
+                        key={`${editVersion}:${index}`}
+                        pageIndex={index}
+                        page={size}
+                        scale={viewScale}
+                        busy={busy}
+                        blocked={drafting && draftPage !== index}
+                        selectedId={
+                          selectedAnnot?.page === index ? selectedAnnot.annotation.id : null
+                        }
+                        list={() => getClient().listAnnotations(index)}
+                        onSelect={(a) => selectAnnotation(index, a)}
+                        onRefresh={(annotation) => setSelectedAnnot({ page: index, annotation })}
+                        onEdit={(a, change) => editAnnotation(index, a, change)}
+                        onDelete={(a) => deleteAnnotation(index, a)}
+                        onDetails={(a) => {
+                          setSelectedAnnot({ page: index, annotation: a });
+                          setDetails(true);
+                        }}
+                        onDraftChange={setDraftPage}
+                      />
+                    );
+                  }
+                  if (formTool === "edit") {
+                    return (
+                      <FieldEditLayer
+                        key={`${editVersion}:${index}`}
+                        scale={viewScale}
+                        busy={busy}
+                        list={() => getClient().listFields(index)}
+                        onPick={(field) => setFieldDialog({ mode: "edit", page: index, field })}
+                      />
+                    );
+                  }
+                  if (formTool) {
+                    return (
+                      <FieldDrawLayer
+                        kind={formTool}
+                        pageIndex={index}
+                        centre={() => viewer.current?.visibleCentre(index) ?? null}
+                        page={size}
+                        scale={viewScale}
+                        busy={busy}
+                        onDraw={(rect) => openAddDialog(formTool, index, rect)}
+                      />
+                    );
+                  }
+                  if (!tool) {
+                    if (doc.info.form.fields === 0) return null;
+                    return (
+                      <FormLayer
+                        key={`${editVersion}:${index}`}
+                        pageIndex={index}
+                        scale={viewScale}
+                        busy={busy || drafting}
+                        list={() => getClient().listFields(index)}
+                        onSet={(field, value) => setField(index, field, value)}
+                        onDraft={(field, value) => setFormDraftValue(index, field, value)}
+                        focusId={focusedField}
+                        onFocusField={setFocusedField}
+                      />
+                    );
+                  }
+                  const picked = toolById(tool);
+                  return (
+                    <AnnotateLayer
+                      // A fresh layer after every edit, so nothing half-done carries over to
+                      // whatever page now has this index.
+                      key={`${editVersion}:${index}`}
+                      pageIndex={index}
+                      page={size}
+                      scale={viewScale}
+                      tool={picked}
+                      color={toolColors[tool] ?? picked.defaultColor}
+                      width={lineWidth}
+                      busy={busy}
+                      selectText={(from, to) => getClient().selectText(index, from, to)}
+                      onCommit={addAnnotation}
+                      onDraftChange={setDraftPage}
+                      blocked={drafting && draftPage !== index}
+                      centre={() => {
+                        const at = viewer.current?.visibleCentre(index);
+                        return at ? [at.x, at.y] : null;
+                      }}
+                    />
+                  );
+                }}
+              />
             </div>
           </div>
         ) : (

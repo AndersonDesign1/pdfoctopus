@@ -97,13 +97,13 @@ test("landmarks, headings and names in the accessibility tree", async ({ page })
       - navigation "Pages":
         - button "Page 1"
         - button "Page 2"
-      - region "Document pages":
-        - img "Page 1 of 2"
-        - img "Page 2 of 2"
       - toolbar "View":
         - textbox "Page number"
         - combobox "Zoom"
         - button "Find in document"
+      - region "Document pages":
+        - img "Page 1 of 2"
+        - img "Page 2 of 2"
       - toolbar "Annotate tools":
         - button "Underline"
       - tablist "Jobs":
