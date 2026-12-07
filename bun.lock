@@ -31,6 +31,7 @@
         "@fontsource/caveat": "^5.3.0",
         "@fontsource/dancing-script": "^5.3.0",
         "@fontsource/great-vibes": "^5.3.0",
+        "@pdfoctopus/convert-api": "workspace:*",
         "@pdfoctopus/core": "workspace:*",
         "@pdfoctopus/sign": "workspace:*",
         "@pdfoctopus/ui": "workspace:*",
@@ -58,6 +59,13 @@
         "@axe-core/playwright": "4.14.1",
         "@playwright/test": "1.65.2",
         "@types/node": "^22",
+      },
+    },
+    "packages/convert-api": {
+      "name": "@pdfoctopus/convert-api",
+      "version": "0.0.0",
+      "devDependencies": {
+        "vitest": "^5.1.2",
       },
     },
     "packages/core": {
@@ -97,6 +105,18 @@
         "react": "^19.0.0",
       },
     },
+    "services/convert/worker": {
+      "name": "@pdfoctopus/convert-worker",
+      "version": "0.0.0",
+      "dependencies": {
+        "@cloudflare/containers": "0.3.7",
+        "@pdfoctopus/convert-api": "workspace:*",
+      },
+      "devDependencies": {
+        "@cloudflare/workers-types": "^5.20261203.1",
+        "vitest": "^5.1.2",
+      },
+    },
   },
   "overrides": {
     "@peculiar/utils": "4.1.0",
@@ -126,6 +146,8 @@
 
     "@biomejs/cli-win32-x64": ["@biomejs/cli-win32-x64@2.6.10", "", { "os": "win32", "cpu": "x64" }, "sha512-JxmB7xWbMJxYhuEh/3E3GuVyp0aU1Yzw2RZDF6IstobKAlpXvh3FjBx1F6g66sETvqPuBzE6l2CNGWdptIILPA=="],
 
+    "@cloudflare/containers": ["@cloudflare/containers@0.3.7", "", {}, "sha512-DM9dm3FnIBSyiSJ1FLavKwl/lk3oAmTaynCzZQ9pZR0ncRPquSxkxd8Nu2MFILxmDDsPkxKsSNEh9mHHMty4Fw=="],
+
     "@cloudflare/kv-asset-handler": ["@cloudflare/kv-asset-handler@0.5.1", "", {}, "sha512-48OysfSW3MkQY1XjkhkpPkgrEkOvgfoyHzA2eyX5wpzFpijC02uWigv3hkNdJdT3C7ybW/U17yYHXeR68pLeww=="],
 
     "@cloudflare/unenv-preset": ["@cloudflare/unenv-preset@2.16.2", "", { "peerDependencies": { "unenv": "2.0.0-rc.24", "workerd": ">1.20260305.0 <2.0.0-0" }, "optionalPeers": ["workerd"] }, "sha512-JBP1+Z7ZSNG/d4mRP+y8VC5dka3tZVMLEZRvS+rzQ4DGV1EoxRFQckcJTTkXbHSQiTj0DtNI01Zwb/V2fX0mvQ=="],
@@ -139,6 +161,8 @@
     "@cloudflare/workerd-linux-arm64": ["@cloudflare/workerd-linux-arm64@1.20261129.1", "", { "os": "linux", "cpu": "arm64" }, "sha512-0U7jPlNHfiAaeD2TROHzzZZUYwSX4SJTu5SA/A89jqlqhBY4raZBlRf1IzQwfYvQwKzmtlvju2ZjguvapwsFqg=="],
 
     "@cloudflare/workerd-windows-64": ["@cloudflare/workerd-windows-64@1.20261129.1", "", { "os": "win32", "cpu": "x64" }, "sha512-Wzli8yhmD7Hj16hCDrwBTfF5L0xt2B/yr09UJFRYs32IVx0gmOYd8d9EhHQ9S4DODAQBKUnMWdZipdqZWK/k0g=="],
+
+    "@cloudflare/workers-types": ["@cloudflare/workers-types@5.20261203.1", "", {}, "sha512-eGUKXCBOnUGtTbDp+9KgyGOjVsJzxA3tRVUOy9NPgrBc7r/uI8PVXwigRgO9jVXFlY2lp9UWpyIQKj0pT7wkmQ=="],
 
     "@cloudflare/workers-utils": ["@cloudflare/workers-utils@0.60.0", "", { "dependencies": { "@cspotcode/source-map-support": "0.8.1", "chalk": "5.3.0", "dotenv": "16.3.1", "undici": "7.30.2" }, "peerDependencies": { "vitest": "^4.1.0 || ^5.0.0" }, "optionalPeers": ["vitest"] }, "sha512-E7AmXbkvFNjFiqc/6JctU/Y8pacsAEnc/AzMMWrJfYJz61SGgzp9Q0sk06KGJFrWxifIL5afA0hRnN+1RSNB0Q=="],
 
@@ -267,6 +291,10 @@
     "@noble/hashes": ["@noble/hashes@2.4.0", "", {}, "sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA=="],
 
     "@oxc-project/types": ["@oxc-project/types@0.160.0", "", {}, "sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA=="],
+
+    "@pdfoctopus/convert-api": ["@pdfoctopus/convert-api@workspace:packages/convert-api"],
+
+    "@pdfoctopus/convert-worker": ["@pdfoctopus/convert-worker@workspace:services/convert/worker"],
 
     "@pdfoctopus/core": ["@pdfoctopus/core@workspace:packages/core"],
 

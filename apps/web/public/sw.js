@@ -226,6 +226,8 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname === "/sw.js") return;
+  // The conversion API (services/convert): always the network, never cached.
+  if (url.pathname.startsWith("/api/")) return;
 
   if (url.pathname.startsWith("/assets/")) {
     event.respondWith(cacheFirst(request));

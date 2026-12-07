@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Conversion code shared by the desktop app (apps/desktop/src-tauri) and the web app's
+# conversion server (services/convert/server), so both give the same results:
+# - `word`: PDF to Word (.docx) or OpenDocument text (.odt) with MuPDF's own writer.
+# - `ooxml`: cleaning a Word, Excel or PowerPoint 2007+ file of links to other files and the
+#   network before an office program opens it.
+[package]
+name = "pdfoctopus-convert"
+version = "0.0.0"
+description = "PDFoctopus conversion code shared by the desktop app and the conversion server."
+authors = ["PDFoctopus contributors"]
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/AndersonDesign1/pdfoctopus"
+edition = "2021"
+publish = false
+
+[dependencies]
+# Pure Rust, Deflate only (what OOXML and the Word writer's output use), with flate2's Rust
+# backend (miniz_oxide), so nothing needs a C compiler or links zlib.
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+quick-xml = "0.42"
+# The Rust binding to MuPDF (AGPL-3.0, like MuPDF and PDFoctopus), which builds MuPDF from the
+# source it bundles. Only what PDF to Word needs: the DOCX/ODT writer (MuPDF's `extract`
+# library) and the 14 standard PDF fonts. No JavaScript, other input formats or system font
+# lookup. Pinned exactly: the crate bundles MuPDF itself, so an update is a new MuPDF, tried
+# with `cargo test` first (here, in the desktop app and in the server).
+mupdf = { version = "=0.8.0", default-features = false, features = [
+  "docx-output",
+  "base14-fonts",
+] }

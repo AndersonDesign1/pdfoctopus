@@ -16,8 +16,8 @@ tasks needed to finish it and the **exit criteria** that must be true before we 
 ## Next up
 
 Start here if you're picking the project up. Do these in order, and update this list in the
-same PR that changes it. Last updated: 2026-12-06, after PDF to Word (beta) in the desktop
-app.
+same PR that changes it. Last updated: 2026-12-07, after the conversion server and the web
+app's use of it (built, not switched on yet).
 
 ### 0. Keep `main` green (2026-11-18)
 
@@ -88,8 +88,9 @@ What was built, for reference:
 
 ### 3. Admin tasks still open from Phase 0
 
-SignPath, Oracle Cloud and the trademark check (the domain is done: `pdfoctopus.app`, see
-[Phase 0](#phase-0-foundations)). Also confirm the exit criteria on a real Windows machine:
+SignPath and the trademark check (the domain is done: `pdfoctopus.app`, see
+[Phase 0](#phase-0-foundations)). The Oracle Cloud account is no longer needed: the conversion
+server runs on Cloudflare Containers instead of an Oracle VM (Phase 4). Also confirm the exit criteria on a real Windows machine:
 `bun run desktop`, and "Open with" for PDFs, which has only been compiled so far.
 
 ### 4. Phase 2: simple signatures done (2026-11-18)
@@ -1568,6 +1569,74 @@ enabled"), and nothing is uploaded.
   "Making the Word document from N pages…"); the web app (needs the conversion server, the
   next box). `PRIVACY.md` is unchanged: nothing goes over the network.
 
+### 31. Phase 4: the conversion server and the web app's consent dialog (2026-12-07)
+
+**Still open (needs a person):** Cloudflare Containers need the **Workers Paid** plan. Once
+it's on, the next deploy (Workers Builds, as before) builds the container image and starts
+using it; conversions stay off until `CONVERSIONS_ENABLED` is set to `true` in the dashboard
+(services/convert/README.md, "Turning it on and off"). Then try the three routes by hand
+(`curl`, as in the README) and the "Conversion server" checks in the browser: open a `.docx`,
+`.xlsx` and `.pptx`, export pages to Word, Cancel in the consent dialog sends nothing (network
+tab), and the limits' messages. Until it's switched on, the web app's consent dialog says
+conversions are switched off and offers only Cancel. The new CI job `convert` could join the
+required checks.
+
+Instead of the planned Oracle VM, Gotenberg and Cloudflare Tunnel + Access, everything runs
+on Cloudflare next to the web app, from the same `wrangler.jsonc`, so there is no server to
+look after, no tunnel token, and nothing reachable except through the Worker:
+
+- **Worker** (`services/convert/worker`, only `/api/*` runs it: `run_worker_first`; every
+  other path is still a static file): `GET /api/convert/status`, `POST
+  /api/convert/office-to-pdf?type=…` and `POST /api/convert/pdf-to-word?format=docx|odt`. In
+  order: the kill switch, the route, the size (25 MB, from `Content-Length` and while
+  reading), the bytes look like the kind of file claimed, 3 a minute per address (Rate
+  Limiting binding), then the daily counts and a free server (`ConvertLimits` Durable
+  Object: 20 a day per address, 300 for everyone, UTC days, addresses kept only as a salted
+  hash with a salt deleted each day). Counted once a server is reserved; handed back if no
+  server ran it. Errors are JSON with one of the API's reasons, and `Retry-After` where
+  waiting helps.
+- **Conversion servers** (`services/convert/server`, Rust, three Cloudflare Containers,
+  `standard-1`, no internet access): Office → PDF with headless LibreOffice after the same
+  link cleaning as the desktop app (`crates/convert` `ooxml`, now shared), and PDF → Word
+  with the desktop app's own MuPDF code (`crates/convert` `word`), in a child process. One
+  conversion at a time ("busy" otherwise), 60 seconds and then the whole process group is
+  killed, a temporary folder per request deleted however the request ends (and leftovers at
+  start), a fresh LibreOffice profile each time, nothing about files logged. Image: Debian
+  trixie slim, LibreOffice `-nogui` packages and Office-compatible fonts, non-root.
+- **Web app** (`apps/web/src/convertServer`): `client.ts` (the requests, refusals turned into
+  messages, 25 MB checked before sending, Stop aborts the upload) and `ConsentDialog.tsx`,
+  shown before every upload: what is sent (never the name), that it's deleted after
+  converting and the server has no internet, and how many are left today (`/status`, asked
+  only once the dialog is open). "Send and convert" appears only when conversions are on and
+  some are left. In the browser, opening a Word, Excel or PowerPoint file (Open, drop) and
+  **Export → Word document (beta)** now go through it; the desktop app is unchanged. The
+  service worker never caches `/api/`. `docs/PRIVACY.md` and the user guide say exactly what
+  is sent and when.
+- **Shared:** `packages/convert-api` (routes, limits, reasons, headers, the Office types: one
+  place, so what the user is told is what's enforced); `crates/convert` (used by the desktop
+  app and the server).
+- **Tests:** Worker and API in `bun run test` (validation, every refusal, counting and
+  hand-back, timeouts, the daily book and its rollover); the web client and consent dialog
+  (`convertServer/client.test.ts`: routes, no name sent, size refused unsent, cancel,
+  offline, every reason's message, the dialog's states), and the browser paths in
+  `office/convert.test.ts` and `export/word.test.ts`. In Chromium (`apps/web-e2e/e2e/convert.e2e.ts`, the
+  API faked): Cancel sends nothing, Send uploads only the bytes and kind (not the name) and the
+  PDF opens, nothing can be sent while switched off, and axe passes on the dialog. Server: `cargo test` (routes,
+  busy, size, errors, a process group killed on time, folders cleaned) and
+  `tests/server.rs` (the built server converting real files over HTTP, Office files where
+  LibreOffice is installed); `smoke-test.sh` against the image. CI's new `convert` job runs
+  fmt, clippy, the shared crate's and the server's tests (LibreOffice required), builds the
+  image and runs the smoke test.
+- **Checked here (Linux):** `bun run check`; `bun run e2e`; `cargo fmt`, `clippy -D warnings` and `cargo
+  test` for both crates (LibreOffice 24.2); the image built (235 MB compressed) and the smoke
+  test passed; `wrangler types` and a `wrangler deploy --dry-run` bundle the Worker with
+  every binding.
+- **Not covered:** a real deploy (nothing has run on Cloudflare yet), so the web app has
+  never talked to the real server (only to fakes in tests); the desktop fallback for PCs
+  without Office; the per-minute limit is
+  per Cloudflare location, so approximate; CJK fonts aren't in the image (pages in those
+  scripts may show boxes); uptime monitoring beyond `/health`.
+
 ### Where things are
 
 - **Engine:** `packages/core` (MuPDF in a Web Worker, plus a promise-based client). Tests:
@@ -1581,6 +1650,9 @@ enabled"), and nothing is uploaded.
 - **Desktop:** `apps/desktop/src-tauri` (Tauri v2; the Rust commands are in `src/lib.rs`).
   Releases: `.github/workflows/release.yml`, its helpers in `apps/desktop/release`, and
   [RELEASING.md](./RELEASING.md). Updates in the app: `apps/web/src/desktopUpdate.ts`.
+- **Conversion server:** `services/convert` (the Worker and the container's Rust server;
+  README there), `packages/convert-api` (what the web app and the Worker agree on) and
+  `crates/convert` (shared with the desktop app).
 - **Before every PR:** run `bun run check` and sign off every commit with `git commit -s`.
   CI, DCO, Socket and the cubic review all run on each PR, and Cloudflare deploys a preview.
 
@@ -1610,7 +1682,8 @@ enabled"), and nothing is uploaded.
 
 - [x] Choose and register the domain on Cloudflare: `pdfoctopus.app` (2026-12-06)
 - [ ] Apply to SignPath's free code-signing program for open source
-- [ ] Create an Oracle Cloud account and try to claim an Always Free ARM VM
+- [x] ~~Create an Oracle Cloud account and try to claim an Always Free ARM VM~~ No longer
+      needed: the conversion server runs on Cloudflare Containers (Phase 4)
 - [ ] Quick trademark check on the name before any commercial use
 
 ### Repository
@@ -1807,30 +1880,32 @@ enabled"), and nothing is uploaded.
 
 - [x] Desktop: native MuPDF via the Rust layer (2026-12-06, Next up #30); not yet opened in
       Microsoft Word or tried on a Windows PC (TESTING.md)
-- [ ] Web: send to the conversion server with explicit opt-in consent
-- [x] Clear note that tables may come through as plain text (desktop; the web app shows the
-      option greyed out, desktop-only for now)
+- [x] Web: send to the conversion server with explicit opt-in consent (2026-12-07, Next up
+      #31; works once the server is switched on)
+- [x] Clear note that tables may come through as plain text (desktop and web)
 
 ### Office → PDF (Word, Excel, PowerPoint)
 
 - [x] Desktop: use the installed Microsoft Office (COM automation) (2026-12-06, Next up #28);
       the hand checks on a Windows PC with Office (TESTING.md) are still open
 - [ ] Desktop fallback when Office isn't installed: conversion server
-- [ ] Web: conversion server (Gotenberg) with explicit opt-in consent
+- [x] Web: conversion server (LibreOffice) with explicit opt-in consent (2026-12-07, Next up
+      #31; works once the server is switched on)
 
 ### Conversion server
 
-- [ ] Oracle Cloud ARM VM provisioned
-- [ ] Docker Compose stack: Gotenberg + small native MuPDF DOCX service
-- [ ] Cloudflare Tunnel in front of the server
-- [ ] Cloudflare Access in front of the tunnel. The Access service token never ships in the
-      browser or desktop app: both call a small PDFoctopus Worker (on Cloudflare Workers),
-      which holds the token and forwards the request to the tunnel
-- [ ] Disable Gotenberg routes the app doesn't use (e.g. Chromium URL fetching)
-- [ ] Files deleted immediately after conversion; no request logging of file contents
-- [ ] Size limits, timeouts and rate limiting
-- [ ] Rebuild-from-scratch instructions (server is stateless)
-- [ ] Health check / uptime monitoring
+Moved from an Oracle VM with Gotenberg behind Cloudflare Tunnel and Access to Cloudflare
+Containers behind a Worker (2026-12-07, Next up #31).
+
+- [x] Conversion servers on Cloudflare Containers (LibreOffice + native MuPDF), reachable only
+      through the PDFoctopus Worker, with no internet access; nothing secret ships in the apps
+- [ ] Switched on: Workers Paid plan, deployed, `CONVERSIONS_ENABLED` set (needs the owner)
+- [x] Kill switch (`CONVERSIONS_ENABLED`)
+- [x] Files deleted immediately after conversion; no request logging of file contents
+- [x] Size limits, timeouts and rate limiting (25 MB, 60 s, 3 a minute and 20 a day per
+      address, 300 a day for everyone)
+- [x] Rebuild-from-scratch instructions (stateless: a deploy; services/convert/README.md)
+- [ ] Health check / uptime monitoring (`/health` is there; nothing watches it yet)
 
 ### Exit criteria
 

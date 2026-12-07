@@ -2,20 +2,62 @@
 //
 // Cloudflare Workers config. Serves the built web app (apps/web/dist) as static assets at
 // https://pdfoctopus.app (and www), with pdfoctopus.josanderson25.workers.dev still working.
-// A Worker script ("main") can be added later for server-side features.
+// Only `/api/*` runs the Worker script (services/convert/worker): the conversion API, in
+// front of the conversion servers (Cloudflare Containers, services/convert/server). Every
+// other path is a static file, served without running any code, as before.
+//
+// Conversions stay off until the variable CONVERSIONS_ENABLED is set to "true" in the
+// dashboard (Settings → Variables and Secrets); removing it, or setting anything else, is the
+// kill switch. See services/convert/README.md.
 //
 // Deployed automatically by Cloudflare Workers Builds on every push to main
-// (build command: bun run build, deploy command: npx wrangler deploy).
+// (build command: bun run build, deploy command: npx wrangler deploy). Deploying builds the
+// container image too, which needs Docker on the machine that deploys.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "pdfoctopus",
+  "main": "services/convert/worker/src/index.ts",
   "compatibility_date": "2026-11-01",
+  // `request.signal` fires when the browser goes away (Cancel), so the Worker stops waiting
+  // for the conversion server and aborts its request (services/convert/worker/src/handler.ts).
+  "compatibility_flags": ["enable_request_signal"],
+  // Keep variables set in the dashboard (CONVERSIONS_ENABLED) when deploying. Without this,
+  // every deploy would delete them and switch conversions off.
+  "keep_vars": true,
   "assets": {
     "directory": "./apps/web/dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
   },
+  // Three conversion servers, each converting one file at a time, stopped after two
+  // minutes without a request. No internet access from inside (`enableInternet = false` in
+  // index.ts). LibreOffice needs more than the 1 GiB of "basic".
+  "containers": [
+    {
+      "class_name": "ConvertContainer",
+      "image": "./services/convert/server/Dockerfile",
+      "image_build_context": ".",
+      "instance_type": "standard-1",
+      "max_instances": 3
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "CONVERTER", "class_name": "ConvertContainer" },
+      { "name": "LIMITS", "class_name": "ConvertLimits" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ConvertContainer", "ConvertLimits"] }],
+  // 3 conversions a minute per address (counted per Cloudflare location, so approximate).
+  // The namespace id is any number unique in the account.
+  "ratelimits": [
+    { "name": "CONVERT_RATE", "namespace_id": "1001", "simple": { "limit": 3, "period": 60 } }
+  ],
+  "observability": { "enabled": true },
   // Branch previews (Workers Builds runs `npx wrangler preview` on non-main branches).
-  // Empty: previews use the same settings as production.
+  // Empty: previews use the same settings as production, and conversions stay off unless
+  // CONVERSIONS_ENABLED is set for previews too.
   "previews": {},
   // Custom domains: Cloudflare creates the DNS records and certificates on deploy.
   // Setting routes turns workers.dev off by default, so keep it on explicitly.

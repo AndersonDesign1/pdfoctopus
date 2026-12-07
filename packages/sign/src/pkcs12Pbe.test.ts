@@ -16,7 +16,12 @@ const hex = (s: string) =>
 const toHex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 const SHA1_3DES = "1.2.840.113549.1.12.1.3";
 
-describe("PKCS #12 key derivation", () => {
+// Thousands of SHA-1 rounds in plain JavaScript per test: about half a second alone, but
+// several times that when CI runs every package's tests at once on a few cores. The 5-second
+// default made them fail on a busy runner, so these get more time; nothing is skipped.
+const KDF_TIMEOUT = 30_000;
+
+describe("PKCS #12 key derivation", { timeout: KDF_TIMEOUT }, () => {
   test("Go: a 24-byte key (more than one hash long)", async () => {
     const key = await pkcs12Kdf(
       "SHA-1",
@@ -73,7 +78,7 @@ describe("PKCS #12 key derivation", () => {
   });
 });
 
-describe("old password-based encryption", () => {
+describe("old password-based encryption", { timeout: KDF_TIMEOUT }, () => {
   const params = { salt: hex("f1f2f3f4f5f6f7f8"), iterations: 4096 };
   const password = bmpPassword("sesame");
 
@@ -112,7 +117,7 @@ describe("old password-based encryption", () => {
   });
 });
 
-describe("integrity check (MAC)", () => {
+describe("integrity check (MAC)", { timeout: KDF_TIMEOUT }, () => {
   test("an HMAC-SHA1 keyed with the derivation is accepted, and a wrong one refused", async () => {
     const salt = hex("0102030405060708");
     const content = new TextEncoder().encode("the authenticated safe");

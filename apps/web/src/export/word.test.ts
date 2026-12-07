@@ -16,6 +16,7 @@ import {
   WordExportError,
   wordError,
   wordFileName,
+  wordOnServer,
 } from "./word";
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -33,7 +34,7 @@ beforeEach(() => {
 });
 
 /** The export dialog's markup, in the desktop app or a browser. */
-function dialog(wordAvailable: boolean, progress?: ExportProgress): string {
+function dialog(wordAvailable: boolean, progress?: ExportProgress, wordOnServer = false): string {
   return renderToStaticMarkup(
     createElement(ExportDialog, {
       fileName: "Report.pdf",
@@ -41,6 +42,7 @@ function dialog(wordAvailable: boolean, progress?: ExportProgress): string {
       current: 0,
       selected: [],
       wordAvailable,
+      wordOnServer,
       progress,
       onExport() {},
       onExportWord() {},
@@ -68,7 +70,15 @@ describe("the Word option in the export dialog", () => {
     expect(html).not.toContain(WORD_BROWSER_NOTE.replaceAll("'", "&#x27;"));
   });
 
-  test("in a browser: shown, disabled, with why", () => {
+  test("in a browser: offered, saying it's made on the server after asking", () => {
+    const html = dialog(true, undefined, true);
+    expect(wordRadio(html)).not.toMatch(/disabled/);
+    expect(html).toContain(WORD_NOTE.replaceAll("'", "&#x27;"));
+    expect(html).toContain(WORD_BROWSER_NOTE.replaceAll("'", "&#x27;"));
+    expect(WORD_BROWSER_NOTE).toMatch(/asked before the pages are sent/);
+  });
+
+  test("where it can't be made: shown, disabled, with why", () => {
     const html = dialog(false);
     expect(html).toContain(WORD_LABEL);
     expect(wordRadio(html)).toMatch(/disabled=""/);
@@ -88,10 +98,12 @@ describe("the Word option in the export dialog", () => {
     expect(stopButton(saving)).toMatch(/disabled=""/);
   });
 
-  test("only the desktop app can make Word documents", () => {
-    expect(canExportWord()).toBe(false);
+  test("the desktop app makes Word documents itself; a browser uses the server", () => {
+    expect(canExportWord()).toBe(true);
+    expect(wordOnServer()).toBe(true);
     isTauri.mockReturnValue(true);
     expect(canExportWord()).toBe(true);
+    expect(wordOnServer()).toBe(false);
   });
 });
 
@@ -107,14 +119,26 @@ describe("names", () => {
 describe("converting", () => {
   const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46]);
 
-  test("in a browser nothing is sent anywhere", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
-    await expect(convertToWord(pdf, "docx")).rejects.toMatchObject({
-      code: "not-supported",
-      message: WORD_BROWSER_NOTE,
-    });
+  test("in a browser the PDF goes to the conversion server, never to the desktop side", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(new Uint8Array([0x50, 0x4b, 3, 4])));
+    const docx = await convertToWord(pdf, "odt");
+    expect(Array.from(docx)).toEqual([0x50, 0x4b, 3, 4]);
     expect(invoke).not.toHaveBeenCalled();
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe("/api/convert/pdf-to-word?format=odt");
+    fetchSpy.mockRestore();
+  });
+
+  test("in a browser the server's refusal is the error", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(Response.json({ reason: "failed", detail: "password" }, { status: 422 }));
+    await expect(convertToWord(pdf, "docx")).rejects.toMatchObject({
+      code: "failed",
+      message: expect.stringMatching(/password/),
+    });
     fetchSpy.mockRestore();
   });
 
@@ -186,8 +210,13 @@ describe("converting", () => {
     );
     expect(codes).toContain("cancelled");
     expect(codes).toContain("busy");
-    // The format names the web app sends are the ones the desktop app reads.
-    expect(rust).toContain('"docx" => Some(Self::Docx)');
-    expect(rust).toContain('"odt" => Some(Self::Odt)');
+    // The format names the web app sends are the ones the desktop app and the conversion
+    // server read (crates/convert, shared by both).
+    const shared = readFileSync(
+      new URL("../../../../crates/convert/src/word/mod.rs", import.meta.url),
+      "utf8",
+    );
+    expect(shared).toContain('"docx" => Some(Self::Docx)');
+    expect(shared).toContain('"odt" => Some(Self::Odt)');
   });
 });

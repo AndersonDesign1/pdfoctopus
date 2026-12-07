@@ -5,10 +5,13 @@
  * installed on the PC converts them (apps/desktop/src-tauri/src/office): the file's bytes go
  * to the app's own native side, Office makes the PDF from a copy in a temporary folder, and the
  * PDF comes back to be opened as a new, unsaved document. Nothing goes over the network. In
- * the browser these files only get a message: nothing is uploaded.
+ * the browser, only once the user agrees in the consent dialog, the file is sent to
+ * PDFoctopus's conversion server (services/convert, LibreOffice); its name is never sent.
  */
 
+import { LIMITS } from "@pdfoctopus/convert-api";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { convertOnServer, ServerConvertError } from "../convertServer/client";
 
 export type OfficeApp = "word" | "excel" | "powerpoint";
 
@@ -85,6 +88,14 @@ export const NO_OFFICE: OfficeAvailability = {
   powerpoint: false,
 };
 
+/** What the browser can open: every Office type, converted on the server after consent. */
+export const SERVER_OFFICE: OfficeAvailability = {
+  supported: true,
+  word: true,
+  excel: true,
+  powerpoint: true,
+};
+
 /** Asks the desktop app which Office apps are installed. Never starts any of them. */
 export async function officeAvailability(): Promise<OfficeAvailability> {
   if (!isTauri()) return NO_OFFICE;
@@ -124,25 +135,29 @@ export type OpenRoute =
   | { kind: "convert"; app: OfficeApp }
   | { kind: "refuse"; message: string };
 
-/** `desktop`: running in the desktop app, where the native side converts or explains. */
-export function routeFile(fileName: string, type: string, desktop: boolean): OpenRoute {
+/**
+ * The desktop app's native side converts (or explains why not); in the browser the
+ * conversion server does, once the user agrees (App.tsx asks first).
+ */
+export function routeFile(fileName: string, type: string): OpenRoute {
   if (isPdfName(fileName, type)) return { kind: "pdf" };
   const app = officeAppFor(fileName);
   if (!app) return { kind: "refuse", message: `${fileName} isn't a PDF.` };
-  if (desktop) return { kind: "convert", app };
-  return { kind: "refuse", message: browserOfficeMessage(fileName, app) };
+  return { kind: "convert", app };
 }
 
-export function browserOfficeMessage(fileName: string, app: OfficeApp): string {
-  return (
-    `${fileName} is a ${KINDS[app]}. Converting Word, Excel and PowerPoint files to PDF is ` +
-    "coming to the web app. For now it needs the PDFoctopus desktop app for Windows, which " +
-    "uses the Microsoft Office installed on your PC. Nothing was uploaded."
-  );
+/** What the file is, for the consent dialog: "Deck.pptx (a PowerPoint presentation)". */
+export function describeOfficeFile(fileName: string, app: OfficeApp): string {
+  return `${fileName} (a ${KINDS[app]})`;
 }
 
-export function convertingMessage(fileName: string, app: OfficeApp): string {
-  return `Converting ${fileName} to PDF with ${OFFICE_APP_NAMES[app]}…`;
+/** Who converts: Microsoft Office on this PC, or (`server`) PDFoctopus's conversion server. */
+export function converterName(app: OfficeApp, server: boolean): string {
+  return server ? "PDFoctopus's conversion server" : OFFICE_APP_NAMES[app];
+}
+
+export function convertingMessage(fileName: string, app: OfficeApp, server = false): string {
+  return `Converting ${fileName} to PDF with ${converterName(app, server)}…`;
 }
 
 /** Codes the desktop app's errors carry (OfficeError::code in office/mod.rs). */
@@ -187,12 +202,35 @@ export function conversionError(err: unknown): OfficeConversionError {
 
 const cancelled = () => new OfficeConversionError("cancelled", "The conversion was cancelled.");
 
-/** Converts an Office file to PDF with the desktop app. Throws an OfficeConversionError. */
-export async function convertOfficeFile(file: File, signal?: AbortSignal): Promise<Uint8Array> {
-  if (!isTauri()) {
-    const app = officeAppFor(file.name) ?? "word";
-    throw new OfficeConversionError("not-supported", browserOfficeMessage(file.name, app));
+/** Sends an Office file to the conversion server (the browser, after consent). */
+async function convertOnTheServer(file: File, signal?: AbortSignal): Promise<Uint8Array> {
+  const type = extensionOf(file.name);
+  if (!officeAppFor(file.name)) {
+    throw new OfficeConversionError("unknown-type", `${file.name} isn't an Office file.`);
   }
+  // Refused before the file is read into memory, let alone sent.
+  if (file.size > LIMITS.maxFileBytes) {
+    throw new OfficeConversionError(
+      "too_large",
+      `The conversion server takes files up to ${LIMITS.maxFileBytes / (1024 * 1024)} MB. Nothing was sent.`,
+    );
+  }
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    return (await convertOnServer({ kind: "office", type }, bytes, signal)).bytes;
+  } catch (err) {
+    if (err instanceof ServerConvertError) throw new OfficeConversionError(err.code, err.message);
+    throw conversionError(err);
+  }
+}
+
+/**
+ * Converts an Office file to PDF: with the desktop app, or in the browser with the conversion
+ * server (call it there only once the user has agreed). Throws an OfficeConversionError.
+ */
+export async function convertOfficeFile(file: File, signal?: AbortSignal): Promise<Uint8Array> {
+  if (signal?.aborted) throw cancelled();
+  if (!isTauri()) return convertOnTheServer(file, signal);
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     // Cancelled while the file was being read: Office is never started.
@@ -242,6 +280,10 @@ export function startOfficeConversion(file: File): OfficeConversion {
     cancel() {
       if (abort.signal.aborted) return;
       abort.abort();
+      // In the browser, aborting stops the upload, or the wait for the answer. A conversion
+      // the server has already started is ended by the Worker when the request goes away, and
+      // still counts (PRIVACY.md); its file is never shown.
+      if (!isTauri()) return;
       // The file may still be on its way to the native side, which registers the conversion
       // only once it has it: keep asking until it's cancelled there, or over.
       const send = async () => {

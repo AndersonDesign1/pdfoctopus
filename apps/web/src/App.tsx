@@ -55,6 +55,7 @@ import {
   WIDTHS,
 } from "./annotate/tools";
 import { CompressDialog, type CompressOutcome, formatSize } from "./compress/CompressDialog";
+import { ConsentDialog, type ConsentRequest } from "./convertServer/ConsentDialog";
 import { CreateDialog } from "./create/CreateDialog";
 import {
   savedUpdateChecks,
@@ -74,6 +75,7 @@ import {
   WordExportError,
   type WordFormat,
   wordFileName,
+  wordOnServer,
 } from "./export/word";
 import { FieldDrawLayer, FieldEditLayer } from "./form/BuildLayers";
 import { FIELD_KIND_NAMES, FieldDialog, type FieldProperties } from "./form/FieldDialog";
@@ -84,10 +86,11 @@ import {
   acceptList,
   canConvertOffice,
   conversionError,
+  converterName,
   convertingMessage,
+  describeOfficeFile,
   dropHint,
   NO_OFFICE,
-  OFFICE_APP_NAMES,
   type OfficeApp,
   type OfficeAvailability,
   type OfficeConversion,
@@ -95,6 +98,7 @@ import {
   officeAvailability,
   pdfNameFor,
   routeFile,
+  SERVER_OFFICE,
   startOfficeConversion,
 } from "./office/convert";
 import { engineLoadMessage, isOffline, loadSigning } from "./offline";
@@ -469,8 +473,39 @@ export function App() {
       current = false;
     };
   }, []);
-  /** The Office file being converted, while Office works on it. */
-  const [converting, setConverting] = useState<{ fileName: string; app: OfficeApp }>();
+  // The browser converts every Office type on the conversion server, after asking.
+  const openable = isTauri() ? officeApps : SERVER_OFFICE;
+  /** The Office file being converted, while Office (or the conversion server) works on it. */
+  const [converting, setConverting] = useState<{
+    fileName: string;
+    app: OfficeApp;
+    server: boolean;
+  }>();
+  /** Web app: asking whether a file may be sent to the conversion server. */
+  const [consent, setConsent] = useState<{
+    request: ConsentRequest;
+    resolve(yes: boolean): void;
+  }>();
+  /**
+   * Whether the consent dialog is open. A ref as well as the state, so a callback holding an
+   * older render (a drop, the desktop startup file) sees it too: nothing new is opened while
+   * the user is being asked about a file.
+   */
+  const consentOpen = useRef(false);
+  /** Asks, in the consent dialog, whether the file may be sent. Nothing is sent on "no". */
+  function askConsent(request: ConsentRequest): Promise<boolean> {
+    consentOpen.current = true;
+    return new Promise((resolve) =>
+      setConsent({
+        request,
+        resolve(yes) {
+          consentOpen.current = false;
+          setConsent(undefined);
+          resolve(yes);
+        },
+      }),
+    );
+  }
   const officeConversion = useRef<OfficeConversion | null>(null);
   const [theme, setTheme] = useTheme();
 
@@ -623,9 +658,9 @@ export function App() {
   ) {
     // A ref, not the `busy` state: callbacks holding an older render's openFile (the
     // desktop startup file, a drop) would otherwise see a stale `busy` and run in parallel
-    // with another open or a save.
-    if (workingRef.current) return;
-    const route = routeFile(file.name, file.type, isTauri());
+    // with another open or a save. Nor while the consent dialog asks about another file.
+    if (workingRef.current || consentOpen.current) return;
+    const route = routeFile(file.name, file.type);
     if (route.kind === "refuse") {
       setStatus(route.message);
       return;
@@ -697,9 +732,9 @@ export function App() {
   }
 
   /**
-   * Desktop app: convert a Word, Excel or PowerPoint file with Microsoft Office, then open the
-   * PDF as a new, unsaved document (so the first Save asks where to put it, and the original
-   * is never written to).
+   * Convert a Word, Excel or PowerPoint file with Microsoft Office (desktop app) or, once the
+   * user agrees, PDFoctopus's conversion server (web app), then open the PDF as a new, unsaved
+   * document (so the first Save asks where to put it, and the original is never written to).
    */
   async function convertAndOpen(file: File, app: OfficeApp, confirmed: boolean) {
     if (workingRef.current) return;
@@ -714,10 +749,19 @@ export function App() {
     ) {
       return;
     }
+    const server = !isTauri();
+    if (
+      server &&
+      !(await askConsent({ what: describeOfficeFile(file.name, app), result: "a PDF" }))
+    ) {
+      setStatus("Not converted. Nothing was sent.");
+      return;
+    }
+    if (workingRef.current) return;
     workingRef.current = true;
     setBusy(true);
-    setConverting({ fileName: file.name, app });
-    setStatus(convertingMessage(file.name, app));
+    setConverting({ fileName: file.name, app, server });
+    setStatus(convertingMessage(file.name, app, server));
     let pdf: Uint8Array;
     try {
       const conversion = startOfficeConversion(file);
@@ -740,7 +784,7 @@ export function App() {
     await openFile(converted, {
       fresh: true,
       confirmed: true,
-      convertedFrom: `Converted ${file.name} with ${OFFICE_APP_NAMES[app]}`,
+      convertedFrom: `Converted ${file.name} with ${converterName(app, server)}`,
     });
   }
 
@@ -1670,9 +1714,9 @@ export function App() {
   }
 
   /**
-   * The chosen pages as a Word (.docx) or OpenDocument (.odt) file, made by the desktop app
-   * (export/word.ts): the pages are copied into a new PDF as they are now, and that copy is
-   * converted on this computer.
+   * The chosen pages as a Word (.docx) or OpenDocument (.odt) file (export/word.ts): the pages
+   * are copied into a new PDF as they are now, and that copy is converted on this computer by
+   * the desktop app, or, in the browser, sent to the conversion server once the user agrees.
    */
   function exportWord(format: WordFormat, pages: number[]) {
     if (!doc) return;
@@ -1682,7 +1726,33 @@ export function App() {
       setExportDialog({});
       setStatus("Export stopped. Nothing was saved.");
     };
-    void runTask("export to Word", async (pdf) => {
+    void (async () => {
+      // Web app: nothing is sent unless the user agrees, for these pages.
+      if (wordOnServer()) {
+        const what =
+          pages.length === doc.info.pageCount
+            ? fileName
+            : `${countPages(pages.length)} of ${fileName}`;
+        const agreed = await askConsent({
+          what: `${what} (copied into a new PDF, as shown now)`,
+          result: format === "docx" ? "a Word document" : "an OpenDocument file",
+        });
+        if (!agreed) {
+          setStatus("Not exported. Nothing was sent.");
+          return;
+        }
+      }
+      await exportWordNow(format, pages, fileName, stopped);
+    })();
+  }
+
+  function exportWordNow(
+    format: WordFormat,
+    pages: number[],
+    fileName: string,
+    stopped: () => void,
+  ) {
+    return runTask("export to Word", async (pdf) => {
       // Asked first, while the click still counts.
       const destination = await chooseDestination(
         wordFileName(fileName, format),
@@ -2155,7 +2225,8 @@ export function App() {
         moveDialog ||
         fieldDialog ||
         textHelp ||
-        textConfirm
+        textConfirm ||
+        consent
       ) {
         return;
       }
@@ -2274,7 +2345,14 @@ export function App() {
   /** Places a dropped picture, while a document is open and nothing else is in progress. */
   const dropPictureRef = useRef<((file: File) => void) | null>(null);
   dropPictureRef.current =
-    doc && !locked && !pageDialog && !signDialog && !stampDialog && !redactDialog && !passwordPrompt
+    doc &&
+    !locked &&
+    !pageDialog &&
+    !signDialog &&
+    !stampDialog &&
+    !redactDialog &&
+    !passwordPrompt &&
+    !consent
       ? (file) => void placePicture(file)
       : null;
   useEffect(() => {
@@ -2345,7 +2423,7 @@ export function App() {
         ref={fileInput}
         className="visually-hidden"
         type="file"
-        accept={acceptList(officeApps)}
+        accept={acceptList(openable)}
         disabled={busy}
         onChange={(e) => {
           const file = e.target.files?.[0];
@@ -3285,20 +3363,27 @@ export function App() {
             >
               Make a new PDF
             </button>
-            {canConvertOffice(officeApps) && (
+            {isTauri() && canConvertOffice(officeApps) && (
               <p className="status">
                 Word, Excel and PowerPoint files are converted to PDF with the Microsoft Office on
                 this PC.
               </p>
             )}
-            <p className="status">Your files stay on your device.</p>
+            {isTauri() ? (
+              <p className="status">Your files stay on your device.</p>
+            ) : (
+              <p className="status">
+                Your files stay on your device. Word, Excel and PowerPoint files, and PDF to Word,
+                need PDFoctopus's conversion server: you're asked before any file is sent.
+              </p>
+            )}
           </div>
         )}
       </main>
 
       {dragging && (
         <div className="drop-overlay" aria-hidden="true">
-          {dropHint(officeApps, !!dropPictureRef.current)}
+          {dropHint(openable, !!dropPictureRef.current)}
         </div>
       )}
 
@@ -3306,7 +3391,16 @@ export function App() {
         <ConvertingDialog
           fileName={converting.fileName}
           app={converting.app}
+          server={converting.server}
           onCancel={() => officeConversion.current?.cancel()}
+        />
+      )}
+
+      {consent && (
+        <ConsentDialog
+          request={consent.request}
+          onAccept={() => consent.resolve(true)}
+          onCancel={() => consent.resolve(false)}
         />
       )}
 
@@ -3357,6 +3451,7 @@ export function App() {
           progress={exportDialog.progress}
           error={exportDialog.error}
           wordAvailable={canExportWord()}
+          wordOnServer={wordOnServer()}
           onExport={exportNow}
           onExportWord={exportWord}
           onStop={() => {

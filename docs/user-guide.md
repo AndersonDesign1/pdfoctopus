@@ -3,7 +3,9 @@
 # PDFoctopus user guide
 
 PDFoctopus is a free PDF tool that runs in your web browser or as a Windows app. Everything
-happens on your own device: your files are not uploaded (see [Privacy](./PRIVACY.md)).
+happens on your own device: your files are not uploaded (see [Privacy](./PRIVACY.md)). The one
+exception is in the web app, and only if you agree each time: converting a Word, Excel or
+PowerPoint file to PDF, or a PDF to Word, sends that file to PDFoctopus's conversion server.
 
 PDFoctopus is still in development and hasn't had its first release yet, so some things may
 change. Buttons are named below as they appear in the app.
@@ -169,7 +171,8 @@ that help.
   applied when you save, which rebuilds the whole file.
 - **Compress** saves a smaller copy: **High quality**, **Balanced** or **Smallest**.
 - **Export** saves pages as **PNG** or **JPEG** pictures, **SVG** drawings, **plain text** or a
-  **web page (HTML)**, and in the desktop app as a **Word document (beta)** (see
+  **web page (HTML)**, and as a **Word document (beta)**: made on your computer in the desktop
+  app, and in the web app on PDFoctopus's conversion server, only if you agree (see
   [PDF to Word](#pdf-to-word-beta)).
 - **Make a new PDF** (on the start screen): from **Blank pages**, **Pictures**, or **Text**
   (plain text, Markdown or HTML).
@@ -194,9 +197,10 @@ engine built into the app, and works offline: nothing is uploaded.
   text recognition yet).
 - **Stop** ends it; long documents can take a minute, and after 5 minutes it's stopped. The
   limits are 512 MB for the PDF and for the document made.
-- **In the browser** the option is shown greyed out: the engine the web app uses can't make
-  Word files, and doing it on a server would mean uploading your file, which the web app
-  doesn't do.
+- **In the browser** the engine can't make Word files, so the chosen pages are made on
+  PDFoctopus's conversion server, but only if you agree: a dialog says what would be sent, and
+  nothing is sent unless you press **Send and convert**. There the limits are 25 MB and one
+  minute (see [the privacy statement](PRIVACY.md#conversion-server-web-app)).
 
 ## Converting Word, Excel and PowerPoint files
 
@@ -256,8 +260,10 @@ with the Microsoft Office installed on your PC. It works offline: nothing is upl
 - **What it looks like:** the PDF is what Office's own "Save as PDF" makes: Word headings
   become bookmarks, and Excel converts every sheet, using each sheet's print area and page
   setup.
-- **In the browser** this isn't available yet: an Office file gets a message, and nothing is
-  uploaded.
+- **In the browser** the file is converted on PDFoctopus's conversion server (with
+  LibreOffice, so the layout can differ a little from Office's), but only if you agree: a
+  dialog says what would be sent, and nothing is sent unless you press **Send and convert**.
+  The PDF opens as a new, unsaved document.
 
 ## Keyboard shortcuts
 
@@ -320,12 +326,16 @@ Shortcuts don't work while a dialog is open; dialogs close with Escape.
 ## FAQ
 
 **Are my files uploaded anywhere?**
-No. PDFs are opened, changed and saved on your device, in the web app and the desktop app.
-See [Privacy](./PRIVACY.md) for the few things that do use the network, and when.
+Not unless you agree to it. PDFs are opened, changed and saved on your device, in the web app
+and the desktop app. The only time a file is sent anywhere is in the web app, when you convert
+a Word, Excel or PowerPoint file to PDF or export a PDF to Word: a dialog first says what would
+be sent to PDFoctopus's conversion server, and nothing is sent unless you press **Send and
+convert**. See [Privacy](./PRIVACY.md) for the few things that use the network, and when.
 
 **Does PDFoctopus collect usage data?**
-The apps don't: there is no tracking or telemetry, and your PDFs are never uploaded (an opt-in
-trusted timestamp sends only a one-way fingerprint of the signature). The website's host,
+The apps don't: there is no tracking or telemetry, and your files are never uploaded except
+for a conversion you agree to in the web app; the file you send is deleted from the server as
+soon as the answer is ready (an opt-in trusted timestamp sends only a one-way fingerprint of the signature). The website's host,
 Cloudflare, counts visits without cookies and keeps request logs for up to 7 days
 ([Privacy](./PRIVACY.md#hosting)). If anything changes, it will be announced in the
 [changelog](../CHANGELOG.md) first.
@@ -353,9 +363,12 @@ help next to **Edit text**.
 Word, Excel and PowerPoint to PDF: yes, in the desktop app on Windows when Microsoft Office is
 installed. It uses your own Office, offline, and nothing is uploaded (see
 [Converting Word, Excel and PowerPoint files](#converting-word-excel-and-powerpoint-files)).
-In the web app, and on PCs without Office, not yet: that will need a conversion server, and
-the app will ask before sending any file to it. PDF to Word: in the desktop app, as a beta
-(see [PDF to Word](#pdf-to-word-beta)); not in the web app yet.
+In the web app: on PDFoctopus's conversion server, only if you agree. Opening a Word, Excel or
+PowerPoint file, or choosing **Export → Word document (beta)**, first shows a dialog saying what
+would be sent and what happens to it; nothing is sent unless you press **Send and convert**
+(see the [privacy statement](PRIVACY.md#conversion-server-web-app)). Up to 20 conversions a
+day, files up to 25 MB. On PCs without Office, the desktop app can't convert Office files yet.
+PDF to Word in the desktop app is made on your computer (see [PDF to Word](#pdf-to-word-beta)).
 
 **Converting says the file is damaged, or protected with a password.**
 Office couldn't open it. Try opening it in Word, Excel or PowerPoint yourself: if it opens
