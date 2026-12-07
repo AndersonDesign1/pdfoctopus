@@ -7,9 +7,16 @@ import type { IconName } from "./icons";
 /** The web app. It used to be at the root; the landing page is there now. */
 export const APP = "/app/";
 export const REPO = "https://github.com/AndersonDesign1/pdfoctopus";
-export const GUIDE = `${REPO}/blob/main/docs/user-guide.md`;
-export const PRIVACY = `${REPO}/blob/main/docs/PRIVACY.md`;
-export const CHANGELOG = `${REPO}/blob/main/CHANGELOG.md`;
+export const RELEASES = `${REPO}/releases`;
+export const ISSUES = `${REPO}/issues`;
+
+/** The site's own pages, in the order the menu shows them. */
+export const pages = [
+  { href: "/#try", label: "Use cases" },
+  { href: "/guide/", label: "Guide" },
+  { href: "/download/", label: "Download" },
+  { href: "/changelog/", label: "Changelog" },
+] as const;
 
 export interface UseCase {
   icon: IconName;

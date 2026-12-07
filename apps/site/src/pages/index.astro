@@ -1,9 +1,11 @@
 ---
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import Footer from "../components/Footer.astro";
 import Icon from "../components/Icon.astro";
+import Nav from "../components/Nav.astro";
 import Octo from "../components/Octo.astro";
 import Steps from "../components/Steps.astro";
-import { APP, CHANGELOG, cases, faq, GUIDE, PRIVACY, REPO } from "../data";
+import { APP, cases, faq, REPO } from "../data";
 import Base from "../layouts/Base.astro";
 ---
 
@@ -11,11 +13,7 @@ import Base from "../layouts/Base.astro";
   title="PDFoctopus: free PDF tools on your own device"
   description="Edit, sign, fill in and merge PDFs right in your browser. Free, open source, and your files never leave your device."
 >
-<nav class="nav pad"><div class="wrap nv">
-  <a class="logo" href="#top"><Octo size={26} />PDFoctopus</a>
-  <div class="links"><a href="#try">Use cases</a><a href={PRIVACY} target="_blank" rel="noopener">Privacy</a><a href={GUIDE} target="_blank" rel="noopener">Guide</a><a href={CHANGELOG} target="_blank" rel="noopener">Changelog</a></div>
-  <div class="end"><a class="gh" href={REPO} target="_blank" rel="noopener" aria-label="PDFoctopus on GitHub"><Icon name="github-logo" size={18} /><span>GitHub</span></a><a class="btn" href={APP}>Get started</a></div>
-</div></nav>
+<Nav />
 
 <section class="hero pad" id="top"><div class="wrap">
   <h1 class="in"><span>Every PDF tool you need,</span> <span><em>on your own device.</em></span></h1>
@@ -108,7 +106,7 @@ import Base from "../layouts/Base.astro";
 </div></section>
 
 <section class="sec pad" id="faq"><div class="wrap fq">
-  <div class="fl"><h2 class="h2">Questions</h2><p class="lede">Anything else is in the <a href={GUIDE} target="_blank" rel="noopener">user guide</a>.</p></div>
+  <div class="fl"><h2 class="h2">Questions</h2><p class="lede">Anything else is in the <a href="/guide/">user guide</a>.</p></div>
   <div class="acc" id="acc">
     {faq.map((f, i) => (
       <div class:list={["qa", { open: i === 0 }]}>
@@ -128,17 +126,9 @@ import Base from "../layouts/Base.astro";
     <a class="ghost" href={REPO} target="_blank" rel="noopener"><Icon name="github-logo" size={18} />View on GitHub</a></div>
 </div></div></section>
 
-<footer class="ft pad"><div class="wrap">
-  <div class="fc">
-    <div><a class="logo" href="#top"><Octo size={24} />PDFoctopus</a><p class="about">Free, open-source PDF tools that run on your device.</p></div>
-    <div><h4>Product</h4><ul><li><a href={APP}>Web app</a></li><li><a href={`${REPO}/releases`} target="_blank" rel="noopener">Windows app</a></li><li><a href={CHANGELOG} target="_blank" rel="noopener">Changelog</a></li></ul></div>
-    <div><h4>Help</h4><ul><li><a href={GUIDE} target="_blank" rel="noopener">User guide</a></li><li><a href={PRIVACY} target="_blank" rel="noopener">Privacy</a></li><li><a href={`${REPO}/issues`} target="_blank" rel="noopener">Report a bug</a></li></ul></div>
-    <div><h4>Contact</h4><ul><li><a href="mailto:hello@andersonjoseph.com">hello@andersonjoseph.com</a></li><li><a href={REPO} target="_blank" rel="noopener">Source (AGPL-3.0)</a></li></ul></div>
-  </div>
-  <div class="bigw" id="bigw" aria-hidden="true"><div class="lay"><em>PDF</em>octopus</div><span class="mas"><Octo size={96} alive /></span></div>
-</div></footer>
+<Footer />
 
 <script>
-  import "../scripts/site.ts";
+  import "../scripts/home.ts";
 </script>
 </Base>

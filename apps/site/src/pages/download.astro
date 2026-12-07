@@ -1,0 +1,70 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import Icon from "../components/Icon.astro";
+import { APP, RELEASES } from "../data";
+import type { IconName } from "../icons";
+import Page from "../layouts/Page.astro";
+
+interface Way {
+  icon: IconName;
+  name: string;
+  text: string;
+  link?: { href: string; label: string; external?: boolean };
+  main?: boolean;
+}
+
+const ways: Way[] = [
+  {
+    icon: "globe-simple",
+    name: "Web",
+    text: "Open it in any modern browser, with nothing to install. After the first visit it works offline too.",
+    link: { href: APP, label: "Open the app" },
+    main: true,
+  },
+  {
+    icon: "windows-logo",
+    name: "Windows",
+    text: "A signed installer comes with the first release. Until then, install the web app from your browser's address bar.",
+    link: { href: RELEASES, label: "Releases on GitHub", external: true },
+  },
+  {
+    icon: "apple-logo",
+    name: "iPhone and iPad",
+    text: "Open the app in Safari, tap Share, then Add to Home Screen. It opens like any other app.",
+  },
+  {
+    icon: "android-logo",
+    name: "Android",
+    text: "Open the app in Chrome, then choose Install app from the menu.",
+  },
+  {
+    icon: "linux-logo",
+    name: "Mac and Linux",
+    text: "Use the web app. In Chrome or Edge you can install it from the address bar.",
+  },
+];
+---
+
+<Page title="Get PDFoctopus" lede="Use it in your browser, or install it on your computer or phone. It's free everywhere.">
+  <ul class="ways">
+    {
+      ways.map((w) => (
+        <li class:list={["way", { main: w.main }]}>
+          <span class="wi"><Icon name={w.icon} size={22} /></span>
+          <h2>{w.name}</h2>
+          <p>{w.text}</p>
+          {w.link &&
+            (w.link.external ? (
+              <a class="wl" href={w.link.href} target="_blank" rel="noopener">
+                {w.link.label} <Icon name="arrow-up-right" size={14} />
+              </a>
+            ) : (
+              <a class="btn" href={w.link.href}>
+                {w.link.label} <Icon name="arrow-right" size={14} />
+              </a>
+            ))}
+        </li>
+      ))
+    }
+  </ul>
+</Page>

@@ -1,0 +1,29 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// A document page's body: its contents on the left on wide screens, the text on the right.
+import type { Doc } from "../lib/docs";
+
+interface Props {
+  doc: Doc;
+}
+const { doc } = Astro.props;
+const contents = doc.headings.length > 2;
+---
+
+<div class:list={["dg", { solo: !contents }]}>
+  {
+    contents && (
+      <nav class="toc" aria-label="On this page">
+        <p>On this page</p>
+        <ul>
+          {doc.headings.map((h) => (
+            <li>
+              <a href={`#${h.id}`}>{h.text}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    )
+  }
+  <article class="prose" set:html={doc.html} />
+</div>

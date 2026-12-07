@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// The landing page's behaviour. Everything is drawn at build time; this only moves it.
+// The home page's behaviour. Everything is drawn at build time; this only moves it.
 
-const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const fine = matchMedia("(pointer: fine)").matches;
-const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+import { byId, calm, once } from "./util";
 
 /** Swap an element's content: out in 110ms, in over 200ms; a second swap cancels the first. */
 const timers = new WeakMap<HTMLElement, number>();
@@ -83,103 +81,6 @@ function group(
   return select;
 }
 
-/**
- * The octopus's eyes: on their own they glance left, back, right and back; when the pointer
- * moves they follow it, then drift back to glancing. Only while it's on screen.
- */
-function watch(svg: SVGSVGElement): void {
-  const pupils = [...svg.querySelectorAll<SVGCircleElement>(".pu")];
-  if (!pupils.length || calm) return;
-  const base = pupils.map((c) => [
-    Number(c.getAttribute("cx")) - 0.5,
-    Number(c.getAttribute("cy")) - 0.4,
-  ]);
-  // x, y, and how long to hold there (ms)
-  const glances = [
-    [0, 0, 900],
-    [-1.25, 0, 1300],
-    [0, 0, 700],
-    [1.25, 0, 1300],
-    [0, 0, 1600],
-    [0.9, -0.7, 1000],
-    [0, 0, 1200],
-  ] as const;
-  let x = 0;
-  let y = 0;
-  let tx = 0;
-  let ty = 0;
-  let gi = 0;
-  let until = 0;
-  let pointerAt = -1e9;
-  let px = 0;
-  let py = 0;
-  let raf = 0;
-  let last = 0;
-  let seen = true;
-  const tick = (t: number) => {
-    raf = 0;
-    if (!seen) return;
-    const dt = Math.min(64, t - (last || t));
-    last = t;
-    if (t - pointerAt < 2200) {
-      const r = svg.getBoundingClientRect();
-      const dx = px - (r.left + r.width / 2);
-      const dy = py - (r.top + r.height * 0.47);
-      const d = Math.hypot(dx, dy) || 1;
-      const k = Math.min(1, d / 360) * 1.25;
-      tx = (dx / d) * k;
-      ty = (dy / d) * k;
-    } else {
-      if (t >= until) {
-        gi = (gi + 1) % glances.length;
-        until = t + (glances[gi]?.[2] ?? 1000);
-      }
-      tx = glances[gi]?.[0] ?? 0;
-      ty = glances[gi]?.[1] ?? 0;
-    }
-    const ease = 1 - 0.0009 ** ((dt / 1000) * 2.2);
-    x += (tx - x) * ease;
-    y += (ty - y) * ease;
-    pupils.forEach((c, i) => {
-      const [bx, by] = base[i] as number[];
-      c.setAttribute("cx", ((bx as number) + x).toFixed(2));
-      c.setAttribute("cy", ((by as number) + y).toFixed(2));
-    });
-    raf = requestAnimationFrame(tick);
-  };
-  if (fine) {
-    addEventListener(
-      "pointermove",
-      (e) => {
-        px = e.clientX;
-        py = e.clientY;
-        pointerAt = performance.now();
-      },
-      { passive: true },
-    );
-  }
-  new IntersectionObserver((entries) => {
-    seen = !!entries[0]?.isIntersecting;
-    if (seen && !raf) {
-      last = 0;
-      raf = requestAnimationFrame(tick);
-    }
-  }).observe(svg);
-}
-
-/** Add a class once an element scrolls into view. */
-function once(el: HTMLElement, threshold: number, then: () => void): void {
-  const io = new IntersectionObserver(
-    (entries) => {
-      if (!entries[0]?.isIntersecting) return;
-      io.disconnect();
-      then();
-    },
-    { threshold },
-  );
-  io.observe(el);
-}
-
 // The tour: tabs switch the window's screen and the steps card, on their own every 5s. It
 // pauses while you point at it or read it, or while it's off screen; off under reduced motion.
 {
@@ -225,9 +126,6 @@ function once(el: HTMLElement, threshold: number, then: () => void): void {
     }).observe(win);
   }
 }
-
-// Every octopus that's alive glances around and watches the pointer.
-for (const svg of document.querySelectorAll<SVGSVGElement>("svg[data-alive]")) watch(svg);
 
 // The platform pills: measure them so the sliding highlight fits each label.
 {
@@ -278,16 +176,9 @@ byId("acc").addEventListener("click", (e) => {
   b.setAttribute("aria-expanded", String(open));
 });
 
-// The closing card's words arrive once; the footer name settles back to lie down once.
+// The closing card's words arrive once.
 if (!calm) {
   const cta = byId("ctac");
   cta.classList.add("rv");
   once(cta, 0.3, () => cta.classList.add("seen"));
-  const name = byId("bigw");
-  name.classList.add("pre");
-  once(name, 0.4, () => {
-    name.getBoundingClientRect();
-    name.classList.add("up");
-    requestAnimationFrame(() => name.classList.remove("pre"));
-  });
 }

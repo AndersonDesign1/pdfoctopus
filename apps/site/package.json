@@ -14,6 +14,8 @@
     "@fontsource-variable/inter": "^5.3.1",
     "@fontsource-variable/outfit": "^5.3.1",
     "@fontsource/jetbrains-mono": "^5.3.1",
-    "astro": "^7.4.14"
+    "astro": "^7.4.14",
+    "marked": "^18.4.0",
+    "marked-gfm-heading-id": "^4.1.5"
   }
 }

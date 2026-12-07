@@ -1,0 +1,11 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import guide from "../../../../docs/user-guide.md?raw";
+import Doc from "../components/Doc.astro";
+import Page from "../layouts/Page.astro";
+import { render } from "../lib/docs";
+---
+
+<Page title="User guide" lede="How to do everything in PDFoctopus, from opening a file to signing it.">
+  <Doc doc={render(guide, "docs/user-guide.md")} />
+</Page>

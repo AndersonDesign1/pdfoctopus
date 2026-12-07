@@ -1,0 +1,27 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Every page but the home page: the bar, a short header, the content, the footer.
+import Footer from "../components/Footer.astro";
+import Nav from "../components/Nav.astro";
+import Base from "./Base.astro";
+
+interface Props {
+  title: string;
+  lede: string;
+}
+const { title, lede } = Astro.props;
+---
+
+<Base title={`${title} · PDFoctopus`} description={lede}>
+  <Nav />
+  <main class="pg pad">
+    <div class="wrap">
+      <header class="pgh">
+        <h1>{title}</h1>
+        <p>{lede}</p>
+      </header>
+      <slot />
+    </div>
+  </main>
+  <Footer />
+</Base>
