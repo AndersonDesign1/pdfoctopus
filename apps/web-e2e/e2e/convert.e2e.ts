@@ -63,7 +63,7 @@ test("an Office file is sent only after consent, without its name, and the PDF o
   const dialog = page.getByRole("dialog", { name: "Convert on PDFoctopus's server?" });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("Quarterly report.docx (a Word document)");
-  await expect(dialog).toContainText("18 left today");
+  await expect(dialog).toContainText(/18 of 20 left today, resets (tomorrow )?at /);
   const found = serious(await audit(page, "consent dialog"));
   expect(found, report(found)).toEqual([]);
 

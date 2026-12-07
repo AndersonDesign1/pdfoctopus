@@ -134,12 +134,51 @@ const serverDown = () =>
 const tooLargeMessage = () =>
   `The conversion server takes files up to ${LIMITS.maxFileBytes / (1024 * 1024)} MB. Nothing was sent.`;
 
-/** "at 00:00 UTC (01:00 your time)", or just the UTC time if the time can't be read. */
-function resetTime(resetsAt: string | undefined): string {
-  const date = resetsAt ? new Date(resetsAt) : null;
-  if (!date || Number.isNaN(date.getTime())) return "at midnight UTC";
-  const local = date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-  return `at midnight UTC (${local} your time)`;
+/** For tests: the locale and time zone to write times in (the browser's by default). */
+export interface TimeOptions {
+  locale?: string;
+  timeZone?: string;
+  now?: number;
+}
+
+/** The calendar date of `time` where the user is, as "2026-12-08". */
+function localDate(time: number, timeZone: string | undefined): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(time);
+}
+
+/**
+ * When the daily limits reset, in the user's own time: "at 1:00 AM", "tomorrow at 1:00 AM",
+ * or "on Tue, Dec 8 at 1:00 AM" (a day further away, or one before today, never happens but
+ * is said plainly). "at midnight UTC" if the time can't be read.
+ */
+export function resetPhrase(resetsAt: string | undefined, options: TimeOptions = {}): string {
+  const reset = resetsAt ? Date.parse(resetsAt) : Number.NaN;
+  if (Number.isNaN(reset)) return "at midnight UTC";
+  const { locale, timeZone, now = Date.now() } = options;
+  const time = new Intl.DateTimeFormat(locale, {
+    timeZone,
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(reset);
+  const day = localDate(reset, timeZone);
+  if (day === localDate(now, timeZone)) return `at ${time}`;
+  if (day === localDate(now + 24 * 60 * 60 * 1000, timeZone)) return `tomorrow at ${time}`;
+  const date = new Intl.DateTimeFormat(locale, {
+    timeZone,
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  }).format(reset);
+  return `on ${date} at ${time}`;
+}
+
+function seconds(n: number): string {
+  return n === 1 ? "1 second" : `${n} seconds`;
 }
 
 const FAILED: Record<FailedDetail, string> = {
@@ -152,18 +191,22 @@ const FAILED: Record<FailedDetail, string> = {
 };
 
 /** What the user is told for each reason (the API's own messages are for API users). */
-export function refusalMessage(reason: Reason, body: Partial<ErrorBody> = {}): string {
+export function refusalMessage(
+  reason: Reason,
+  body: Partial<ErrorBody> = {},
+  time: TimeOptions = {},
+): string {
   switch (reason) {
     case "too_large":
       return tooLargeMessage();
     case "rate_minute":
-      return `Up to ${LIMITS.perMinute} conversions a minute. Wait a minute, then try again.`;
+      return `Up to ${LIMITS.perMinute} conversions a minute. Try again in ${seconds(body.retryAfterSeconds ?? LIMITS.minuteRetrySeconds)}.`;
     case "daily_ip":
-      return `You've used today's ${LIMITS.dailyPerIp} conversions. More are available ${resetTime(body.resetsAt)}.`;
+      return `You've used today's ${LIMITS.dailyPerIp} conversions. They reset ${resetPhrase(body.resetsAt, time)}.`;
     case "daily_global":
-      return `PDFoctopus's conversions for today are used up. More are available ${resetTime(body.resetsAt)}.`;
+      return `PDFoctopus's conversions for today are used up. They reset ${resetPhrase(body.resetsAt, time)}.`;
     case "busy":
-      return "The conversion servers are busy. Try again in a few seconds.";
+      return `The conversion servers are busy. Try again in ${seconds(body.retryAfterSeconds ?? LIMITS.busyRetrySeconds)}.`;
     case "disabled":
       return "Conversions on PDFoctopus's server are switched off right now. Nothing was sent.";
     case "timeout":

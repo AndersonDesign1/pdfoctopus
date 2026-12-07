@@ -4,8 +4,8 @@ import { LIMITS, REASONS, type Status } from "@pdfoctopus/convert-api";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test, vi } from "vitest";
-import { ConsentDialog, type ConsentState } from "./ConsentDialog";
-import { convertOnServer, refusalMessage, ServerConvertError, status } from "./client";
+import { ConsentDialog, type ConsentState, statusLine } from "./ConsentDialog";
+import { convertOnServer, refusalMessage, resetPhrase, ServerConvertError, status } from "./client";
 
 const PDF = new TextEncoder().encode("%PDF-1.7 test");
 
@@ -102,8 +102,74 @@ describe("converting on the server", () => {
   test("every reason has its own message", () => {
     const messages = REASONS.map((reason) => refusalMessage(reason));
     expect(new Set(messages).size).toBe(REASONS.length);
-    expect(refusalMessage("daily_ip", { resetsAt: "2026-12-08T00:00:00Z" })).toMatch(
-      /today's 20 conversions.*midnight UTC/,
+    const berlin = {
+      locale: "en-US",
+      timeZone: "Europe/Berlin",
+      now: Date.parse("2026-12-07T15:00:00Z"),
+    };
+    expect(refusalMessage("daily_ip", { resetsAt: "2026-12-08T00:00:00Z" }, berlin)).toBe(
+      "You've used today's 20 conversions. They reset tomorrow at 1:00 AM.",
+    );
+    expect(refusalMessage("daily_global", { resetsAt: "2026-12-08T00:00:00Z" }, berlin)).toMatch(
+      /used up\. They reset tomorrow at 1:00 AM\.$/,
+    );
+    expect(refusalMessage("rate_minute", { retryAfterSeconds: 42 })).toMatch(/in 42 seconds\.$/);
+    expect(refusalMessage("rate_minute")).toMatch(/in 60 seconds\.$/);
+    expect(refusalMessage("busy", { retryAfterSeconds: 15 })).toMatch(/in 15 seconds\.$/);
+  });
+});
+
+describe("when the limits reset, in the user's own time", () => {
+  const RESET = "2026-12-08T00:00:00.000Z";
+  const en = (timeZone: string, now: string) => ({
+    locale: "en-US",
+    timeZone,
+    now: Date.parse(now),
+  });
+
+  test("ahead of UTC, the reset is tomorrow morning", () => {
+    expect(resetPhrase(RESET, en("Europe/Berlin", "2026-12-07T15:00:00Z"))).toBe(
+      "tomorrow at 1:00 AM",
+    );
+    expect(resetPhrase(RESET, en("Asia/Kolkata", "2026-12-07T15:00:00Z"))).toBe(
+      "tomorrow at 5:30 AM",
+    );
+  });
+
+  test("behind UTC, the reset is this evening", () => {
+    expect(resetPhrase(RESET, en("America/Los_Angeles", "2026-12-07T15:00:00Z"))).toBe(
+      "at 4:00 PM",
+    );
+  });
+
+  test("in UTC, midnight tomorrow; further away, the date", () => {
+    expect(resetPhrase(RESET, en("UTC", "2026-12-07T15:00:00Z"))).toBe("tomorrow at 12:00 AM");
+    expect(resetPhrase(RESET, en("UTC", "2026-12-05T15:00:00Z"))).toBe("on Tue, Dec 8 at 12:00 AM");
+  });
+
+  test("other locales write the time their way", () => {
+    expect(
+      resetPhrase(RESET, {
+        locale: "de-DE",
+        timeZone: "Europe/Berlin",
+        now: Date.parse("2026-12-07T15:00:00Z"),
+      }),
+    ).toBe("tomorrow at 1:00");
+  });
+
+  test("an unreadable time falls back to UTC midnight", () => {
+    expect(resetPhrase(undefined)).toBe("at midnight UTC");
+    expect(resetPhrase("soon")).toBe("at midnight UTC");
+  });
+
+  test("the consent dialog says it with what's left, and when none are left", () => {
+    const time = en("Europe/Berlin", "2026-12-07T15:00:00Z");
+    const ready = { kind: "ready", status: statusOf({ ipLeft: 17 }) } as const;
+    expect(statusLine(ready, 17, time)).toBe(
+      '17 of 20 left today, resets tomorrow at 1:00 AM. Files up to 25 MB. Nothing is sent until you press "Send and convert".',
+    );
+    expect(statusLine(ready, 0, time)).toBe(
+      "No conversions are left today; the limit resets tomorrow at 1:00 AM. Nothing was sent.",
     );
   });
 });
@@ -159,14 +225,14 @@ describe("the consent dialog", () => {
     expect(html).toContain("not its name");
     expect(html).toContain("deleted from the server");
     expect(html).toContain("no internet access");
-    expect(html).toContain("18 left today");
+    expect(html).toContain("18 of 20 left today, resets ");
     expect(html).toContain("Send and convert");
     expect(html).toContain("Cancel");
   });
 
   test("says when only a few are left", () => {
     expect(render({ kind: "ready", status: statusOf({ globalLeft: 2 }) })).toContain(
-      "Only 2 left today",
+      "Only 2 of 20 left today",
     );
   });
 

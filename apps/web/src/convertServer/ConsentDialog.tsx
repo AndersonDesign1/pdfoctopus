@@ -10,7 +10,7 @@ import type { Status } from "@pdfoctopus/convert-api";
 import { LOW_LEFT, leftToday } from "@pdfoctopus/convert-api";
 import { useEffect, useId, useState } from "react";
 import { Modal } from "../ui/Dialogs";
-import { status as fetchStatus, ServerConvertError } from "./client";
+import { status as fetchStatus, resetPhrase, ServerConvertError, type TimeOptions } from "./client";
 
 export type ConsentState =
   | { kind: "loading" }
@@ -100,8 +100,15 @@ export function ConsentDialog({
   );
 }
 
-/** The line under the explanation: the limits, or why nothing can be sent now. */
-export function statusLine(state: ConsentState, left: number | null): string {
+/**
+ * The line under the explanation: the limits and when they reset (in the user's own time), or
+ * why nothing can be sent now.
+ */
+export function statusLine(
+  state: ConsentState,
+  left: number | null,
+  time: TimeOptions = {},
+): string {
   if (state.kind === "loading") return "Checking the conversion server…";
   if (state.kind === "error") return `${state.message} Nothing was sent.`;
   const { status } = state;
@@ -109,9 +116,13 @@ export function statusLine(state: ConsentState, left: number | null): string {
     return "Conversions on PDFoctopus's server are switched off right now. Nothing was sent.";
   }
   const size = `Files up to ${status.maxFileBytes / (1024 * 1024)} MB`;
+  const resets = `resets ${resetPhrase(status.resetsAt, time)}`;
   if (left === null || left <= 0) {
-    return `No conversions are left today. More are available at midnight UTC. Nothing was sent.`;
+    return `No conversions are left today; the limit ${resets}. Nothing was sent.`;
   }
-  const count = left <= LOW_LEFT ? `Only ${left} left today.` : `${left} left today.`;
-  return `${size}, ${status.dailyPerIp} a day each (${count}). Nothing is sent until you press "Send and convert".`;
+  const count =
+    left <= LOW_LEFT
+      ? `Only ${left} of ${status.dailyPerIp} left today`
+      : `${left} of ${status.dailyPerIp} left today`;
+  return `${count}, ${resets}. ${size}. Nothing is sent until you press "Send and convert".`;
 }
