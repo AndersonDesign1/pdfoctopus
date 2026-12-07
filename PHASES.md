@@ -1295,8 +1295,8 @@ needs a person.
    PRIVACY.md says so, under Hosting. The apps themselves still contain no analytics code.
 2. **Privacy contact (answered 2026-12-06):** hello@andersonjoseph.com, in PRIVACY.md next
    to GitHub issues and private vulnerability reporting.
-3. **Where the docs live:** the links go to the Markdown on GitHub. When the landing page is
-   built, the guide and privacy page could move to the site, and the links with them.
+3. **Where the docs live (2026-12-07):** the site renders the guide and privacy page from
+   the Markdown in `docs/` (Next up #31). The app's own footer links still go to GitHub.
 
 ### 28. Phase 4: Office to PDF with the installed Microsoft Office (2026-12-06)
 
@@ -1589,7 +1589,11 @@ enabled"), and nothing is uploaded.
 
 `apps/site` is the landing page, built with Astro: nav, hero, the use-case tour with real
 screens, text editing, the tool bento, why, questions, the closing call to action and the
-footer. Content (use cases, questions, links) is in `apps/site/src/data.ts`.
+footer. Content (use cases, questions, links) is in `apps/site/src/data.ts`. It also has
+`/guide/`, `/privacy/` and `/changelog/`, rendered from `docs/user-guide.md`,
+`docs/PRIVACY.md` and `CHANGELOG.md` (so those stay the one place to edit them; links between
+them point at the site's pages), and `/download/`. On narrow screens the nav folds into a
+menu.
 
 The web app moved from `/` to `/app/`. `bun run build` now also runs
 `scripts/build-site.ts`, which puts the landing page in `dist/` and builds the web app a
