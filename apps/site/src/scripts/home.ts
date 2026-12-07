@@ -100,6 +100,31 @@ function group(
     swap(byId("fn"), names[i]?.innerHTML ?? "", anim);
     swap(byId("card"), cards[i]?.innerHTML ?? "", anim);
   });
+
+  // On phones the steps card sits below the screen, in the page's flow. Each use case has a
+  // different number of steps, so the card keeps the height of the longest one; otherwise the
+  // page below it would jump every time the tour moves on by itself.
+  const card = byId("card");
+  const reserve = () => {
+    card.style.minHeight = "";
+    if (getComputedStyle(card).position !== "static") return;
+    const probe = card.cloneNode(false) as HTMLElement;
+    probe.removeAttribute("id");
+    probe.removeAttribute("aria-live");
+    probe.setAttribute("aria-hidden", "true");
+    probe.style.cssText = `position:absolute;visibility:hidden;pointer-events:none;width:${card.offsetWidth}px`;
+    card.after(probe);
+    let tallest = 0;
+    for (const t of cards) {
+      probe.innerHTML = t.innerHTML;
+      tallest = Math.max(tallest, probe.offsetHeight);
+    }
+    probe.remove();
+    card.style.minHeight = `${tallest}px`;
+  };
+  reserve();
+  new ResizeObserver(reserve).observe(win);
+  document.fonts?.ready.then(reserve);
   if (!calm) {
     const why = new Set<string>();
     const hold = (k: string, on: boolean) => {
