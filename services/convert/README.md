@@ -27,7 +27,9 @@ Every other path is the web app's static files, served without running the Worke
   the desktop app does before Microsoft Office opens one (`crates/convert`, `ooxml`).
   Clickable hyperlinks are kept: they aren't fetched, and stay links in the PDF.
 - **No IP addresses stored.** The daily counts are kept per SHA-256 hash of the address with
-  a salt made for that day, and the salt is deleted with the day's counts.
+  a secret salt made for that day, and the salt is deleted with the day's counts. The
+  per-minute limiter's key is made with the same salt (by the Durable Object, which never
+  hands the salt out), so it can't be matched to an address either.
 
 ## Limits
 
@@ -42,7 +44,10 @@ All in one place, `packages/convert-api` (the web app shows the same numbers):
 | At once                 | 3 (one per container)         | Durable Object, and each server       |
 
 The per-minute limit is counted per Cloudflare location, so it's approximate; the daily ones
-are exact. A conversion is counted when it starts, and handed back if no server ran it.
+are exact. A conversion is counted when it starts, and handed back if no server ran it or the
+server failed itself (`detail: "server"`, 502). If the browser goes away (Cancel), the Worker
+aborts its request to the server (`request.signal`, with the `enable_request_signal`
+compatibility flag in `wrangler.jsonc`); that conversion still counts.
 
 ## API
 
@@ -54,8 +59,8 @@ are exact. A conversion is counted when it starts, and handed back if no server 
 A converted file comes with `X-Conversions-Left`, `X-Conversions-Left-Global` and
 `X-Conversions-Reset`. Anything else is JSON `{ reason, message, … }`, with `reason` one of
 `too_large`, `rate_minute`, `daily_ip`, `daily_global`, `busy`, `disabled`, `timeout`,
-`failed` (with a `detail`: `password`, `corrupt`, `no_pages`, `output_too_large`, `server`)
-or `unsupported`, and `Retry-After` where waiting helps.
+`failed` (with a `detail`: `password`, `corrupt`, `no_pages`, `output_too_large`,
+`unpacks_too_large`, `server`) or `unsupported`, and `Retry-After` where waiting helps.
 
 ## Turning it on and off
 
@@ -67,9 +72,12 @@ Containers need the Workers Paid plan.
 
 ## Deploying
 
-Nothing extra: Workers Builds deploys `wrangler.jsonc` as before, and now also builds the
-container image from `services/convert/server/Dockerfile` (with the repository root as the
-build context) and pushes it to Cloudflare's registry. By hand, with Docker running:
+Workers Builds deploys `wrangler.jsonc` as before and is expected to build the container
+image from `services/convert/server/Dockerfile` (with the repository root as the build
+context) and push it to Cloudflare's registry. **Not verified yet:** that happens for the
+first time on the first deploy. Check it worked (the deploy log, then the `curl` calls
+below against `https://pdfoctopus.app/api/convert/…`) before setting `CONVERSIONS_ENABLED`.
+By hand, with Docker running:
 
 ```bash
 bun run deploy
@@ -92,8 +100,11 @@ The image:
 
 ```bash
 docker build -f services/convert/server/Dockerfile -t pdfoctopus-convert .
-docker run --rm -p 8080:8080 --network none pdfoctopus-convert
+docker run --rm -p 127.0.0.1:8080:8080 --read-only --tmpfs /tmp pdfoctopus-convert
 ```
+
+The local container can reach the network; on Cloudflare it can't (`enableInternet = false`
+in the Worker's `ConvertContainer`).
 
 ## Tests
 

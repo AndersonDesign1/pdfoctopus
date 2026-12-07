@@ -88,8 +88,9 @@ What was built, for reference:
 
 ### 3. Admin tasks still open from Phase 0
 
-SignPath, Oracle Cloud and the trademark check (the domain is done: `pdfoctopus.app`, see
-[Phase 0](#phase-0-foundations)). Also confirm the exit criteria on a real Windows machine:
+SignPath and the trademark check (the domain is done: `pdfoctopus.app`, see
+[Phase 0](#phase-0-foundations)). The Oracle Cloud account is no longer needed: the conversion
+server runs on Cloudflare Containers instead of an Oracle VM (Phase 4). Also confirm the exit criteria on a real Windows machine:
 `bun run desktop`, and "Open with" for PDFs, which has only been compiled so far.
 
 ### 4. Phase 2: simple signatures done (2026-11-18)
@@ -1681,7 +1682,8 @@ look after, no tunnel token, and nothing reachable except through the Worker:
 
 - [x] Choose and register the domain on Cloudflare: `pdfoctopus.app` (2026-12-06)
 - [ ] Apply to SignPath's free code-signing program for open source
-- [ ] Create an Oracle Cloud account and try to claim an Always Free ARM VM
+- [x] ~~Create an Oracle Cloud account and try to claim an Always Free ARM VM~~ No longer
+      needed: the conversion server runs on Cloudflare Containers (Phase 4)
 - [ ] Quick trademark check on the name before any commercial use
 
 ### Repository

@@ -57,13 +57,13 @@ windows = { version = "0.62", features = [
   "Win32_UI_WindowsAndMessaging",
 ] }
 
-# MuPDF is C. Built without optimisation (cargo test, tauri dev) it's many times slower, and on
-# Windows its debug build would link Microsoft's debug C runtime next to the release one Rust
-# uses. So it's always built optimised.
 # Reading the packages the tests make (src/office, src/word): the same `zip` as the shared
 # crate and the updater, so nothing new is built.
 [dev-dependencies]
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
+# MuPDF is C. Built without optimisation (cargo test, tauri dev) it's many times slower, and on
+# Windows its debug build would link Microsoft's debug C runtime next to the release one Rust
+# uses. So it's always built optimised.
 [profile.dev.package.mupdf-sys]
 opt-level = 2

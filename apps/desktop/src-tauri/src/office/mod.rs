@@ -10,8 +10,9 @@
 // dropped on the window or passed by "Open with" all go the same way, and Office only ever
 // sees a copy in a folder of its own under the temporary folder: the original is never
 // opened by Office, locked, or written to. The folder is deleted when the conversion ends.
-// A Word, Excel or PowerPoint 2007+ copy is cleaned as it's written (`sanitize.rs`), so
-// Office doesn't follow its links to other files or the network.
+// A Word, Excel or PowerPoint 2007+ copy is cleaned as it's written (`pdfoctopus_convert::ooxml`,
+// in `crates/convert/src/ooxml.rs`), so Office doesn't follow its links to other files or the
+// network.
 
 use std::io;
 use std::path::{Path, PathBuf};

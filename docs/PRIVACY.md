@@ -142,11 +142,12 @@ A browser can't convert Word, Excel or PowerPoint files to PDF, or a PDF to Word
 For those two jobs only, the web app can send the file to PDFoctopus's conversion server, which
 runs on Cloudflare at `pdfoctopus.app/api/convert/`. The desktop app never uses it.
 
-- **You're asked every time.** Before anything is sent, a dialog says what will be sent and
-  what happens to it. Nothing is sent unless you press **Send and convert**; Cancel, Escape or
-  closing the dialog sends nothing.
+- **You're asked every time.** Before a file is sent, a dialog says what will be sent and what
+  happens to it. Opening the dialog asks the server how many conversions are left (a request
+  with no file, no name and no cookies); the file is sent only if you press **Send and
+  convert**. Cancel, Escape or closing the dialog sends nothing more.
 - **What's sent:** the file's contents and its kind (such as `docx`), over HTTPS. Never its
-  name. For PDF to Word, a new PDF of the pages you chose, with any unsaved changes, and
+  name, and no cookies. For PDF to Word, a new PDF of the pages you chose, with any unsaved changes, and
   without a password.
 - **What happens to it:** it's converted and the result is sent back to your browser. The file
   is held in memory and in a temporary folder of its own, which is deleted as soon as the
@@ -155,13 +156,19 @@ runs on Cloudflare at `pdfoctopus.app/api/convert/`. The desktop app never uses 
   and how long it took. Cloudflare's request logs (see [Hosting](#hosting)) record the request
   as for any other page, not the file.
 - **Cut off:** the conversion servers have no internet access, so a link or picture in a
-  document can't fetch anything while it's converted. Links to other files and websites are
-  cut before LibreOffice opens an Office file, as in the desktop app (above); clickable
-  hyperlinks are kept and stay links in the PDF.
-- **Limits, without storing who you are:** 3 conversions a minute and 20 a day per IP address,
-  300 a day for everyone, files up to 25 MB. The daily counts are kept under a hash of your IP
-  address with a random value made for that day, and both are deleted when the day ends (UTC),
-  so the counts can't be traced back to an address afterwards.
+  document can't fetch anything while it's converted. In a Word, Excel or PowerPoint 2007+
+  file (`.docx`, `.xlsx`, `.pptx` and their variants), links to other files and websites are
+  also cut before LibreOffice opens it, as in the desktop app (above); clickable hyperlinks are
+  kept and stay links in the PDF. Older formats, RTF and OpenDocument files are converted as
+  they are: with no internet access, their links have nothing to reach either.
+- **Limits, without storing who you are:** 3 conversions a minute (counted per Cloudflare
+  location, so roughly) and 20 a day per IP address, 300 a day for everyone, files up to
+  25 MB. The daily counts, and the key the per-minute limit is counted under, are made from a
+  hash of your IP address with a secret random value made for that day. That value is deleted
+  when the day ends (UTC), with the counts, so neither can be traced back to an address
+  afterwards.
+- **Cancelling** stops the upload, or the wait for the answer. A conversion the server had
+  already started is stopped too, but it still counts towards the limits.
 
 The code is in [`services/convert`](../services/convert/README.md). The owner can switch the
 server off at any time; the app then says conversions are unavailable, and sends nothing.

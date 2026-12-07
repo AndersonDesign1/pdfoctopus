@@ -3,7 +3,9 @@
 # PDFoctopus user guide
 
 PDFoctopus is a free PDF tool that runs in your web browser or as a Windows app. Everything
-happens on your own device: your files are not uploaded (see [Privacy](./PRIVACY.md)).
+happens on your own device: your files are not uploaded (see [Privacy](./PRIVACY.md)). The one
+exception is in the web app, and only if you agree each time: converting a Word, Excel or
+PowerPoint file to PDF, or a PDF to Word, sends that file to PDFoctopus's conversion server.
 
 PDFoctopus is still in development and hasn't had its first release yet, so some things may
 change. Buttons are named below as they appear in the app.
@@ -169,7 +171,8 @@ that help.
   applied when you save, which rebuilds the whole file.
 - **Compress** saves a smaller copy: **High quality**, **Balanced** or **Smallest**.
 - **Export** saves pages as **PNG** or **JPEG** pictures, **SVG** drawings, **plain text** or a
-  **web page (HTML)**, and in the desktop app as a **Word document (beta)** (see
+  **web page (HTML)**, and as a **Word document (beta)**: made on your computer in the desktop
+  app, and in the web app on PDFoctopus's conversion server, only if you agree (see
   [PDF to Word](#pdf-to-word-beta)).
 - **Make a new PDF** (on the start screen): from **Blank pages**, **Pictures**, or **Text**
   (plain text, Markdown or HTML).
@@ -323,12 +326,16 @@ Shortcuts don't work while a dialog is open; dialogs close with Escape.
 ## FAQ
 
 **Are my files uploaded anywhere?**
-No. PDFs are opened, changed and saved on your device, in the web app and the desktop app.
-See [Privacy](./PRIVACY.md) for the few things that do use the network, and when.
+Not unless you agree to it. PDFs are opened, changed and saved on your device, in the web app
+and the desktop app. The only time a file is sent anywhere is in the web app, when you convert
+a Word, Excel or PowerPoint file to PDF or export a PDF to Word: a dialog first says what would
+be sent to PDFoctopus's conversion server, and nothing is sent unless you press **Send and
+convert**. See [Privacy](./PRIVACY.md) for the few things that use the network, and when.
 
 **Does PDFoctopus collect usage data?**
-The apps don't: there is no tracking or telemetry, and your PDFs are never uploaded (an opt-in
-trusted timestamp sends only a one-way fingerprint of the signature). The website's host,
+The apps don't: there is no tracking or telemetry, and your files are never uploaded except
+for a conversion you agree to in the web app, which is deleted from the server as soon as it's
+done (an opt-in trusted timestamp sends only a one-way fingerprint of the signature). The website's host,
 Cloudflare, counts visits without cookies and keeps request logs for up to 7 days
 ([Privacy](./PRIVACY.md#hosting)). If anything changes, it will be announced in the
 [changelog](../CHANGELOG.md) first.
