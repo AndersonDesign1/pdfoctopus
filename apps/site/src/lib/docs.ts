@@ -19,7 +19,7 @@ const PAGES: Record<string, string> = {
 
 /** Where a link in the file at `from` (a path from the repo root) should go. */
 function rewrite(href: string, from: string): string {
-  if (/^([a-z]+:|#)/i.test(href)) return href;
+  if (/^(?:[a-z]+:|\/\/|#)/i.test(href)) return href;
   const [path = "", hash = ""] = href.split(/(?=#)/);
   const target = posix.normalize(posix.join(posix.dirname(from), path));
   return `${PAGES[target] ?? `${REPO}/blob/main/${target}`}${hash}`;

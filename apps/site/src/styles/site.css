@@ -155,8 +155,7 @@ p {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.bar .u s {
-  text-decoration: none;
+.bar .u .p {
   color: #8d8d9e;
 }
 .bar:active {
@@ -168,7 +167,7 @@ p {
   color: var(--ink);
   box-shadow: 0 10px 30px -12px rgba(30, 8, 90, 0.55);
 }
-.bar-light .u s {
+.bar-light .u .p {
   color: var(--mute);
 }
 @media (hover: hover) and (pointer: fine) {

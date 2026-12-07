@@ -7,7 +7,7 @@
   "javascript": { "formatter": { "quoteStyle": "double", "semicolons": "always" } },
   "overrides": [
     {
-      "includes": ["**/*.astro"],
+      "includes": ["apps/site/**/*.astro"],
       "linter": {
         "rules": { "correctness": { "noUnusedVariables": "off", "noUnusedImports": "off" } }
       }

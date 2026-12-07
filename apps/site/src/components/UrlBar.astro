@@ -16,6 +16,6 @@ const { tone = "dark", caret = false, class: extra, style } = Astro.props;
 ---
 
 <a class:list={["bar", `bar-${tone}`, extra]} style={style} href={APP}>
-  <span class="u"><s>https://</s>pdfoctopus.app/app{caret && <span class="caret" />}</span>
+  <span class="u"><span class="p">https://</span>pdfoctopus.app/app{caret && <span class="caret" />}</span>
   <span class="b b-primary b-md">Open <span class="ba"><Icon name="arrow-right" size={14} /></span></span>
 </a>
