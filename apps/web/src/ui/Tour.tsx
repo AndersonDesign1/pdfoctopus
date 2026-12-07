@@ -97,10 +97,15 @@ function placeCard(hole: Box | null): { top: number; left: number } {
 }
 
 export function Tour({ onClose }: { onClose(): void }) {
-  // Steps whose target isn't on screen (the page list is hidden, say) are skipped.
+  // Steps whose target isn't on screen (the page list is hidden on phones, say) are skipped.
   const [steps] = useState(() =>
-    TOUR_STEPS.filter((s) => !s.target || document.querySelector(s.target)),
+    TOUR_STEPS.filter(
+      (s) => !s.target || document.querySelector(s.target)?.getClientRects().length,
+    ),
   );
+  // Where the focus was, to hand it back when the tour closes.
+  const [opener] = useState(() => document.activeElement);
+  const cardRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const [hole, setHole] = useState<Box | null>(null);
   const next = useRef<HTMLButtonElement>(null);
@@ -108,8 +113,20 @@ export function Tour({ onClose }: { onClose(): void }) {
 
   const close = useCallback(() => {
     markSeen();
+    // Only when the focus is still on the tour: someone who clicked elsewhere stays there.
+    const active = document.activeElement;
+    if (!active || active === document.body || cardRef.current?.contains(active)) {
+      const back =
+        opener instanceof HTMLElement &&
+        opener !== document.body &&
+        opener.isConnected &&
+        !opener.matches('input[type="file"]')
+          ? opener
+          : document.getElementById("pdfo-document");
+      back?.focus();
+    }
     onClose();
-  }, [onClose]);
+  }, [onClose, opener]);
 
   useLayoutEffect(() => {
     const measure = () => {
@@ -167,6 +184,7 @@ export function Tour({ onClose }: { onClose(): void }) {
         }}
       />
       <div
+        ref={cardRef}
         className="pdfo-tour-card"
         role="dialog"
         aria-labelledby="pdfo-tour-title"

@@ -35,6 +35,12 @@ export async function pickJob(page: Page, job: Job): Promise<void> {
   const tab = page.getByRole("tablist", { name: "Jobs" }).getByRole("tab", { name: job });
   await tab.click();
   await expect(tab).toHaveAttribute("aria-selected", "true");
+  // Let the pill and the labels settle, so checks see the dock as people do once it stops.
+  await page.waitForFunction(() =>
+    (document.querySelector(".dock")?.getAnimations({ subtree: true }) ?? []).every(
+      (a) => a.playState !== "running",
+    ),
+  );
 }
 
 /** Open the File menu (Open, New, Save as, Export, Properties). */

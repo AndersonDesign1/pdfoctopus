@@ -2479,6 +2479,11 @@ export function App() {
   /** Switch jobs, putting down any tool from the last one. */
   function pickJob(next: Job) {
     if (next === job) return;
+    // A note, text box or text edit being typed would go with its tool, so finish it first.
+    if (drafting || textDraft !== null) {
+      setStatus("Finish or cancel what you're adding first.");
+      return;
+    }
     if (tool || selecting || formTool || editingText) {
       setTool(undefined);
       setSelecting(false);

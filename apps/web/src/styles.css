@@ -2193,11 +2193,12 @@ textarea.pdfo-form-text {
   font: inherit;
   font-weight: 500;
   cursor: pointer;
-  transition: color 0.25s;
 }
 
+/* The picked job's label darkens as the pill arrives; the one it leaves lightens at once. */
 .dock-job[aria-selected="true"] {
   color: #111118;
+  transition: color 0.25s;
 }
 
 .dock-job:focus-visible {
