@@ -2487,7 +2487,9 @@ textarea.pdfo-form-text {
   .dock-job[aria-selected="true"],
   .button,
   .tool,
-  .start-drop {
+  .start-drop,
+  .start-chip,
+  .find-action {
     transition: none;
   }
 }

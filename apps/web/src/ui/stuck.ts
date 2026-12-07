@@ -51,12 +51,12 @@ export function useStuck(watching: boolean, progress: unknown): [boolean, () => 
   const clicks = useRef(0);
   const active = useRef(false);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: progress restarts the quiet time.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: progress, or starting to watch, restarts the quiet time.
   useEffect(() => {
     since.current = Date.now();
     clicks.current = 0;
     active.current = false;
-  }, [progress]);
+  }, [progress, watching]);
 
   useEffect(() => {
     if (!watching || stuck || shownThisSession || stuckHelpOff()) return;

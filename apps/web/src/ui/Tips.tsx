@@ -65,8 +65,13 @@ export function Tips() {
     const hide = () => {
       window.clearTimeout(timer.current);
       const el = current.current;
-      if (el?.getAttribute("aria-describedby") === "pdfo-tip")
-        el.removeAttribute("aria-describedby");
+      // Take only the tip's id off, leaving any description the control had of its own.
+      const ids = (el?.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
+      if (el && ids.includes("pdfo-tip")) {
+        const rest = ids.filter((id) => id !== "pdfo-tip");
+        if (rest.length) el.setAttribute("aria-describedby", rest.join(" "));
+        else el.removeAttribute("aria-describedby");
+      }
       current.current = null;
       setTip(null);
     };
@@ -91,7 +96,11 @@ export function Tips() {
         // Below, unless that's off the bottom of the window (the dock): then above.
         const below = r.bottom + 96 < window.innerHeight;
         current.current = el;
-        if (focused) el.setAttribute("aria-describedby", "pdfo-tip");
+        if (focused) {
+          const ids = (el.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
+          if (!ids.includes("pdfo-tip"))
+            el.setAttribute("aria-describedby", [...ids, "pdfo-tip"].join(" "));
+        }
         setTip({
           id: nextId++,
           name,
@@ -130,7 +139,8 @@ export function Tips() {
       if (el && (e.target as Element).matches(":focus-visible")) show(el, true);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && current.current) hide();
+      // Also before the tip shows, so a dismissed one doesn't pop up a moment later.
+      if (e.key === "Escape") hide();
     };
 
     document.addEventListener("pointerover", onOver);
