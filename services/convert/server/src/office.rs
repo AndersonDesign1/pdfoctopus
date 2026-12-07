@@ -10,6 +10,8 @@
 // when the time is up.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use pdfoctopus_convert::ooxml;
@@ -24,6 +26,10 @@ pub const OFFICE_TYPES: &[&str] = &[
     "doc", "docx", "docm", "rtf", "odt", "xls", "xlsx", "xlsm", "xlsb", "ods", "ppt", "pptx",
     "pptm", "pps", "ppsx", "odp",
 ];
+
+/// The largest PDF sent back. LibreOffice can make a huge PDF from a small spreadsheet; one
+/// over this is refused before it's read into memory.
+pub const MAX_PDF_BYTES: u64 = 256 * 1024 * 1024;
 
 pub fn is_office_type(ext: &str) -> bool {
     OFFICE_TYPES.contains(&ext)
@@ -44,18 +50,21 @@ pub fn is_encrypted_ooxml(bytes: &[u8]) -> bool {
 }
 
 /// Writes the copy LibreOffice opens: cleaned of links if it's a 2007+ package.
-fn write_input(path: &Path, ext: &str, bytes: &[u8]) -> Result<(), ConvError> {
+/// `stop` is asked between parts and while unpacking: true once the time is up.
+fn write_input(
+    path: &Path,
+    ext: &str,
+    bytes: &[u8],
+    stop: &dyn Fn() -> bool,
+) -> Result<(), ConvError> {
     if ooxml::is_ooxml(ext, bytes) {
         let file = std::fs::File::create(path).map_err(ConvError::internal)?;
-        ooxml::sanitize(
-            bytes,
-            std::io::BufWriter::new(file),
-            &ooxml::LIMITS,
-            &|| false,
-        )
-        // A package that can't be checked for links isn't converted at all.
-        .map_err(|_| ConvError::failed(Some(Detail::Corrupt)))?;
-        Ok(())
+        match ooxml::sanitize(bytes, std::io::BufWriter::new(file), &ooxml::LIMITS, stop) {
+            Ok(_) => Ok(()),
+            Err(ooxml::SanitizeError::Stopped) => Err(ConvError::timeout()),
+            // A package that can't be checked for links isn't converted at all.
+            Err(_) => Err(ConvError::failed(Some(Detail::Corrupt))),
+        }
     } else {
         std::fs::write(path, bytes).map_err(ConvError::internal)
     }
@@ -89,6 +98,45 @@ pub fn soffice_command(program: &str, dir: &Path, input: &Path, out_dir: &Path) 
     command
 }
 
+/// Runs blocking work `task` off the async threads, within `limit`. When the time is up, the
+/// task's `stop` starts saying so, and the task is waited for before this returns: nothing of
+/// the request outlives it (its folder isn't deleted under it, and the next conversion doesn't
+/// overlap it).
+async fn blocking_within<T: Send + 'static>(
+    limit: Duration,
+    task: impl FnOnce(&dyn Fn() -> bool) -> Result<T, ConvError> + Send + 'static,
+) -> Result<T, ConvError> {
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    let mut handle = tokio::task::spawn_blocking(move || task(&|| flag.load(Ordering::Relaxed)));
+    match tokio::time::timeout(limit, &mut handle).await {
+        Ok(Ok(result)) => result,
+        Ok(Err(_)) => Err(ConvError::failed(None)),
+        Err(_) => {
+            stop.store(true, Ordering::Relaxed);
+            // Whatever it gives back now, the answer is a timeout.
+            let _ = handle.await;
+            Err(ConvError::timeout())
+        }
+    }
+}
+
+/// Reads the PDF LibreOffice made, unless it's over `max` bytes.
+fn read_pdf(path: &Path, max: u64) -> Result<Vec<u8>, ConvError> {
+    match std::fs::metadata(path) {
+        Ok(meta) if meta.len() > max => {
+            return Err(ConvError::failed(Some(Detail::OutputTooLarge)))
+        }
+        Ok(_) => {}
+        // LibreOffice's exit status says little: no PDF means it couldn't convert.
+        Err(_) => return Err(ConvError::failed(None)),
+    }
+    match std::fs::read(path) {
+        Ok(pdf) if pdf.starts_with(b"%PDF-") => Ok(pdf),
+        _ => Err(ConvError::failed(None)),
+    }
+}
+
 /// Converts an Office file to PDF. `program` is LibreOffice (`soffice`).
 pub async fn to_pdf(
     program: &str,
@@ -106,15 +154,14 @@ pub async fn to_pdf(
     let input = dir.file(&format!("input.{ext}"));
     let out_dir = dir.file("out");
     std::fs::create_dir(&out_dir).map_err(ConvError::internal)?;
-    // Cleaning is CPU work: off the async threads, within the time limit.
+    // Cleaning is CPU work: off the async threads, within the time limit, and stopped (and
+    // waited for) when the time is up.
     let started = tokio::time::Instant::now();
     let (path, ext_owned) = (input.clone(), ext.to_string());
-    let cleaning = tokio::task::spawn_blocking(move || write_input(&path, &ext_owned, &bytes));
-    match tokio::time::timeout(limit, cleaning).await {
-        Ok(Ok(result)) => result?,
-        Ok(Err(_)) => return Err(ConvError::failed(None)),
-        Err(_) => return Err(ConvError::timeout()),
-    }
+    blocking_within(limit, move |stop| {
+        write_input(&path, &ext_owned, &bytes, stop)
+    })
+    .await?;
     let left = limit.saturating_sub(started.elapsed());
     let command = soffice_command(program, dir.path(), &input, &out_dir);
     match job::run(command, left).await {
@@ -122,17 +169,73 @@ pub async fn to_pdf(
         Err(RunError::Start(_)) => return Err(ConvError::internal("LibreOffice didn't start")),
         Ok(_) => {}
     }
-    // LibreOffice's exit status says little: the PDF is there, or it couldn't convert.
-    match std::fs::read(out_dir.join("input.pdf")) {
-        Ok(pdf) if pdf.starts_with(b"%PDF-") => Ok(pdf),
-        _ => Err(ConvError::failed(None)),
-    }
+    read_pdf(&out_dir.join("input.pdf"), MAX_PDF_BYTES)
     // `dir` (the copy, the profile and the PDF) is deleted here.
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn work_out_of_time_is_stopped_and_finished_before_the_answer() {
+        let finished = Arc::new(AtomicBool::new(false));
+        let done = finished.clone();
+        let started = std::time::Instant::now();
+        let result = blocking_within(Duration::from_millis(50), move |stop| {
+            // Slow work that only ends when told to stop.
+            while !stop() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            std::thread::sleep(Duration::from_millis(100));
+            done.store(true, Ordering::SeqCst);
+            Ok(())
+        })
+        .await;
+        assert_eq!(result, Err(ConvError::timeout()));
+        // Already over when the answer is given, not still running behind it.
+        assert!(finished.load(Ordering::SeqCst));
+        assert!(started.elapsed() < Duration::from_secs(5));
+        // Work in time gives its own result.
+        let quick = blocking_within(Duration::from_secs(5), |_| Ok(7)).await;
+        assert_eq!(quick, Ok(7));
+    }
+
+    #[test]
+    fn cleaning_a_package_stops_when_told() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for name in ["[Content_Types].xml", "word/document.xml"] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            std::io::Write::write_all(&mut zip, b"<x/>").unwrap();
+        }
+        let docx = zip.finish().unwrap().into_inner();
+        let path = dir.path().join("input.docx");
+        assert_eq!(
+            write_input(&path, "docx", &docx, &|| true),
+            Err(ConvError::timeout())
+        );
+        assert_eq!(write_input(&path, "docx", &docx, &|| false), Ok(()));
+    }
+
+    #[test]
+    fn a_pdf_over_the_limit_isnt_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("input.pdf");
+        std::fs::write(&path, b"%PDF-1.7 0123456789").unwrap();
+        assert_eq!(
+            read_pdf(&path, 10),
+            Err(ConvError::failed(Some(Detail::OutputTooLarge)))
+        );
+        assert_eq!(read_pdf(&path, 1024).unwrap(), b"%PDF-1.7 0123456789");
+        assert_eq!(
+            read_pdf(&dir.path().join("none.pdf"), 1024),
+            Err(ConvError::failed(None))
+        );
+        std::fs::write(&path, b"not a pdf").unwrap();
+        assert_eq!(read_pdf(&path, 1024), Err(ConvError::failed(None)));
+    }
 
     #[test]
     fn encrypted_packages_are_recognised() {
