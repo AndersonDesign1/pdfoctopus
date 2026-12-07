@@ -13,16 +13,35 @@ export function fixture(path: string): string {
 
 /** Load the app (from `url`, the test server's by default) and wait for the PDF engine. */
 export async function start(page: Page, url = "/"): Promise<void> {
+  // The first-run tour would sit over the document; these tests don't need it.
+  await page.addInitScript(() => localStorage.setItem("pdfoctopus.tour", "done"));
   await page.goto(url);
   await engineReady(page);
 }
 
 /** Wait for the start screen and the PDF engine, after a page has loaded or reloaded. */
 export async function engineReady(page: Page): Promise<void> {
-  await expect(page.getByRole("heading", { name: "Open a PDF to get started" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What do you want to do?" })).toBeVisible();
   // The loading bar goes once MuPDF is ready. If it fails to load, the "couldn't be loaded"
   // message takes the bar's place (same box), so wait for the box to go.
   await expect(page.locator(".engine-loading")).toHaveCount(0, { timeout: 30_000 });
+}
+
+/** The jobs in the dock, each with its own tools. */
+export type Job = "Annotate" | "Sign" | "Fill" | "Edit" | "Pages" | "Protect";
+
+/** Switch the dock to a job, so its tools show. */
+export async function pickJob(page: Page, job: Job): Promise<void> {
+  const tab = page.getByRole("tablist", { name: "Jobs" }).getByRole("tab", { name: job });
+  await tab.click();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+}
+
+/** Open the File menu (Open, New, Save as, Export, Properties). */
+export async function openFileMenu(page: Page): Promise<void> {
+  const file = page.getByRole("button", { name: "File", exact: true });
+  if ((await file.getAttribute("aria-expanded")) !== "true") await file.click();
+  await expect(page.locator("#pdfo-file-menu")).toBeVisible();
 }
 
 /** Choose a file with the Open button's file picker. */
