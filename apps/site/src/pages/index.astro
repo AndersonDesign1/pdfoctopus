@@ -1,0 +1,144 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import Icon from "../components/Icon.astro";
+import Octo from "../components/Octo.astro";
+import Steps from "../components/Steps.astro";
+import { APP, CHANGELOG, cases, faq, GUIDE, PRIVACY, REPO } from "../data";
+import Base from "../layouts/Base.astro";
+---
+
+<Base
+  title="PDFoctopus: free PDF tools on your own device"
+  description="Edit, sign, fill in and merge PDFs right in your browser. Free, open source, and your files never leave your device."
+>
+<nav class="nav pad"><div class="wrap nv">
+  <a class="logo" href="#top"><Octo size={26} />PDFoctopus</a>
+  <div class="links"><a href="#try">Use cases</a><a href={PRIVACY} target="_blank" rel="noopener">Privacy</a><a href={GUIDE} target="_blank" rel="noopener">Guide</a><a href={CHANGELOG} target="_blank" rel="noopener">Changelog</a></div>
+  <div class="end"><a class="gh" href={REPO} target="_blank" rel="noopener" aria-label="PDFoctopus on GitHub"><Icon name="github-logo" size={18} /><span>GitHub</span></a><a class="btn" href={APP}>Get started</a></div>
+</div></nav>
+
+<section class="hero pad" id="top"><div class="wrap">
+  <h1 class="in"><span>Every PDF tool you need,</span> <span><em>on your own device.</em></span></h1>
+  <p class="sub in" style="--i:1">Edit, sign, fill in and merge PDFs right in your browser. It's free, open source, and your files never leave your device.</p>
+  <a class="bar in" style="--i:2" href={APP}><span class="u"><s>https://</s>pdfoctopus.app/app<span class="caret"></span></span><span class="go">Open <Icon name="arrow-right" size={14} /></span></a>
+  <p class="then in" style="--i:3"><Octo size={22} alive />and drop a PDF in. That's it.</p>
+</div></section>
+
+<section class="try pad" id="try"><div class="wrap">
+  <div class="tabs in" style="--i:4" id="tabs" role="group" aria-label="Use cases">
+    <span class="thumb" aria-hidden="true"></span>
+    {cases.map((c, i) => (
+      <button type="button" class="tab" data-i={i} aria-pressed={i === 0 ? "true" : "false"} tabindex={i === 0 ? 0 : -1}>
+        <span class="ic"><Icon name={c.icon} /></span><b>{c.name}</b><small>{c.file}</small><span class="pg" aria-hidden="true"><i></i></span>
+      </button>
+    ))}
+  </div>
+  <div class="win in" style="--i:5" id="win">
+    <div class="frame"><div class="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="fn" id="fn">{cases[0]?.file}</span></div>
+      <div class="body"><div class="xf" id="shot">
+        {cases.map((c, i) => (
+          <img src={c.img} alt={c.alt} width="1360" height="860" decoding="async" loading={i ? "lazy" : "eager"} class={i ? "off" : undefined} aria-hidden={i ? "true" : undefined} />
+        ))}
+      </div>
+      <div class="card" id="card" aria-live="polite"><Steps c={cases[0]!} /></div></div></div>
+  </div>
+  <p class="note">Real screens from PDFoctopus with sample documents.</p>
+  {cases.map((c) => <template data-file>{c.file}</template>)}
+  {cases.map((c) => <template data-card><Steps c={c} /></template>)}
+</div></section>
+
+<section class="ed pad" id="edit"><div class="wrap eg">
+  <div>
+    <h2 class="h2">Change the text in any PDF.</h2>
+    <p class="lede">Click a line and retype it, in the document's own font. No need to find the original Word file.</p>
+  </div>
+  <div class="desk">
+    <span class="mode"><Icon name="cursor-text" size={14} />Edit text</span>
+    <div class="paper" aria-label="A sample invoice in Edit text mode">
+      <div><span class="ln co" contenteditable="true" spellcheck="false">Northwind Paper Co.</span><span class="ln" contenteditable="true" spellcheck="false">42 Example Street, Springfield 01234</span><span class="ln" contenteditable="true" spellcheck="false">billing@northwind.example</span></div>
+      <div class="r"><span class="ln inv" contenteditable="true" spellcheck="false">INVOICE</span><span class="ln" contenteditable="true" spellcheck="false">Invoice no. INV-2026-0142</span><span class="ln" contenteditable="true" spellcheck="false">Date: 3 November 2026</span><span class="fix" aria-label="Due: 3 December 2026"><span class="old" aria-hidden="true">Due: 3 Decmber 2026</span><span class="new" aria-hidden="true">Due: 3 December 2026</span></span></div>
+    </div>
+    <p class="hint">Try it: click a line and type.</p>
+  </div>
+</div></section>
+
+<section class="sec pad" id="tools" style="padding-top:clamp(40px,5vw,72px)"><div class="wrap">
+  <div class="shd"><h2 class="h2">Every PDF tool,<br>in one place.</h2>
+    <div class="side"><p>Everything you'd pay a PDF app for, free and private.</p></div></div>
+  <div class="bento">
+    <div class="cell s4"><div class="vis" aria-hidden="true"><div class="sig card"><span class="lbl">Signature</span>
+      <svg viewBox="0 0 400 80" preserveAspectRatio="xMidYMid meet"><path d="M18 58c14-30 26-46 34-40 9 7-12 44-2 46 11 2 22-36 33-34 9 2-6 30 3 31 8 1 16-19 24-20 7-1 3 15 10 16 9 1 15-14 22-14 6 0 2 12 9 12 10 0 20-30 30-28 8 2-8 34 1 35 10 1 22-24 32-25 7 0 4 12 11 12 12 0 26-16 40-18 10-1 18 6 30 2 10-3 22-12 34-10"/></svg>
+      <div class="sline"></div><div class="ok"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg><span><b>Signature intact.</b> Nothing was changed after it was signed.</span></div></div></div>
+      <div class="cap"><b>Sign</b><span>Draw, type, or use a digital ID.</span></div></div>
+    <div class="cell s2"><div class="vis" aria-hidden="true"><div class="mg"><div class="pdf card pa"><i></i><i></i><i></i><small>agreement.pdf<br>3 pages</small></div><div class="pdf card pb"><i></i><i></i><i></i><small>schedule.pdf<br>2 pages</small></div><div class="pdf card pm"><i></i><i></i><i></i><small>merged.pdf<br>5 pages</small></div></div></div>
+      <div class="cap"><b>Merge &amp; split</b><span>Combine files or pull pages out.</span></div></div>
+    <div class="cell s2"><div class="vis" aria-hidden="true"><div class="rd card"><div class="row"><span>Account holder</span><span>Contoso Design Ltd</span></div><div class="row"><span>Account no.</span><span class="num">0042 1187 5521</span></div><div class="row"><span>Sort code</span><span>20-14-09</span></div></div></div>
+      <div class="cap"><b>Redact</b><span>Remove text for good.</span></div></div>
+    <div class="cell s2"><div class="vis" aria-hidden="true"><div class="fm card"><span class="lbl">1&nbsp; Name of entity/individual</span><div class="fld"><span>Contoso Design Ltd</span></div><div class="cb"><i><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg></i>Individual/sole proprietor</div></div></div>
+      <div class="cap"><b>Forms</b><span>Fill in any form.</span></div></div>
+    <div class="cell s2"><div class="vis" aria-hidden="true"><div class="an card">This Services Agreement is made <span class="hlt">between Fabrikam Consulting LLC</span> and Tailspin Toys Inc.<span class="stk"><Icon name="note-pencil" size={13} />Approved by legal</span></div></div>
+      <div class="cap"><b>Annotate</b><span>Highlight, draw and add notes.</span></div></div>
+    <div class="cell s3"><div class="vis" aria-hidden="true"><div class="og"><div class="pg2 card p1"><i></i><i></i><i></i><i></i><b>1</b></div><div class="pg2 card p2"><i></i><i></i><i></i><i></i><b>2</b></div><div class="pg2 card p3"><i></i><i></i><i></i><i></i><b>3</b></div><div class="pg2 card p4"><i></i><i></i><i></i><i></i><b>4</b></div></div></div>
+      <div class="cap"><b>Organise pages</b><span>Rotate, reorder and delete.</span></div></div>
+    <div class="cell s3"><div class="vis" aria-hidden="true"><div class="pr card"><span class="lbl">Password to open</span><div class="pw"><Icon name="lock-simple" size={16} /><span class="dots2">••••••••</span></div><div class="sz"><span>File size</span><span class="meter"><i></i></span><span>smaller</span></div></div></div>
+      <div class="cap"><b>Protect &amp; compress</b><span>Lock it, or shrink it.</span></div></div>
+  </div>
+</div></section>
+
+<section class="why pad" id="why"><div class="wrap">
+  <h2 class="h2 wh">Open source. Works offline.<br>Runs anywhere.</h2>
+  <div class="wy">
+    <div class="wc"><div class="wv" aria-hidden="true"><span class="lic">AGPL-3.0</span><div class="term"><div class="tt"><span class="dots"><i></i><i></i><i></i></span>Terminal</div><pre><span style="color:#8a8a9c">$ </span><span class="cmd">git clone https://github.com/AndersonDesign1/pdfoctopus</span>
+<span class="o1">Cloning into 'pdfoctopus'...</span>
+<span class="o2">done.</span></pre></div></div>
+      <div class="cap"><b>Open source</b><span>Every line of code is <a href={REPO} target="_blank" rel="noopener">on GitHub</a>.</span></div></div>
+    <div class="wc"><div class="wv" aria-hidden="true"><div class="off">
+        <div class="wf"><span class="ico"><span class="on"><Icon name="wifi-high" size={18} /></span><span class="no"><Icon name="wifi-slash" size={18} /></span></span>Wi-Fi<span class="sw"></span></div>
+        <div class="st"><Octo size={16} />PDFoctopus<small>Still editing</small></div></div></div>
+      <div class="cap"><b>Works offline</b><span>Once it's loaded, it keeps working without internet.</span></div></div>
+    <div class="wc"><div class="wv"><div class="plat">
+        <div class="tile" aria-hidden="true"><span class="ti"><Octo size={44} color="#fff" eye="#2a1663" alive /></span><small>PDFoctopus</small></div>
+        <div class="pls"><span class="pth" aria-hidden="true"></span>
+          <span class="pi">Web</span>
+          <span class="pi">Desktop<span class="tipw"><button type="button" class="q" aria-label="How desktop works" aria-describedby="t-desk">?</button><span class="tip" role="tooltip" id="t-desk">Install it from your browser's address bar today. <b>A signed Windows app is coming soon.</b></span></span></span>
+          <span class="pi">iOS<span class="tipw"><button type="button" class="q" aria-label="How iOS works" aria-describedby="t-ios">?</button><span class="tip" role="tooltip" id="t-ios">Open pdfoctopus.app in Safari, tap Share, then <b>Add to Home Screen</b>. It installs as a web app (PWA).</span></span></span>
+        </div></div></div>
+      <div class="cap"><b>Web, desktop and iOS</b><span>Use it in the browser or install it on your computer or iPhone.</span></div></div>
+  </div>
+</div></section>
+
+<section class="sec pad" id="faq"><div class="wrap fq">
+  <div class="fl"><h2 class="h2">Questions</h2><p class="lede">Anything else is in the <a href={GUIDE} target="_blank" rel="noopener">user guide</a>.</p></div>
+  <div class="acc" id="acc">
+    {faq.map((f, i) => (
+      <div class:list={["qa", { open: i === 0 }]}>
+        <h3><button type="button" aria-expanded={i === 0 ? "true" : "false"} aria-controls={`a${i}`} id={`q${i}`}>{f.q}<span class="pl" aria-hidden="true"></span></button></h3>
+        <div class="ans" id={`a${i}`} role="region" aria-labelledby={`q${i}`}><div><p>{f.a}</p></div></div>
+      </div>
+    ))}
+  </div>
+</div></section>
+
+<section class="cta pad"><div class="wrap"><div class="ctac" id="ctac">
+  <div class="glow" aria-hidden="true"></div>
+  <div class="cm" aria-hidden="true"><Octo size={132} color="#fff" eye="#2a1663" alive /></div>
+  <h2>Open a PDF and try it.</h2>
+  <p>No sign-up and nothing to install.</p>
+  <div class="cact"><a class="bar" href={APP}><span class="u"><s>https://</s>pdfoctopus.app/app</span><span class="go">Open <Icon name="arrow-right" size={14} /></span></a>
+    <a class="ghost" href={REPO} target="_blank" rel="noopener"><Icon name="github-logo" size={18} />View on GitHub</a></div>
+</div></div></section>
+
+<footer class="ft pad"><div class="wrap">
+  <div class="fc">
+    <div><a class="logo" href="#top"><Octo size={24} />PDFoctopus</a><p class="about">Free, open-source PDF tools that run on your device.</p></div>
+    <div><h4>Product</h4><ul><li><a href={APP}>Web app</a></li><li><a href={`${REPO}/releases`} target="_blank" rel="noopener">Windows app</a></li><li><a href={CHANGELOG} target="_blank" rel="noopener">Changelog</a></li></ul></div>
+    <div><h4>Help</h4><ul><li><a href={GUIDE} target="_blank" rel="noopener">User guide</a></li><li><a href={PRIVACY} target="_blank" rel="noopener">Privacy</a></li><li><a href={`${REPO}/issues`} target="_blank" rel="noopener">Report a bug</a></li></ul></div>
+    <div><h4>Contact</h4><ul><li><a href="mailto:hello@andersonjoseph.com">hello@andersonjoseph.com</a></li><li><a href={REPO} target="_blank" rel="noopener">Source (AGPL-3.0)</a></li></ul></div>
+  </div>
+  <div class="bigw" id="bigw" aria-hidden="true"><div class="lay"><em>PDF</em>octopus</div><span class="mas"><Octo size={96} alive /></span></div>
+</div></footer>
+
+<script>
+  import "../scripts/site.ts";
+</script>
+</Base>

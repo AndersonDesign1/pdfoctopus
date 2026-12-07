@@ -5,7 +5,7 @@
 //
 // - On install, the whole app (the page plus every built file) is cached, so it works
 //   offline after the first visit, not only after the second.
-// - /assets/* files have a content hash in their name and never change: cache first.
+// - Files under assets/ have a content hash in their name and never change: cache first.
 // - Everything else (the HTML page, favicon): network first, cached copy when offline,
 //   so a new deploy is picked up on the next visit. If the network doesn't answer the page
 //   within a few seconds, or answers with an error, the cached copy is used.
@@ -25,6 +25,11 @@
 // makes this file change on every deploy that changes the app, which is how the browser
 // knows to install the new version.
 const PRECACHE = /* __PRECACHE__ */ ["/"];
+
+// Where the app lives: "/", or "/app/" on pdfoctopus.app (the landing page has the root). The
+// worker's scope is that folder, so every path below is taken from it.
+const BASE = new URL(self.registration.scope).pathname;
+const ASSETS = `${BASE}assets/`;
 
 // A hash of this whole file as built, written in by the build. Each version of the service
 // worker gets its own cache: a new version fills its cache during install without touching
@@ -57,7 +62,7 @@ self.addEventListener("install", (event) => {
             // Hashed files never change, so one already cached by an earlier version is copied
             // instead of downloaded again (unless it is a stray copy of the HTML page). Other
             // files, like the page and the favicon, are always fetched fresh.
-            if (path.startsWith("/assets/")) {
+            if (path.startsWith(ASSETS)) {
               const existing = await caches.match(path, MATCH);
               const type = existing?.headers.get("content-type") ?? "";
               if (existing && !type.includes("text/html")) return tryPut(cache, path, existing);
@@ -66,13 +71,13 @@ self.addEventListener("install", (event) => {
             // and tries again later, rather than activating one that can't work offline.
             // Hashed files may come from the browser's HTTP cache: on a first visit the page
             // has just downloaded most of them (MuPDF's .wasm included), and they never change.
-            const hashed = path.startsWith("/assets/");
+            const hashed = path.startsWith(ASSETS);
             const response = await fetch(path, { cache: hashed ? "default" : "no-cache" });
             if (!response.ok) throw new Error(`Could not download ${path}: ${response.status}`);
             // With single-page-app fallback, a missing file comes back as the HTML page with
-            // status 200. Never store that under any name but the page's ("/").
+            // status 200. Never store that under any name but the page's (BASE).
             const type = response.headers.get("content-type") ?? "";
-            if (path !== "/" && type.includes("text/html")) {
+            if (path !== BASE && type.includes("text/html")) {
               throw new Error(`Could not download ${path}: got an HTML page instead`);
             }
             // Storage being full is not a reason to fail: the app still works online.
@@ -166,9 +171,9 @@ async function pageNetworkFirst(request, event) {
   const cache = await caches.open(CACHE);
   // A page load is when a window may have closed: see whether old caches can go now.
   event.waitUntil(deleteOldCaches());
-  const cached = await cache.match("/", MATCH);
+  const cached = await cache.match(BASE, MATCH);
   const network = fetch(request).then(async (response) => {
-    if (response.ok && isHtml(response)) await tryPut(cache, "/", response.clone());
+    if (response.ok && isHtml(response)) await tryPut(cache, BASE, response.clone());
     return response;
   });
   if (!cached) return network;
@@ -225,12 +230,12 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname === "/sw.js") return;
+  if (url.pathname === `${BASE}sw.js`) return;
 
-  if (url.pathname.startsWith("/assets/")) {
+  if (url.pathname.startsWith(ASSETS)) {
     event.respondWith(cacheFirst(request));
   } else if (request.mode === "navigate") {
-    // Every route of the single-page app is the same HTML, so keep one copy under "/".
+    // Every route of the single-page app is the same HTML, so keep one copy under BASE.
     event.respondWith(pageNetworkFirst(request, event));
   } else {
     event.respondWith(networkFirst(request));

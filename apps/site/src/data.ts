@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// The landing page's content: the use cases in the tour, the questions, and where things live.
+
+import type { IconName } from "./icons";
+
+/** The web app. It used to be at the root; the landing page is there now. */
+export const APP = "/app/";
+export const REPO = "https://github.com/AndersonDesign1/pdfoctopus";
+export const GUIDE = `${REPO}/blob/main/docs/user-guide.md`;
+export const PRIVACY = `${REPO}/blob/main/docs/PRIVACY.md`;
+export const CHANGELOG = `${REPO}/blob/main/CHANGELOG.md`;
+
+export interface UseCase {
+  icon: IconName;
+  name: string;
+  file: string;
+  img: string;
+  alt: string;
+  title: string;
+  /** Plain text, except **bold** for the button to press. */
+  steps: string[];
+}
+
+export const cases: UseCase[] = [
+  {
+    icon: "signature",
+    name: "Sign a contract",
+    file: "contract.pdf",
+    img: "/img/viewer.jpg",
+    alt: "A services agreement open in PDFoctopus",
+    title: "Sign a contract",
+    steps: ["Open the PDF", "Click **Sign**, then draw, type or upload", "Place it and save"],
+  },
+  {
+    icon: "textbox",
+    name: "Fill in a W-9",
+    file: "fw9.pdf",
+    img: "/img/form.jpg",
+    alt: "An IRS W-9 form open with its fields highlighted",
+    title: "Fill in a tax form",
+    steps: ["Open the form", "Click a field and type", "Save, or flatten it"],
+  },
+  {
+    icon: "cursor-text",
+    name: "Fix a typo",
+    file: "invoice.pdf",
+    img: "/img/edit.jpg",
+    alt: "Edit text mode on an invoice, every line outlined",
+    title: "Fix the invoice",
+    steps: ["Click **Edit text**", "Click the line", "Retype it, in its own font"],
+  },
+  {
+    icon: "seal-check",
+    name: "Check a signature",
+    file: "signed.pdf",
+    img: "/img/signed.jpg",
+    alt: "The signature panel saying the signature is intact",
+    title: "Check who signed",
+    steps: [
+      "Open the signed PDF",
+      "Click **Signatures**",
+      "See who signed, when, and if it changed",
+    ],
+  },
+];
+
+export const faq: { q: string; a: string }[] = [
+  {
+    q: "Are my files uploaded?",
+    a: "No. Your PDFs are opened, edited and saved on your own device.",
+  },
+  { q: "Is it really free?", a: "Yes. No account, no trial and no watermark." },
+  {
+    q: "Does it work offline?",
+    a: "Yes. After your first visit, your browser keeps a copy of the app.",
+  },
+  {
+    q: "Are the digital signatures real?",
+    a: "Yes. They're standard PAdES signatures made with your own digital ID, the kind Adobe Reader checks.",
+  },
+  {
+    q: "Is there a Mac or Linux app?",
+    a: "Not yet. The web app works on any computer with a modern browser.",
+  },
+  {
+    q: "Do you track me?",
+    a: "No. The app has no tracking, and the website counts visits without cookies.",
+  },
+];

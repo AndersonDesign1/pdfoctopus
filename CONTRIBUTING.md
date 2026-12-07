@@ -17,6 +17,10 @@ bun run dev        # web app at http://localhost:5173
 ```
 
 ```bash
+bun run site       # landing page at http://localhost:4321
+```
+
+```bash
 bun run check      # lint + typecheck + tests (run before every PR)
 ```
 

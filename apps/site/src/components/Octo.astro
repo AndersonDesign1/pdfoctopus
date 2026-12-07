@@ -1,0 +1,24 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The octopus: the logo and the mascot are the same drawing. With `alive`, it blinks and its
+// eyes glance around and follow the pointer (src/scripts/site.ts).
+interface Props {
+  color?: string;
+  eye?: string;
+  size: number;
+  alive?: boolean;
+}
+const { color = "#6b3cf5", eye = "#fff", size, alive = false } = Astro.props;
+const body =
+  "M7 18.5a13 13 0 0 1 26 0V27C33 29.6 31.6 31.2 29.8 31.2C28.1 31.2 27.7 28.8 26.6 28.8C25.4 28.8 25 31.2 23.3 31.2C21.6 31.2 21.1 28.8 20 28.8C18.9 28.8 18.4 31.2 16.7 31.2C15 31.2 14.6 28.8 13.4 28.8C12.3 28.8 11.9 31.2 10.2 31.2C8.4 31.2 7 29.6 7 27z";
+---
+
+<svg class:list={["octo", { blink: alive }]} data-alive={alive ? "" : undefined} width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
+  <path d={body} fill={color} />
+  <g class="ey">
+    <circle cx="15.3" cy="19" r="2.7" fill={eye} />
+    <circle cx="24.7" cy="19" r="2.7" fill={eye} />
+    <circle class="pu" cx="15.8" cy="19.4" r="1.25" fill={color} />
+    <circle class="pu" cx="25.2" cy="19.4" r="1.25" fill={color} />
+  </g>
+</svg>

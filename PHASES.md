@@ -16,8 +16,7 @@ tasks needed to finish it and the **exit criteria** that must be true before we 
 ## Next up
 
 Start here if you're picking the project up. Do these in order, and update this list in the
-same PR that changes it. Last updated: 2026-12-06, after PDF to Word (beta) in the desktop
-app.
+same PR that changes it. Last updated: 2026-12-07, after the landing page.
 
 ### 0. Keep `main` green (2026-11-18)
 
@@ -1586,6 +1585,37 @@ enabled"), and nothing is uploaded.
 
 ---
 
+### 31. Landing page at the root, the web app at /app/ (2026-12-07)
+
+`apps/site` is the landing page, built with Astro: nav, hero, the use-case tour with real
+screens, text editing, the tool bento, why, questions, the closing call to action and the
+footer. Content (use cases, questions, links) is in `apps/site/src/data.ts`.
+
+The web app moved from `/` to `/app/`. `bun run build` now also runs
+`scripts/build-site.ts`, which puts the landing page in `dist/` and builds the web app a
+second time with base `/app/` into `dist/app/`; `wrangler.jsonc` serves `dist/`, with the
+landing page's 404 page for missing paths. The app's own build (`apps/web/dist`) keeps base
+`/`, so the desktop app and the browser tests are unchanged. The base is set with
+`PDFOCTOPUS_BASE` (vite.config.ts); the service worker takes its paths from its scope, and
+registers with scope `/app/` on the site.
+
+For people who used the app at `/` before:
+
+- **The old service worker** at `/sw.js` (scope `/`) is replaced by one that removes itself
+  once every tab of the old app has closed, so open tabs keep working and nothing unsaved is
+  lost. The app's new worker deletes the old version's cache.
+- **Installed apps (PWA)** keep their identity: the manifest's `id` is still `/`, and its
+  `start_url` and `scope` are now `/app/`, which browsers pick up on their next manifest
+  update.
+
+**Still open (needs a person):** check on the branch preview and then live: the landing page
+in Chrome, Safari and Firefox, on a phone; `/app/` opens the app, and `/app` redirects to it;
+an app installed from the old address opens `/app/` after an update; and a browser that had
+the old app at `/` shows the landing page, not a cached copy of the app.
+
+**Question for the repo owner:** whether the site's content (copy, questions, the user guide
+and the changelog) should come from Graft later. For now it's in `data.ts` and the pages.
+
 ## Overview
 
 | #   | Phase                                                             | Estimate | Status         |
@@ -1945,7 +1975,8 @@ enabled"), and nothing is uploaded.
 
 ### Docs & site
 
-- [ ] Landing page on the chosen domain
+- [x] Landing page on the chosen domain: `apps/site` (Astro), with the web app moved to `/app/`
+      (Next up #31); live once merged
 - [x] User guide / FAQ: [docs/user-guide.md](./docs/user-guide.md) (2026-12-06, Next up #27)
 - [x] Privacy statement (what stays local, what is uploaded and when):
       [docs/PRIVACY.md](./docs/PRIVACY.md) (2026-12-06, Next up #27); update it before any

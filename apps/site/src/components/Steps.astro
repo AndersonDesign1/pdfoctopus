@@ -1,0 +1,22 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The card beside the tour's window: what to do, in three steps, and what never happens.
+import type { UseCase } from "../data";
+
+interface Props {
+  c: UseCase;
+}
+const { c } = Astro.props;
+/** **bold** to <b>bold</b>; the steps are our own text, so nothing else needs escaping. */
+const bold = (s: string) => s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+---
+
+<h3>{c.title}</h3>
+<ol class="steps">
+  {c.steps.map((s) => <li><span set:html={bold(s)} /></li>)}
+</ol>
+<dl class="local">
+  <div><dt>uploaded</dt><dd>nothing</dd></div>
+  <div><dt>account</dt><dd>none</dd></div>
+  <div><dt>cost</dt><dd>free</dd></div>
+</dl>
