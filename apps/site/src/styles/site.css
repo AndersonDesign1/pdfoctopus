@@ -67,9 +67,6 @@ p {
 }
 
 .nav {
-  display: flex;
-  align-items: center;
-  gap: 28px;
   padding-block: 18px;
 }
 .logo {
@@ -120,14 +117,6 @@ p {
   }
   .btn:hover {
     background: var(--violet-2);
-  }
-}
-@media (max-width: 760px) {
-  .links {
-    display: none;
-  }
-  .nav .btn {
-    margin-left: auto;
   }
 }
 
@@ -2536,7 +2525,7 @@ p {
 }
 
 /* pages other than home: a short header, then the content */
-.pg {
+.page {
   padding-block: clamp(40px, 6vw, 88px) clamp(56px, 7vw, 104px);
 }
 .pgh {
