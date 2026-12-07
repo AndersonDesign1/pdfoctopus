@@ -62,7 +62,8 @@ if (demos.length) {
         .forEach((e, i) => {
           io.unobserve(e.target);
           window.setTimeout(
-            () => play(e.target as HTMLElement),
+            // One the pointer already played while it was barely on screen doesn't play again.
+            () => played.has(e.target as HTMLElement) || play(e.target as HTMLElement),
             GAPS[Math.min(i, GAPS.length - 1)],
           );
         });
