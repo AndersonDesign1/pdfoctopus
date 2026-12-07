@@ -421,7 +421,9 @@ fn has_cfb_entry(bytes: &[u8], name: &str) -> bool {
         return false;
     };
     bytes
-        .chunks_exact(128)
+        .as_chunks::<128>()
+        .0
+        .iter()
         .any(|entry| entry.starts_with(&pattern) && entry[64..66] == length.to_le_bytes())
 }
 

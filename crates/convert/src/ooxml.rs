@@ -525,8 +525,10 @@ fn decode(data: &[u8]) -> Option<(Cow<'_, str>, TextEncoding)> {
             return None;
         }
         let units: Vec<u16> = rest
-            .chunks_exact(2)
-            .map(|pair| from([pair[0], pair[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&pair| from(pair))
             .collect();
         String::from_utf16(&units).ok().map(Cow::Owned)
     }
