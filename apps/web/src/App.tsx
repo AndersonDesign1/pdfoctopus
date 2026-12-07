@@ -2318,7 +2318,7 @@ export function App() {
         chooseFile();
         return;
       }
-      if (mod && e.key.toLowerCase() === "k" && !drafting) {
+      if (mod && e.key.toLowerCase() === "k" && !drafting && textDraft === null) {
         e.preventDefault();
         setFileMenu(false);
         setCommandsOpen(true);
@@ -2525,12 +2525,13 @@ export function App() {
   }, [selectedAnnot]);
 
   /** Switch jobs, putting down any tool from the last one. */
-  function pickJob(next: Job) {
-    if (next === job) return;
+  /** Switch jobs; false when it can't (something is still being typed or placed). */
+  function pickJob(next: Job): boolean {
+    if (next === job) return true;
     // A note, text box, text edit or stamp being placed would go with its tool: finish it first.
     if (drafting || textDraft !== null || pending) {
       setStatus("Finish or cancel what you're adding first.");
-      return;
+      return false;
     }
     if (tool || selecting || formTool || editingText) {
       setTool(undefined);
@@ -2541,6 +2542,7 @@ export function App() {
       setStatus("");
     }
     setJob(next);
+    return true;
   }
 
   /** Run a File menu item and close the menu. */
@@ -2666,8 +2668,7 @@ export function App() {
 
   /** Switch to a job and pick one of its tools, unless it's already picked. */
   const withTool = (to: Job, id: ToolId) => {
-    pickJob(to);
-    if (tool !== id) pickTool(id);
+    if (pickJob(to) && tool !== id) pickTool(id);
   };
   const commands: Command[] = [];
   const add = (
@@ -2705,7 +2706,7 @@ export function App() {
       "Select annotations",
       "Annotate",
       () => {
-        pickJob("annotate");
+        if (!pickJob("annotate")) return;
         if (!selecting) pickSelect();
       },
       { keywords: "move resize pick", disabled: locked },
@@ -2721,7 +2722,7 @@ export function App() {
       "Sign",
       "Sign",
       () => {
-        pickJob("sign");
+        if (!pickJob("sign")) return;
         openSignDialog();
       },
       { keywords: "signature autograph", disabled: locked },
@@ -2731,7 +2732,7 @@ export function App() {
       "Initials",
       "Sign",
       () => {
-        pickJob("sign");
+        if (!pickJob("sign")) return;
         setSignDialog("initials");
       },
       { disabled: locked },
@@ -2741,7 +2742,7 @@ export function App() {
       "Add today's date",
       "Sign",
       () => {
-        pickJob("sign");
+        if (!pickJob("sign")) return;
         addDate();
       },
       { keywords: "today", disabled: locked },
@@ -2751,7 +2752,7 @@ export function App() {
       "Stamp",
       "Sign",
       () => {
-        pickJob("sign");
+        if (!pickJob("sign")) return;
         setStampDialog(true);
       },
       { keywords: "approved draft", disabled: locked },
@@ -2766,7 +2767,7 @@ export function App() {
         `Add ${articled(FIELD_KIND_NAMES[kind].toLowerCase())}`,
         "Fill",
         () => {
-          pickJob("fill");
+          if (!pickJob("fill")) return;
           if (formTool !== kind) pickFormTool(kind);
         },
         { keywords: "form field", disabled: locked },
@@ -2778,7 +2779,7 @@ export function App() {
         "Flatten form",
         "Fill",
         () => {
-          pickJob("fill");
+          if (!pickJob("fill")) return;
           setFlattenDialog(true);
         },
         { keywords: "form fields lock", disabled: locked },
@@ -2789,7 +2790,7 @@ export function App() {
       "Edit text",
       "Edit",
       () => {
-        pickJob("edit");
+        if (!pickJob("edit")) return;
         if (!editingText) pickEditText();
       },
       { keywords: "typo change words", disabled: locked },
@@ -3474,6 +3475,7 @@ export function App() {
               type="button"
               className="tool icon"
               data-tour="actions"
+              disabled={drafting || textDraft !== null}
               onClick={() => setCommandsOpen(true)}
               aria-label="Find an action"
               title="Find an action (Ctrl+K)"

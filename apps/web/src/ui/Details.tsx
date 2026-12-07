@@ -36,6 +36,7 @@ export function Details({
 }) {
   const id = useId();
   const ref = useRef<HTMLElement>(null);
+  const wordsRef = useRef<HTMLTextAreaElement>(null);
   const percent = Math.round(annotation.opacity * 100);
   const [opacity, setOpacity] = useState(percent);
   const words = annotation.canEditText ? (annotation.text ?? "") : (annotation.comment ?? "");
@@ -52,13 +53,17 @@ export function Details({
       ?.focus();
   }, []);
 
+  // The controls stay enabled while a change is saved, so they keep the keyboard focus; a
+  // change made meanwhile waits for the next one.
   const commitOpacity = () => {
-    if (opacity !== percent) onEdit({ opacity: opacity / 100 });
+    if (!busy && opacity !== percent) onEdit({ opacity: opacity / 100 });
   };
   const changed = draft.trim() !== words.trim();
   const save = () => {
-    if (!changed) return;
+    if (!changed || busy) return;
     onEdit(annotation.canEditText ? { text: draft } : { comment: draft });
+    // The Save button goes once saved: keep the focus in the panel.
+    wordsRef.current?.focus();
   };
   const wordsLabel = annotation.canEditText ? "Text" : "Comment";
 
@@ -102,9 +107,10 @@ export function Details({
                 <input
                   type="radio"
                   name={`${id}-colour`}
-                  disabled={busy}
                   checked={sameColor(annotation.color, c.value)}
-                  onChange={() => onEdit({ color: c.value })}
+                  onChange={() => {
+                    if (!busy) onEdit({ color: c.value });
+                  }}
                 />
                 <span className="pdfo-swatch" style={{ background: cssColor(c.value) }} />
                 <span className="visually-hidden">{c.label}</span>
@@ -128,7 +134,6 @@ export function Details({
             // The slider starts at 10%; an annotation made fainter by another app shows its own
             // value beside it until the slider is moved.
             value={Math.max(10, opacity)}
-            disabled={busy}
             aria-valuetext={`${opacity}%`}
             onChange={(e) => setOpacity(Number(e.target.value))}
             onPointerUp={commitOpacity}
@@ -145,9 +150,9 @@ export function Details({
           </label>
           <textarea
             id={`${id}-words`}
+            ref={wordsRef}
             rows={3}
             value={draft}
-            disabled={busy}
             placeholder={annotation.canEditText ? "" : "Add a note for whoever reads this"}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {

@@ -99,9 +99,12 @@ export function SelectLayer({
     else onSelectRef.current(null);
   }, [annotations, selectedId, selected]);
 
-  // Keyboard focus follows the selection, so Delete and the arrow keys work straight away.
+  // Keyboard focus follows the selection, so Delete and the arrow keys work straight away;
+  // but not away from the Details panel, where the arrow keys are the slider's.
   useEffect(() => {
-    if (selected && !editingText) boxRef.current?.focus({ preventScroll: true });
+    if (!selected || editingText) return;
+    if (document.activeElement?.closest(".pdfo-details")) return;
+    boxRef.current?.focus({ preventScroll: true });
   }, [selected, editingText]);
 
   useEffect(() => {

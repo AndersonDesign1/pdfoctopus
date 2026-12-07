@@ -311,6 +311,10 @@ test("the Details panel changes a comment and the opacity from the keyboard", as
   await opacity.focus();
   await page.keyboard.press("ArrowLeft");
   await expect(page.getByRole("status")).toHaveText(/^Set the rectangle to 95% opacity/);
+  // The slider keeps the focus after the change, so the next arrow key changes it again.
+  await expect(opacity).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("status")).toHaveText(/^Set the rectangle to 90% opacity/);
 
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);

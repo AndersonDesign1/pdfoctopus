@@ -424,6 +424,24 @@ describe("resizing, recolouring and editing text", () => {
     expect(saved.comment).toBe("Check this figure");
   });
 
+  it("draws the new opacity, and undo, redo and saving keep the drawing right", () => {
+    const engine = open(createBlankPdf(1, 400, 300));
+    rectangle(engine);
+    const { id } = only(engine);
+    const solid = pixel(engine, 0, 41, 70);
+    expect(solid[1]).toBeLessThan(60); // red, not pink
+    engine.editAnnotation(0, id, { opacity: 0.4 });
+    const faint = pixel(engine, 0, 41, 70);
+    expect(faint[0]).toBeGreaterThan(200);
+    expect(faint[1]).toBeGreaterThan(120); // red over white at 40%: pink
+    engine.undo();
+    expect(pixel(engine, 0, 41, 70)).toEqual(solid);
+    engine.redo();
+    expect(pixel(engine, 0, 41, 70)).toEqual(faint);
+    const reopened = open(engine.save());
+    expect(pixel(reopened, 0, 41, 70)).toEqual(faint);
+  });
+
   it("keeps comments and opacity to markup, and checks the opacity", () => {
     const engine = open(textPdf());
     engine.addAnnotation({ kind: "note", page: 0, at: [20, 20], text: "Hi", color: RED });
