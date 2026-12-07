@@ -5,7 +5,7 @@
 // shape without a pointer.
 
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { openFixture, start } from "./helpers";
+import { openFileMenu, openFixture, pickJob, start } from "./helpers";
 
 /** Press Tab until `target` has the focus (failing after `limit` presses). */
 async function tabTo(page: Page, target: Locator, limit = 80, key = "Tab"): Promise<void> {
@@ -31,9 +31,12 @@ test("skip link, dialogs and focus", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Document pages" })).toBeFocused();
 
   // A dialog opened from the keyboard keeps the focus inside, closes on Escape, and gives the
-  // focus back to its button.
+  // focus back to the menu it came from.
+  const file = page.getByRole("button", { name: "File", exact: true });
+  await tabTo(page, file, 80, "Shift+Tab");
+  await page.keyboard.press("Enter");
   const properties = page.getByRole("button", { name: "Properties" });
-  await tabTo(page, properties, 80, "Shift+Tab");
+  await tabTo(page, properties, 10);
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Document properties" });
   await expect(dialog).toBeVisible();
@@ -51,11 +54,12 @@ test("skip link, dialogs and focus", async ({ page }) => {
   }
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  await expect(properties).toBeFocused();
+  await expect(file).toBeFocused();
 
   // The same for the Move dialog, which also moves pages without dragging.
+  await pickJob(page, "Pages");
   const move = page.getByRole("button", { name: "Move", exact: true });
-  await tabTo(page, move, 40);
+  await move.focus();
   await page.keyboard.press("Enter");
   const moveDialog = page.getByRole("dialog", { name: "Move pages" });
   await expect(moveDialog).toBeVisible();
@@ -72,6 +76,8 @@ test("page list, page navigation, zoom and search", async ({ page }) => {
   await start(page);
   await openFixture(page, "generated/report-500-pages.pdf");
   const pageNumber = page.getByRole("textbox", { name: "Page number" });
+  // The Pages job shows how many pages are selected.
+  await pickJob(page, "Pages");
 
   // The page list is one Tab stop; the arrow keys go through the pages and show each one.
   const first = page.getByRole("button", { name: "Page 1", exact: true });
@@ -169,8 +175,9 @@ test("focus after placing a date and adding a form field from the keyboard", asy
   await openFixture(page, "generated/invoice.pdf");
 
   // A date: placed with the keys, applied with Enter; the focus goes to the document.
+  await pickJob(page, "Sign");
   const date = page
-    .getByRole("toolbar", { name: "Page tools" })
+    .getByRole("toolbar", { name: "Sign tools" })
     .getByRole("button", { name: "Date", exact: true });
   await date.focus();
   await page.keyboard.press("Enter");
@@ -181,6 +188,7 @@ test("focus after placing a date and adding a form field from the keyboard", asy
   await expect(page.getByRole("region", { name: "Document pages" })).toBeFocused();
 
   // A form field: its dialog closes back onto the button that opened it.
+  await pickJob(page, "Fill");
   await page.getByRole("button", { name: "Text field" }).focus();
   await page.keyboard.press("Enter");
   const add = page.getByRole("button", { name: "Add a text field to page 1" });
@@ -197,6 +205,7 @@ test("focus after placing a date and adding a form field from the keyboard", asy
 test("a range from the keyboard starts at the focused page", async ({ page }) => {
   await start(page);
   await openFixture(page, "generated/report-500-pages.pdf");
+  await pickJob(page, "Pages");
   const thumb = (n: number) => page.getByRole("button", { name: `Page ${n}`, exact: true });
   await thumb(1).focus();
   await page.keyboard.press("ArrowDown");
@@ -213,7 +222,8 @@ test("a range from the keyboard starts at the focused page", async ({ page }) =>
 
 test("each dialog opens with the focus on its first control", async ({ page }) => {
   await start(page);
-  const check = async (button: string, name: string | RegExp) => {
+  const check = async (button: string, name: string | RegExp, show?: () => Promise<void>) => {
+    await show?.();
     await page.getByRole("button", { name: button, exact: true }).first().click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
@@ -224,10 +234,10 @@ test("each dialog opens with the focus on its first control", async ({ page }) =
     await expect(dialog).toHaveCount(0);
   };
   await openFixture(page, "generated/annotated-contract.pdf");
-  await check("Properties", "Close");
-  await check("Split", /^Pages/);
+  await check("Properties", "Close", () => openFileMenu(page));
+  await check("Split", /^Pages/, () => pickJob(page, "Pages"));
   await check("Move", "New page number");
-  await check("Export", /\S/);
+  await check("Export", /\S/, () => openFileMenu(page));
   // The Signatures list scrolls, so it takes the focus too; Close comes first all the same.
   await openFixture(page, "generated/signed.pdf");
   await check("Signatures", "Close");

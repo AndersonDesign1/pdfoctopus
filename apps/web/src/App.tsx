@@ -40,7 +40,7 @@ import {
 } from "@pdfoctopus/core";
 import { Footer } from "@pdfoctopus/ui";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { AnnotateLayer } from "./annotate/AnnotateLayer";
 import { arrowDelta, moveBox, sameBox } from "./annotate/edit";
 import { RedactDialog } from "./annotate/RedactDialog";
@@ -144,6 +144,9 @@ import {
   SplitDialog,
 } from "./ui/Dialogs";
 import { formatRanges } from "./ui/format";
+import { Icon, type IconName, Octopus } from "./ui/icons";
+import { tabKey } from "./ui/Tabs";
+import { Tour, tourSeen } from "./ui/Tour";
 import { THEMES, type Theme, useTheme } from "./ui/theme";
 import { percentToScale, scaleToPercent, stepZoom } from "./viewer/layout";
 import { PageRenderer } from "./viewer/renderer";
@@ -227,7 +230,7 @@ interface PasswordPrompt {
 
 const MB = 1024 * 1024;
 const ZOOM_PRESETS = [50, 75, 100, 125, 150, 200, 300, 400];
-const THEME_ICON: Record<Theme, string> = { system: "◐", light: "☀", dark: "☾" };
+const THEME_ICON: Record<Theme, IconName> = { system: "system", light: "sun", dark: "moon" };
 const THEME_LABEL: Record<Theme, string> = {
   system: "Auto theme",
   light: "Light theme",
@@ -287,6 +290,42 @@ const FORM_TOOLS: readonly NewFieldKind[] = [
 ];
 
 /** What to say about a form when its file is opened, if anything. */
+/** The jobs in the dock: each shows its own tools. */
+type Job = "annotate" | "sign" | "fill" | "edit" | "pages" | "protect";
+const JOBS: readonly (readonly [Job, string, string])[] = [
+  ["annotate", "Annotate", "Annotate tools"],
+  ["sign", "Sign", "Sign tools"],
+  ["fill", "Fill", "Form tools"],
+  ["edit", "Edit", "Edit tools"],
+  ["pages", "Pages", "Page tools"],
+  ["protect", "Protect", "Protect tools"],
+];
+/** Which annotation tools each job's tray holds. */
+const JOB_TOOLS: Partial<Record<Job, readonly ToolId[]>> = {
+  annotate: [
+    "highlight",
+    "underline",
+    "strikeout",
+    "ink",
+    "rectangle",
+    "ellipse",
+    "line",
+    "arrow",
+    "note",
+  ],
+  edit: ["text", "whiteout"],
+  protect: ["redact"],
+};
+/** The start screen's jobs: what each card says, and the job it opens with. */
+const START_JOBS: readonly (readonly [Job, IconName, string, string])[] = [
+  ["sign", "sign", "Sign a document", "Draw or type your signature and place it."],
+  ["fill", "form", "Fill in a form", "Type into fields, tick boxes, pick dates."],
+  ["annotate", "highlight", "Mark it up", "Highlight, draw and leave notes."],
+  ["edit", "editText", "Fix a typo", "Change words already on the page."],
+  ["pages", "pages", "Sort out pages", "Combine, reorder, rotate or split."],
+  ["protect", "lock", "Hide private info", "Black out text for good, or add a password."],
+];
+
 function formNotice(form: FormInfo): string {
   if (form.xfa === "dynamic") {
     return (
@@ -463,6 +502,37 @@ export function App() {
   /** The Word conversion running in the desktop app, if any, so Stop can cancel it. */
   const wordConversion = useRef<WordConversion | undefined>(undefined);
   const [sidebar, setSidebar] = useState(true);
+  /** The job picked in the dock: only its tools show. */
+  const [job, setJob] = useState<Job>("annotate");
+  /** The job a start screen card asked for, used once its file opens. */
+  const startJob = useRef<Job | undefined>(undefined);
+  /** Open the file picker; a start card passes the job the file should open in. */
+  const chooseFile = (job?: Job) => {
+    startJob.current = job;
+    fileInput.current?.click();
+  };
+  // Closing the file picker without a file forgets the start card's job.
+  useEffect(() => {
+    const input = fileInput.current;
+    const forget = () => {
+      startJob.current = undefined;
+    };
+    input?.addEventListener("cancel", forget);
+    return () => input?.removeEventListener("cancel", forget);
+  }, []);
+  /** Leave room under the last page for the dock, however many rows it wraps to. */
+  const dockRef = useCallback((el: HTMLDivElement | null) => {
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const main = el.parentElement;
+    const observer = new ResizeObserver(() =>
+      main?.style.setProperty("--dock-room", `${Math.ceil(el.offsetHeight) + 32}px`),
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const [fileMenu, setFileMenu] = useState(false);
+  const fileMenuRef = useRef<HTMLDivElement>(null);
+  const [touring, setTouring] = useState(false);
   const [dragging, setDragging] = useState(false);
   // Desktop app: which Office apps can convert Word, Excel and PowerPoint files on this PC.
   const [officeApps, setOfficeApps] = useState<OfficeAvailability>(NO_OFFICE);
@@ -2232,7 +2302,7 @@ export function App() {
       }
       if (mod && e.key.toLowerCase() === "o") {
         e.preventDefault();
-        fileInput.current?.click();
+        chooseFile();
         return;
       }
       if (!doc) return;
@@ -2398,6 +2468,65 @@ export function App() {
     };
   }, []);
 
+  // A newly opened file starts on the job its start screen card asked for, and the very first
+  // file opened shows the tour.
+  const openedId = doc?.id;
+  useEffect(() => {
+    if (openedId === undefined) return;
+    if (startJob.current) {
+      setJob(startJob.current);
+      startJob.current = undefined;
+    }
+    if (!tourSeen()) setTouring(true);
+  }, [openedId]);
+
+  // The File menu closes on Escape (back to its button) and on a click anywhere else.
+  useEffect(() => {
+    if (!fileMenu) return;
+    const onPointer = (e: PointerEvent) => {
+      if (!fileMenuRef.current?.contains(e.target as Node)) setFileMenu(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      setFileMenu(false);
+      fileMenuRef.current?.querySelector<HTMLElement>("button")?.focus();
+    };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [fileMenu]);
+
+  /** Switch jobs, putting down any tool from the last one. */
+  function pickJob(next: Job) {
+    if (next === job) return;
+    // A note, text box, text edit or stamp being placed would go with its tool: finish it first.
+    if (drafting || textDraft !== null || pending) {
+      setStatus("Finish or cancel what you're adding first.");
+      return;
+    }
+    if (tool || selecting || formTool || editingText) {
+      setTool(undefined);
+      setSelecting(false);
+      setSelectedAnnot(null);
+      setFormTool(undefined);
+      setEditingText(false);
+      setStatus("");
+    }
+    setJob(next);
+  }
+
+  /** Run a File menu item and close the menu. */
+  function fromMenu(action: () => void) {
+    setFileMenu(false);
+    // The menu's items go when it closes, so a dialog hands the focus back to File instead.
+    fileMenuRef.current?.querySelector<HTMLElement>(".menu-button")?.focus();
+    action();
+  }
+
   // ---- Render ----
 
   const percent = scaleToPercent(scale);
@@ -2417,23 +2546,420 @@ export function App() {
     </button>
   );
 
+  const fileInputEl = (
+    <input
+      ref={fileInput}
+      className="visually-hidden"
+      type="file"
+      accept={acceptList(openable)}
+      disabled={busy}
+      tabIndex={-1}
+      aria-hidden="true"
+      onChange={(e) => {
+        const file = e.target.files?.[0];
+        // Reset so choosing the same file again (e.g. to retry) still fires.
+        e.target.value = "";
+        if (file) void openFile(file);
+        else startJob.current = undefined;
+      }}
+    />
+  );
+
   const openButton = (
-    <label className="button" aria-disabled={busy}>
-      <input
-        ref={fileInput}
-        className="visually-hidden"
-        type="file"
-        accept={acceptList(openable)}
-        disabled={busy}
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          // Reset so choosing the same file again (e.g. to retry) still fires.
-          e.target.value = "";
-          if (file) void openFile(file);
-        }}
-      />
-      Open
-    </label>
+    <button type="button" className="button" disabled={busy} onClick={() => chooseFile()}>
+      Open a PDF
+    </button>
+  );
+
+  /** An annotation tool's button: an icon, or with `labelled` an icon and its name. */
+  const toolButton = (id: ToolId, labelled = false) => {
+    const t = toolById(id);
+    return (
+      <button
+        key={id}
+        type="button"
+        className={labelled ? "tool with-icon" : "tool icon"}
+        disabled={locked}
+        aria-pressed={tool === id}
+        aria-label={t.label}
+        title={t.label}
+        onClick={() => pickTool(id)}
+      >
+        <Icon name={id} />
+        {labelled && <span aria-hidden="true">{t.label}</span>}
+      </button>
+    );
+  };
+
+  /** The picked tool's colour and line width, in the tray that holds the tool. */
+  const toolOptions = (jobTools: readonly ToolId[] | undefined) =>
+    tool && jobTools?.includes(tool) ? (
+      <>
+        {hasColor(tool) && (
+          <>
+            <span className="divider" />
+            <fieldset className="pdfo-fieldset pdfo-colours">
+              <legend className="visually-hidden">Colour</legend>
+              {PALETTE.map((c) => {
+                const current = toolColors[tool] ?? toolById(tool).defaultColor;
+                return (
+                  <label key={c.label} className="pdfo-colour" title={c.label}>
+                    <input
+                      type="radio"
+                      name="annotation-colour"
+                      checked={current.join() === c.value.join()}
+                      onChange={() => setToolColors((m) => ({ ...m, [tool]: c.value }))}
+                    />
+                    <span className="pdfo-swatch" style={{ background: cssColor(c.value) }} />
+                    <span className="visually-hidden">{c.label}</span>
+                  </label>
+                );
+              })}
+            </fieldset>
+          </>
+        )}
+        {toolById(tool).hasWidth && (
+          <select
+            aria-label="Line width"
+            value={lineWidth}
+            onChange={(e) => setLineWidth(Number(e.target.value))}
+          >
+            {WIDTHS.map((w) => (
+              <option key={w.value} value={w.value}>
+                {w.label}
+              </option>
+            ))}
+          </select>
+        )}
+      </>
+    ) : null;
+
+  const jobIndex = JOBS.findIndex(([id]) => id === job);
+  const jobLabel = JOBS[jobIndex]?.[2] ?? "Tools";
+
+  const dock = doc && (
+    <div className="dock" data-tour="dock" ref={dockRef}>
+      <div key={job} className="dock-tray" role="toolbar" aria-label={jobLabel} id="pdfo-dock-tray">
+        {job === "annotate" && (
+          <>
+            <button
+              type="button"
+              className="tool icon"
+              disabled={locked}
+              aria-pressed={selecting}
+              aria-label="Select, move or delete annotations"
+              title="Select, move or delete annotations"
+              onClick={pickSelect}
+            >
+              <Icon name="select" />
+            </button>
+            <span className="divider" />
+            {JOB_TOOLS.annotate?.map((id) => toolButton(id))}
+            {toolOptions(JOB_TOOLS.annotate)}
+          </>
+        )}
+        {job === "sign" && (
+          <>
+            <button
+              type="button"
+              className="tool"
+              disabled={locked}
+              onClick={openSignDialog}
+              title="Draw, type or upload your signature, or sign with a digital ID"
+            >
+              Sign
+            </button>
+            <button
+              type="button"
+              className="tool"
+              disabled={locked}
+              onClick={() => setSignDialog("initials")}
+              title="Add your initials"
+            >
+              Initials
+            </button>
+            <button
+              type="button"
+              className="tool"
+              disabled={locked}
+              onClick={addDate}
+              title="Add today's date"
+            >
+              Date
+            </button>
+            <button
+              type="button"
+              className="tool"
+              disabled={locked}
+              onClick={() => setStampDialog(true)}
+              title="Add a stamp such as Approved or Draft"
+            >
+              Stamp
+            </button>
+            <button
+              type="button"
+              className="tool"
+              disabled={locked}
+              onClick={() => imageInput.current?.click()}
+              title="Add a picture, such as a logo or a photo (you can also drop one on the page)"
+            >
+              Image
+            </button>
+          </>
+        )}
+        {job === "fill" && (
+          <>
+            {FORM_TOOLS.map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                className="tool"
+                disabled={locked}
+                aria-pressed={formTool === kind}
+                // "Date field", so it isn't taken for the Sign job's Date (today's date).
+                aria-label={kind === "date" ? "Date field" : undefined}
+                title={`Add ${articled(FIELD_KIND_NAMES[kind].toLowerCase())}`}
+                onClick={() => pickFormTool(kind)}
+              >
+                {FIELD_KIND_NAMES[kind]}
+              </button>
+            ))}
+            <span className="divider" />
+            <button
+              type="button"
+              className="tool"
+              // Still enabled while picked, so it can be put down after deleting the last field.
+              disabled={locked || (doc.info.form.fields === 0 && formTool !== "edit")}
+              aria-pressed={formTool === "edit"}
+              title="Change or delete a field"
+              onClick={() => pickFormTool("edit")}
+            >
+              Edit fields
+            </button>
+            {doc.info.form.fields > 0 && (
+              <button
+                type="button"
+                className="tool"
+                disabled={locked}
+                onClick={() => setFlattenDialog(true)}
+                title="Turn the form's fields into ordinary page content"
+              >
+                Flatten form
+              </button>
+            )}
+          </>
+        )}
+        {job === "edit" && (
+          <>
+            <button
+              type="button"
+              className="tool with-icon"
+              disabled={locked}
+              aria-pressed={editingText}
+              title="Change text in the document: a line, or a whole paragraph"
+              onClick={pickEditText}
+            >
+              <Icon name="editText" />
+              Edit text
+            </button>
+            {editingText && (
+              <button
+                type="button"
+                className="tool icon"
+                onClick={() => setTextHelp(true)}
+                aria-label="What can and can't be edited"
+                title="What can and can't be edited"
+              >
+                <Icon name="help" />
+              </button>
+            )}
+            <span className="divider" />
+            {JOB_TOOLS.edit?.map((id) => toolButton(id, true))}
+            <button
+              type="button"
+              className="tool"
+              disabled={locked}
+              onClick={() => imageInput.current?.click()}
+              title="Add a picture, such as a logo or a photo (you can also drop one on the page)"
+            >
+              Image
+            </button>
+            {toolOptions(JOB_TOOLS.edit)}
+          </>
+        )}
+        {job === "pages" && (
+          <>
+            <span className="page-target">
+              {selection.pages.length > 1
+                ? `${selection.pages.length} pages selected`
+                : `Page ${(targets[0] as number) + 1}`}
+            </span>
+            <button
+              type="button"
+              className="tool icon"
+              disabled={locked}
+              onClick={() => rotate(-90)}
+              aria-label="Rotate left"
+              title="Rotate left"
+            >
+              <Icon name="rotateLeft" />
+            </button>
+            <button
+              type="button"
+              className="tool icon"
+              disabled={locked}
+              onClick={() => rotate(90)}
+              aria-label="Rotate right"
+              title="Rotate right"
+            >
+              <Icon name="rotateRight" />
+            </button>
+            <button
+              type="button"
+              className="tool"
+              disabled={locked || targets.length >= pageCount}
+              onClick={deleteSelected}
+              title="Delete (Delete key in the page list)"
+            >
+              Delete
+            </button>
+            <button
+              type="button"
+              className="tool"
+              disabled={locked}
+              onClick={extractSelected}
+              title="Save these pages as a new PDF"
+            >
+              Extract
+            </button>
+            <button
+              type="button"
+              className="tool"
+              disabled={locked || targets.length >= pageCount}
+              onClick={() => setMoveDialog(true)}
+              title="Move these pages to another place in the document"
+            >
+              Move
+            </button>
+            <span className="divider" />
+            <button
+              type="button"
+              className="tool"
+              disabled={locked}
+              onClick={insertBlank}
+              title="Insert a blank page after these pages"
+            >
+              Blank page
+            </button>
+            <button
+              type="button"
+              className="tool"
+              disabled={locked}
+              onClick={() =>
+                setPageDialog({
+                  kind: "insert",
+                  title: "Insert pages from a PDF",
+                  defaultPosition: "after",
+                })
+              }
+            >
+              Insert PDF
+            </button>
+            <button
+              type="button"
+              className="tool"
+              disabled={locked}
+              onClick={() =>
+                setPageDialog({ kind: "insert", title: "Merge PDFs", defaultPosition: "end" })
+              }
+              title="Add other PDFs to this one"
+            >
+              Merge
+            </button>
+            <button
+              type="button"
+              className="tool"
+              disabled={locked}
+              onClick={() => setPageDialog({ kind: "split" })}
+              title="Split into separate PDFs"
+            >
+              Split
+            </button>
+            <span className="divider" />
+            <button
+              type="button"
+              className="tool"
+              disabled={locked}
+              onClick={openCompress}
+              title="Save a smaller copy of the file"
+            >
+              Compress
+            </button>
+          </>
+        )}
+        {job === "protect" && (
+          <>
+            {JOB_TOOLS.protect?.map((id) => toolButton(id, true))}
+            {doc.info.redactionMarks > 0 && (
+              <button
+                type="button"
+                className="tool redact-apply"
+                disabled={locked}
+                onClick={() => setRedactDialog(true)}
+                title="Remove what's under the redaction marks for good"
+              >
+                Apply redactions ({doc.info.redactionMarks})
+              </button>
+            )}
+            <span className="divider" />
+            <button
+              type="button"
+              className="tool with-icon"
+              disabled={locked}
+              onClick={() => setPasswordDialog({})}
+              title="Protect the file with a password, or limit what people can do with it"
+            >
+              <Icon name="lock" />
+              {doc.info.security.encrypted || doc.info.security.pending === "protect"
+                ? "Password (on)"
+                : "Password"}
+            </button>
+            {toolOptions(JOB_TOOLS.protect)}
+          </>
+        )}
+      </div>
+      <div
+        className="dock-jobs"
+        role="tablist"
+        aria-label="Jobs"
+        style={{ "--job": jobIndex } as CSSProperties}
+      >
+        <span className="dock-pill" aria-hidden="true" />
+        {JOBS.map(([id, name], index) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`pdfo-job-${id}`}
+            aria-selected={job === id}
+            aria-controls="pdfo-dock-tray"
+            tabIndex={job === id ? 0 : -1}
+            className="dock-job"
+            onClick={() => pickJob(id)}
+            onKeyDown={(e) => {
+              const n = tabKey(e, index, JOBS.length);
+              const to = n === null ? undefined : JOBS[n];
+              if (!to) return;
+              e.preventDefault();
+              pickJob(to[0]);
+              document.getElementById(`pdfo-job-${to[0]}`)?.focus();
+            }}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 
   return (
@@ -2442,68 +2968,68 @@ export function App() {
         {doc ? "Skip to the document" : "Skip to the main content"}
       </a>
       <header className="app-header">
-        <h1 className="brand">
-          <span aria-hidden="true">🐙</span> PDFoctopus
-        </h1>
         <div className="toolbar" role="toolbar" aria-label="Document">
-          {doc && (
-            <button
-              type="button"
-              className="tool"
-              aria-pressed={sidebar}
-              aria-controls={sidebar ? "pdfo-thumbs" : undefined}
-              onClick={() => setSidebar((s) => !s)}
-              title="Show or hide page thumbnails"
-            >
-              Pages
-            </button>
-          )}
-          {openButton}
-          {newButton}
-          {doc && (
-            <button
-              type="button"
-              className="tool"
-              disabled={locked}
-              onClick={() => onSave(false)}
-              title="Save (Ctrl+S)"
-              aria-keyshortcuts="Control+S"
-            >
-              Save
-              {dirty && (
-                <span className="unsaved-dot" title="Unsaved changes">
-                  <span aria-hidden="true">•</span>
-                  <span className="visually-hidden">(unsaved changes)</span>
+          <div className="bar-start">
+            {doc && (
+              <button
+                type="button"
+                className="tool icon"
+                aria-pressed={sidebar}
+                aria-controls={sidebar ? "pdfo-thumbs" : undefined}
+                onClick={() => setSidebar((s) => !s)}
+                aria-label="Pages"
+                title="Show or hide page thumbnails"
+              >
+                <Icon name="sidebar" />
+              </button>
+            )}
+            <h1 className="brand">
+              <Octopus />
+              <span className={doc ? "visually-hidden" : undefined}>PDFoctopus</span>
+            </h1>
+            {doc && (
+              <p className="doc-title">
+                <span className="doc-name" title={doc.fileName}>
+                  {doc.fileName}
                 </span>
-              )}
-            </button>
-          )}
+                <span className="doc-state" aria-hidden="true">
+                  {dirty ? "Unsaved changes" : "No unsaved changes"}
+                </span>
+              </p>
+            )}
+            {doc && (
+              <>
+                <button
+                  type="button"
+                  className="tool icon"
+                  disabled={locked || !history.canUndo}
+                  onClick={() => undoOrRedo("undo")}
+                  aria-keyshortcuts="Control+Z"
+                  aria-label={history.undoLabel ? `Undo ${history.undoLabel}` : "Undo"}
+                  title={
+                    history.undoLabel ? `Undo ${history.undoLabel} (Ctrl+Z)` : "Nothing to undo"
+                  }
+                >
+                  <Icon name="undo" />
+                </button>
+                <button
+                  type="button"
+                  className="tool icon"
+                  disabled={locked || !history.canRedo}
+                  onClick={() => undoOrRedo("redo")}
+                  aria-keyshortcuts="Control+Y"
+                  aria-label={history.redoLabel ? `Redo ${history.redoLabel}` : "Redo"}
+                  title={
+                    history.redoLabel ? `Redo ${history.redoLabel} (Ctrl+Y)` : "Nothing to redo"
+                  }
+                >
+                  <Icon name="redo" />
+                </button>
+              </>
+            )}
+          </div>
           {doc && (
-            <button
-              type="button"
-              className="tool"
-              disabled={locked}
-              onClick={() => onSave(true)}
-              title="Save a copy under a new name (Ctrl+Shift+S)"
-              aria-keyshortcuts="Control+Shift+S"
-            >
-              Save as
-            </button>
-          )}
-          {doc && (
-            <button
-              type="button"
-              className="tool"
-              disabled={locked}
-              onClick={() => setExportDialog({})}
-              title="Save pages as pictures, SVG drawings, text or a web page"
-            >
-              Export
-            </button>
-          )}
-          {doc && (
-            <>
-              <span className="divider" />
+            <div className="bar-center">
               <button
                 type="button"
                 className="tool icon"
@@ -2512,7 +3038,7 @@ export function App() {
                 aria-label="Previous page"
                 title="Previous page"
               >
-                ‹
+                <Icon name="prev" />
               </button>
               <form
                 className="page-nav"
@@ -2546,18 +3072,18 @@ export function App() {
                 aria-label="Next page"
                 title="Next page"
               >
-                ›
+                <Icon name="next" />
               </button>
-              <span className="divider" />
+              <span className="divider wide-only" />
               <button
                 type="button"
-                className="tool icon"
+                className="tool icon wide-only"
                 onClick={() => zoomBy(-1)}
                 aria-label="Zoom out"
                 title="Zoom out (Ctrl+-)"
                 aria-keyshortcuts="Control+-"
               >
-                −
+                <Icon name="minus" />
               </button>
               <select
                 aria-label="Zoom"
@@ -2583,17 +3109,21 @@ export function App() {
               </select>
               <button
                 type="button"
-                className="tool icon"
+                className="tool icon wide-only"
                 onClick={() => zoomBy(1)}
                 aria-label="Zoom in"
                 title="Zoom in (Ctrl++)"
                 aria-keyshortcuts="Control++"
               >
-                +
+                <Icon name="plus" />
               </button>
-              <span className="divider" />
+            </div>
+          )}
+          <div className="bar-end">
+            {doc && (
               <form
                 className="search"
+                data-tour="search"
                 aria-label="Find in document"
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -2677,375 +3207,130 @@ export function App() {
                   </button>
                 )}
               </form>
-              <span className="divider" />
-              <button type="button" className="tool" onClick={() => setShowProperties(true)}>
-                Properties
+            )}
+            {doc && (
+              <button
+                type="button"
+                className="tool icon"
+                onClick={() => setTouring(true)}
+                aria-label="Show the tour"
+                title="Show the tour"
+              >
+                <Icon name="help" />
               </button>
-            </>
-          )}
-          <button
-            type="button"
-            className="tool theme-toggle"
-            onClick={() => setTheme(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length] as Theme)}
-            title={`${THEME_LABEL[theme]} (click to change)`}
-            aria-label={`Theme: ${THEME_LABEL[theme]}. Click to change.`}
-          >
-            <span aria-hidden="true">{THEME_ICON[theme]}</span>
-          </button>
+            )}
+            <button
+              type="button"
+              className="tool icon theme-toggle"
+              onClick={() => setTheme(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length] as Theme)}
+              title={`${THEME_LABEL[theme]} (click to change)`}
+              aria-label={`Theme: ${THEME_LABEL[theme]}. Click to change.`}
+            >
+              <Icon name={THEME_ICON[theme]} />
+            </button>
+            {doc ? (
+              <>
+                <div className="menu" ref={fileMenuRef}>
+                  <button
+                    type="button"
+                    className="tool menu-button"
+                    aria-expanded={fileMenu}
+                    aria-controls={fileMenu ? "pdfo-file-menu" : undefined}
+                    onClick={() => setFileMenu((m) => !m)}
+                  >
+                    File
+                    <Icon name="down" size={14} />
+                  </button>
+                  {fileMenu && (
+                    <div id="pdfo-file-menu" className="menu-list">
+                      <button
+                        type="button"
+                        className="tool"
+                        disabled={busy}
+                        onClick={() => fromMenu(() => chooseFile())}
+                        aria-keyshortcuts="Control+O"
+                      >
+                        Open
+                      </button>
+                      <button
+                        type="button"
+                        className="tool"
+                        disabled={busy}
+                        onClick={() => fromMenu(() => setCreateDialog({}))}
+                        title="Make a new PDF: blank pages, pictures, or text"
+                      >
+                        New
+                      </button>
+                      <button
+                        type="button"
+                        className="tool"
+                        disabled={locked}
+                        onClick={() => fromMenu(() => onSave(true))}
+                        title="Save a copy under a new name (Ctrl+Shift+S)"
+                        aria-keyshortcuts="Control+Shift+S"
+                      >
+                        Save as
+                      </button>
+                      <button
+                        type="button"
+                        className="tool"
+                        disabled={locked}
+                        onClick={() => fromMenu(() => setExportDialog({}))}
+                        title="Save pages as pictures, SVG drawings, text or a web page"
+                      >
+                        Export
+                      </button>
+                      <button
+                        type="button"
+                        className="tool"
+                        onClick={() => fromMenu(() => setShowProperties(true))}
+                      >
+                        Properties
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="button save-button"
+                  data-tour="save"
+                  disabled={locked}
+                  onClick={() => onSave(false)}
+                  title="Save (Ctrl+S)"
+                  aria-keyshortcuts="Control+S"
+                >
+                  Save
+                  {dirty && (
+                    <span className="unsaved-dot" title="Unsaved changes">
+                      <span aria-hidden="true">•</span>
+                      <span className="visually-hidden">(unsaved changes)</span>
+                    </span>
+                  )}
+                </button>
+              </>
+            ) : (
+              <>
+                {newButton}
+                {openButton}
+              </>
+            )}
+          </div>
         </div>
+        {fileInputEl}
         {doc && (
-          <div className="toolbar page-tools" role="toolbar" aria-label="Page tools">
-            <button
-              type="button"
-              className="tool icon"
-              disabled={locked || !history.canUndo}
-              onClick={() => undoOrRedo("undo")}
-              aria-keyshortcuts="Control+Z"
-              aria-label={history.undoLabel ? `Undo ${history.undoLabel}` : "Undo"}
-              title={history.undoLabel ? `Undo ${history.undoLabel} (Ctrl+Z)` : "Nothing to undo"}
-            >
-              ↶
-            </button>
-            <button
-              type="button"
-              className="tool icon"
-              disabled={locked || !history.canRedo}
-              onClick={() => undoOrRedo("redo")}
-              aria-keyshortcuts="Control+Y"
-              aria-label={history.redoLabel ? `Redo ${history.redoLabel}` : "Redo"}
-              title={history.redoLabel ? `Redo ${history.redoLabel} (Ctrl+Y)` : "Nothing to redo"}
-            >
-              ↷
-            </button>
-            <span className="divider" />
-            <span className="page-target">
-              {selection.pages.length > 1
-                ? `${selection.pages.length} pages selected`
-                : `Page ${(targets[0] as number) + 1}`}
-            </span>
-            <button
-              type="button"
-              className="tool icon"
-              disabled={locked}
-              onClick={() => rotate(-90)}
-              aria-label="Rotate left"
-              title="Rotate left"
-            >
-              ⟲
-            </button>
-            <button
-              type="button"
-              className="tool icon"
-              disabled={locked}
-              onClick={() => rotate(90)}
-              aria-label="Rotate right"
-              title="Rotate right"
-            >
-              ⟳
-            </button>
-            <button
-              type="button"
-              className="tool"
-              disabled={locked || targets.length >= pageCount}
-              onClick={deleteSelected}
-              title="Delete (Delete key in the page list)"
-            >
-              Delete
-            </button>
-            <button
-              type="button"
-              className="tool"
-              disabled={locked}
-              onClick={extractSelected}
-              title="Save these pages as a new PDF"
-            >
-              Extract
-            </button>
-            <button
-              type="button"
-              className="tool"
-              disabled={locked || targets.length >= pageCount}
-              onClick={() => setMoveDialog(true)}
-              title="Move these pages to another place in the document"
-            >
-              Move
-            </button>
-            <span className="divider" />
-            <button
-              type="button"
-              className="tool"
-              disabled={locked}
-              onClick={insertBlank}
-              title="Insert a blank page after these pages"
-            >
-              Blank page
-            </button>
-            <button
-              type="button"
-              className="tool"
-              disabled={locked}
-              onClick={() =>
-                setPageDialog({
-                  kind: "insert",
-                  title: "Insert pages from a PDF",
-                  defaultPosition: "after",
-                })
-              }
-            >
-              Insert PDF
-            </button>
-            <button
-              type="button"
-              className="tool"
-              disabled={locked}
-              onClick={() =>
-                setPageDialog({ kind: "insert", title: "Merge PDFs", defaultPosition: "end" })
-              }
-              title="Add other PDFs to this one"
-            >
-              Merge
-            </button>
-            <button
-              type="button"
-              className="tool"
-              disabled={locked}
-              onClick={() => setPageDialog({ kind: "split" })}
-              title="Split into separate PDFs"
-            >
-              Split
-            </button>
-            <span className="divider" />
-            <button
-              type="button"
-              className="tool"
-              disabled={locked}
-              onClick={openSignDialog}
-              title="Draw, type or upload your signature, or sign with a digital ID"
-            >
-              Sign
-            </button>
-            <button
-              type="button"
-              className="tool"
-              disabled={locked}
-              onClick={() => setSignDialog("initials")}
-              title="Add your initials"
-            >
-              Initials
-            </button>
-            <button
-              type="button"
-              className="tool"
-              disabled={locked}
-              onClick={addDate}
-              title="Add today's date"
-            >
-              Date
-            </button>
-            <button
-              type="button"
-              className="tool"
-              disabled={locked}
-              onClick={() => setStampDialog(true)}
-              title="Add a stamp such as Approved or Draft"
-            >
-              Stamp
-            </button>
-            <button
-              type="button"
-              className="tool"
-              disabled={locked}
-              onClick={() => imageInput.current?.click()}
-              title="Add a picture, such as a logo or a photo (you can also drop one on the page)"
-            >
-              Image
-            </button>
-            <span className="divider" />
-            <button
-              type="button"
-              className="tool"
-              disabled={locked}
-              onClick={() => setPasswordDialog({})}
-              title="Protect the file with a password, or limit what people can do with it"
-            >
-              {doc.info.security.encrypted || doc.info.security.pending === "protect"
-                ? "🔒 Password"
-                : "Password"}
-            </button>
-            <button
-              type="button"
-              className="tool"
-              disabled={locked}
-              onClick={openCompress}
-              title="Save a smaller copy of the file"
-            >
-              Compress
-            </button>
-            <input
-              ref={imageInput}
-              className="visually-hidden"
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif"
-              tabIndex={-1}
-              aria-hidden="true"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (file) void placePicture(file);
-              }}
-            />
-          </div>
-        )}
-        {doc && (
-          <div className="toolbar annotate-tools" role="toolbar" aria-label="Annotate">
-            <span className="toolbar-label">Annotate</span>
-            <button
-              type="button"
-              className="tool"
-              disabled={locked}
-              aria-pressed={editingText}
-              title="Change text in the document: a line, or a whole paragraph"
-              onClick={pickEditText}
-            >
-              Edit text
-            </button>
-            {editingText && (
-              <button
-                type="button"
-                className="tool icon"
-                onClick={() => setTextHelp(true)}
-                aria-label="What can and can't be edited"
-                title="What can and can't be edited"
-              >
-                <span aria-hidden="true">?</span>
-              </button>
-            )}
-            <span className="divider" />
-            <button
-              type="button"
-              className="tool icon"
-              disabled={locked}
-              aria-pressed={selecting}
-              aria-label="Select, move or delete annotations"
-              title="Select, move or delete annotations"
-              onClick={pickSelect}
-            >
-              <span aria-hidden="true">⬚</span>
-            </button>
-            <span className="divider" />
-            {TOOLS.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                className="tool icon"
-                disabled={locked}
-                aria-pressed={tool === t.id}
-                aria-label={t.label}
-                title={t.label}
-                onClick={() => pickTool(t.id)}
-              >
-                <span aria-hidden="true" className={`tool-icon-${t.id}`}>
-                  {t.icon}
-                </span>
-              </button>
-            ))}
-            {tool && hasColor(tool) && (
-              <>
-                <span className="divider" />
-                <fieldset className="pdfo-fieldset pdfo-colours">
-                  <legend className="visually-hidden">Colour</legend>
-                  {PALETTE.map((c) => {
-                    const current = toolColors[tool] ?? toolById(tool).defaultColor;
-                    return (
-                      <label key={c.label} className="pdfo-colour" title={c.label}>
-                        <input
-                          type="radio"
-                          name="annotation-colour"
-                          checked={current.join() === c.value.join()}
-                          onChange={() => setToolColors((m) => ({ ...m, [tool]: c.value }))}
-                        />
-                        <span className="pdfo-swatch" style={{ background: cssColor(c.value) }} />
-                        <span className="visually-hidden">{c.label}</span>
-                      </label>
-                    );
-                  })}
-                </fieldset>
-              </>
-            )}
-            {tool && toolById(tool).hasWidth && (
-              <select
-                aria-label="Line width"
-                value={lineWidth}
-                onChange={(e) => setLineWidth(Number(e.target.value))}
-              >
-                {WIDTHS.map((w) => (
-                  <option key={w.value} value={w.value}>
-                    {w.label}
-                  </option>
-                ))}
-              </select>
-            )}
-            {doc.info.form.fields > 0 && (
-              <>
-                <span className="divider" />
-                <button
-                  type="button"
-                  className="tool"
-                  disabled={locked}
-                  onClick={() => setFlattenDialog(true)}
-                  title="Turn the form's fields into ordinary page content"
-                >
-                  Flatten form
-                </button>
-              </>
-            )}
-            {doc.info.redactionMarks > 0 && (
-              <>
-                <span className="divider" />
-                <button
-                  type="button"
-                  className="tool redact-apply"
-                  disabled={locked}
-                  onClick={() => setRedactDialog(true)}
-                  title="Remove what's under the redaction marks for good"
-                >
-                  Apply redactions ({doc.info.redactionMarks})
-                </button>
-              </>
-            )}
-          </div>
-        )}
-        {doc && (
-          <div className="toolbar form-tools" role="toolbar" aria-label="Form">
-            <span className="toolbar-label">Form</span>
-            {FORM_TOOLS.map((kind) => (
-              <button
-                key={kind}
-                type="button"
-                className="tool"
-                disabled={locked}
-                aria-pressed={formTool === kind}
-                // "Date field", so it isn't taken for the page tools' Date (today's date).
-                aria-label={kind === "date" ? "Date field" : undefined}
-                title={`Add ${articled(FIELD_KIND_NAMES[kind].toLowerCase())}`}
-                onClick={() => pickFormTool(kind)}
-              >
-                {FIELD_KIND_NAMES[kind]}
-              </button>
-            ))}
-            <span className="divider" />
-            <button
-              type="button"
-              className="tool"
-              // Still enabled while picked, so it can be put down after deleting the last field.
-              disabled={locked || (doc.info.form.fields === 0 && formTool !== "edit")}
-              aria-pressed={formTool === "edit"}
-              title="Change or delete a field"
-              onClick={() => pickFormTool("edit")}
-            >
-              Edit fields
-            </button>
-          </div>
+          <input
+            ref={imageInput}
+            className="visually-hidden"
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) void placePicture(file);
+            }}
+          />
         )}
       </header>
 
@@ -3350,36 +3635,49 @@ export function App() {
             />
           </div>
         ) : (
-          <div className="empty-state">
-            <h2 className="empty-title">Open a PDF to get started</h2>
-            <p className="status">Drag a file here, or</p>
-            {openButton}
-            <p className="status">or</p>
-            <button
-              type="button"
-              className="button secondary"
-              disabled={busy}
-              onClick={() => setCreateDialog({})}
-            >
-              Make a new PDF
-            </button>
+          <div className="start">
+            <h2 className="start-title">What do you want to do?</h2>
+            <p className="start-lead">Pick a job, or drop a PDF anywhere on this page.</p>
+            <ul className="start-jobs">
+              {START_JOBS.map(([id, icon, title, line], index) => (
+                <li key={id} style={{ animationDelay: `${index * 40}ms` }}>
+                  <button
+                    type="button"
+                    className="start-card"
+                    disabled={busy}
+                    onClick={() => chooseFile(id)}
+                  >
+                    <span className="start-card-icon">
+                      <Icon name={icon} size={22} />
+                    </span>
+                    <span className="start-card-title">{title}</span>
+                    <span className="start-card-line">{line}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="start-more">
+              {openButton}
+              <button
+                type="button"
+                className="button secondary"
+                disabled={busy}
+                onClick={() => setCreateDialog({})}
+              >
+                Make a new PDF
+              </button>
+            </div>
             {isTauri() && canConvertOffice(officeApps) && (
               <p className="status">
                 Word, Excel and PowerPoint files are converted to PDF with the Microsoft Office on
                 this PC.
               </p>
             )}
-            {isTauri() ? (
-              <p className="status">Your files stay on your device.</p>
-            ) : (
-              <p className="status">
-                Your files stay on your device. Word, Excel and PowerPoint files, and PDF to Word,
-                need PDFoctopus's conversion server: you're asked before any file is sent.
-              </p>
-            )}
           </div>
         )}
+        {doc && dock}
       </main>
+      {touring && doc && <Tour onClose={() => setTouring(false)} />}
 
       {dragging && (
         <div className="drop-overlay" aria-hidden="true">

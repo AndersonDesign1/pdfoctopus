@@ -11,7 +11,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
-import { audit, engineReady, fixture, openFixture, report, serious, start } from "./helpers";
+import {
+  audit,
+  engineReady,
+  fixture,
+  openFixture,
+  pickJob,
+  report,
+  serious,
+  start,
+} from "./helpers";
 import { serve, type TestServer } from "./server";
 
 const DIST = fileURLToPath(new URL("../../web/dist", import.meta.url));
@@ -164,6 +173,7 @@ test("after one visit the app works offline: engine, opening, editing, saving, s
 
   const original = readFileSync(fixture("generated/annotated-contract.pdf"));
   await openFixture(page, "generated/annotated-contract.pdf");
+  await pickJob(page, "Pages");
   await page.getByRole("button", { name: "Rotate right" }).click();
   await expect(page.getByRole("status")).toHaveText("Rotated 1 page.");
   const download = page.waitForEvent("download");
@@ -246,6 +256,7 @@ test("a new deploy waits, is announced, keeps open tabs working, then takes over
 
   // Tab A keeps working on the old version: editing, and loading code it hadn't loaded yet
   // (the signing code, no longer on the server) from the old version's cache.
+  await pickJob(a, "Pages");
   await a.getByRole("button", { name: "Rotate right" }).click();
   await expect(a.getByRole("status")).toHaveText("Rotated 1 page.");
   // With unsaved changes, "Reload now" doesn't reload.
