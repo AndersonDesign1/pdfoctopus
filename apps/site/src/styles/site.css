@@ -180,7 +180,8 @@ p {
 }
 
 /* entrance: rise, sharpen, settle. Each piece sets its own start (--d) and how far it rises
-   (--y): the title leads and travels furthest, the rest follow closer behind and move less. */
+   (--y): the title and subtitle start together as one beat, the title travelling furthest;
+   the rest follow close behind and move less. */
 .in {
   animation: rise 620ms var(--out) both;
   animation-delay: var(--d, 0ms);
