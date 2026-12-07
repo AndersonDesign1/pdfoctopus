@@ -97,28 +97,12 @@ const card = (style: Record<string, unknown>, ...children: Child[]) =>
     ...children,
   );
 const label = (text: string) => h("div", { fontSize: 18, color: MUTE }, text);
-const chip = (text: string) =>
-  h(
-    "div",
-    {
-      padding: "10px 18px",
-      borderRadius: 999,
-      background: "#ece6ff",
-      color: VIOLET,
-      fontSize: 19,
-      fontWeight: 600,
-    },
-    text,
-  );
 
 export interface Share {
   /** The headline, one line per entry. The last line can be violet. */
   lines: string[];
   accent?: boolean;
-  sub: string;
   picture: "octopus" | "signature" | "guide" | "download" | "changelog" | "privacy";
-  /** What the changelog picture lists. */
-  items?: string[];
 }
 
 function picture(share: Share): Node {
@@ -142,7 +126,7 @@ function picture(share: Share): Node {
       return h(
         "div",
         { flexDirection: "column", gap: 14 },
-        ...["Getting started", "Signing", "Forms", "Working offline"].map((t, i) =>
+        ...["Getting started", "Signing", "Forms"].map((t) =>
           card(
             {
               width: 340,
@@ -151,7 +135,6 @@ function picture(share: Share): Node {
               flexDirection: "row",
               alignItems: "center",
               justifyContent: "space-between",
-              opacity: 1 - i * 0.12,
             },
             h("div", { fontFamily: "Outfit", fontSize: 24, color: INK }, t),
             img(plus, 20, 20),
@@ -159,52 +142,21 @@ function picture(share: Share): Node {
         ),
       );
     case "download":
-      return h(
-        "div",
-        { flexDirection: "column", alignItems: "center", gap: 30 },
-        card(
-          {
-            width: 150,
-            height: 150,
-            borderRadius: 36,
-            alignItems: "center",
-            justifyContent: "center",
-          },
-          img(octo(VIOLET, "#fff"), 96, 96),
-        ),
-        h(
-          "div",
-          { flexWrap: "wrap", justifyContent: "center", gap: 10, width: 360 },
-          ...["Windows", "Mac", "Linux", "iPhone", "Android", "Web"].map((t) =>
-            h(
-              "div",
-              {
-                padding: "10px 18px",
-                borderRadius: 999,
-                background: "rgba(255,255,255,0.16)",
-                color: "#fff",
-                fontSize: 19,
-                fontWeight: 600,
-              },
-              t,
-            ),
-          ),
-        ),
+      return card(
+        {
+          width: 190,
+          height: 190,
+          borderRadius: 46,
+          alignItems: "center",
+          justifyContent: "center",
+        },
+        img(octo(VIOLET, "#fff"), 120, 120),
       );
     case "changelog":
       return card(
-        { width: 360, padding: "26px 28px", gap: 16 },
-        h(
-          "div",
-          { flexDirection: "column", gap: 4 },
-          h(
-            "div",
-            { fontFamily: "Outfit", fontSize: 24, color: INK },
-            "Coming in the first release",
-          ),
-          label("Not released yet"),
-        ),
-        h("div", { flexWrap: "wrap", gap: 8 }, ...(share.items ?? []).map(chip)),
+        { width: 360, padding: "28px 30px", gap: 6 },
+        h("div", { fontFamily: "Outfit", fontSize: 26, color: INK }, "Coming in the first release"),
+        label("Not released yet"),
       );
     case "privacy":
       return card(
@@ -233,7 +185,7 @@ export async function render(share: Share): Promise<Uint8Array<ArrayBuffer>> {
       width: OG.width,
       height: OG.height,
       padding: 64,
-      gap: 28,
+      gap: 44,
       background: "#f4f4f7",
       fontFamily: "Inter",
       color: INK,
@@ -256,32 +208,25 @@ export async function render(share: Share): Promise<Uint8Array<ArrayBuffer>> {
       ),
       h(
         "div",
-        { flexDirection: "column" },
-        h(
-          "div",
-          {
-            flexDirection: "column",
-            fontFamily: "Outfit",
-            fontSize: 64,
-            lineHeight: 1.05,
-            letterSpacing: -2.4,
-          },
-          ...share.lines.map((line, i) =>
-            h("div", { color: share.accent && i === last ? VIOLET : INK }, line),
-          ),
-        ),
-        h(
-          "div",
-          { marginTop: 24, fontSize: 27, lineHeight: 1.4, color: MUTE, maxWidth: 520 },
-          share.sub,
+        {
+          flexDirection: "column",
+          fontFamily: "Outfit",
+          fontSize: 62,
+          lineHeight: 1.05,
+          letterSpacing: -2.6,
+          whiteSpace: "nowrap",
+        },
+        ...share.lines.map((line, i) =>
+          h("div", { color: share.accent && i === last ? VIOLET : INK }, line),
         ),
       ),
-      h("div", { fontFamily: "Mono", fontSize: 22, color: MUTE }, "pdfoctopus.app"),
+      // Balances the logo, so the headline sits in the middle.
+      h("div", { height: 44 }),
     ),
     h(
       "div",
       {
-        width: 464,
+        width: 448,
         height: 502,
         borderRadius: 36,
         background: VIOLET,
