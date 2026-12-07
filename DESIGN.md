@@ -31,6 +31,8 @@ the app, which ships to both the web and the desktop app.
   product.
 - **Dark mode uses the landing page's dark band colours, with depth from lighter surfaces, not
   borders.** Blue-grey panels with outlines looked heavy next to the light theme.
+- **The one edge is the faint dashed line round the start screen's drop area.** On a plain
+  page it shows where a file goes.
 
 ## Layout
 

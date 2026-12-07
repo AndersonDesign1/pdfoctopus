@@ -2263,7 +2263,8 @@ textarea.pdfo-form-text {
   justify-content: center;
   gap: 6px;
   padding: 28px 20px;
-  border: 0;
+  /* A faint dashed edge marks it as the place to drop a file. */
+  border: 1.5px dashed color-mix(in srgb, var(--muted) 45%, transparent);
   border-radius: 28px;
   background: var(--surface-2);
   color: var(--fg);
@@ -2271,12 +2272,14 @@ textarea.pdfo-form-text {
   cursor: pointer;
   transition:
     background-color 0.2s var(--ease-out),
+    border-color 0.2s var(--ease-out),
     transform 0.2s var(--ease-out);
 }
 
 @media (hover: hover) {
   .start-drop:hover:not(:disabled) {
     background: var(--surface-3);
+    border-color: var(--muted);
   }
 
   /* The muted grey falls just short of 4.5:1 on the hover grey. */
