@@ -19,19 +19,21 @@ const mupdfWasm = join(dirname(requireFromCore.resolve("mupdf")), "mupdf-wasm.wa
  */
 function serviceWorkerPrecache(): Plugin {
   let outDir = "";
+  let base = "/";
   return {
     name: "pdfoctopus:sw-precache",
     apply: "build",
     configResolved(config) {
       outDir = resolve(config.root, config.build.outDir);
+      base = config.base;
     },
     closeBundle() {
-      const assets = readdirSync(join(outDir, "assets")).map((name) => `/assets/${name}`);
-      // Top-level public files (e.g. the favicon). The page itself is cached as "/".
+      const assets = readdirSync(join(outDir, "assets")).map((name) => `${base}assets/${name}`);
+      // Top-level public files (e.g. the favicon). The page itself is cached as the app base.
       const skip = new Set(["index.html", "sw.js", "_headers", "assets"]);
       const publicFiles = readdirSync(outDir)
         .filter((name) => !skip.has(name))
-        .map((name) => `/${name}`);
+        .map((name) => `${base}${name}`);
       const swPath = join(outDir, "sw.js");
       const listMarker = '/* __PRECACHE__ */ ["/"]';
       const versionMarker = '/* __VERSION__ */ "dev"';
@@ -39,7 +41,7 @@ function serviceWorkerPrecache(): Plugin {
       for (const marker of [listMarker, versionMarker]) {
         if (!sw.includes(marker)) throw new Error(`sw.js is missing the ${marker} marker`);
       }
-      sw = sw.replace(listMarker, JSON.stringify(["/", ...publicFiles.sort(), ...assets.sort()]));
+      sw = sw.replace(listMarker, JSON.stringify([base, ...publicFiles.sort(), ...assets.sort()]));
       // Any change to the worker or the file list gives a new version, and so a new cache.
       const version = createHash("sha256").update(sw).digest("hex").slice(0, 12);
       writeFileSync(swPath, sw.replace(versionMarker, JSON.stringify(version)));
@@ -59,9 +61,13 @@ function serviceWorkerPrecache(): Plugin {
  * files can't be found, so the hints can't quietly stop.
  */
 function engineHints(): Plugin {
+  let base = "/";
   return {
     name: "pdfoctopus:engine-hints",
     apply: "build",
+    configResolved(config) {
+      base = config.base;
+    },
     transformIndexHtml: {
       order: "post",
       handler(html, ctx) {
@@ -104,7 +110,7 @@ function engineHints(): Plugin {
         }
         const wasm = only(/^assets\/mupdf-wasm-[\w-]*\.wasm$/, "MuPDF .wasm file");
         const links = [...scripts, wasm]
-          .map((name) => `<link rel="prefetch" href="/${name}" />`)
+          .map((name) => `<link rel="prefetch" href="${base}${name}" />`)
           .join("\n    ");
         return html.replace("</head>", `  ${links}\n  </head>`);
       },
@@ -113,6 +119,9 @@ function engineHints(): Plugin {
 }
 
 export default defineConfig({
+  // Where the app is served from. "/" for the desktop app, development and the browser tests;
+  // "/app/" on pdfoctopus.app, where the landing page has the root (scripts/build-site.ts).
+  base: process.env.PDFOCTOPUS_BASE ?? "/",
   plugins: [react(), serviceWorkerPrecache(), engineHints()],
   // Tauri expects a fixed port and must see Rust errors in the terminal.
   clearScreen: false,

@@ -1,0 +1,11 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import privacy from "../../../../docs/PRIVACY.md?raw";
+import Doc from "../components/Doc.astro";
+import Page from "../layouts/Page.astro";
+import { render } from "../lib/docs";
+---
+
+<Page og="privacy" title="Privacy" lede="Your PDFs never leave your device. This is everything that does go over the network, and when.">
+  <Doc doc={render(privacy, "docs/PRIVACY.md")} />
+</Page>

@@ -1,0 +1,28 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import Octo from "../components/Octo.astro";
+import { APP } from "../data";
+import Base from "../layouts/Base.astro";
+---
+
+<Base hidden title="Page not found · PDFoctopus" description="This page doesn't exist.">
+  <main class="nf pad" id="main">
+    <Octo size={72} />
+    <h1 class="h2">This page doesn't exist.</h1>
+    <p><a href="/">Go to the home page</a> or <a href={APP}>open the app</a>.</p>
+  </main>
+</Base>
+
+<style>
+  .nf {
+    min-height: 80vh;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 18px;
+    text-align: center;
+  }
+  .nf p {
+    color: var(--mute);
+  }
+</style>

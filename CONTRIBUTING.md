@@ -17,6 +17,10 @@ bun run dev        # web app at http://localhost:5173
 ```
 
 ```bash
+bun run site       # landing page at http://localhost:4321
+```
+
+```bash
 bun run check      # lint + typecheck + tests (run before every PR)
 ```
 
@@ -52,8 +56,8 @@ The project is licensed under **AGPL-3.0-or-later**. Start every new source file
   docs-only fix: CI only checks a change before it lands if it's in a PR.
 - Keep each PR focused on one change.
 - `bun run check` must pass.
-- Merge only when every CI job (`web`, `desktop`, `signatures`) is green. If `main` itself is
-  red, fixing it comes before anything else.
+- Merge only when every CI job (`web`, `desktop`, `convert`, `signatures`) is green. If `main`
+  itself is red, fixing it comes before anything else.
 - `bun install` sets up a pre-push hook (`.githooks/pre-push`) that refuses pushes to `main`
   and runs lint and typecheck first. `bun run format` fixes formatting errors.
 - If your change completes a task in [PHASES.md](./PHASES.md), tick its box in the same PR.

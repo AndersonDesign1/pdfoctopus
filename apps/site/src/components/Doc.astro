@@ -1,0 +1,50 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// A document page's body. Either its contents on the left on wide screens and the text on the
+// right, or, folded, each section as a card that opens on its own (src/scripts/doc.ts).
+import type { Doc } from "../lib/docs";
+
+interface Props {
+  doc: Doc;
+  fold?: boolean;
+}
+const { doc, fold = false } = Astro.props;
+const contents = !fold && doc.headings.length > 2;
+---
+
+{
+  fold ? (
+    <div class="fold">
+      {doc.intro && <div class="prose fi" set:html={doc.intro} />}
+      {doc.sections.map((s) => (
+        <details class="fs" id={s.id}>
+          <summary>
+            <h2 set:html={s.title} />
+            <span class="pl" aria-hidden="true" />
+          </summary>
+          <div class="prose" set:html={s.html} />
+        </details>
+      ))}
+    </div>
+  ) : (
+    <div class:list={["dg", { solo: !contents }]}>
+      {contents && (
+        <nav class="toc" aria-label="On this page">
+          <p>On this page</p>
+          <ul>
+            {doc.headings.map((h) => (
+              <li>
+                <a href={`#${h.id}`}>{h.text}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+      <article class="prose" set:html={doc.html} />
+    </div>
+  )
+}
+
+<script>
+  import "../scripts/doc.ts";
+</script>

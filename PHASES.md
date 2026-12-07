@@ -17,7 +17,7 @@ tasks needed to finish it and the **exit criteria** that must be true before we 
 
 Start here if you're picking the project up. Do these in order, and update this list in the
 same PR that changes it. Last updated: 2026-12-07, after the conversion server and the web
-app's use of it (built, not switched on yet).
+app's use of it (built, not switched on yet), and the landing page.
 
 ### 0. Keep `main` green (2026-11-18)
 
@@ -1297,8 +1297,8 @@ needs a person.
    PRIVACY.md says so, under Hosting. The apps themselves still contain no analytics code.
 2. **Privacy contact (answered 2026-12-06):** hello@andersonjoseph.com, in PRIVACY.md next
    to GitHub issues and private vulnerability reporting.
-3. **Where the docs live:** the links go to the Markdown on GitHub. When the landing page is
-   built, the guide and privacy page could move to the site, and the links with them.
+3. **Where the docs live (2026-12-07):** the site renders the guide and privacy page from
+   the Markdown in `docs/` (Next up #31). The app's own footer links still go to GitHub.
 
 ### 28. Phase 4: Office to PDF with the installed Microsoft Office (2026-12-06)
 
@@ -1657,6 +1657,41 @@ look after, no tunnel token, and nothing reachable except through the Worker:
   CI, DCO, Socket and the cubic review all run on each PR, and Cloudflare deploys a preview.
 
 ---
+
+### 31. Landing page at the root, the web app at /app/ (2026-12-07)
+
+`apps/site` is the landing page, built with Astro: nav, hero, the use-case tour with real
+screens, text editing, the tool bento, why, questions, the closing call to action and the
+footer. Content (use cases, questions, links) is in `apps/site/src/data.ts`. It also has
+`/guide/`, `/privacy/` and `/changelog/`, rendered from `docs/user-guide.md`,
+`docs/PRIVACY.md` and `CHANGELOG.md` (so those stay the one place to edit them; links between
+them point at the site's pages), and `/download/`. On narrow screens the nav folds into a
+menu.
+
+The web app moved from `/` to `/app/`. `bun run build` now also runs
+`scripts/build-site.ts`, which puts the landing page in `dist/` and builds the web app a
+second time with base `/app/` into `dist/app/`; `wrangler.jsonc` serves `dist/`, with the
+landing page's 404 page for missing paths. The app's own build (`apps/web/dist`) keeps base
+`/`, so the desktop app and the browser tests are unchanged. The base is set with
+`PDFOCTOPUS_BASE` (vite.config.ts); the service worker takes its paths from its scope, and
+registers with scope `/app/` on the site.
+
+For people who used the app at `/` before:
+
+- **The old service worker** at `/sw.js` (scope `/`) is replaced by one that removes itself
+  once every tab of the old app has closed, so open tabs keep working and nothing unsaved is
+  lost. The app's new worker deletes the old version's cache.
+- **Installed apps (PWA)** keep their identity: the manifest's `id` is still `/`, and its
+  `start_url` and `scope` are now `/app/`, which browsers pick up on their next manifest
+  update.
+
+**Still open (needs a person):** check on the branch preview and then live: the landing page
+in Chrome, Safari and Firefox, on a phone; `/app/` opens the app, and `/app` redirects to it;
+an app installed from the old address opens `/app/` after an update; and a browser that had
+the old app at `/` shows the landing page, not a cached copy of the app.
+
+**Question for the repo owner:** whether the site's content (copy, questions, the user guide
+and the changelog) should come from Graft later. For now it's in `data.ts` and the pages.
 
 ## Overview
 
@@ -2020,7 +2055,8 @@ Containers behind a Worker (2026-12-07, Next up #31).
 
 ### Docs & site
 
-- [ ] Landing page on the chosen domain
+- [x] Landing page on the chosen domain: `apps/site` (Astro), with the web app moved to `/app/`
+      (Next up #31); live once merged
 - [x] User guide / FAQ: [docs/user-guide.md](./docs/user-guide.md) (2026-12-06, Next up #27)
 - [x] Privacy statement (what stays local, what is uploaded and when):
       [docs/PRIVACY.md](./docs/PRIVACY.md) (2026-12-06, Next up #27); update it before any

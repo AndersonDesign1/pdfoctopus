@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// Cloudflare Workers config. Serves the built web app (apps/web/dist) as static assets at
-// https://pdfoctopus.app (and www), with pdfoctopus.josanderson25.workers.dev still working.
+// Cloudflare Workers config. Serves dist/ as static assets at https://pdfoctopus.app (and www),
+// with pdfoctopus.josanderson25.workers.dev still working: the landing page at the root and
+// the web app at /app/ (scripts/build-site.ts puts them together).
 // Only `/api/*` runs the Worker script (services/convert/worker): the conversion API, in
 // front of the conversion servers (Cloudflare Containers, services/convert/server). Every
 // other path is a static file, served without running any code, as before.
@@ -25,9 +26,10 @@
   // every deploy would delete them and switch conversions off.
   "keep_vars": true,
   "assets": {
-    "directory": "./apps/web/dist",
+    "directory": "./dist",
     "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
+    // The landing page's 404.html. The app has one page, served at /app/.
+    "not_found_handling": "404-page",
     "run_worker_first": ["/api/*"]
   },
   // Three conversion servers, each converting one file at a time, stopped after two

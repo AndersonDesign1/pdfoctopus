@@ -1,0 +1,40 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import changelog from "../../../../CHANGELOG.md?raw";
+import Icon from "../components/Icon.astro";
+import { REPO } from "../data";
+import Page from "../layouts/Page.astro";
+import { summarize } from "../lib/changelog";
+
+const releases = summarize(changelog);
+// Until a version ships, the unreleased changes are the first release.
+const first = releases.every((r) => r.name === "Unreleased");
+---
+
+<Page og="changelog" title="Changelog" lede="What's new in PDFoctopus, newest first. The full notes are on GitHub.">
+  {
+    releases.map((r) => (
+      <section class="rel">
+        <header class="relh">
+          <h2>{r.name === "Unreleased" ? (first ? "Coming in the first release" : "Coming next") : r.name}</h2>
+          <p>{r.date ?? (r.name === "Unreleased" ? "Not released yet" : "")}</p>
+        </header>
+        <div>
+          {r.groups.map((g) => (
+            <>
+              <h3 class="relk">{g.kind}</h3>
+              <ul class="chg">
+                {g.items.map((it) => (
+                  <li set:html={it} />
+                ))}
+              </ul>
+            </>
+          ))}
+        </div>
+      </section>
+    ))
+  }
+  <a class="full" href={`${REPO}/blob/main/CHANGELOG.md`} target="_blank" rel="noopener">
+    Read the full changelog on GitHub <Icon name="arrow-up-right" size={15} />
+  </a>
+</Page>

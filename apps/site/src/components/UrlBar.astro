@@ -1,0 +1,21 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The address bar that opens the app: dark on the page, light on the violet card. Its Open
+// is the same primary button as everywhere else.
+import { APP } from "../data";
+import Icon from "./Icon.astro";
+
+interface Props {
+  tone?: "dark" | "light";
+  /** The blinking text cursor after the address (the hero). */
+  caret?: boolean;
+  class?: string;
+  style?: string;
+}
+const { tone = "dark", caret = false, class: extra, style } = Astro.props;
+---
+
+<a class:list={["bar", `bar-${tone}`, extra]} style={style} href={APP}>
+  <span class="u"><span class="p">https://</span>pdfoctopus.app/app{caret && <span class="caret" />}</span>
+  <span class="b b-primary b-md">Open <span class="ba"><Icon name="arrow-right" size={14} /></span></span>
+</a>

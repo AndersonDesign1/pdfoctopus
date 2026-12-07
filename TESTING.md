@@ -3,7 +3,7 @@
 Checks that can't run in CI and need a person. Tick a box (`- [x]`) once it passes. If one
 fails, write down what happened (file, browser, what you did) under **Problems found**.
 
-Use the live app at <https://pdfoctopus.app> (also check <https://www.pdfoctopus.app>;
+Use the live app at <https://pdfoctopus.app/app/> (also check <https://www.pdfoctopus.app/app/>;
 it updates when `main` changes). Test files are in [`fixtures/`](./fixtures); `fixtures/generated/` has small ones
 to start with.
 

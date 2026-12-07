@@ -8,8 +8,8 @@ first. The rules below are the ones that have been broken before.
 - **Never push to `main`**, not even a one-line docs change. Push a branch and open a pull
   request. A docs commit pushed straight to `main` on 2026-11-10 failed the formatting check
   and left `main` red for a week, which also failed every Dependabot PR.
-- **Never merge, or suggest merging, a PR whose CI is not fully green** (`web`, `desktop` and
-  `signatures`). A red `main` is fixed before any other work.
+- **Never merge, or suggest merging, a PR whose CI is not fully green** (`web`, `desktop`,
+  `convert` and `signatures`). A red `main` is fixed before any other work.
 - **Run `bun run check` before every push.** It runs lint (Biome formats Markdown too),
   typecheck and tests. `bun run format` fixes formatting.
 - Sign off every commit: `git commit -s`.

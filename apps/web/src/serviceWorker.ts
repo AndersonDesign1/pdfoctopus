@@ -66,7 +66,9 @@ function watch(registration: ServiceWorkerRegistration): void {
 export function registerServiceWorker(): void {
   if (registered || !import.meta.env.PROD || isTauri() || !("serviceWorker" in navigator)) return;
   registered = true;
-  navigator.serviceWorker.register("/sw.js").then(watch, (err) => {
+  // The app's own folder: "/", or "/app/" on pdfoctopus.app (vite.config.ts).
+  const base = import.meta.env.BASE_URL;
+  navigator.serviceWorker.register(`${base}sw.js`, { scope: base }).then(watch, (err) => {
     // Let the next engine load try again.
     registered = false;
     console.warn("Service worker registration failed", err);

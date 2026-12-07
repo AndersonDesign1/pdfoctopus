@@ -1,0 +1,134 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Every way to get PDFoctopus, desktop first: a short hero with the app's icon among the
+// platforms, then one group each for desktop, mobile and the web.
+import Button from "../components/Button.astro";
+import Footer from "../components/Footer.astro";
+import Icon from "../components/Icon.astro";
+import Nav from "../components/Nav.astro";
+import Octo from "../components/Octo.astro";
+import { APP, RELEASES } from "../data";
+import type { IconName } from "../icons";
+import Base from "../layouts/Base.astro";
+
+interface Row {
+  icon: IconName;
+  name: string;
+  how: string;
+  action: { href: string; label: string; external?: boolean };
+}
+
+const open = { href: APP, label: "Open" };
+const groups: { title: string; sub: string; rows: Row[] }[] = [
+  {
+    title: "For desktop.",
+    sub: "Windows, Mac and Linux.",
+    rows: [
+      {
+        icon: "windows-logo",
+        name: "Windows",
+        how: "A signed installer comes with the first release.",
+        action: { href: RELEASES, label: "Releases", external: true },
+      },
+      {
+        icon: "apple-logo",
+        name: "Mac",
+        how: "Install the web app from Chrome or Edge's address bar.",
+        action: open,
+      },
+      {
+        icon: "linux-logo",
+        name: "Linux",
+        how: "Install the web app from Chrome or Edge's address bar.",
+        action: open,
+      },
+    ],
+  },
+  {
+    title: "For mobile.",
+    sub: "iPhone, iPad and Android.",
+    rows: [
+      {
+        icon: "apple-logo",
+        name: "iPhone and iPad",
+        how: "In Safari, tap Share, then Add to Home Screen.",
+        action: open,
+      },
+      {
+        icon: "android-logo",
+        name: "Android",
+        how: "In Chrome, open the menu and tap Install app.",
+        action: open,
+      },
+    ],
+  },
+  {
+    title: "On the web.",
+    sub: "Nothing to install.",
+    rows: [
+      {
+        icon: "globe-simple",
+        name: "Any modern browser",
+        how: "Works offline after your first visit.",
+        action: open,
+      },
+    ],
+  },
+];
+const dock: IconName[] = ["windows-logo", "apple-logo", "android-logo", "linux-logo"];
+---
+
+<Base og="download" title="Download · PDFoctopus" description="Get PDFoctopus for Windows, Mac, Linux, iPhone and Android. Free everywhere.">
+  <Nav />
+  <main id="main">
+    <section class="dlh pad">
+      <h1>Get PDFoctopus.</h1>
+      <p>Free on Windows, Mac, Linux, iPhone and Android.</p>
+      <Button href={APP} size="lg" arrow="right">Open the web app</Button>
+      <div class="dock" aria-hidden="true">
+        {dock.slice(0, 2).map((i) => <span class="dt"><Icon name={i} size={24} /></span>)}
+        <span class="dt app"><Octo size={46} color="#fff" eye="#2a1663" alive /></span>
+        {dock.slice(2).map((i) => <span class="dt"><Icon name={i} size={24} /></span>)}
+      </div>
+    </section>
+    <div class="dlg pad">
+      <div class="wrap">
+        {
+          groups.map((g) => (
+            <section class="grp">
+              <header>
+                <h2>{g.title}</h2>
+                <p>{g.sub}</p>
+              </header>
+              <ul>
+                {g.rows.map((r) => (
+                  <li>
+                    <span class="ri">
+                      <Icon name={r.icon} size={20} />
+                    </span>
+                    <span class="rt">
+                      <b>{r.name}</b>
+                      <span>{r.how}</span>
+                    </span>
+                    <Button
+                      href={r.action.href}
+                      external={r.action.external}
+                      variant="white"
+                      size="sm"
+                      arrow={r.action.external ? "out" : "right"}
+                      class="ra"
+                      label={`${r.action.label} for ${r.name}`}
+                    >
+                      {r.action.label}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))
+        }
+      </div>
+    </div>
+  </main>
+  <Footer />
+</Base>

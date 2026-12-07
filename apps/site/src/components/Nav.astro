@@ -1,0 +1,40 @@
+---
+import { APP, pages, REPO } from "../data";
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The top bar. On narrow screens the links fold into a menu that opens below it
+// (src/scripts/nav.ts).
+import Button from "./Button.astro";
+import Icon from "./Icon.astro";
+import Octo from "./Octo.astro";
+
+const here = Astro.url.pathname;
+---
+
+<a class="skip" href="#main">Skip to content</a>
+<nav class="nav pad" id="nav" aria-label="Main">
+  <div class="wrap nv">
+    <a class="logo" href="/" aria-label="PDFoctopus home"><Octo size={26} /><span class="lw">PDFoctopus</span></a>
+    <div class="links">
+      {pages.map((p) => <a href={p.href} aria-current={here === p.href ? "page" : undefined}>{p.label}</a>)}
+    </div>
+    <div class="end">
+      <Button href={REPO} external variant="soft" icon="github-logo" label="PDFoctopus on GitHub" tight class="gh">GitHub</Button>
+      <Button href={APP} class="start">Get started</Button>
+      <button type="button" class="burger" aria-expanded="false" aria-controls="menu" aria-label="Menu"><i></i><i></i></button>
+    </div>
+  </div>
+  <div class="menu pad" id="menu">
+    <ul>
+      {pages.map((p, i) => <li style={`--i:${i}`}><a href={p.href} aria-current={here === p.href ? "page" : undefined}>{p.label}</a></li>)}
+      <li style={`--i:${pages.length}`}><a href="/privacy/" aria-current={here === "/privacy/" ? "page" : undefined}>Privacy</a></li>
+    </ul>
+    <div class="mact" style={`--i:${pages.length + 1}`}>
+      <Button href={REPO} external variant="soft" size="lg" icon="github-logo">GitHub</Button>
+      <Button href={APP} size="lg">Get started</Button>
+    </div>
+  </div>
+</nav>
+
+<script>
+  import "../scripts/nav.ts";
+</script>

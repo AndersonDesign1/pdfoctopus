@@ -1,0 +1,51 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Every button-shaped link on the site. Colour, size, press and hover live here and in the
+// .b rules of site.css, so a fix to one button is a fix to all of them.
+//   primary  violet with white text: the main action
+//   soft     grey with dark text: a second action beside a primary one
+//   outline  white text and ring: on the violet card
+//   white    white with dark text: small actions on grey panels
+import type { IconName } from "../icons";
+import Icon from "./Icon.astro";
+
+interface Props {
+  href: string;
+  variant?: "primary" | "soft" | "outline" | "white";
+  size?: "sm" | "md" | "lg";
+  /** An icon before the label. */
+  icon?: IconName;
+  /** An arrow after the label: right for a page here, up-right for another site. */
+  arrow?: "right" | "out";
+  external?: boolean;
+  /** The name screen readers use, when the label alone isn't enough. */
+  label?: string;
+  /** Hide the label on phones, leaving the icon. */
+  tight?: boolean;
+  /** Extra classes for where the button sits on the page. */
+  class?: string;
+}
+const {
+  href,
+  variant = "primary",
+  size = "md",
+  icon,
+  arrow,
+  external = false,
+  label,
+  tight = false,
+  class: extra,
+} = Astro.props;
+---
+
+<a
+  class:list={["b", `b-${variant}`, `b-${size}`, extra]}
+  href={href}
+  target={external ? "_blank" : undefined}
+  rel={external ? "noopener" : undefined}
+  aria-label={label}
+>
+  {icon && <Icon name={icon} size={18} />}
+  {tight ? <span class="bl"><slot /></span> : <slot />}
+  {arrow && <span class="ba"><Icon name={arrow === "out" ? "arrow-up-right" : "arrow-right"} size={14} /></span>}
+</a>

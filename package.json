@@ -10,8 +10,9 @@
   ],
   "scripts": {
     "dev": "turbo run dev --filter=@pdfoctopus/web",
+    "site": "turbo run dev --filter=@pdfoctopus/site",
     "desktop": "turbo run dev --filter=@pdfoctopus/desktop",
-    "build": "turbo run build",
+    "build": "turbo run build && bun scripts/build-site.ts",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "lint": "biome check .",

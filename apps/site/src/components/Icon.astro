@@ -1,0 +1,13 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// A Phosphor icon, drawn at build time.
+import { type IconName, icons } from "../icons";
+
+interface Props {
+  name: IconName;
+  size?: number;
+}
+const { name, size = 20 } = Astro.props;
+---
+
+<svg class="ph" width={size} height={size} viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" set:html={icons[name]} />

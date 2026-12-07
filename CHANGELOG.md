@@ -12,6 +12,8 @@ The first release is still to come. What's in it so far, by phase (details in
 
 ### Added
 
+- **Website:** a landing page at `pdfoctopus.app`. The web app moved to
+  `pdfoctopus.app/app/`; an app installed from the old address moves with it.
 - **Viewer and page tools:** open, view and search PDFs; rotate, delete, move, insert, merge,
   extract and split pages, with undo and redo. Saving adds the changes to the end of the
   original file instead of rewriting it, unless you agree to a rewrite.
