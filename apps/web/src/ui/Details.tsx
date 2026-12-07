@@ -46,6 +46,7 @@ export function Details({
   const [opacityMoved, setOpacityMoved] = useState(false);
   const [typed, setTyped] = useState(false);
   const [saveWaiting, setSaveWaiting] = useState(false);
+  const [closeWaiting, setCloseWaiting] = useState(false);
 
   // The annotation as it is now (a new selection, or an undo), unless it's being changed here.
   useEffect(() => {
@@ -87,7 +88,18 @@ export function Details({
     if (busy) return;
     if (opacityMoved) commitOpacity();
     if (saveWaiting) save();
+    if (closeWaiting) onClose();
   }, [busy]);
+
+  /** Close, but not before a change asked for here has gone in. */
+  const close = () => {
+    if (busy && (opacityMoved || saveWaiting)) {
+      setCloseWaiting(true);
+      return;
+    }
+    if (opacityMoved) commitOpacity();
+    onClose();
+  };
   const wordsLabel = annotation.canEditText ? "Text" : "Comment";
 
   return (
@@ -99,7 +111,7 @@ export function Details({
         if (e.key === "Escape") {
           e.preventDefault();
           e.stopPropagation();
-          onClose();
+          close();
         }
       }}
     >
@@ -115,7 +127,7 @@ export function Details({
           className="tool icon pdfo-details-close"
           aria-label="Close details"
           title="Close details (Escape)"
-          onClick={onClose}
+          onClick={close}
         >
           <Icon name="close" />
         </button>
@@ -198,6 +210,7 @@ export function Details({
                 className="button secondary"
                 onClick={() => {
                   setTyped(false);
+                  setSaveWaiting(false);
                   setDraft(words);
                 }}
               >
