@@ -36,8 +36,7 @@ The first visit downloads the PDF engine (about 10 MB); after that it starts qui
 ## Opening and viewing
 
 - **Open a PDF:** click the drop area on the start screen, press **Ctrl+O**, or drag a file
-  onto the window. **Recent** on the start screen reopens the last five files you opened (a
-  copy is kept in your browser on this device; **Clear** removes them). In the
+  onto the window. In the
   desktop app you can also use "Open with → PDFoctopus" on a PDF in File Explorer.
 - **Open a Word, Excel or PowerPoint file (desktop app on Windows, with Microsoft Office
   installed):** open it the same way, and it's converted to PDF first. See
@@ -56,15 +55,16 @@ The first visit downloads the PDF engine (about 10 MB); after that it starts qui
 - **Find an action:** **Ctrl+K** (**⌘K** on a Mac), or **Find an action** in the top bar. Type
   what you want to do, like "rotate" or "compress", pick it with the arrow keys and press
   **Enter**.
-- **More** (the ⋯ button in the top bar) has Open, New, Save as, Export, Properties, Redo, Find
-  in document, the theme and the tour.
+- **More** (the ⋯ button in the top bar) has Open, New, Save as, Export and Properties. On a
+  narrow window or a phone it also holds Redo, Find in document, the theme and the tour, which
+  otherwise sit in the top bar.
 - **Hover tips:** rest the pointer on a button, or reach it with Tab, to see what it does and
   its shortcut.
 - **Need a hand?** If you seem stuck, a small card offers the next step for the job you're in.
   **Don't show this again** turns it off.
 - **Properties** (under **More**) shows the file's size, page count and page size, and
   the document's title, author, dates and encryption.
-- **Theme:** **Theme** under **More** (or the button on the start screen) switches between the light theme, the dark theme
+- **Theme:** the theme button in the top bar (under **More** on a phone) switches between the light theme, the dark theme
   and following your system's setting (Auto).
 - **Signed files:** if a PDF has digital signatures, a bar at the top says whether they're
   valid. **Signatures** shows each one: who signed, when, and whether the file was changed
@@ -81,8 +81,8 @@ The first visit downloads the PDF engine (about 10 MB); after that it starts qui
   checkable. A few things have to rebuild the whole file: applying redactions, adding or
   removing a password, and saving a damaged file that had to be repaired. You are always told
   or asked first.
-- **Undo / redo:** the undo button in the top bar and **Redo** under **More**, or Ctrl+Z and
-  Ctrl+Y.
+- **Undo / redo:** the undo and redo buttons in the top bar (Redo is under **More** on a
+  phone), or Ctrl+Z and Ctrl+Y.
 
 ## Pages
 

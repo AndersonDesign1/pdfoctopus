@@ -34,8 +34,8 @@ the app, which ships to both the web and the desktop app.
 
 ## Layout
 
-- **Keep it simple: the editor's top bar holds the file, Find an action, Undo, More and Save.**
-  Everything else lives under More, in the small view bar over the pages, or in Find an action,
-  so nothing is lost and nothing crowds.
+- **Keep it simple: the editor's top bar holds the file, Find an action, a few icons and Save.**
+  File actions live under More, and page, zoom and find in a small bar above the pages; on a
+  phone the icons fold into More too, so nothing is lost and nothing crowds.
 - **Every control says what it does when you rest on it or Tab to it.** A short tip with its
   shortcut answers "what's this?" without a manual, and stuck people get a "Need a hand?" card.

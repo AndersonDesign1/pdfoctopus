@@ -155,15 +155,6 @@ import {
 } from "./ui/Dialogs";
 import { formatRanges } from "./ui/format";
 import { Icon, type IconName, Octopus } from "./ui/icons";
-import {
-  clearRecent,
-  forgetRecent,
-  listRecent,
-  type RecentFile,
-  readRecent,
-  rememberRecent,
-  whenOpened,
-} from "./ui/recent";
 import { useStuck } from "./ui/stuck";
 import { tabKey } from "./ui/Tabs";
 import { Tips } from "./ui/Tips";
@@ -564,12 +555,6 @@ export function App() {
   const [fileMenu, setFileMenu] = useState(false);
   /** Whether the find box is out (the view pill's search button, or Ctrl+F). */
   const [findOpen, setFindOpen] = useState(false);
-  /** The recent files on the start screen (ui/recent.ts). */
-  const [recent, setRecent] = useState<RecentFile[]>([]);
-  const refreshRecent = useCallback(() => {
-    void listRecent().then(setRecent);
-  }, []);
-  useEffect(() => refreshRecent(), [refreshRecent]);
   const fileMenuRef = useRef<HTMLDivElement>(null);
   const [touring, setTouring] = useState(false);
   /** The Details panel, for the selected annotation. */
@@ -835,8 +820,6 @@ export function App() {
         );
       } else {
         setStatus(formNotice(info.form));
-        // On the start screen's recent list next time (a copy kept in this browser only).
-        void rememberRecent(file.name, file).then(refreshRecent);
       }
     } catch (err) {
       reportError("open this file", err);
@@ -970,9 +953,6 @@ export function App() {
       // The engine drops the history after saving a redacted file, so it can't be undone.
       if (rewritten) setHistory(NO_HISTORY);
       const name = outcome.fileName ?? doc.fileName;
-      void rememberRecent(name, new Blob([bytes as BlobPart], { type: "application/pdf" })).then(
-        refreshRecent,
-      );
       const done = outcome.result === "saved" ? `Saved ${name}.` : `Downloaded ${name}.`;
       setStatus(
         rewritten
@@ -2623,16 +2603,6 @@ export function App() {
     setTheme(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length] as Theme);
   }
 
-  /** Open a file from the recent list, or say it's gone (and drop it from the list). */
-  async function openRecent(name: string) {
-    const file = await readRecent(name);
-    if (file) await openFile(file);
-    else {
-      setStatus(`${name} isn't in the recent list any more.`);
-      refreshRecent();
-    }
-  }
-
   // ---- Render ----
 
   const percent = scaleToPercent(scale);
@@ -3351,6 +3321,40 @@ export function App() {
                 <Icon name="undo" />
               </button>
             )}
+            {/* On wide screens these sit in the bar; on narrow ones they're under More. */}
+            {doc && (
+              <span className="wide-bar">
+                <button
+                  type="button"
+                  className="tool icon"
+                  disabled={locked || !history.canRedo}
+                  onClick={() => undoOrRedo("redo")}
+                  aria-keyshortcuts="Control+Y"
+                  aria-label={history.redoLabel ? `Redo ${history.redoLabel}` : "Redo"}
+                  title={history.redoLabel ? `Redo ${history.redoLabel}` : "Nothing to redo"}
+                >
+                  <Icon name="redo" />
+                </button>
+                <button
+                  type="button"
+                  className="tool icon theme-toggle"
+                  onClick={cycleTheme}
+                  title="Switch between light, dark and your system's setting"
+                  aria-label={`Theme: ${THEME_LABEL[theme]}. Click to change.`}
+                >
+                  <Icon name={THEME_ICON[theme]} />
+                </button>
+                <button
+                  type="button"
+                  className="tool icon"
+                  onClick={() => setTouring(true)}
+                  aria-label="Show the tour"
+                  title="A short walk through the app"
+                >
+                  <Icon name="help" />
+                </button>
+              </span>
+            )}
             {doc ? (
               <>
                 <div className="menu" ref={fileMenuRef}>
@@ -3358,7 +3362,7 @@ export function App() {
                     type="button"
                     className="tool icon menu-button"
                     aria-label="More"
-                    title="File, view and help"
+                    title="Open, New, Save as, Export and Properties"
                     aria-expanded={fileMenu}
                     aria-controls={fileMenu ? "pdfo-file-menu" : undefined}
                     onClick={() => setFileMenu((m) => !m)}
@@ -3412,41 +3416,45 @@ export function App() {
                       >
                         Properties
                       </button>
-                      <p className="menu-head">Edit and view</p>
-                      <button
-                        type="button"
-                        className="tool"
-                        disabled={locked || !history.canRedo}
-                        onClick={() => fromMenu(() => undoOrRedo("redo"))}
-                        aria-keyshortcuts="Control+Y"
-                        title={history.redoLabel ? `Redo ${history.redoLabel}` : "Nothing to redo"}
-                      >
-                        Redo
-                      </button>
-                      <button
-                        type="button"
-                        className="tool"
-                        onClick={() => fromMenu(openFind)}
-                        aria-keyshortcuts="Control+F"
-                      >
-                        Find in document
-                      </button>
-                      <button
-                        type="button"
-                        className="tool"
-                        onClick={() => fromMenu(cycleTheme)}
-                        title="Switch between light, dark and your system's setting"
-                      >
-                        Theme: {THEME_LABEL[theme]}
-                      </button>
-                      <p className="menu-head">Help</p>
-                      <button
-                        type="button"
-                        className="tool"
-                        onClick={() => fromMenu(() => setTouring(true))}
-                      >
-                        Show the tour
-                      </button>
+                      <div className="narrow-only">
+                        <p className="menu-head">Edit and view</p>
+                        <button
+                          type="button"
+                          className="tool"
+                          disabled={locked || !history.canRedo}
+                          onClick={() => fromMenu(() => undoOrRedo("redo"))}
+                          aria-keyshortcuts="Control+Y"
+                          title={
+                            history.redoLabel ? `Redo ${history.redoLabel}` : "Nothing to redo"
+                          }
+                        >
+                          Redo
+                        </button>
+                        <button
+                          type="button"
+                          className="tool"
+                          onClick={() => fromMenu(openFind)}
+                          aria-keyshortcuts="Control+F"
+                        >
+                          Find in document
+                        </button>
+                        <button
+                          type="button"
+                          className="tool"
+                          onClick={() => fromMenu(cycleTheme)}
+                          title="Switch between light, dark and your system's setting"
+                        >
+                          Theme: {THEME_LABEL[theme]}
+                        </button>
+                        <p className="menu-head">Help</p>
+                        <button
+                          type="button"
+                          className="tool"
+                          onClick={() => fromMenu(() => setTouring(true))}
+                        >
+                          Show the tour
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -4051,45 +4059,6 @@ export function App() {
             >
               Make a new PDF
             </button>
-            {recent.length > 0 && (
-              <section className="start-recent" aria-labelledby="pdfo-recent-title">
-                <div className="start-recent-head">
-                  <h3 id="pdfo-recent-title">Recent</h3>
-                  <button
-                    type="button"
-                    className="tool"
-                    onClick={() => void clearRecent().then(refreshRecent)}
-                    title="Remove these copies from this browser"
-                  >
-                    Clear
-                  </button>
-                </div>
-                <ul>
-                  {recent.map((f) => (
-                    <li key={f.name}>
-                      <button
-                        type="button"
-                        className="start-recent-file"
-                        disabled={busy}
-                        onClick={() => void openRecent(f.name)}
-                      >
-                        <Icon name="file" size={18} />
-                        <span className="start-recent-name">{f.name}</span>
-                        <span className="start-recent-when">{whenOpened(f.at)}</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="tool icon"
-                        aria-label={`Remove ${f.name} from the list`}
-                        onClick={() => void forgetRecent(f.name).then(refreshRecent)}
-                      >
-                        <Icon name="close" size={16} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
             {isTauri() && canConvertOffice(officeApps) && (
               <p className="status">
                 Word, Excel and PowerPoint files are converted to PDF with the Microsoft Office on

@@ -32,10 +32,7 @@ in the desktop app, a few kinds of link inside that file that PDFoctopus can't s
   - desktop app only: your answer to "Look for updates when PDFoctopus starts?";
   - whether you turned off the "Need a hand?" card.
 
-- **Recent files.** The start screen lists the last five PDFs you opened, and a copy of each
-  (as you last opened or saved it, up to 50 MB) is kept in your browser's storage on this
-  device so one click opens it again. It never leaves your device. **Clear** on the start
-  screen, or ✕ next to one file, removes the copies. Clearing the site's data
+  There is no list of recent files, and no copy of any PDF is kept. Clearing the site's data
   in your browser removes all of this. Uninstalling the desktop app keeps it unless you tick
   **Delete the application data**.
 

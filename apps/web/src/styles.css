@@ -476,6 +476,23 @@ textarea {
   margin-top: 4px;
 }
 
+/* Redo, the theme and the tour: in the bar on wide screens, under More on narrow ones. */
+.wide-bar {
+  display: contents;
+}
+
+@media (min-width: 900px) {
+  .menu-list .narrow-only {
+    display: none;
+  }
+}
+
+@media (max-width: 899px) {
+  .wide-bar {
+    display: none;
+  }
+}
+
 /* Hover tips (ui/Tips.tsx): what a control is called, what it does, and its shortcut. */
 .pdfo-tip {
   position: fixed;
@@ -2344,8 +2361,7 @@ textarea.pdfo-form-text {
 }
 
 .start-chip:disabled,
-.start-drop:disabled,
-.start-recent-file:disabled {
+.start-drop:disabled {
   cursor: default;
   opacity: 0.5;
 }
@@ -2353,86 +2369,6 @@ textarea.pdfo-form-text {
 .start-new {
   margin-top: 2px;
   font-size: 0.92rem;
-}
-
-.start-recent {
-  width: min(600px, 100%);
-  margin-top: 18px;
-  text-align: left;
-}
-
-.start-recent-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 4px 0 12px;
-}
-
-.start-recent h3 {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-
-.start-recent .tool {
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-.start-recent ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.start-recent li {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.start-recent-file {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 44px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 12px;
-  background: none;
-  color: var(--fg);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.start-recent-file .pdfo-icon {
-  flex: none;
-  color: var(--muted);
-}
-
-@media (hover: hover) {
-  .start-recent-file:hover:not(:disabled) {
-    background: var(--surface-2);
-  }
-}
-
-.start-recent-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 500;
-}
-
-.start-recent-when {
-  flex: none;
-  color: var(--muted);
-  font-size: 0.85rem;
 }
 
 /* ---- The dock: pick a job, and only its tools show above it ---- */
