@@ -10,4 +10,6 @@ export default defineConfig({
   // Port 5173 is the web app's (Tauri expects it there).
   server: { port: 4321 },
   build: { inlineStylesheets: "auto" },
+  // The share pictures are drawn at build time with these, in Node (src/lib/og.ts).
+  vite: { ssr: { external: ["@resvg/resvg-js", "satori"] } },
 });

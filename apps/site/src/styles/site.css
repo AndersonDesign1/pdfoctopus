@@ -3192,3 +3192,9 @@ p {
     order: 0;
   }
 }
+/* On phones the bar shows the octopus alone; its link keeps the name for screen readers. */
+@media (max-width: 640px) {
+  .nv .lw {
+    display: none;
+  }
+}

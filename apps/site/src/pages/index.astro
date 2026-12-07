@@ -8,12 +8,28 @@ import Octo from "../components/Octo.astro";
 import Steps from "../components/Steps.astro";
 import { APP, cases, faq, REPO } from "../data";
 import Base from "../layouts/Base.astro";
+
+// Tells search engines what PDFoctopus is, so a result can show it as a free app.
+const app = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: "PDFoctopus",
+  url: "https://pdfoctopus.app/",
+  description: "Free, open-source PDF tools that run on your own device.",
+  applicationCategory: "BusinessApplication",
+  operatingSystem: "Any, in a modern web browser",
+  browserRequirements: "Requires JavaScript",
+  isAccessibleForFree: true,
+  license: "https://www.gnu.org/licenses/agpl-3.0.html",
+  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+};
 ---
 
 <Base
   title="PDFoctopus: free PDF tools on your own device"
   description="Edit, sign, fill in and merge PDFs right in your browser. Free, open source, and your files never leave your device."
 >
+<script slot="head" type="application/ld+json" set:html={JSON.stringify(app)} />
 <Nav />
 
 <section class="hero pad" id="top"><div class="wrap">

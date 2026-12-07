@@ -9,7 +9,7 @@ import { summarize } from "../lib/changelog";
 const releases = summarize(changelog);
 ---
 
-<Page title="Changelog" lede="What's new in PDFoctopus, newest first. The full notes are on GitHub.">
+<Page og="changelog" title="Changelog" lede="What's new in PDFoctopus, newest first. The full notes are on GitHub.">
   {
     releases.map((r) => (
       <section class="rel">

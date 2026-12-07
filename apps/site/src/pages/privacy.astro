@@ -6,6 +6,6 @@ import Page from "../layouts/Page.astro";
 import { render } from "../lib/docs";
 ---
 
-<Page title="Privacy" lede="Your PDFs never leave your device. This is everything that does go over the network, and when.">
+<Page og="privacy" title="Privacy" lede="Your PDFs never leave your device. This is everything that does go over the network, and when.">
   <Doc doc={render(privacy, "docs/PRIVACY.md")} />
 </Page>
