@@ -25,10 +25,10 @@ const here = Astro.url.pathname;
   </div>
   <div class="menu pad" id="menu">
     <ul>
-      {pages.map((p, i) => <li style={`--i:${i}`}><a href={p.href} aria-current={here === p.href ? "page" : undefined}>{p.label}</a></li>)}
-      <li style={`--i:${pages.length}`}><a href="/privacy/" aria-current={here === "/privacy/" ? "page" : undefined}>Privacy</a></li>
+      {pages.map((p) => <li><a href={p.href} aria-current={here === p.href ? "page" : undefined}>{p.label}</a></li>)}
+      <li><a href="/privacy/" aria-current={here === "/privacy/" ? "page" : undefined}>Privacy</a></li>
     </ul>
-    <div class="mact" style={`--i:${pages.length + 1}`}>
+    <div class="mact">
       <Button href={REPO} external variant="soft" size="lg" icon="github-logo">GitHub</Button>
       <Button href={APP} size="lg">Get started</Button>
     </div>
