@@ -506,6 +506,30 @@ export function App() {
   const [job, setJob] = useState<Job>("annotate");
   /** The job a start screen card asked for, used once its file opens. */
   const startJob = useRef<Job | undefined>(undefined);
+  /** Open the file picker; a start card passes the job the file should open in. */
+  const chooseFile = (job?: Job) => {
+    startJob.current = job;
+    fileInput.current?.click();
+  };
+  // Closing the file picker without a file forgets the start card's job.
+  useEffect(() => {
+    const input = fileInput.current;
+    const forget = () => {
+      startJob.current = undefined;
+    };
+    input?.addEventListener("cancel", forget);
+    return () => input?.removeEventListener("cancel", forget);
+  }, []);
+  /** Leave room under the last page for the dock, however many rows it wraps to. */
+  const dockRef = useCallback((el: HTMLDivElement | null) => {
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const main = el.parentElement;
+    const observer = new ResizeObserver(() =>
+      main?.style.setProperty("--dock-room", `${Math.ceil(el.offsetHeight) + 32}px`),
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const [fileMenu, setFileMenu] = useState(false);
   const fileMenuRef = useRef<HTMLDivElement>(null);
   const [touring, setTouring] = useState(false);
@@ -2278,7 +2302,7 @@ export function App() {
       }
       if (mod && e.key.toLowerCase() === "o") {
         e.preventDefault();
-        fileInput.current?.click();
+        chooseFile();
         return;
       }
       if (!doc) return;
@@ -2479,8 +2503,8 @@ export function App() {
   /** Switch jobs, putting down any tool from the last one. */
   function pickJob(next: Job) {
     if (next === job) return;
-    // A note, text box or text edit being typed would go with its tool, so finish it first.
-    if (drafting || textDraft !== null) {
+    // A note, text box, text edit or stamp being placed would go with its tool: finish it first.
+    if (drafting || textDraft !== null || pending) {
       setStatus("Finish or cancel what you're adding first.");
       return;
     }
@@ -2542,12 +2566,7 @@ export function App() {
   );
 
   const openButton = (
-    <button
-      type="button"
-      className="button"
-      disabled={busy}
-      onClick={() => fileInput.current?.click()}
-    >
+    <button type="button" className="button" disabled={busy} onClick={() => chooseFile()}>
       Open a PDF
     </button>
   );
@@ -2619,7 +2638,7 @@ export function App() {
   const jobLabel = JOBS[jobIndex]?.[2] ?? "Tools";
 
   const dock = doc && (
-    <div className="dock" data-tour="dock">
+    <div className="dock" data-tour="dock" ref={dockRef}>
       <div key={job} className="dock-tray" role="toolbar" aria-label={jobLabel} id="pdfo-dock-tray">
         {job === "annotate" && (
           <>
@@ -3228,7 +3247,7 @@ export function App() {
                         type="button"
                         className="tool"
                         disabled={busy}
-                        onClick={() => fromMenu(() => fileInput.current?.click())}
+                        onClick={() => fromMenu(() => chooseFile())}
                         aria-keyshortcuts="Control+O"
                       >
                         Open
@@ -3626,10 +3645,7 @@ export function App() {
                     type="button"
                     className="start-card"
                     disabled={busy}
-                    onClick={() => {
-                      startJob.current = id;
-                      fileInput.current?.click();
-                    }}
+                    onClick={() => chooseFile(id)}
                   >
                     <span className="start-card-icon">
                       <Icon name={icon} size={22} />

@@ -2110,7 +2110,7 @@ textarea.pdfo-form-text {
 
 /* Room under the last page, so the dock never covers it. */
 .app-main .pdfo-column {
-  margin-bottom: 150px;
+  margin-bottom: var(--dock-room, 150px);
 }
 
 .dock {
