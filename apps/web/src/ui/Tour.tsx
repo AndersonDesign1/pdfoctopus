@@ -7,30 +7,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Octopus } from "./icons";
-
-const KEY = "pdfoctopus.tour";
-
-/** Whether the tour has been seen (or can't be remembered, so it doesn't open every time). */
-export function tourSeen(): boolean {
-  if (seenThisSession) return true;
-  try {
-    return localStorage.getItem(KEY) === "done";
-  } catch {
-    return true;
-  }
-}
-
-/** Seen in this session, for when storage can't remember it (full, or turned off). */
-let seenThisSession = false;
-
-function markSeen() {
-  seenThisSession = true;
-  try {
-    localStorage.setItem(KEY, "done");
-  } catch {
-    // Not remembered; it just won't open by itself again this session.
-  }
-}
+import { markSeen } from "./tourSeen";
+import "./Tour.css";
 
 type Demo = "privacy" | "dock" | "pages" | "search" | "save";
 
@@ -64,6 +42,12 @@ export const TOUR_STEPS: readonly TourStep[] = [
     target: '[data-tour="search"]',
     title: "Find words in the file",
     body: "Type here and press Enter to jump from match to match.",
+    demo: "search",
+  },
+  {
+    target: '[data-tour="actions"]',
+    title: "Find any action",
+    body: "Press Ctrl+K, or ⌘K on a Mac, and type what you want to do. Enter runs it.",
     demo: "search",
   },
   {
@@ -218,7 +202,7 @@ export function Tour({ onClose }: { onClose(): void }) {
         <div className="pdfo-tour-actions">
           <span className="pdfo-tour-dots" aria-hidden="true">
             {steps.map((s, i) => (
-              <span key={s.demo} className={i === index ? "current" : undefined} />
+              <span key={s.title} className={i === index ? "current" : undefined} />
             ))}
           </span>
           <span className="visually-hidden">

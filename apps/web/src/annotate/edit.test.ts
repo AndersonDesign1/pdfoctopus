@@ -13,9 +13,12 @@ function annotation(id: number, rect: AnnotationInfo["rect"], label = "rectangle
     rect,
     color: null,
     text: null,
+    opacity: 1,
+    comment: null,
     canResize: true,
     canRecolor: true,
     canEditText: false,
+    canComment: false,
   };
 }
 

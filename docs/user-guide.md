@@ -47,8 +47,12 @@ The first visit downloads the PDF engine (about 10 MB); after that it starts qui
   with + / − / 0.
 - **Find text:** **Ctrl+F**, type, then **Enter** for the next match and **Shift+Enter** for
   the previous one.
-- **Properties** shows the file's size, page count and page size, and the document's title,
-  author, dates and encryption.
+- **Jobs:** the dock at the bottom groups the tools by job: **Annotate**, **Sign**, **Fill**,
+  **Edit**, **Pages** and **Protect**. Pick a job and only its tools show above it.
+- **Find an action:** **Ctrl+K** (**⌘K** on a Mac), or the ⌘ button in the top bar. Type what
+  you want to do, like "rotate" or "compress", pick it with the arrow keys and press **Enter**.
+- **Properties** (in the **File** menu) shows the file's size, page count and page size, and
+  the document's title, author, dates and encryption.
 - **Theme:** the theme button in the top bar switches between the light theme, the dark theme
   and following your system's setting (Auto).
 - **Signed files:** if a PDF has digital signatures, a bar at the top says whether they're
@@ -71,7 +75,7 @@ The first visit downloads the PDF engine (about 10 MB); after that it starts qui
 ## Pages
 
 Select pages in the thumbnail list (Ctrl-click to add one, Shift-click for a range, Ctrl+A
-for all, Escape to clear), then use the page tools:
+for all, Escape to clear), then use the tools in the **Pages** job:
 
 - **Rotate left / Rotate right**
 - **Delete** (or the Delete key in the thumbnail list)
@@ -114,14 +118,17 @@ without one.
 
 ## Annotating
 
-The **Annotate** toolbar has **Highlight**, **Underline**, **Strikethrough**, **Pen**,
-**Rectangle**, **Ellipse**, **Line**, **Arrow**, **Note**, **Text box** and **White-out**, with
-a choice of colour and line width.
+The **Annotate** job has **Highlight**, **Underline**, **Strikethrough**, **Pen**,
+**Rectangle**, **Ellipse**, **Line**, **Arrow** and **Note**, with a choice of colour and line
+width. **Text box** and **White-out** are in the **Edit** job, and **Redact** is in **Protect**.
 
 - **Select** an annotation to move or delete it (Delete key), and to recolour it where that's
   possible. Arrow keys nudge it. Rectangles, ellipses, text boxes, signatures, stamps,
   pictures and redaction areas also have a corner handle to resize them. Escape lets go of
   the selection, and pressing it again puts the tool down.
+- **Details**, on a selected annotation, opens a panel with what can be changed about it:
+  colour and opacity where it has them, the text of a note or text box, a comment on a
+  highlight, drawing or shape (other PDF apps show it too), and Delete.
 - **Redact** marks areas to remove. Searching for a word and clicking **Redact all** marks every
   match. **Apply redactions** (shown once there are marks) removes what's under the marks from
   the pages for good, not just covered up, and draws black boxes in their place:
@@ -156,7 +163,7 @@ that help.
 ## Forms
 
 - **Fill in a form:** click a field and type, or tick and choose. Save when you're done.
-- **Build a form:** the **Form** toolbar adds text fields, checkboxes, radio buttons,
+- **Build a form:** the **Fill** job adds text fields, checkboxes, radio buttons,
   dropdowns, date fields and signature fields. **Edit fields** changes or deletes one. List
   boxes already in a form can be filled in, but new lists and buttons can't be added yet.
 - **Flatten form** turns the fields into ordinary page content, so they can't be changed any
@@ -277,6 +284,7 @@ On a Mac, use Cmd instead of Ctrl.
 | Ctrl+Z                              | Undo                                                                    |
 | Ctrl+Y or Ctrl+Shift+Z              | Redo                                                                    |
 | Ctrl+F                              | Find in document                                                        |
+| Ctrl+K (⌘K on a Mac)                | Find an action                                                          |
 | Enter / Shift+Enter (in Find)       | Next / previous match                                                   |
 | Ctrl++ / Ctrl+− / Ctrl+0            | Zoom in / out / fit width                                               |
 | Home / End                          | First / last page                                                       |

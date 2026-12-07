@@ -14,6 +14,7 @@ import {
   openFixture,
   overflowing,
   pickJob,
+  rectangleDetails,
   report,
   serious,
   start,
@@ -234,6 +235,26 @@ for (const theme of THEMES) {
       await openFileMenu(page);
       await page.getByRole("button", { name: "Export", exact: true }).click();
       await a.check("export");
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      a.finish();
+    });
+
+    test("the Details panel and Find an action", async ({ page }) => {
+      const a = new Audit(page);
+      await start(page);
+      await openFixture(page, "generated/invoice.pdf");
+      await rectangleDetails(page);
+      await a.check("details panel");
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("region", { name: "Rectangle" })).toHaveCount(0);
+
+      await page.keyboard.press("Control+k");
+      await expect(page.getByRole("dialog", { name: "Find an action" })).toBeVisible();
+      await a.check("find an action");
+      await page.getByRole("combobox", { name: "Find an action" }).fill("zzz");
+      await expect(page.getByText("No action matches that.")).toBeVisible();
+      await a.check("find an action, nothing found");
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toHaveCount(0);
       a.finish();

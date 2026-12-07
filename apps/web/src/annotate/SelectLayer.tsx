@@ -28,6 +28,8 @@ export interface SelectLayerProps {
   onRefresh(annotation: AnnotationInfo): void;
   onEdit(annotation: AnnotationInfo, change: AnnotationChange): void;
   onDelete(annotation: AnnotationInfo): void;
+  /** Opens the Details panel for the selection: colour, opacity, text or comment. */
+  onDetails?(annotation: AnnotationInfo): void;
   /** Told while text is being edited here (null once done), like AnnotateLayer's drafts. */
   onDraftChange?(page: number | null): void;
 }
@@ -54,6 +56,7 @@ export function SelectLayer({
   onRefresh,
   onEdit,
   onDelete,
+  onDetails,
   onDraftChange,
 }: SelectLayerProps) {
   const layerRef = useRef<HTMLDivElement>(null);
@@ -96,9 +99,12 @@ export function SelectLayer({
     else onSelectRef.current(null);
   }, [annotations, selectedId, selected]);
 
-  // Keyboard focus follows the selection, so Delete and the arrow keys work straight away.
+  // Keyboard focus follows the selection, so Delete and the arrow keys work straight away;
+  // but not away from the Details panel, where the arrow keys are the slider's.
   useEffect(() => {
-    if (selected && !editingText) boxRef.current?.focus({ preventScroll: true });
+    if (!selected || editingText) return;
+    if (document.activeElement?.closest(".pdfo-details")) return;
+    boxRef.current?.focus({ preventScroll: true });
   }, [selected, editingText]);
 
   useEffect(() => {
@@ -189,7 +195,8 @@ export function SelectLayer({
   // Keep the buttons on screen: above the box when it's near the bottom of the page.
   const nearBottom = shown ? (page.height - shown[3]) * s < 56 : false;
   // And lined up with the box's right edge when it's near the right of the page.
-  const nearRight = shown ? (page.width - shown[0]) * s < 280 : false;
+  // The bar is up to about 430px wide (colours, Edit text, Details and Delete).
+  const nearRight = shown ? (page.width - shown[0]) * s < 440 : false;
   const actionsClass = ["pdfo-selection-actions", nearBottom && "above", nearRight && "right"]
     .filter(Boolean)
     .join(" ");
@@ -274,6 +281,16 @@ export function SelectLayer({
                   onClick={() => setEditingText(true)}
                 >
                   Edit text
+                </button>
+              )}
+              {onDetails && (
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={busy}
+                  onClick={() => onDetails(selected)}
+                >
+                  Details
                 </button>
               )}
               <button

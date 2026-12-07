@@ -5,7 +5,7 @@
 // shape without a pointer.
 
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { openFileMenu, openFixture, pickJob, start } from "./helpers";
+import { openFileMenu, openFixture, pickJob, rectangleDetails, start } from "./helpers";
 
 /** Press Tab until `target` has the focus (failing after `limit` presses). */
 async function tabTo(page: Page, target: Locator, limit = 80, key = "Tab"): Promise<void> {
@@ -263,4 +263,59 @@ test("an arrow key at the end of the page list doesn't pull the focus back later
   await page.keyboard.type("m");
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("them");
+});
+
+test("Find an action: type, pick with the arrow keys, run with Enter", async ({ page }) => {
+  await start(page);
+  await openFixture(page, "generated/report-500-pages.pdf");
+  const view = page.getByRole("region", { name: "Document pages" });
+  await view.focus();
+
+  await page.keyboard.press("Control+k");
+  const box = page.getByRole("combobox", { name: "Find an action" });
+  await expect(box).toBeFocused();
+  await page.keyboard.type("rotate");
+  const options = page.getByRole("listbox", { name: "Actions" }).getByRole("option");
+  await expect(options.first()).toHaveText(/Rotate pages left/);
+  await expect(options.first()).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowDown");
+  await expect(options.filter({ hasText: "Rotate pages right" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveText("Rotated 1 page.");
+
+  // Escape closes it and gives the focus back.
+  await view.focus();
+  await page.keyboard.press("Control+k");
+  await expect(box).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(view).toBeFocused();
+});
+
+test("the Details panel changes a comment and the opacity from the keyboard", async ({ page }) => {
+  await start(page);
+  await openFixture(page, "generated/invoice.pdf");
+  await rectangleDetails(page);
+  const panel = page.getByRole("region", { name: "Rectangle" });
+
+  await panel.getByRole("textbox", { name: "Comment" }).fill("Check this total");
+  await panel.getByRole("button", { name: "Save comment" }).click();
+  await expect(page.getByRole("status")).toHaveText(/^Saved the comment on the rectangle/);
+  await expect(panel.getByRole("textbox", { name: "Comment" })).toHaveValue("Check this total");
+
+  const opacity = panel.getByRole("slider", { name: "Opacity" });
+  await opacity.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("status")).toHaveText(/^Set the rectangle to 95% opacity/);
+  // The slider keeps the focus after the change, so the next arrow key changes it again.
+  await expect(opacity).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("status")).toHaveText(/^Set the rectangle to 90% opacity/);
+
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
 });

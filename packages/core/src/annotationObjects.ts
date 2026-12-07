@@ -27,6 +27,8 @@ export const EDITABLE_KEYS = [
   "DS",
   "RC",
   "Contents",
+  "CA",
+  "ca",
   "AP",
   "M",
 ] as const;
@@ -157,6 +159,21 @@ export function canRecolor(object: mupdf.PDFObject): boolean {
 
 export function canEditText(object: mupdf.PDFObject): boolean {
   return TEXT_TYPES.has(subtype(object));
+}
+
+/**
+ * Markup a comment can be added to (its /Contents, which other apps show in a pop-up), and whose
+ * opacity can be changed: highlights, drawings and shapes. A note or a text box has its own text
+ * instead, and a white-out box is meant to look like the paper.
+ */
+export function canComment(object: mupdf.PDFObject): boolean {
+  return canRecolor(object) && !canEditText(object);
+}
+
+/** How opaque an annotation is drawn, from 0 to 1 (/CA; 1 when it doesn't say). */
+export function readOpacity(object: mupdf.PDFObject): number {
+  const ca = object.get("CA");
+  return ca.isNumber() ? Math.min(1, Math.max(0, ca.asNumber())) : 1;
 }
 
 /**

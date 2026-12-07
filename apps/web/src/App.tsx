@@ -40,7 +40,15 @@ import {
 } from "@pdfoctopus/core";
 import { Footer } from "@pdfoctopus/ui";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { AnnotateLayer } from "./annotate/AnnotateLayer";
 import { arrowDelta, moveBox, sameBox } from "./annotate/edit";
 import { RedactDialog } from "./annotate/RedactDialog";
@@ -134,6 +142,8 @@ import {
 import { TextEditConfirm, TextEditHelp } from "./textedit/TextEditDialogs";
 import { type TextDraft, TextEditLayer } from "./textedit/TextEditLayer";
 import { editWarnings, paragraphWarnings } from "./textedit/warnings";
+import { type Command, Commands } from "./ui/Commands";
+import { Details } from "./ui/Details";
 import {
   type ChosenPdf,
   InsertPdfDialog,
@@ -146,8 +156,8 @@ import {
 import { formatRanges } from "./ui/format";
 import { Icon, type IconName, Octopus } from "./ui/icons";
 import { tabKey } from "./ui/Tabs";
-import { Tour, tourSeen } from "./ui/Tour";
 import { THEMES, type Theme, useTheme } from "./ui/theme";
+import { tourSeen } from "./ui/tourSeen";
 import { percentToScale, scaleToPercent, stepZoom } from "./viewer/layout";
 import { PageRenderer } from "./viewer/renderer";
 import {
@@ -199,6 +209,9 @@ interface PendingStamp {
   /** For a digital signature: the digital ID to sign with, and the reason and location. */
   certificate?: CertificateChoice;
 }
+
+/** The first-run tour, with its styles, loaded only when it opens. */
+const Tour = lazy(() => import("./ui/Tour").then((m) => ({ default: m.Tour })));
 
 const STAMP_NOUN: Record<PendingStamp["kind"], string> = {
   certificate: "digital signature",
@@ -533,6 +546,10 @@ export function App() {
   const [fileMenu, setFileMenu] = useState(false);
   const fileMenuRef = useRef<HTMLDivElement>(null);
   const [touring, setTouring] = useState(false);
+  /** The Details panel, for the selected annotation. */
+  const [details, setDetails] = useState(false);
+  /** "Find an action" (Ctrl+K). */
+  const [commandsOpen, setCommandsOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   // Desktop app: which Office apps can convert Word, Excel and PowerPoint files on this PC.
   const [officeApps, setOfficeApps] = useState<OfficeAvailability>(NO_OFFICE);
@@ -1473,11 +1490,17 @@ export function App() {
       const done =
         change.text !== undefined
           ? `Updated ${noun}.`
-          : change.color
-            ? `Changed the colour of ${noun}.`
-            : (result.history.undoLabel ?? "").startsWith("Resize")
-              ? `Resized ${noun}.`
-              : `Moved ${noun}.`;
+          : change.comment !== undefined
+            ? change.comment.trim()
+              ? `Saved the comment on ${noun}.`
+              : `Removed the comment from ${noun}.`
+            : change.opacity !== undefined
+              ? `Set ${noun} to ${Math.round(change.opacity * 100)}% opacity.`
+              : change.color
+                ? `Changed the colour of ${noun}.`
+                : (result.history.undoLabel ?? "").startsWith("Resize")
+                  ? `Resized ${noun}.`
+                  : `Moved ${noun}.`;
       applyEdit(result, `${done} Undo with Ctrl+Z.`, undefined, undefined, true);
     });
   }
@@ -2294,6 +2317,7 @@ export function App() {
         flattenDialog ||
         moveDialog ||
         fieldDialog ||
+        commandsOpen ||
         textHelp ||
         textConfirm ||
         consent
@@ -2303,6 +2327,12 @@ export function App() {
       if (mod && e.key.toLowerCase() === "o") {
         e.preventDefault();
         chooseFile();
+        return;
+      }
+      if (mod && e.key.toLowerCase() === "k" && !drafting && textDraft === null) {
+        e.preventDefault();
+        setFileMenu(false);
+        setCommandsOpen(true);
         return;
       }
       if (!doc) return;
@@ -2500,13 +2530,19 @@ export function App() {
     };
   }, [fileMenu]);
 
+  // The Details panel goes with the selection.
+  useEffect(() => {
+    if (!selectedAnnot) setDetails(false);
+  }, [selectedAnnot]);
+
   /** Switch jobs, putting down any tool from the last one. */
-  function pickJob(next: Job) {
-    if (next === job) return;
+  /** Switch jobs; false when it can't (something is still being typed or placed). */
+  function pickJob(next: Job): boolean {
+    if (next === job) return true;
     // A note, text box, text edit or stamp being placed would go with its tool: finish it first.
     if (drafting || textDraft !== null || pending) {
       setStatus("Finish or cancel what you're adding first.");
-      return;
+      return false;
     }
     if (tool || selecting || formTool || editingText) {
       setTool(undefined);
@@ -2517,6 +2553,7 @@ export function App() {
       setStatus("");
     }
     setJob(next);
+    return true;
   }
 
   /** Run a File menu item and close the menu. */
@@ -2586,7 +2623,11 @@ export function App() {
         onClick={() => pickTool(id)}
       >
         <Icon name={id} />
-        {labelled && <span aria-hidden="true">{t.label}</span>}
+        {labelled && (
+          <span className="tool-label" aria-hidden="true">
+            {t.label}
+          </span>
+        )}
       </button>
     );
   };
@@ -2633,6 +2674,237 @@ export function App() {
         )}
       </>
     ) : null;
+
+  // ---- Find an action (Ctrl+K) ----
+
+  /** Switch to a job and pick one of its tools, unless it's already picked. */
+  const withTool = (to: Job, id: ToolId) => {
+    if (pickJob(to) && tool !== id) pickTool(id);
+  };
+  const commands: Command[] = [];
+  const add = (
+    id: string,
+    name: string,
+    group: string,
+    run: () => void,
+    more: { keywords?: string; disabled?: boolean } = {},
+  ) => commands.push({ id, name, group, run, ...more });
+  add("open", "Open a PDF", "File", () => chooseFile(), { keywords: "file load", disabled: busy });
+  add("new", "Make a new PDF", "File", () => setCreateDialog({}), {
+    keywords: "create blank pictures images",
+    disabled: busy,
+  });
+  if (doc) {
+    add("save", "Save", "File", () => void onSave(false), {
+      keywords: "download",
+      disabled: locked,
+    });
+    add("save-as", "Save as", "File", () => void onSave(true), {
+      keywords: "copy download rename",
+      disabled: locked,
+    });
+    add("export", "Export", "File", () => setExportDialog({}), {
+      keywords: "image png jpg jpeg svg text html picture",
+      disabled: locked,
+    });
+    add("properties", "Properties", "File", () => setShowProperties(true), {
+      keywords: "info metadata title author size",
+    });
+    add("undo", "Undo", "Edit", () => undoOrRedo("undo"), { disabled: !history.canUndo || busy });
+    add("redo", "Redo", "Edit", () => undoOrRedo("redo"), { disabled: !history.canRedo || busy });
+    add(
+      "select",
+      "Select annotations",
+      "Annotate",
+      () => {
+        if (!pickJob("annotate")) return;
+        if (!selecting) pickSelect();
+      },
+      { keywords: "move resize pick", disabled: locked },
+    );
+    for (const id of JOB_TOOLS.annotate ?? []) {
+      add(`tool-${id}`, toolById(id).label, "Annotate", () => withTool("annotate", id), {
+        keywords: "mark draw annotate",
+        disabled: locked,
+      });
+    }
+    add(
+      "sign",
+      "Sign",
+      "Sign",
+      () => {
+        if (!pickJob("sign")) return;
+        openSignDialog();
+      },
+      { keywords: "signature autograph", disabled: locked },
+    );
+    add(
+      "initials",
+      "Initials",
+      "Sign",
+      () => {
+        if (!pickJob("sign")) return;
+        setSignDialog("initials");
+      },
+      { disabled: locked },
+    );
+    add(
+      "date",
+      "Add today's date",
+      "Sign",
+      () => {
+        if (!pickJob("sign")) return;
+        addDate();
+      },
+      { keywords: "today", disabled: locked },
+    );
+    add(
+      "stamp",
+      "Stamp",
+      "Sign",
+      () => {
+        if (!pickJob("sign")) return;
+        setStampDialog(true);
+      },
+      { keywords: "approved draft", disabled: locked },
+    );
+    add("image", "Add a picture", "Sign", () => imageInput.current?.click(), {
+      keywords: "image logo photo",
+      disabled: locked,
+    });
+    for (const kind of FORM_TOOLS) {
+      add(
+        `field-${kind}`,
+        `Add ${articled(FIELD_KIND_NAMES[kind].toLowerCase())}`,
+        "Fill",
+        () => {
+          if (!pickJob("fill")) return;
+          if (formTool !== kind) pickFormTool(kind);
+        },
+        { keywords: "form field", disabled: locked },
+      );
+    }
+    if (doc.info.form.fields > 0) {
+      add(
+        "flatten",
+        "Flatten form",
+        "Fill",
+        () => {
+          if (!pickJob("fill")) return;
+          setFlattenDialog(true);
+        },
+        { keywords: "form fields lock", disabled: locked },
+      );
+    }
+    add(
+      "edit-text",
+      "Edit text",
+      "Edit",
+      () => {
+        if (!pickJob("edit")) return;
+        if (!editingText) pickEditText();
+      },
+      { keywords: "typo change words", disabled: locked },
+    );
+    for (const id of JOB_TOOLS.edit ?? []) {
+      add(`tool-${id}`, toolById(id).label, "Edit", () => withTool("edit", id), {
+        disabled: locked,
+      });
+    }
+    add("rotate-left", "Rotate pages left", "Pages", () => rotate(-90), {
+      keywords: "turn anticlockwise counterclockwise",
+      disabled: locked,
+    });
+    add("rotate-right", "Rotate pages right", "Pages", () => rotate(90), {
+      keywords: "turn clockwise",
+      disabled: locked,
+    });
+    add("delete-pages", "Delete pages", "Pages", deleteSelected, {
+      keywords: "remove",
+      disabled: locked || targets.length >= pageCount,
+    });
+    add("extract", "Extract pages", "Pages", extractSelected, {
+      keywords: "save copy new pdf",
+      disabled: locked,
+    });
+    add("move", "Move pages", "Pages", () => setMoveDialog(true), {
+      keywords: "reorder order",
+      disabled: locked || targets.length >= pageCount,
+    });
+    add("blank", "Insert a blank page", "Pages", insertBlank, {
+      keywords: "add empty",
+      disabled: locked,
+    });
+    add(
+      "insert",
+      "Insert a PDF",
+      "Pages",
+      () =>
+        setPageDialog({
+          kind: "insert",
+          title: "Insert pages from a PDF",
+          defaultPosition: "after",
+        }),
+      { keywords: "add pages", disabled: locked },
+    );
+    add(
+      "merge",
+      "Merge PDFs",
+      "Pages",
+      () => setPageDialog({ kind: "insert", title: "Merge PDFs", defaultPosition: "end" }),
+      { keywords: "combine join", disabled: locked },
+    );
+    add("split", "Split", "Pages", () => setPageDialog({ kind: "split" }), {
+      keywords: "separate break",
+      disabled: locked,
+    });
+    add("compress", "Compress", "Pages", openCompress, {
+      keywords: "smaller shrink reduce size",
+      disabled: locked,
+    });
+    for (const id of JOB_TOOLS.protect ?? []) {
+      add(`tool-${id}`, toolById(id).label, "Protect", () => withTool("protect", id), {
+        keywords: "black out hide private",
+        disabled: locked,
+      });
+    }
+    if (doc.info.redactionMarks > 0) {
+      add("apply-redactions", "Apply redactions", "Protect", () => setRedactDialog(true), {
+        keywords: "black out remove",
+        disabled: locked,
+      });
+    }
+    add("password", "Password", "Protect", () => setPasswordDialog({}), {
+      keywords: "lock encrypt protect permissions",
+      disabled: locked,
+    });
+    add(
+      "find",
+      "Find in document",
+      "View",
+      () => {
+        document.querySelector<HTMLInputElement>('[data-tour="search"] input')?.focus();
+      },
+      { keywords: "search words text" },
+    );
+    add("zoom-in", "Zoom in", "View", () => zoomBy(1), { keywords: "bigger larger" });
+    add("zoom-out", "Zoom out", "View", () => zoomBy(-1), { keywords: "smaller" });
+    add(
+      "pages-list",
+      sidebar ? "Hide the page list" : "Show the page list",
+      "View",
+      () => setSidebar((v) => !v),
+      { keywords: "thumbnails sidebar" },
+    );
+    add("tour", "Show the tour", "Help", () => setTouring(true), { keywords: "tutorial help" });
+  }
+  add(
+    "theme",
+    "Change the theme",
+    "View",
+    () => setTheme(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length] as Theme),
+    { keywords: "dark light mode" },
+  );
 
   const jobIndex = JOBS.findIndex(([id]) => id === job);
   const jobLabel = JOBS[jobIndex]?.[2] ?? "Tools";
@@ -2760,7 +3032,7 @@ export function App() {
               onClick={pickEditText}
             >
               <Icon name="editText" />
-              Edit text
+              <span className="tool-label">Edit text</span>
             </button>
             {editingText && (
               <button
@@ -2920,9 +3192,11 @@ export function App() {
               title="Protect the file with a password, or limit what people can do with it"
             >
               <Icon name="lock" />
-              {doc.info.security.encrypted || doc.info.security.pending === "protect"
-                ? "Password (on)"
-                : "Password"}
+              <span className="tool-label">
+                {doc.info.security.encrypted || doc.info.security.pending === "protect"
+                  ? "Password (on)"
+                  : "Password"}
+              </span>
             </button>
             {toolOptions(JOB_TOOLS.protect)}
           </>
@@ -3208,6 +3482,18 @@ export function App() {
                 )}
               </form>
             )}
+            <button
+              type="button"
+              className="tool icon"
+              data-tour="actions"
+              disabled={drafting || textDraft !== null}
+              onClick={() => setCommandsOpen(true)}
+              aria-label="Find an action"
+              title="Find an action (Ctrl+K)"
+              aria-keyshortcuts="Control+K Meta+K"
+            >
+              <Icon name="command" />
+            </button>
             {doc && (
               <button
                 type="button"
@@ -3564,6 +3850,10 @@ export function App() {
                       onRefresh={(annotation) => setSelectedAnnot({ page: index, annotation })}
                       onEdit={(a, change) => editAnnotation(index, a, change)}
                       onDelete={(a) => deleteAnnotation(index, a)}
+                      onDetails={(a) => {
+                        setSelectedAnnot({ page: index, annotation: a });
+                        setDetails(true);
+                      }}
                       onDraftChange={setDraftPage}
                     />
                   );
@@ -3675,9 +3965,30 @@ export function App() {
             )}
           </div>
         )}
+        {doc && details && selectedAnnot && (
+          <Details
+            key={`${selectedAnnot.page}-${selectedAnnot.annotation.id}`}
+            annotation={selectedAnnot.annotation}
+            page={selectedAnnot.page}
+            busy={busy}
+            onEdit={(change) =>
+              editAnnotation(selectedAnnot.page, selectedAnnot.annotation, change)
+            }
+            onDelete={() => deleteAnnotation(selectedAnnot.page, selectedAnnot.annotation)}
+            onClose={() => {
+              setDetails(false);
+              document.querySelector<HTMLElement>(".pdfo-selection-box")?.focus();
+            }}
+          />
+        )}
         {doc && dock}
       </main>
-      {touring && doc && <Tour onClose={() => setTouring(false)} />}
+      {touring && doc && (
+        <Suspense fallback={null}>
+          <Tour onClose={() => setTouring(false)} />
+        </Suspense>
+      )}
+      {commandsOpen && <Commands commands={commands} onClose={() => setCommandsOpen(false)} />}
 
       {dragging && (
         <div className="drop-overlay" aria-hidden="true">
