@@ -29,7 +29,7 @@ const app = {
 
 <Base
   title="PDFoctopus: free PDF tools on your own device"
-  description="Edit, sign, fill in and merge PDFs right in your browser. Free, open source, and your files never leave your device."
+  description="Edit, sign, fill in and merge PDFs right in your browser. Free, open source, and your files stay on your device unless you choose to convert one."
 >
 <script slot="head" type="application/ld+json" set:html={JSON.stringify(app)} />
 <Nav />
@@ -37,9 +37,15 @@ const app = {
 
 <section class="hero pad" id="top"><div class="wrap">
   <h1 class="in"><span>Every PDF tool you need,</span> <span><em>on your own device.</em></span></h1>
+<<<<<<< HEAD
   <p class="sub in" style="--y:8px">Edit, sign, fill in and merge PDFs right in your browser. It's free, open source, and your files never leave your device.</p>
   <UrlBar class="in" style="--d:90ms;--y:6px;--b:3px" caret />
   <p class="then in fade" style="--d:150ms"><Octo size={22} alive />and drop a PDF in. That's it.</p>
+=======
+  <p class="sub in" style="--i:1">Edit, sign, fill in and merge PDFs right in your browser. It's free, open source, and your files stay on your device unless you choose to convert one.</p>
+  <UrlBar class="in" style="--i:2" caret />
+  <p class="then in" style="--i:3"><Octo size={22} alive />and drop a PDF in. That's it.</p>
+>>>>>>> origin/main
 </div></section>
 
 <section class="try pad" id="try"><div class="wrap">
