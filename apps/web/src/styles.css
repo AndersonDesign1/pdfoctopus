@@ -2238,6 +2238,8 @@ textarea.pdfo-form-text {
   position: fixed;
   pointer-events: auto;
   box-sizing: border-box;
+  max-height: calc(100dvh - 28px);
+  overflow-y: auto;
   padding: 16px;
   border-radius: 22px;
   background: var(--surface);
@@ -2645,6 +2647,7 @@ textarea.pdfo-form-text {
   .demo-lock,
   .demo-dock-pill,
   .demo-cursor,
+  .demo-save .demo-cursor,
   .demo-cursor svg,
   .demo-pages .demo-page-a,
   .demo-pages .demo-page-b,

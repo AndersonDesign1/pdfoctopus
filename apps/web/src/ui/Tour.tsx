@@ -85,9 +85,14 @@ const CARD_WIDTH = 340;
 const GAP = 14;
 const PAD = 8;
 
-function placeCard(hole: Box | null): { top: number; left: number } {
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
+function placeCard(hole: Box | null, vw: number, vh: number): { top: number; left: number } {
+  const spot = place(hole, vw, vh);
+  // Never above the window: a short window (a phone on its side) keeps Skip and Next in view,
+  // and the card scrolls inside itself if it's still too tall.
+  return { top: Math.max(GAP, spot.top), left: Math.max(GAP, spot.left) };
+}
+
+function place(hole: Box | null, vw: number, vh: number): { top: number; left: number } {
   const width = Math.min(CARD_WIDTH, vw - 2 * GAP);
   if (!hole) return { top: Math.max(GAP, vh / 2 - 180), left: (vw - width) / 2 };
   const left = Math.min(Math.max(GAP, hole.left + hole.width / 2 - width / 2), vw - width - GAP);
@@ -113,6 +118,11 @@ export function Tour({ onClose }: { onClose(): void }) {
   const cardRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const [hole, setHole] = useState<Box | null>(null);
+  // The window's size, so the card moves and resizes with it even when there's no target.
+  const [viewport, setViewport] = useState(() => ({
+    vw: window.innerWidth,
+    vh: window.innerHeight,
+  }));
   const next = useRef<HTMLButtonElement>(null);
   const step = steps[index] ?? steps[0];
 
@@ -135,6 +145,7 @@ export function Tour({ onClose }: { onClose(): void }) {
 
   useLayoutEffect(() => {
     const measure = () => {
+      setViewport({ vw: window.innerWidth, vh: window.innerHeight });
       const el = step?.target ? document.querySelector(step.target) : null;
       if (!el) {
         setHole(null);
@@ -171,9 +182,8 @@ export function Tour({ onClose }: { onClose(): void }) {
 
   if (!step) return null;
   const last = index === steps.length - 1;
-  const card = placeCard(hole);
-  const vw = typeof window === "undefined" ? 1280 : window.innerWidth;
-  const vh = typeof window === "undefined" ? 800 : window.innerHeight;
+  const { vw, vh } = viewport;
+  const card = placeCard(hole, vw, vh);
   const holeStyle = hole ?? { top: vh / 2, left: vw / 2, width: 0, height: 0 };
 
   return (
