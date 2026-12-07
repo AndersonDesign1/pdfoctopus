@@ -531,10 +531,10 @@ p {
 .win.auto .xf img {
   transition: opacity 600ms cubic-bezier(0.45, 0, 0.25, 1);
 }
-.win.auto .card {
+.win.auto .body > .card {
   transition-duration: 320ms;
 }
-.win.auto .card.fading {
+.win.auto .body > .card.fading {
   transition-duration: 200ms;
 }
 @keyframes fill {
@@ -570,7 +570,7 @@ p {
 .body {
   position: relative;
 }
-.card {
+.body > .card {
   position: absolute;
   top: 28px;
   right: 28px;
@@ -587,10 +587,10 @@ p {
     0 18px 40px -14px rgba(17, 17, 24, 0.3);
   transform-origin: top right;
 }
-.card.fading {
+.body > .card.fading {
   transform: scale(0.97);
 }
-.card h3 {
+.body > .card h3 {
   font: 600 20px / 1.15 var(--disp);
   letter-spacing: -0.02em;
 }
@@ -2346,7 +2346,7 @@ p {
     flex: none;
     width: 228px;
   }
-  .card {
+  .body > .card {
     position: static;
     width: auto;
     border-radius: 0;
