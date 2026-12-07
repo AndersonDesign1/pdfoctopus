@@ -2,55 +2,69 @@
 
 /* ---- Theme tokens ---- */
 
+/* The landing page's colours (apps/site/src/styles/site.css): white and soft greys with no
+   borders in light, its dark band's near-black greys in dark. Depth comes from lighter
+   surfaces on top, not from lines. */
 :root {
-  --bg: #eceef4;
-  --fg: #1d1f2b;
-  --muted: #5f6475;
+  --bg: #f4f4f7;
+  --fg: #111118;
+  --muted: #6b6b7b;
   --accent: #6b3cf5;
+  --accent-2: #5a2fe0;
   --accent-fg: #ffffff;
-  --link: #5b2fe0;
+  --link: #5a2fe0;
   --surface: #ffffff;
-  --surface-2: #f6f7fb;
-  --border: #d6d9e3;
+  --surface-2: #f4f4f7;
+  --surface-3: #e8e8ee;
+  --float: #ffffff;
+  --border: #e8e8ee;
   /* Edges of text boxes and lists: 3:1 or more against the surfaces they sit on. */
   --control-border: #80859a;
   --error: #c62828;
   --hit: rgb(255 214 0 / 0.4);
   --hit-current: rgb(255 120 0 / 0.55);
-  --page-shadow: 0 1px 3px rgb(0 0 0 / 0.12), 0 4px 16px rgb(0 0 0 / 0.08);
+  --page-shadow: 0 1px 2px rgb(17 17 24 / 0.06), 0 8px 28px rgb(17 17 24 / 0.08);
+  --float-shadow: 0 0 0 1px rgb(17 17 24 / 0.05), 0 12px 32px rgb(17 17 24 / 0.12);
+  --display: Outfit, Inter, system-ui, sans-serif;
   color-scheme: light;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #101117;
-    --fg: #e8e9f0;
-    --muted: #a3a8ba;
-    --accent: #6b3cf5;
+    --bg: #0b0b10;
+    --fg: #ededf2;
+    --muted: #a3a3b4;
+    --accent-2: #7c55ff;
     --link: #b39bff;
     --error: #ff8a80;
-    --surface: #1b1d26;
-    --surface-2: #232633;
-    --border: #343849;
+    --surface: #111118;
+    --surface-2: #1a1a23;
+    --surface-3: #262632;
+    --float: #1a1a23;
+    --border: #262632;
     --control-border: #7d839b;
-    --page-shadow: 0 1px 3px rgb(0 0 0 / 0.5), 0 4px 16px rgb(0 0 0 / 0.4);
+    --page-shadow: 0 0 0 1px rgb(255 255 255 / 0.04), 0 12px 40px rgb(0 0 0 / 0.5);
+    --float-shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 16px 40px rgb(0 0 0 / 0.5);
     color-scheme: dark;
   }
 }
 
 :root[data-theme="dark"] {
-  --bg: #101117;
-  --fg: #e8e9f0;
-  --muted: #a3a8ba;
-  --accent: #6b3cf5;
+  --bg: #0b0b10;
+  --fg: #ededf2;
+  --muted: #a3a3b4;
+  --accent-2: #7c55ff;
   --link: #b39bff;
   --error: #ff8a80;
-  --surface: #1b1d26;
-  --surface-2: #232633;
-  --border: #343849;
+  --surface: #111118;
+  --surface-2: #1a1a23;
+  --surface-3: #262632;
+  --float: #1a1a23;
+  --border: #262632;
   --control-border: #7d839b;
-  --page-shadow: 0 1px 3px rgb(0 0 0 / 0.5), 0 4px 16px rgb(0 0 0 / 0.4);
+  --page-shadow: 0 0 0 1px rgb(255 255 255 / 0.04), 0 12px 40px rgb(0 0 0 / 0.5);
+  --float-shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 16px 40px rgb(0 0 0 / 0.5);
   color-scheme: dark;
 }
 
@@ -79,9 +93,8 @@ body {
 }
 
 .app-header {
-  padding: 8px 12px;
+  padding: 10px 14px;
   background: var(--surface);
-  border-bottom: 1px solid var(--border);
 }
 
 .app-header > .toolbar {
@@ -92,7 +105,6 @@ body {
 }
 
 .bar-start,
-.bar-center,
 .bar-end {
   display: flex;
   align-items: center;
@@ -100,20 +112,15 @@ body {
   min-width: 0;
 }
 
-.bar-center {
-  padding: 3px;
-  border-radius: 12px;
-  background: var(--surface-2);
-}
-
 .brand {
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 0 6px 0 2px;
-  font-family: Outfit, Inter, system-ui, sans-serif;
-  font-size: 1.05rem;
-  font-weight: 700;
+  font-family: var(--display);
+  font-size: 1.1rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   white-space: nowrap;
 }
 
@@ -160,14 +167,13 @@ body {
   top: calc(100% + 6px);
   right: 0;
   z-index: 30;
-  min-width: 180px;
   margin: 0;
+  min-width: 230px;
   padding: 6px;
   list-style: none;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: var(--page-shadow);
+  border-radius: 16px;
+  background: var(--float);
+  box-shadow: var(--float-shadow);
   transform-origin: top right;
   animation: pdfo-pop-in 0.18s var(--ease-out);
 }
@@ -237,12 +243,21 @@ body {
   position: relative;
   cursor: pointer;
   border: 0;
-  border-radius: 6px;
+  border-radius: 10px;
   font: inherit;
+  transition:
+    background-color 0.16s var(--ease-out),
+    transform 0.16s var(--ease-out);
+}
+
+.button:active:not(:disabled),
+.tool:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .button {
-  padding: 8px 16px;
+  padding: 9px 18px;
+  border-radius: 12px;
   background: var(--accent);
   color: var(--accent-fg);
   font-weight: 600;
@@ -266,7 +281,13 @@ body {
 }
 
 .toolbar .button {
-  padding: 6px 12px;
+  padding: 9px 18px;
+}
+
+@media (hover: hover) {
+  .button:not(.secondary, .danger):hover:not(:disabled) {
+    background: var(--accent-2);
+  }
 }
 
 /* One focus ring for everything that takes the keyboard focus, in the theme's link colour
@@ -292,7 +313,7 @@ textarea {
   color: var(--fg);
   background: var(--surface-2);
   border: 1px solid var(--control-border);
-  border-radius: 6px;
+  border-radius: 9px;
   padding: 5px 8px;
 }
 
@@ -343,10 +364,188 @@ textarea {
 .tool.icon {
   display: inline-grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
   padding: 0;
+  border-radius: 11px;
+  color: var(--muted);
+}
+
+/* Find an action: a search field in look, a button in fact (it opens the action search). */
+.find-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  width: 240px;
+  height: 38px;
+  padding: 0 7px 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.16s var(--ease-out);
+}
+
+.find-action-text {
+  flex: 1;
+}
+
+.find-action-keys,
+.pdfo-tip kbd {
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--muted);
+  font:
+    500 0.7rem / 1 ui-monospace,
+    Menlo,
+    monospace;
+}
+
+@media (hover: hover) {
+  .find-action:hover:not(:disabled) {
+    background: var(--surface-3);
+    color: var(--fg);
+  }
+}
+
+.find-action:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* Page, zoom and find: one small bar on the canvas above the pages, in a strip of its own so it
+   never covers them. */
+.view-area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.view-area > .pdfo-scroller {
+  min-height: 0;
+}
+
+.view-pill {
+  align-self: flex-start;
+  margin: 10px 12px 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100% - 24px);
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--float);
+  color: var(--muted);
+  box-shadow: var(--float-shadow);
+}
+
+.view-pill .tool.icon {
+  width: 32px;
+  height: 32px;
   border-radius: 9px;
+}
+
+.view-pill select,
+.view-pill input {
+  height: 32px;
+}
+
+.view-pill .divider {
+  height: 18px;
+}
+
+.menu-head {
+  margin: 6px 10px 2px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.menu-head:first-child {
+  margin-top: 4px;
+}
+
+/* Redo, the theme and the tour: in the bar on wide screens, under More on narrow ones. */
+.wide-bar {
+  display: contents;
+}
+
+@media (min-width: 900px) {
+  .menu-list .narrow-only {
+    display: none;
+  }
+}
+
+@media (max-width: 899px) {
+  .wide-bar {
+    display: none;
+  }
+}
+
+/* Hover tips (ui/Tips.tsx): what a control is called, what it does, and its shortcut. */
+.pdfo-tip {
+  position: fixed;
+  z-index: 200;
+  max-width: 240px;
+  padding: 8px 11px;
+  border-radius: 11px;
+  background: #111118;
+  color: #f4f4f7;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  pointer-events: none;
+  transform: translateX(-50%);
+  box-shadow: 0 10px 30px rgb(17 17 24 / 0.25);
+  animation: pdfo-tip 0.16s var(--ease-out);
+}
+
+.pdfo-tip.above {
+  transform: translate(-50%, -100%);
+}
+
+:root[data-theme="dark"] .pdfo-tip {
+  background: #f4f4f7;
+  color: #111118;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .pdfo-tip {
+    background: #f4f4f7;
+    color: #111118;
+  }
+}
+
+.pdfo-tip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 600;
+}
+
+.pdfo-tip-body {
+  display: block;
+  opacity: 0.8;
+}
+
+.pdfo-tip kbd {
+  background: rgb(127 127 140 / 0.25);
+  color: inherit;
+}
+
+@keyframes pdfo-tip {
+  from {
+    opacity: 0;
+  }
 }
 
 .tool.with-icon {
@@ -364,7 +563,6 @@ textarea {
   gap: 6px;
   padding: 8px 16px;
   background: var(--surface);
-  border-bottom: 1px solid var(--border);
 }
 
 .engine-loading {
@@ -580,6 +778,10 @@ textarea {
   display: flex;
 }
 
+.app-main.empty {
+  background: var(--surface);
+}
+
 .workspace {
   flex: 1;
   min-width: 0;
@@ -596,6 +798,16 @@ textarea {
   }
 
   .app-main {
+    flex: none;
+    height: 85dvh;
+  }
+
+  /* With a document, the pages themselves keep 85% of the height, under the view bar. */
+  .app-main:has(.view-area) {
+    height: auto;
+  }
+
+  .view-area > .pdfo-scroller {
     flex: none;
     height: 85dvh;
   }
@@ -666,7 +878,6 @@ textarea {
   flex: none;
   overflow-y: auto;
   background: var(--surface);
-  border-right: 1px solid var(--border);
 }
 
 .pdfo-thumb {
@@ -820,7 +1031,6 @@ textarea {
   font-size: 0.8rem;
   color: var(--muted);
   background: var(--surface);
-  border-top: 1px solid var(--border);
 }
 
 .pdfo-footer a {
@@ -890,7 +1100,6 @@ textarea {
 
   .app-header > .toolbar,
   .bar-start,
-  .bar-center,
   .bar-end {
     flex-wrap: wrap;
   }
@@ -902,6 +1111,27 @@ textarea {
 
   .doc-name {
     max-width: 16ch;
+  }
+
+  /* Find an action shrinks to its icon. */
+  .find-action {
+    width: 38px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .find-action-text,
+  .find-action-keys {
+    display: none;
+  }
+
+  .view-pill {
+    margin: 8px 8px 0;
+  }
+
+  /* Find gets a row of its own in the bar, so nothing runs off the screen. */
+  .view-pill .search {
+    flex: 1 1 100%;
   }
 
   .page-nav input {
@@ -2011,99 +2241,150 @@ textarea.pdfo-form-text {
 }
 
 .start-title {
-  margin: 0;
-  font-size: clamp(2rem, 4.5vw, 3rem);
-  line-height: 1.08;
-  letter-spacing: -0.02em;
-  font-weight: 700;
+  margin: 0 0 16px;
+  font-family: var(--display);
+  font-size: clamp(2.2rem, 5vw, 3.4rem);
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  font-weight: 600;
 }
 
-.start-lead {
-  margin: 0;
+.start-title em {
+  font-style: normal;
+  color: var(--accent);
+}
+
+.start-drop {
+  width: min(600px, 100%);
+  min-height: 240px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 28px 20px;
+  /* A faint dashed edge marks it as the place to drop a file. */
+  border: 1.5px dashed color-mix(in srgb, var(--muted) 45%, transparent);
+  border-radius: 28px;
+  background: var(--surface-2);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color 0.2s var(--ease-out),
+    border-color 0.2s var(--ease-out),
+    transform 0.2s var(--ease-out);
+}
+
+@media (hover: hover) {
+  .start-drop:hover:not(:disabled) {
+    background: var(--surface-3);
+    border-color: var(--muted);
+  }
+
+  /* The muted grey falls just short of 4.5:1 on the hover grey. */
+  .start-drop:hover:not(:disabled) .start-drop-line {
+    color: var(--fg);
+  }
+}
+
+.start-drop:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+/* Two sheets of paper, drawn with CSS. */
+.start-paper {
+  position: relative;
+  width: 64px;
+  height: 78px;
+  margin-bottom: 10px;
+}
+
+.start-paper span {
+  position: absolute;
+  inset: 0;
+  border-radius: 7px;
+  background: var(--surface-3);
+  transform: rotate(-8deg);
+}
+
+.start-paper span + span {
+  background: #fff;
+  box-shadow: var(--page-shadow);
+  transform: rotate(4deg);
+  background-image:
+    linear-gradient(var(--accent), var(--accent)), linear-gradient(#e6e6ee, #e6e6ee),
+    linear-gradient(#e6e6ee, #e6e6ee), linear-gradient(#e6e6ee, #e6e6ee);
+  background-repeat: no-repeat;
+  background-size:
+    55% 5px,
+    74% 4px,
+    74% 4px,
+    50% 4px;
+  background-position:
+    12px 14px,
+    12px 28px,
+    12px 38px,
+    12px 48px;
+}
+
+.start-drop-title {
+  font-family: var(--display);
+  font-size: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.start-drop-line {
   color: var(--muted);
-  font-size: 1.05rem;
 }
 
 .start-jobs {
   list-style: none;
-  margin: 20px 0 0;
+  margin: 14px 0 0;
   padding: 0;
-  width: 100%;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 14px;
-}
-
-.start-jobs li {
-  animation: pdfo-rise 0.5s var(--ease-out) backwards;
-}
-
-.start-card {
-  width: 100%;
-  height: 100%;
-  box-sizing: border-box;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 20px;
-  border-radius: 20px;
-  border: 1px solid var(--border);
-  background: var(--surface);
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+
+.start-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 15px 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
   color: var(--fg);
   font: inherit;
-  text-align: left;
+  font-weight: 500;
   cursor: pointer;
-  transition:
-    transform 0.25s var(--ease-out),
-    box-shadow 0.25s var(--ease-out),
-    border-color 0.2s;
+  transition: background-color 0.16s var(--ease-out);
 }
 
-.start-card:active:not(:disabled) {
-  transform: scale(0.98);
+.start-chip .pdfo-icon {
+  color: var(--link);
 }
 
 @media (hover: hover) {
-  .start-card:hover:not(:disabled) {
-    transform: translateY(-3px);
-    box-shadow: 0 14px 30px rgb(60 30 150 / 0.12);
-    border-color: var(--accent);
+  .start-chip:hover:not(:disabled) {
+    background: var(--surface-2);
   }
 }
 
-.start-card:disabled {
+.start-chip:disabled,
+.start-drop:disabled {
   cursor: default;
   opacity: 0.5;
 }
 
-.start-card-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 13px;
-  display: grid;
-  place-items: center;
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
-  color: var(--link);
-}
-
-.start-card-title {
-  font-weight: 600;
-  font-size: 1.05rem;
-}
-
-.start-card-line {
-  color: var(--muted);
-  font-size: 0.9rem;
-  line-height: 1.45;
-}
-
-.start-more {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 14px;
+.start-new {
+  margin-top: 2px;
+  font-size: 0.92rem;
 }
 
 /* ---- The dock: pick a job, and only its tools show above it ---- */
@@ -2141,11 +2422,10 @@ textarea.pdfo-form-text {
   gap: 4px;
   padding: 6px;
   border-radius: 18px;
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  background: color-mix(in srgb, var(--float) 92%, transparent);
   backdrop-filter: blur(20px) saturate(1.6);
   -webkit-backdrop-filter: blur(20px) saturate(1.6);
-  border: 1px solid var(--border);
-  box-shadow: 0 10px 30px rgb(0 0 0 / 0.14);
+  box-shadow: var(--float-shadow);
   animation: pdfo-tray 0.2s var(--ease-out);
 }
 
@@ -2213,15 +2493,19 @@ textarea.pdfo-form-text {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .start-jobs li,
   .dock-tray,
-  .menu-list {
+  .menu-list,
+  .pdfo-tip {
     animation: none;
   }
 
   .dock-pill,
   .dock-job[aria-selected="true"],
-  .start-card {
+  .button,
+  .tool,
+  .start-drop,
+  .start-chip,
+  .find-action {
     transition: none;
   }
 }
@@ -2271,11 +2555,10 @@ textarea.pdfo-form-text {
   flex-direction: column;
   gap: 16px;
   padding: 16px;
-  border: 1px solid var(--border);
   border-radius: 20px;
-  background: var(--surface);
+  background: var(--float);
   color: var(--fg);
-  box-shadow: 0 18px 50px rgb(17 17 24 / 0.18);
+  box-shadow: var(--float-shadow);
   transform-origin: top right;
   animation: pdfo-pop-in 0.22s var(--spring);
 }
@@ -2289,7 +2572,7 @@ textarea.pdfo-form-text {
 
 .pdfo-details-title {
   margin: 0;
-  font-family: Outfit, Inter, system-ui, sans-serif;
+  font-family: var(--display);
   font-size: 1.05rem;
   font-weight: 600;
 }

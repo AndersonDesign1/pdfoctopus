@@ -13,8 +13,12 @@ export function fixture(path: string): string {
 
 /** Load the app (from `url`, the test server's by default) and wait for the PDF engine. */
 export async function start(page: Page, url = "/"): Promise<void> {
-  // The first-run tour would sit over the document; these tests don't need it.
-  await page.addInitScript(() => localStorage.setItem("pdfoctopus.tour", "done"));
+  // The first-run tour and the "Need a hand?" card would sit over the document; these tests
+  // don't need them.
+  await page.addInitScript(() => {
+    localStorage.setItem("pdfoctopus.tour", "done");
+    localStorage.setItem("pdfoctopus.stuck-help", "off");
+  });
   await page.goto(url);
   await engineReady(page);
 }
@@ -43,11 +47,19 @@ export async function pickJob(page: Page, job: Job): Promise<void> {
   );
 }
 
-/** Open the File menu (Open, New, Save as, Export, Properties). */
+/** Open the More menu (Open, New, Save as, Export, Properties, Redo, find, theme, tour). */
 export async function openFileMenu(page: Page): Promise<void> {
-  const file = page.getByRole("button", { name: "File", exact: true });
+  const file = page.getByRole("button", { name: "More", exact: true });
   if ((await file.getAttribute("aria-expanded")) !== "true") await file.click();
   await expect(page.locator("#pdfo-file-menu")).toBeVisible();
+}
+
+/** Bring out the find box (the view bar's search button), unless it's out already. */
+export async function openFind(page: Page): Promise<void> {
+  const box = page.getByRole("searchbox", { name: "Find in document" });
+  if (await box.count()) return;
+  await page.getByRole("button", { name: "Find in document" }).click();
+  await expect(box).toBeFocused();
 }
 
 /** Choose a file with the Open button's file picker. */
@@ -91,6 +103,21 @@ function findings(state: string, results: Awaited<ReturnType<AxeBuilder["analyze
  * them bigger), which WCAG 2.5.8 allows.
  */
 export async function audit(page: Page, state: string): Promise<Finding[]> {
+  // Check what people see once things stop moving: halfway through a fade, colours are a blend
+  // of the two states and the contrast measured is neither's. Looping animations don't end.
+  await page
+    .waitForFunction(
+      () =>
+        document
+          .getAnimations()
+          .every(
+            (a) =>
+              a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity,
+          ),
+      undefined,
+      { timeout: 5_000 },
+    )
+    .catch(() => {});
   const app = await new AxeBuilder({ page }).withTags(TAGS).exclude(".pdfo-page").analyze();
   const pages = (await page.locator(".pdfo-page").count())
     ? await new AxeBuilder({ page })

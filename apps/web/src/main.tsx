@@ -5,9 +5,13 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { openExternalLinksInBrowser } from "./externalLinks";
 import "./styles.css";
+import { loadFonts } from "./ui/fonts";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
+
+// Inter and Outfit, as on the landing page (ui/fonts.ts).
+loadFonts();
 
 // Desktop app only: links to web pages open in the default browser (externalLinks.ts).
 openExternalLinksInBrowser();

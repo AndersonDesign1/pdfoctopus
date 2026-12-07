@@ -127,6 +127,7 @@ export function Details({
           className="tool icon pdfo-details-close"
           aria-label="Close details"
           title="Close details (Escape)"
+          aria-keyshortcuts="Escape"
           onClick={close}
         >
           <Icon name="close" />

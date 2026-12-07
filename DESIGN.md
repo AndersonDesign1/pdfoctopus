@@ -23,3 +23,21 @@ the app, which ships to both the web and the desktop app.
 - **Hover effects only run on devices that hover: wrap them in `@media (hover: hover)`.** On a
   touch screen a hover style sticks after a tap, so a card stays lifted or a button stays
   tinted.
+
+## Look
+
+- **The app looks like the landing page: the same white background, soft greys, Inter and
+  Outfit.** People arrive from the landing page, so a different look feels like a different
+  product.
+- **Dark mode uses the landing page's dark band colours, with depth from lighter surfaces, not
+  borders.** Blue-grey panels with outlines looked heavy next to the light theme.
+- **The one edge is the faint dashed line round the start screen's drop area.** On a plain
+  page it shows where a file goes.
+
+## Layout
+
+- **Keep it simple: the editor's top bar holds the file, Find an action, a few icons and Save.**
+  File actions live under More, and page, zoom and find in a small bar above the pages; on a
+  phone the icons fold into More too, so nothing is lost and nothing crowds.
+- **Every control says what it does when you rest on it or Tab to it.** A short tip with its
+  shortcut answers "what's this?" without a manual, and stuck people get a "Need a hand?" card.

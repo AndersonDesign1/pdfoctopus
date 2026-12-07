@@ -29,7 +29,8 @@ in the desktop app, a few kinds of link inside that file that PDFoctopus can't s
     forgets it);
   - the light or dark theme you picked;
   - which timestamp server you chose last (see below);
-  - desktop app only: your answer to "Look for updates when PDFoctopus starts?".
+  - desktop app only: your answer to "Look for updates when PDFoctopus starts?";
+  - whether you turned off the "Need a hand?" card.
 
   There is no list of recent files, and no copy of any PDF is kept. Clearing the site's data
   in your browser removes all of this. Uninstalling the desktop app keeps it unless you tick
