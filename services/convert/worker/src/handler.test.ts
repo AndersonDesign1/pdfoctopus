@@ -303,6 +303,20 @@ describe("converting", () => {
     expect(response.headers.get(HEADERS.ipLeft)).toBe("16");
   });
 
+  test("the conversion server's own failure is handed back, not counted", async () => {
+    const { deps, finish } = makeDeps({
+      convert: vi.fn(async () =>
+        Response.json({ reason: "failed", detail: "server" }, { status: 500 }),
+      ),
+    });
+    const response = await handleApi(post("/api/convert/office-to-pdf?type=docx", DOCX), IP, deps);
+    expect(response.status).toBe(422);
+    const body = await error(response);
+    expect(body).toMatchObject({ reason: "failed", detail: "server" });
+    expect(body.message).toMatch(/wasn't counted|not counted/i);
+    expect(finish).toHaveBeenCalledWith("lease:1", false, IP);
+  });
+
   test("the converter's own time limit: timeout, counted", async () => {
     const { deps, finish } = makeDeps({
       convert: vi.fn(async () => Response.json({ reason: "timeout" }, { status: 504 })),

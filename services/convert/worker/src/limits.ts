@@ -88,6 +88,27 @@ export async function hashIp(salt: string, ip: string): Promise<string> {
   return hex(await crypto.subtle.digest("SHA-256", data));
 }
 
+/** The alarm goes off this long after midnight, so it never runs before the day has changed. */
+export const ALARM_DELAY_MS = 60_000;
+
+/** The part of `DurableObjectStorage` that sets the midnight alarm. */
+export interface AlarmStore {
+  getAlarm(): Promise<number | null>;
+  setAlarm(time: number): Promise<void>;
+}
+
+/**
+ * Makes sure an alarm will go off after the next midnight (UTC), so today's counts and salt
+ * are always deleted. An alarm already set for an earlier time (yesterday's, still waiting to
+ * go off just after midnight) is moved: by now `rollover` has deleted what it was for.
+ */
+export async function scheduleReset(alarms: AlarmStore, now: number): Promise<void> {
+  const reset = nextReset(now).getTime();
+  const current = await alarms.getAlarm();
+  if (current !== null && current > reset) return;
+  await alarms.setAlarm(reset + ALARM_DELAY_MS);
+}
+
 export class LimitBook {
   constructor(
     private readonly store: Store,
@@ -113,6 +134,14 @@ export class LimitBook {
     for (let i = 0; i < stale.length; i += 128) await this.store.delete(stale.slice(i, i + 128));
     await this.store.put(DAY_KEY, today);
     return today;
+  }
+
+  /** Whether any day's counts or salt are stored (which an alarm must then delete). */
+  async hasDayData(): Promise<boolean> {
+    for (const prefix of ["ip:", "global:", "salt:"]) {
+      if ((await this.store.list({ prefix })).size) return true;
+    }
+    return false;
   }
 
   private async ipHash(day: string, ip: string): Promise<string> {

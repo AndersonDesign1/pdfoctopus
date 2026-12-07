@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, test } from "vitest";
-import { hashIp, LEASE_MS, LimitBook, type LimitOptions, type Store } from "./limits";
+import {
+  ALARM_DELAY_MS,
+  hashIp,
+  LEASE_MS,
+  LimitBook,
+  type LimitOptions,
+  type Store,
+  scheduleReset,
+} from "./limits";
 
 /** The Durable Object's storage, in memory. */
 class MemoryStore implements Store {
@@ -213,5 +221,54 @@ describe("conversion servers", () => {
 
   test("the lease covers the conversion's 60 seconds and the upload", () => {
     expect(LEASE_MS).toBeGreaterThan(60_000);
+  });
+});
+
+describe("the midnight alarm", () => {
+  function alarms(initial: number | null) {
+    const state = { alarm: initial, sets: 0 };
+    return {
+      state,
+      store: {
+        async getAlarm() {
+          return state.alarm;
+        },
+        async setAlarm(time: number) {
+          state.alarm = time;
+          state.sets++;
+        },
+      },
+    };
+  }
+  const at = (iso: string) => Date.parse(iso);
+
+  test("is set for just after the next midnight when there's none", async () => {
+    const { state, store } = alarms(null);
+    await scheduleReset(store, at("2026-12-07T10:00:00Z"));
+    expect(state.alarm).toBe(at("2026-12-08T00:00:00Z") + ALARM_DELAY_MS);
+  });
+
+  test("yesterday's alarm, still waiting just after midnight, is moved to tonight", async () => {
+    // Set yesterday for 00:01 today; a conversion at 00:00:30 makes today's counts.
+    const { state, store } = alarms(at("2026-12-08T00:01:00Z"));
+    await scheduleReset(store, at("2026-12-08T00:00:30Z"));
+    expect(state.alarm).toBe(at("2026-12-09T00:01:00Z"));
+  });
+
+  test("an alarm already after the next midnight is left alone", async () => {
+    const { state, store } = alarms(at("2026-12-08T00:01:00Z"));
+    await scheduleReset(store, at("2026-12-07T23:59:00Z"));
+    expect(state.sets).toBe(0);
+  });
+
+  test("the alarm knows whether there is anything left to delete", async () => {
+    const { book, clock } = setup();
+    expect(await book.hasDayData()).toBe(false);
+    await book.status("203.0.113.1");
+    // Even a status check stores the day's salt.
+    expect(await book.hasDayData()).toBe(true);
+    clock.now = Date.parse("2026-12-08T00:01:00Z");
+    await book.rollover();
+    expect(await book.hasDayData()).toBe(false);
   });
 });

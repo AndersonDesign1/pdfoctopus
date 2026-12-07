@@ -16,9 +16,9 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { Container } from "@cloudflare/containers";
-import { LIMITS, nextReset } from "@pdfoctopus/convert-api";
+import { LIMITS } from "@pdfoctopus/convert-api";
 import { type Deps, handleApi } from "./handler";
-import { type Counts, LimitBook, type Reservation } from "./limits";
+import { type Counts, LimitBook, type Reservation, scheduleReset } from "./limits";
 
 export interface Env {
   ASSETS: Fetcher;
@@ -45,16 +45,17 @@ export class ConvertContainer extends Container<Env> {
 export class ConvertLimits extends DurableObject<Env> {
   private readonly book = new LimitBook(this.ctx.storage);
 
+  // Each of these can store today's salt or counts, so each makes sure an alarm after the
+  // next midnight will delete them, even if nobody converts then (limits.ts, scheduleReset).
   async status(ip: string): Promise<Counts> {
-    return this.book.status(ip);
+    const counts = await this.book.status(ip);
+    await scheduleReset(this.ctx.storage, Date.now());
+    return counts;
   }
 
   async reserve(ip: string): Promise<Reservation> {
     const reservation = await this.book.reserve(ip);
-    // Yesterday's counts and salt are deleted at midnight even if nobody converts then.
-    if ((await this.ctx.storage.getAlarm()) === null) {
-      await this.ctx.storage.setAlarm(nextReset(Date.now()).getTime() + 60_000);
-    }
+    await scheduleReset(this.ctx.storage, Date.now());
     return reservation;
   }
 
@@ -64,6 +65,8 @@ export class ConvertLimits extends DurableObject<Env> {
 
   async alarm(): Promise<void> {
     await this.book.rollover();
+    // Today's counts (made just after midnight, before this alarm) get an alarm of their own.
+    if (await this.book.hasDayData()) await scheduleReset(this.ctx.storage, Date.now());
   }
 }
 

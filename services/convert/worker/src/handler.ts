@@ -284,8 +284,11 @@ async function convert(request: Request, ip: string, deps: Deps): Promise<Respon
       counts,
     );
   }
-  // Anything else is about the file (damaged, protected, too slow), and counts.
-  const counts = await deps.limits.finish(lease, true, ip);
+  // The server's own failure (LibreOffice or the Word converter didn't start, an internal
+  // error) isn't the user's: handed back, as the message says. Anything else is about the
+  // file (damaged, protected, too slow), and counts.
+  const counted = !(reason === "failed" && detail === "server");
+  const counts = await deps.limits.finish(lease, counted, ip);
   const message =
     reason === "timeout"
       ? `The conversion took longer than ${LIMITS.timeoutSeconds} seconds.`
