@@ -1,70 +1,131 @@
 ---
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Every way to get PDFoctopus, desktop first: a short hero with the app's icon among the
+// platforms, then one group each for desktop, mobile and the web.
+import Footer from "../components/Footer.astro";
 import Icon from "../components/Icon.astro";
+import Nav from "../components/Nav.astro";
+import Octo from "../components/Octo.astro";
 import { APP, RELEASES } from "../data";
 import type { IconName } from "../icons";
-import Page from "../layouts/Page.astro";
+import Base from "../layouts/Base.astro";
 
-interface Way {
+interface Row {
   icon: IconName;
   name: string;
-  text: string;
-  link?: { href: string; label: string; external?: boolean };
-  main?: boolean;
+  how: string;
+  action: { href: string; label: string; external?: boolean };
 }
 
-const ways: Way[] = [
+const open = { href: APP, label: "Open" };
+const groups: { title: string; sub: string; rows: Row[] }[] = [
   {
-    icon: "globe-simple",
-    name: "Web",
-    text: "Open it in any modern browser, with nothing to install. After the first visit it works offline too.",
-    link: { href: APP, label: "Open the app" },
-    main: true,
+    title: "For desktop.",
+    sub: "Windows, Mac and Linux.",
+    rows: [
+      {
+        icon: "windows-logo",
+        name: "Windows",
+        how: "A signed installer comes with the first release.",
+        action: { href: RELEASES, label: "Releases", external: true },
+      },
+      {
+        icon: "apple-logo",
+        name: "Mac",
+        how: "Install the web app from Chrome or Edge's address bar.",
+        action: open,
+      },
+      {
+        icon: "linux-logo",
+        name: "Linux",
+        how: "Install the web app from Chrome or Edge's address bar.",
+        action: open,
+      },
+    ],
   },
   {
-    icon: "windows-logo",
-    name: "Windows",
-    text: "A signed installer comes with the first release. Until then, install the web app from your browser's address bar.",
-    link: { href: RELEASES, label: "Releases on GitHub", external: true },
+    title: "For mobile.",
+    sub: "iPhone, iPad and Android.",
+    rows: [
+      {
+        icon: "apple-logo",
+        name: "iPhone and iPad",
+        how: "In Safari, tap Share, then Add to Home Screen.",
+        action: open,
+      },
+      {
+        icon: "android-logo",
+        name: "Android",
+        how: "In Chrome, open the menu and tap Install app.",
+        action: open,
+      },
+    ],
   },
   {
-    icon: "apple-logo",
-    name: "iPhone and iPad",
-    text: "Open the app in Safari, tap Share, then Add to Home Screen. It opens like any other app.",
-  },
-  {
-    icon: "android-logo",
-    name: "Android",
-    text: "Open the app in Chrome, then choose Install app from the menu.",
-  },
-  {
-    icon: "linux-logo",
-    name: "Mac and Linux",
-    text: "Use the web app. In Chrome or Edge you can install it from the address bar.",
+    title: "On the web.",
+    sub: "Nothing to install.",
+    rows: [
+      {
+        icon: "globe-simple",
+        name: "Any modern browser",
+        how: "Works offline after your first visit.",
+        action: open,
+      },
+    ],
   },
 ];
+const dock: IconName[] = ["windows-logo", "apple-logo", "android-logo", "linux-logo"];
 ---
 
-<Page title="Get PDFoctopus" lede="Use it in your browser, or install it on your computer or phone. It's free everywhere.">
-  <ul class="ways">
-    {
-      ways.map((w) => (
-        <li class:list={["way", { main: w.main }]}>
-          <span class="wi"><Icon name={w.icon} size={22} /></span>
-          <h2>{w.name}</h2>
-          <p>{w.text}</p>
-          {w.link &&
-            (w.link.external ? (
-              <a class="wl" href={w.link.href} target="_blank" rel="noopener">
-                {w.link.label} <Icon name="arrow-up-right" size={14} />
-              </a>
-            ) : (
-              <a class="btn" href={w.link.href}>
-                {w.link.label} <Icon name="arrow-right" size={14} />
-              </a>
-            ))}
-        </li>
-      ))
-    }
-  </ul>
-</Page>
+<Base title="Download · PDFoctopus" description="Get PDFoctopus for Windows, Mac, Linux, iPhone and Android. Free everywhere.">
+  <Nav />
+  <main>
+    <section class="dlh pad">
+      <h1>Get PDFoctopus.</h1>
+      <p>Free on Windows, Mac, Linux, iPhone and Android.</p>
+      <a class="btn" href={APP}>Open the web app <Icon name="arrow-right" size={14} /></a>
+      <div class="dock" aria-hidden="true">
+        {dock.slice(0, 2).map((i) => <span class="dt"><Icon name={i} size={24} /></span>)}
+        <span class="dt app"><Octo size={46} color="#fff" eye="#2a1663" alive /></span>
+        {dock.slice(2).map((i) => <span class="dt"><Icon name={i} size={24} /></span>)}
+      </div>
+    </section>
+    <div class="dlg pad">
+      <div class="wrap">
+        {
+          groups.map((g) => (
+            <section class="grp">
+              <header>
+                <h2>{g.title}</h2>
+                <p>{g.sub}</p>
+              </header>
+              <ul>
+                {g.rows.map((r) => (
+                  <li>
+                    <span class="ri">
+                      <Icon name={r.icon} size={20} />
+                    </span>
+                    <span class="rt">
+                      <b>{r.name}</b>
+                      <span>{r.how}</span>
+                    </span>
+                    {r.action.external ? (
+                      <a class="ra" href={r.action.href} target="_blank" rel="noopener">
+                        {r.action.label} <Icon name="arrow-up-right" size={14} />
+                      </a>
+                    ) : (
+                      <a class="ra" href={r.action.href}>
+                        {r.action.label} <Icon name="arrow-right" size={14} />
+                      </a>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))
+        }
+      </div>
+    </div>
+  </main>
+  <Footer />
+</Base>
