@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // One share picture per page, at /og/<page>.png (src/lib/og.ts draws them).
 import type { APIRoute, GetStaticPaths } from "astro";
+import changelog from "../../../../../CHANGELOG.md?raw";
+import { summarize } from "../../lib/changelog";
 import { render, type Share } from "../../lib/og";
+
+// The changelog's picture shows the newest release, like the top of the page.
+const latest = summarize(changelog).find((r) => r.name !== "Unreleased");
 
 const shares: Record<string, Share> = {
   home: {
@@ -24,6 +29,7 @@ const shares: Record<string, Share> = {
   changelog: {
     lines: ["Changelog"],
     picture: "changelog",
+    release: latest && { name: latest.name, note: latest.date ?? "" },
   },
   privacy: {
     lines: ["Privacy"],

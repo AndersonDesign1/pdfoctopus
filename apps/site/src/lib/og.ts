@@ -103,6 +103,8 @@ export interface Share {
   lines: string[];
   accent?: boolean;
   picture: "octopus" | "signature" | "guide" | "download" | "changelog" | "privacy";
+  /** The changelog picture's card: the newest release and its date (or "not released yet"). */
+  release?: { name: string; note: string };
 }
 
 function picture(share: Share): Node {
@@ -155,8 +157,12 @@ function picture(share: Share): Node {
     case "changelog":
       return card(
         { width: 360, padding: "28px 30px", gap: 6 },
-        h("div", { fontFamily: "Outfit", fontSize: 26, color: INK }, "Coming in the first release"),
-        label("Not released yet"),
+        h(
+          "div",
+          { fontFamily: "Outfit", fontSize: 26, color: INK },
+          share.release?.name ?? "Coming in the first release",
+        ),
+        label(share.release?.note ?? "Not released yet"),
       );
     case "privacy":
       return card(
