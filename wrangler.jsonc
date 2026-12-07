@@ -18,6 +18,9 @@
   "name": "pdfoctopus",
   "main": "services/convert/worker/src/index.ts",
   "compatibility_date": "2026-11-01",
+  // Keep variables set in the dashboard (CONVERSIONS_ENABLED) when deploying. Without this,
+  // every deploy would delete them and switch conversions off.
+  "keep_vars": true,
   "assets": {
     "directory": "./apps/web/dist",
     "binding": "ASSETS",
