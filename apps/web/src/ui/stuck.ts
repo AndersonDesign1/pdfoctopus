@@ -96,5 +96,6 @@ export function useStuck(watching: boolean, progress: unknown): [boolean, () => 
     };
   }, [watching, stuck]);
 
-  return [stuck, () => setStuck(false)];
+  // Hidden again while not watching (another document, the tour, the palette).
+  return [stuck && watching, () => setStuck(false)];
 }

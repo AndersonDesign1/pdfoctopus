@@ -58,8 +58,8 @@ The first visit downloads the PDF engine (about 10 MB); after that it starts qui
 - **More** (the ⋯ button in the top bar) has Open, New, Save as, Export and Properties. On a
   narrow window or a phone it also holds Redo, Find in document, the theme and the tour, which
   otherwise sit in the top bar.
-- **Hover tips:** rest the pointer on a button, or reach it with Tab, to see what it's called,
-  what it does and its shortcut (buttons whose words already say it all have none).
+- **Hover tips:** rest the pointer on a control, or reach it with Tab, to see what it's called,
+  what it does and its shortcut (controls whose words already say it all have none).
 - **Need a hand?** If you seem stuck, a small card offers the next step for the job you're in.
   **Don't show this again** turns it off.
 - **Properties** (under **More**) shows the file's size, page count and page size, and
