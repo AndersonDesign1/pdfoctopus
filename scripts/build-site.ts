@@ -35,4 +35,15 @@ rmSync(appHeaders);
 const siteHeaders = readFileSync(join(dist, "_headers"), "utf8");
 writeFileSync(join(dist, "_headers"), `${siteHeaders.trimEnd()}\n\n${moved}`);
 
+// Apps installed before the move know their manifest at /manifest.webmanifest and open "/".
+// Keep a copy there with every address spelled out under /app/ (same id, so browsers treat it
+// as the same app), linked from the landing page, so those installs update and open the
+// editor again.
+const manifest = JSON.parse(readFileSync(join(dist, "app/manifest.webmanifest"), "utf8"));
+const under = (src: string) => new URL(src, `https://x${APP}`).pathname;
+manifest.start_url = APP;
+manifest.scope = APP;
+manifest.icons = manifest.icons.map((i: { src: string }) => ({ ...i, src: under(i.src) }));
+writeFileSync(join(dist, "manifest.webmanifest"), `${JSON.stringify(manifest, null, 2)}\n`);
+
 console.log(`Built ${dist}: the landing page at /, the web app at ${APP}`);

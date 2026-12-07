@@ -192,8 +192,17 @@ function group(
     });
   }
   document.addEventListener("click", shut);
+  // Escape hides a tip even while its button has focus or the pointer is on it, until focus
+  // or the pointer leaves.
+  for (const w of tips) {
+    const reset = () => w.classList.remove("shut");
+    w.addEventListener("pointerleave", reset);
+    w.addEventListener("focusout", reset);
+  }
   addEventListener("keydown", (e) => {
-    if (e.key === "Escape") shut();
+    if (e.key !== "Escape") return;
+    for (const t of tips) if (t.matches(".open, :hover, :focus-within")) t.classList.add("shut");
+    shut();
   });
 }
 

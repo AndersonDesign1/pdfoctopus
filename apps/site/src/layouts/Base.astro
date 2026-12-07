@@ -35,6 +35,9 @@ const alt = `${title}: ${description}`;
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- The web app's manifest, with its addresses under /app/: lets apps installed before
+         the move update (scripts/build-site.ts writes it). -->
+    <link rel="manifest" href="/manifest.webmanifest" />
     {hidden ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={url} />}
     <meta property="og:site_name" content="PDFoctopus" />
     <meta property="og:type" content="website" />

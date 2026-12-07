@@ -3285,3 +3285,19 @@ a.b:active {
     transform: translateX(2px);
   }
 }
+
+/* A tip dismissed with Escape stays hidden while its button keeps focus or the pointer. */
+.tipw.shut .tip {
+  opacity: 0;
+  transform: translateX(-50%) translateY(4px) scale(0.97);
+  transition-delay: 0ms;
+}
+/* Closed answers are hidden from screen readers too, once they've finished closing. */
+.ans > div {
+  visibility: hidden;
+  transition: visibility 0s linear 300ms;
+}
+.qa.open .ans > div {
+  visibility: visible;
+  transition-delay: 0s;
+}
