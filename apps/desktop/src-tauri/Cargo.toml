@@ -41,6 +41,16 @@ tauri-plugin-opener = "2"
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 quick-xml = "0.42"
+# PDF to Word (.docx) and OpenDocument text (.odt), fully offline (src/word). The Rust binding
+# to MuPDF (AGPL-3.0, like MuPDF and this app), which builds MuPDF from the source it bundles:
+# with make on Linux and macOS, with MSBuild and MSVC on Windows. Only what the export needs:
+# the DOCX/ODT writer (MuPDF's `extract` library) and the 14 standard PDF fonts, for files that
+# don't embed theirs. No JavaScript, other input formats or system font lookup. Pinned exactly:
+# the crate bundles MuPDF itself, so an update is a new MuPDF, tried with `cargo test` first.
+mupdf = { version = "=0.8.0", default-features = false, features = [
+  "docx-output",
+  "base14-fonts",
+] }
 
 # Converting Word, Excel and PowerPoint files with the Microsoft Office installed on the PC,
 # through COM automation (src/office/com.rs). Microsoft's own bindings, the version Tauri and
@@ -56,3 +66,9 @@ windows = { version = "0.62", features = [
   "Win32_System_Variant",
   "Win32_UI_WindowsAndMessaging",
 ] }
+
+# MuPDF is C. Built without optimisation (cargo test, tauri dev) it's many times slower, and on
+# Windows its debug build would link Microsoft's debug C runtime next to the release one Rust
+# uses. So it's always built optimised.
+[profile.dev.package.mupdf-sys]
+opt-level = 2

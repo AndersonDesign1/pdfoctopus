@@ -51,6 +51,7 @@ export type WorkerRequest =
   | { id: number; type: "insertBlankPages"; at: number; count?: number; size?: PageSize }
   | { id: number; type: "insertPdfs"; at: number; sources: PdfSource[] }
   | { id: number; type: "extractPages"; pages: number[] }
+  | { id: number; type: "pagesForConversion"; pages: number[] }
   | { id: number; type: "splitPages"; groups: number[][] }
   | { id: number; type: "addImageStamp"; stamp: ImageStamp }
   | { id: number; type: "addTextStamp"; stamp: TextStamp }
@@ -129,6 +130,7 @@ export interface WorkerResults {
   insertBlankPages: EditResult;
   insertPdfs: EditResult;
   extractPages: Uint8Array;
+  pagesForConversion: Uint8Array;
   splitPages: Uint8Array[];
   addImageStamp: EditResult;
   addTextStamp: EditResult;

@@ -16,8 +16,8 @@ tasks needed to finish it and the **exit criteria** that must be true before we 
 ## Next up
 
 Start here if you're picking the project up. Do these in order, and update this list in the
-same PR that changes it. Last updated: 2026-12-06, after cleaning Office files' links before
-conversion.
+same PR that changes it. Last updated: 2026-12-06, after PDF to Word (beta) in the desktop
+app.
 
 ### 0. Keep `main` green (2026-11-18)
 
@@ -1478,6 +1478,96 @@ uses what the file has saved.
     pictures.
   - Microsoft's own Office diagnostic data is out of PDFoctopus's control (PRIVACY.md).
 
+### 30. Phase 4: PDF to Word, beta, in the desktop app (2026-12-06)
+
+**Still open (needs a person):** the "Phase 4: PDF to Word, beta (desktop)" checks in
+[TESTING.md](./TESTING.md), above all opening the results in **Microsoft Word** (nothing here
+has Word: they open in LibreOffice on Linux) and the app's size and memory on a real Windows
+PC. The Phase 4 box is ticked for the code; untick it if Word refuses the files.
+
+In the desktop app, **Export → Word document (beta)** saves the chosen pages as `.docx`, or
+`.odt` (File type), made on the computer by MuPDF's own DOCX/ODT writer. The browser build
+shows the option greyed out with "only in the desktop app for now": the MuPDF the web app uses
+(npm `mupdf` 1.28.1) is built without the writer (its `.wasm` says "DOCX/ODT writer not
+enabled"), and nothing is uploaded.
+
+- **Why the `mupdf` crate** (`mupdf` 0.8.0 / `mupdf-sys` 0.8.0, pinned with `=`): it builds
+  MuPDF 1.27.2 from the source it bundles (make on Linux and macOS, MSBuild with MSVC on
+  Windows) and has a `docx-output` feature that builds MuPDF's `extract` library and turns the
+  writer on (`FZ_ENABLE_DOCX_OUTPUT`). So nothing is vendored or patched here. AGPL-3.0, like
+  MuPDF and the app. Default features off: only `docx-output` and `base14-fonts` (no
+  JavaScript, other input formats or `font-kit` system fonts). On Windows the crate builds
+  `libmupdf` from MuPDF's own Visual Studio solution, which compiles its third-party libraries
+  whatever the features. `[profile.dev.package.mupdf-sys] opt-level = 2` so `cargo test` and
+  `tauri dev` get an optimised MuPDF, and on Windows not the debug C runtime next to Rust's
+  release one.
+- **Build needs:** a C/C++ compiler, `make` and libclang (bindgen) on Linux; Visual Studio's
+  C++ tools and LLVM on Windows (GitHub's `windows-latest` has both). The first build of
+  MuPDF takes about a minute on Linux, several on Windows; the Rust cache keeps it.
+- **Size:** the Linux release binary (stripped) went from 15.4 MB to 21.8 MB (+6.5 MB, of which
+  the writer itself is about 0.2 MB: MuPDF is most of it). Not measured on Windows yet: the
+  MSVC build of MuPDF includes more (its OCR writer pulls in Tesseract), so expect more there.
+  Check the installer size in the next release dry run.
+- **Native side** (`apps/desktop/src-tauri/src/word/`): `mod.rs` (formats, errors, limits,
+  `write_word`, `convert`), `device.rs` (the drawing device below), `package.rs` (fixes to the
+  package), `tests.rs`. Two commands in `lib.rs`, `convert_to_word` (raw IPC body = the PDF,
+  `x-word-format: docx|odt` header) and `cancel_word_conversion`, each with its own permission.
+  - The web app sends `extractPages(pages)` of the open document: the chosen pages as they
+    are now (unsaved changes included), without a password. MuPDF opens it from memory, each
+    page is drawn into the writer, and the document is written to a new folder under the
+    temporary folder (`pdfoctopus-word-<pid>-…`, `JobDir::create_named`), read back and the
+    folder deleted; folders a crash left are deleted after an hour. The web app saves the
+    bytes where the user chose in the Save dialog (plugin-fs, scoped to that path), so the
+    native side never takes a path from the web app.
+  - **Pictures:** MuPDF's writer copies a picture's data as the PDF stores it, so anything but
+    a JPEG became a part Word can't show (`image/flate`, `raw`, `fax`, `lzw`, `jpx`, seen with
+    the py-pdf and Internet Archive fixtures). `ToWord` (`device.rs`, a `NativeDevice` in
+    front of the writer's device) draws every picture into a white grey or RGB pixmap (at most
+    16 megapixels, scaled down beyond) and passes it on as a PNG; stencil masks
+    (black-and-white scans), which the writer skips, come through the same way. It passes on
+    text, paths, structure (tagged PDFs) and the clips the writer reads (text as a clip), and
+    keeps those balanced.
+  - **Package fixes** (`package.rs`): font sizes (`w:sz`, `w:szCs`) are written as
+    `39.980000`; the schema allows whole half points only, so they're rounded (a strict
+    reader could refuse the file). The ODT's `mimetype` part is moved to the front,
+    uncompressed, as the spec asks. Reading the package back is also the check that the
+    writer finished: MuPDF's writer closes on drop and reports nothing if that fails.
+  - **Cancel and the time limit:** the same machinery as Office conversion. `run_with_limit`
+    became a wrapper around a generic `office::run_job` (worker thread, 5-minute limit,
+    Cancel, `Halt` reason mapped to each side's error); the worker now gets an 8 MB stack
+    (MuPDF can recurse deeply). The device asks the job's cancel flag before every drawing
+    call and does nothing more once it's set, and `write_word` checks between pages, so
+    Stop takes effect within a page. One conversion at a time (its own slot, separate from
+    Office's).
+  - **Limits:** 512 MB in (as Office), 512 MB out (pictures are counted as they're made, so
+    a huge scan fails early with "would be bigger than 512 MB"), 16 megapixels per picture.
+  - **Errors** (`WordError`, sent as `{ code, message }`): unknown format, too large, output
+    too large, busy, corrupt (not readable as a PDF), password, no pages, timeout, cancelled,
+    failed (with details).
+- **Web side:** `apps/web/src/export/word.ts` (the formats, names, `canExportWord`, the IPC
+  call, `startWordConversion` with the same cancel-until-registered retry as Office), the
+  Word option and File type in `ExportDialog.tsx`, `exportWord` in `App.tsx` (save dialog
+  first, then extract, convert, write; Stop cancels).
+- **Tests:** `word/tests.rs`: the contract becomes a DOCX whose `word/document.xml` has the
+  text of both pages; ODT with `mimetype` first; every picture (Flate, raw, CCITT, LZW, CMYK,
+  JPEG, JPEG 2000) becomes a PNG with the right content type and relationships; non-PDFs,
+  an HTML file and an encrypted PDF are refused; Cancel before and during a page; `convert`
+  returns the document and leaves no folder; too large and busy; the package check; whole
+  font sizes. `package.rs` and `device.rs` have their own. `export/word.test.ts`: the option
+  is enabled with the beta note in the desktop app and disabled with the explanation in the
+  browser (rendered with `react-dom/server`), names, the IPC call and errors, Stop's retry,
+  nothing sent in the browser, and the error codes and format names match the Rust side.
+  CI's `desktop` job now also runs `cargo test --lib word::` on Windows, so MuPDF is linked
+  with MSVC and the conversions run there.
+- **Checked here (Linux):** `bun run check`, `cargo fmt --check`, `cargo clippy --all-targets
+  -- -D warnings`, `cargo test`; the DOCX and ODT of four fixtures (contract, invoice, a
+  Google Docs PDF with a picture, a scan) open in LibreOffice 24.2 (`soffice --convert-to pdf`).
+- **Not covered:** Word itself (see above); tables (the writer can detect some, but the
+  result is mostly paragraphs) and columns; headers and footers become ordinary text; text
+  colours aren't kept; no OCR for scans; progress within the conversion (the dialog shows
+  "Making the Word document from N pages…"); the web app (needs the conversion server, the
+  next box). `PRIVACY.md` is unchanged: nothing goes over the network.
+
 ### Where things are
 
 - **Engine:** `packages/core` (MuPDF in a Web Worker, plus a promise-based client). Tests:
@@ -1715,9 +1805,11 @@ uses what the file has saved.
 
 ### PDF → Word (DOCX / ODT), labelled "beta"
 
-- [ ] Desktop: native MuPDF via the Rust layer
+- [x] Desktop: native MuPDF via the Rust layer (2026-12-06, Next up #30); not yet opened in
+      Microsoft Word or tried on a Windows PC (TESTING.md)
 - [ ] Web: send to the conversion server with explicit opt-in consent
-- [ ] Clear note that tables may come through as plain text
+- [x] Clear note that tables may come through as plain text (desktop; the web app shows the
+      option greyed out, desktop-only for now)
 
 ### Office → PDF (Word, Excel, PowerPoint)
 

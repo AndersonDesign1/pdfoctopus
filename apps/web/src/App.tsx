@@ -66,6 +66,15 @@ import {
   whyNotNow,
 } from "./desktopUpdate";
 import { ExportDialog, type ExportProgress } from "./export/ExportDialog";
+import {
+  canExportWord,
+  startWordConversion,
+  WORD_KINDS,
+  type WordConversion,
+  WordExportError,
+  type WordFormat,
+  wordFileName,
+} from "./export/word";
 import { FieldDrawLayer, FieldEditLayer } from "./form/BuildLayers";
 import { FIELD_KIND_NAMES, FieldDialog, type FieldProperties } from "./form/FieldDialog";
 import { FlattenDialog } from "./form/FlattenDialog";
@@ -447,6 +456,8 @@ export function App() {
   }>();
   /** Set by Stop: the export in progress stops before its next page. */
   const exportStop = useRef(false);
+  /** The Word conversion running in the desktop app, if any, so Stop can cancel it. */
+  const wordConversion = useRef<WordConversion | undefined>(undefined);
   const [sidebar, setSidebar] = useState(true);
   const [dragging, setDragging] = useState(false);
   // Desktop app: which Office apps can convert Word, Excel and PowerPoint files on this PC.
@@ -502,6 +513,7 @@ export function App() {
     compressedBytes.current = null;
     setExportDialog(undefined);
     exportStop.current = true;
+    wordConversion.current?.cancel();
     setSelection(EMPTY_SELECTION);
     setHistory(NO_HISTORY);
     setDirty(false);
@@ -1652,6 +1664,61 @@ export function App() {
           setExportDialog(undefined);
           throw err;
         }
+        setExportDialog({ error: messageOf(err) });
+      }
+    });
+  }
+
+  /**
+   * The chosen pages as a Word (.docx) or OpenDocument (.odt) file, made by the desktop app
+   * (export/word.ts): the pages are copied into a new PDF as they are now, and that copy is
+   * converted on this computer.
+   */
+  function exportWord(format: WordFormat, pages: number[]) {
+    if (!doc) return;
+    const { fileName } = doc;
+    exportStop.current = false;
+    const stopped = () => {
+      setExportDialog({});
+      setStatus("Export stopped. Nothing was saved.");
+    };
+    void runTask("export to Word", async (pdf) => {
+      // Asked first, while the click still counts.
+      const destination = await chooseDestination(
+        wordFileName(fileName, format),
+        undefined,
+        WORD_KINDS[format],
+      );
+      if (!destination) return;
+      setExportDialog({ progress: { done: 0, total: pages.length, word: true } });
+      try {
+        const copy = await pdf.pagesForConversion(pages);
+        if (exportStop.current) return stopped();
+        const conversion = startWordConversion(copy, format);
+        wordConversion.current = conversion;
+        let bytes: Uint8Array;
+        try {
+          bytes = await conversion.result;
+        } finally {
+          wordConversion.current = undefined;
+        }
+        if (exportStop.current) return stopped();
+        // From here on it's saved: Stop is disabled while the file is written.
+        setExportDialog({
+          progress: { done: pages.length, total: pages.length, word: true, saving: true },
+        });
+        const outcome = await writeToDestination(destination, bytes);
+        setExportDialog(undefined);
+        setStatus(
+          `Exported ${countPages(pages.length)} as ${outcome.fileName ?? "a Word document"}. ` +
+            "It's a beta: check tables and complex layouts. The open file isn't changed.",
+        );
+      } catch (err) {
+        if (isFatalEngineError(err)) {
+          setExportDialog(undefined);
+          throw err;
+        }
+        if (err instanceof WordExportError && err.code === "cancelled") return stopped();
         setExportDialog({ error: messageOf(err) });
       }
     });
@@ -3289,9 +3356,12 @@ export function App() {
           selected={selection.pages}
           progress={exportDialog.progress}
           error={exportDialog.error}
+          wordAvailable={canExportWord()}
           onExport={exportNow}
+          onExportWord={exportWord}
           onStop={() => {
             exportStop.current = true;
+            wordConversion.current?.cancel();
           }}
           onClose={() => setExportDialog(undefined)}
         />

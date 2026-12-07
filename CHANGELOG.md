@@ -51,6 +51,13 @@ The first release is still to come. What's in it so far, by phase (details in
   caches (only its links are cleaned); Word field codes such as `INCLUDETEXT` (Word's link and
   field options still apply); links inside embedded objects or SVG pictures; and formulas that
   fetch data, such as `WEBSERVICE` (see `docs/PRIVACY.md`). Not yet tried on a real Windows PC.
+- **PDF to Word, beta (desktop app):** Export → "Word document (beta)" saves the chosen pages
+  as a `.docx` (or an OpenDocument `.odt`) with text you can edit, made on your computer by
+  MuPDF, which is now built into the desktop app. Tables and complex layouts may come through
+  as plain text or only approximately. Pictures are kept (as PNG). It can be stopped, and
+  stops after 5 minutes. The web app shows the option greyed out: it would need a server, and
+  nothing is uploaded. Not yet tried on a real Windows PC or opened in Microsoft Word (tested
+  in CI on Windows and by hand on Linux, and opened in LibreOffice).
 - **Help and privacy:** a user guide with an FAQ (`docs/user-guide.md`) and a privacy
   statement (`docs/PRIVACY.md`) saying what stays on your device and what uses the network,
   and when. The app's footer links to both; in the desktop app, its links open in the default

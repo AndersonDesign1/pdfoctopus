@@ -506,14 +506,17 @@ pub struct JobDir {
 
 impl JobDir {
     pub fn create(base: &Path) -> io::Result<Self> {
+        Self::create_named(base, DIR_PREFIX)
+    }
+
+    /// A folder named `prefix`, the app's process id and a unique suffix (`remove_stale_dirs_named`
+    /// finds those another run left behind).
+    pub fn create_named(base: &Path, prefix: &str) -> io::Result<Self> {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |time| time.as_nanos());
         let count = DIR_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path = base.join(format!(
-            "{DIR_PREFIX}{}-{nanos:x}-{count}",
-            std::process::id()
-        ));
+        let path = base.join(format!("{prefix}{}-{nanos:x}-{count}", std::process::id()));
         // Fails if it exists: the folder is always a new, empty one.
         std::fs::create_dir(&path)?;
         Ok(Self { path })
@@ -545,12 +548,17 @@ impl Drop for JobDir {
 /// one: only folders named by `JobDir`, not this process's own, and only once they're older
 /// than `older_than` (another copy of the app may be converting).
 pub fn remove_stale_dirs(base: &Path, older_than: Duration) {
+    remove_stale_dirs_named(base, DIR_PREFIX, older_than);
+}
+
+/// `remove_stale_dirs` for the folders `JobDir::create_named` made with `prefix`.
+pub fn remove_stale_dirs_named(base: &Path, prefix: &str, older_than: Duration) {
     let Ok(entries) = std::fs::read_dir(base) else {
         return;
     };
     for entry in entries.flatten() {
         let name = entry.file_name();
-        let Some(rest) = name.to_str().and_then(|name| name.strip_prefix(DIR_PREFIX)) else {
+        let Some(rest) = name.to_str().and_then(|name| name.strip_prefix(prefix)) else {
             continue;
         };
         if rest
@@ -681,7 +689,8 @@ impl Drop for Running {
 }
 
 impl Conversions {
-    fn start(&self) -> Result<Running, OfficeError> {
+    /// Registers a new conversion, or fails with `Busy` while one is running.
+    pub fn start(&self) -> Result<Running, OfficeError> {
         let mut current = self
             .current
             .lock()
@@ -709,6 +718,71 @@ impl Conversions {
     }
 }
 
+/// Why `run_job` stopped waiting for the work.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Halt {
+    Cancelled,
+    Timeout,
+    /// The worker ended without an answer (it panicked).
+    Vanished,
+    /// The worker thread couldn't be started, with the system's reason. Nothing ran.
+    NotStarted(String),
+}
+
+/// The worker thread's stack. MuPDF (PDF to Word, `crate::word`) can recurse deeply through
+/// nested drawings; 8 MB is what a main thread gets on Linux.
+const WORKER_STACK: usize = 8 * 1024 * 1024;
+
+/// Runs `work` on a thread of its own named `name` and waits for it for at most `limit`, or
+/// until the job is cancelled. Then the work is told to stop (`Job::cancelled`), `stop` ends
+/// the process the job started (which ends a call that would never return), the work gets a
+/// little longer to clean up, and the answer is `halted` with the reason. The job stays
+/// `running` until the work has really ended, however long that takes.
+pub fn run_job<T: Send + 'static, E: Send + 'static>(
+    name: &str,
+    running: Running,
+    limit: Duration,
+    work: impl FnOnce(Arc<Job>) -> Result<T, E> + Send + 'static,
+    stop: impl Fn(u32, &[isize]),
+    halted: impl Fn(Halt) -> E,
+) -> Result<T, E> {
+    let (sender, receiver) = mpsc::channel();
+    let job = running.job.clone();
+    let worker_job = job.clone();
+    let spawned = std::thread::Builder::new()
+        .name(name.to_string())
+        .stack_size(WORKER_STACK)
+        .spawn(move || {
+            let result = work(worker_job);
+            // Free the slot before answering, so the next conversion can start at once.
+            drop(running);
+            let _ = sender.send(result);
+        });
+    if let Err(err) = spawned {
+        return Err(halted(Halt::NotStarted(err.to_string())));
+    }
+    let deadline = Instant::now() + limit;
+    let reason = loop {
+        match receiver.recv_timeout(POLL) {
+            Ok(result) => return result,
+            Err(RecvTimeoutError::Disconnected) => return Err(halted(Halt::Vanished)),
+            Err(RecvTimeoutError::Timeout) => {}
+        }
+        if job.cancelled() {
+            break Halt::Cancelled;
+        }
+        if Instant::now() >= deadline {
+            break Halt::Timeout;
+        }
+    };
+    job.cancel();
+    if let Some(pid) = job.process() {
+        stop(pid, &job.own_windows());
+    }
+    let _ = receiver.recv_timeout(CLEANUP_WAIT);
+    Err(halted(reason))
+}
+
 /// Runs `work` on a thread of its own (COM objects belong to the thread that made them) and
 /// waits for it for at most `limit`, or until the job is cancelled. Then the work is told to
 /// stop, `stop` ends the Office process the job started (which ends a call that would never
@@ -721,43 +795,22 @@ pub fn run_with_limit<T: Send + 'static>(
     work: impl FnOnce(Arc<Job>) -> Result<T, OfficeError> + Send + 'static,
     stop: impl Fn(u32, &[isize]),
 ) -> Result<T, OfficeError> {
-    let (sender, receiver) = mpsc::channel();
-    let job = running.job.clone();
-    let worker_job = job.clone();
-    std::thread::Builder::new()
-        .name("office-to-pdf".to_string())
-        .spawn(move || {
-            let result = work(worker_job);
-            // Free the slot before answering, so the next conversion can start at once.
-            drop(running);
-            let _ = sender.send(result);
-        })
-        .map_err(|err| OfficeError::Internal(err.to_string()))?;
-    let deadline = Instant::now() + limit;
-    let reason = loop {
-        match receiver.recv_timeout(POLL) {
-            Ok(result) => return result,
-            Err(RecvTimeoutError::Disconnected) => {
-                return Err(OfficeError::Failed(
-                    app,
-                    "The conversion stopped unexpectedly.".to_string(),
-                ))
+    run_job(
+        "office-to-pdf",
+        running,
+        limit,
+        work,
+        stop,
+        |halt| match halt {
+            Halt::Cancelled => OfficeError::Cancelled,
+            Halt::Timeout => OfficeError::Timeout(app),
+            Halt::Vanished => {
+                OfficeError::Failed(app, "The conversion stopped unexpectedly.".to_string())
             }
-            Err(RecvTimeoutError::Timeout) => {}
-        }
-        if job.cancelled() {
-            break OfficeError::Cancelled;
-        }
-        if Instant::now() >= deadline {
-            break OfficeError::Timeout(app);
-        }
-    };
-    job.cancel();
-    if let Some(pid) = job.process() {
-        stop(pid, &job.own_windows());
-    }
-    let _ = receiver.recv_timeout(CLEANUP_WAIT);
-    Err(reason)
+            // As before run_job: the thread's error, as an internal one.
+            Halt::NotStarted(err) => OfficeError::Internal(err),
+        },
+    )
 }
 
 /// Writes the copy Office opens to `path`. A Word, Excel or PowerPoint 2007+ file (OOXML) is
