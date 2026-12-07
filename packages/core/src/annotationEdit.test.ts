@@ -406,6 +406,7 @@ describe("resizing, recolouring and editing text", () => {
 
     // An empty comment removes it.
     engine.editAnnotation(0, before.id, { comment: "" });
+    expect(engine.history().undoLabel).toBe("Remove the comment from highlight");
     expect(only(engine).comment).toBe("");
 
     engine.undo();

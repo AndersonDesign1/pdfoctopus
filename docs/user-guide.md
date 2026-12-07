@@ -126,9 +126,9 @@ width. **Text box** and **White-out** are in the **Edit** job, and **Redact** is
   possible. Arrow keys nudge it. Rectangles, ellipses, text boxes, signatures, stamps,
   pictures and redaction areas also have a corner handle to resize them. Escape lets go of
   the selection, and pressing it again puts the tool down.
-- **Details**, on a selected annotation, opens a panel with everything about it: its colour,
-  its opacity, its text (notes and text boxes) or a comment (highlights, drawings and shapes,
-  shown by other PDF apps too), and Delete.
+- **Details**, on a selected annotation, opens a panel with what can be changed about it:
+  colour and opacity where it has them, the text of a note or text box, a comment on a
+  highlight, drawing or shape (other PDF apps show it too), and Delete.
 - **Redact** marks areas to remove. Searching for a word and clicking **Redact all** marks every
   match. **Apply redactions** (shown once there are marks) removes what's under the marks from
   the pages for good, not just covered up, and draws black boxes in their place:
@@ -284,6 +284,7 @@ On a Mac, use Cmd instead of Ctrl.
 | Ctrl+Z                              | Undo                                                                    |
 | Ctrl+Y or Ctrl+Shift+Z              | Redo                                                                    |
 | Ctrl+F                              | Find in document                                                        |
+| Ctrl+K (⌘K on a Mac)                | Find an action                                                          |
 | Enter / Shift+Enter (in Find)       | Next / previous match                                                   |
 | Ctrl++ / Ctrl+− / Ctrl+0            | Zoom in / out / fit width                                               |
 | Home / End                          | First / last page                                                       |

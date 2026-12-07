@@ -127,7 +127,7 @@ export function Commands({ commands, onClose }: { commands: Command[]; onClose()
             else if (e.key === "ArrowUp") setActive((i) => (i <= 0 ? last : i - 1));
             else if (e.key === "Home" && e.ctrlKey) setActive(0);
             else if (e.key === "End" && e.ctrlKey) setActive(last);
-            else if (e.key === "Enter") run(current);
+            else if (e.key === "Enter" && !e.nativeEvent.isComposing) run(current);
             else return;
             e.preventDefault();
           }}

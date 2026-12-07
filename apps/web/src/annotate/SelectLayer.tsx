@@ -192,7 +192,8 @@ export function SelectLayer({
   // Keep the buttons on screen: above the box when it's near the bottom of the page.
   const nearBottom = shown ? (page.height - shown[3]) * s < 56 : false;
   // And lined up with the box's right edge when it's near the right of the page.
-  const nearRight = shown ? (page.width - shown[0]) * s < 360 : false;
+  // The bar is up to about 430px wide (colours, Edit text, Details and Delete).
+  const nearRight = shown ? (page.width - shown[0]) * s < 440 : false;
   const actionsClass = ["pdfo-selection-actions", nearBottom && "above", nearRight && "right"]
     .filter(Boolean)
     .join(" ");

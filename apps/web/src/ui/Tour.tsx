@@ -224,7 +224,7 @@ export function Tour({ onClose }: { onClose(): void }) {
         <div className="pdfo-tour-actions">
           <span className="pdfo-tour-dots" aria-hidden="true">
             {steps.map((s, i) => (
-              <span key={s.demo} className={i === index ? "current" : undefined} />
+              <span key={s.title} className={i === index ? "current" : undefined} />
             ))}
           </span>
           <span className="visually-hidden">

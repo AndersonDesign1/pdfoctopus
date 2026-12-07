@@ -2964,7 +2964,7 @@ textarea.pdfo-form-text {
   .pdfo-details {
     top: auto;
     right: 8px;
-    bottom: calc(var(--dock-room, 150px) - 16px);
+    bottom: calc(var(--dock-room, 150px) + env(safe-area-inset-bottom, 0px) - 16px);
     width: calc(100% - 16px);
     max-height: 55%;
   }

@@ -1795,9 +1795,11 @@ export class PdfEngine {
               ? `Recolour ${noun}`
               : opacity !== null
                 ? `Change the opacity of ${noun}`
-                : comment !== null
-                  ? `Comment on ${noun}`
-                  : `Edit ${noun}`;
+                : comment === ""
+                  ? `Remove the comment from ${noun}`
+                  : comment !== null
+                    ? `Comment on ${noun}`
+                    : `Edit ${noun}`;
     let applied = true;
     const apply = (state: typeof before) => {
       restore(pdf, object, state.entries);

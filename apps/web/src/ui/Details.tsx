@@ -125,7 +125,9 @@ export function Details({
             min={10}
             max={100}
             step={5}
-            value={opacity}
+            // The slider starts at 10%; an annotation made fainter by another app shows its own
+            // value beside it until the slider is moved.
+            value={Math.max(10, opacity)}
             disabled={busy}
             aria-valuetext={`${opacity}%`}
             onChange={(e) => setOpacity(Number(e.target.value))}
