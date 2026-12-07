@@ -147,6 +147,8 @@ async function handle(req: WorkerRequest): Promise<WorkerSuccess> {
       return success(req.id, "insertPdfs", engine.insertPdfs(req.at, req.sources));
     case "extractPages":
       return success(req.id, "extractPages", engine.extractPages(req.pages));
+    case "pagesForConversion":
+      return success(req.id, "pagesForConversion", engine.pagesForConversion(req.pages));
     case "splitPages":
       return success(req.id, "splitPages", engine.splitPages(req.groups));
     case "addImageStamp":
@@ -250,6 +252,7 @@ function transferables(res: WorkerSuccess): Transferable[] {
   if (
     res.type === "save" ||
     res.type === "extractPages" ||
+    res.type === "pagesForConversion" ||
     res.type === "createPdf" ||
     res.type === "exportPage"
   ) {

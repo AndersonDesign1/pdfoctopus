@@ -2,29 +2,45 @@
 //
 // Native layer for the desktop app: the file it was opened with, sending timestamp requests
 // for signatures (which browsers can't), whether in-app updates are set up, and opening the
-// app's links in the default browser. Later phases add: native MuPDF (DOCX export),
-// the Windows certificate store and smart cards, and Microsoft Office automation.
+// app's links in the default browser, and converting Word, Excel and PowerPoint files to PDF
+// with the Microsoft Office installed on the PC (Windows; src/office), and PDF to Word with
+// MuPDF built into the app (src/word). Later phases add: the Windows certificate store and
+// smart cards.
 
-use std::path::PathBuf;
-use std::sync::Mutex;
+pub mod office;
+pub mod word;
 
-use tauri::ipc::Response;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::State;
 
-/// The PDF the app was launched with ("Open with" or double-clicking a file), if any.
-/// It is handed to the web app once, and only that one file can be read this way.
+use office::{Conversions, OfficeError};
+use word::{WordConversions, WordError, WordFormat};
+
+/// The file the app was launched with ("Open with" or double-clicking a file), if any: a PDF,
+/// or an Office file the web app converts. It is handed to the web app once, and only that one
+/// file can be read this way.
 struct StartupFile(Mutex<Option<PathBuf>>);
 
-fn pdf_from_args() -> Option<PathBuf> {
-    std::env::args_os().skip(1).map(PathBuf::from).find(|path| {
-        path.is_file()
-            && path
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
-    })
+/// Whether the app opens files like `path`: PDFs, and the Office files it can convert.
+fn opens(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            ext.eq_ignore_ascii_case("pdf") || office::app_for_extension(ext).is_some()
+        })
 }
 
-/// The file name of the PDF the app was opened with, without reading it.
+fn file_from_args() -> Option<PathBuf> {
+    std::env::args_os()
+        .skip(1)
+        .map(PathBuf::from)
+        .find(|path| path.is_file() && opens(path))
+}
+
+/// The file name of the file the app was opened with, without reading it.
 #[tauri::command]
 fn startup_file_name(state: State<'_, StartupFile>) -> Option<String> {
     let guard = state.0.lock().ok()?;
@@ -34,7 +50,7 @@ fn startup_file_name(state: State<'_, StartupFile>) -> Option<String> {
         .map(|name| name.to_string_lossy().into_owned())
 }
 
-/// Read the PDF the app was opened with. Once it has been read successfully, later calls
+/// Read the file the app was opened with. Once it has been read successfully, later calls
 /// return an error; a failed read can be retried.
 #[tauri::command]
 fn read_startup_file(state: State<'_, StartupFile>) -> Result<Response, String> {
@@ -124,6 +140,90 @@ fn updater_key_is_set(pubkey: Option<&str>) -> bool {
     std::str::from_utf8(&bytes).is_ok_and(|text| minisign_verify::PublicKey::decode(text).is_ok())
 }
 
+/// Which Office apps can convert files on this PC (all false except on Windows), read from the
+/// registry without starting any of them.
+#[tauri::command]
+async fn office_apps() -> office::Availability {
+    tauri::async_runtime::spawn_blocking(office::availability)
+        .await
+        .unwrap_or_default()
+}
+
+/// Convert a Word, Excel or PowerPoint file to PDF with Microsoft Office, and return the PDF.
+/// The body is the file's bytes; the `x-file-name` header its name (URI-encoded), for its
+/// extension and for the name of the PDF. Runs off the main thread; nothing goes over the
+/// network.
+#[tauri::command]
+async fn convert_office(
+    request: Request<'_>,
+    conversions: State<'_, Arc<Conversions>>,
+) -> Result<Response, OfficeError> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err(OfficeError::UnknownType);
+    };
+    let name = request
+        .headers()
+        .get("x-file-name")
+        .and_then(|value| value.to_str().ok())
+        .and_then(office::percent_decode)
+        .ok_or(OfficeError::UnknownType)?;
+    // Before copying it.
+    if bytes.len() > office::MAX_INPUT_BYTES {
+        return Err(OfficeError::TooLarge);
+    }
+    let bytes = bytes.clone();
+    let conversions = Arc::clone(&conversions);
+    let pdf =
+        tauri::async_runtime::spawn_blocking(move || office::convert(&conversions, bytes, &name))
+            .await
+            .map_err(|err| OfficeError::Internal(err.to_string()))??;
+    Ok(Response::new(pdf))
+}
+
+/// Cancel the conversion running, if any. Office is stopped, and the conversion fails with
+/// "cancelled".
+#[tauri::command]
+fn cancel_office_conversion(conversions: State<'_, Arc<Conversions>>) -> bool {
+    conversions.cancel()
+}
+
+/// Convert a PDF to a Word (.docx) or OpenDocument (.odt) file, and return the file. The body
+/// is the PDF's bytes (the pages to convert, as the web app has them now); the `x-word-format`
+/// header says which format. Runs off the main thread; nothing goes over the network. The web
+/// app saves the result where the user chose.
+#[tauri::command]
+async fn convert_to_word(
+    request: Request<'_>,
+    conversions: State<'_, Arc<WordConversions>>,
+) -> Result<Response, WordError> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err(WordError::UnknownFormat);
+    };
+    let format = request
+        .headers()
+        .get("x-word-format")
+        .and_then(|value| value.to_str().ok())
+        .and_then(WordFormat::parse)
+        .ok_or(WordError::UnknownFormat)?;
+    // Before copying it.
+    if bytes.len() > word::MAX_INPUT_BYTES {
+        return Err(WordError::TooLarge);
+    }
+    let bytes = bytes.clone();
+    let conversions = Arc::clone(&conversions);
+    let document =
+        tauri::async_runtime::spawn_blocking(move || word::convert(&conversions, bytes, format))
+            .await
+            .map_err(|err| WordError::Failed(err.to_string()))??;
+    Ok(Response::new(document))
+}
+
+/// Stop the PDF to Word conversion running, if any; it then fails with "cancelled".
+#[tauri::command]
+fn cancel_word_conversion(conversions: State<'_, Arc<WordConversions>>) -> bool {
+    conversions.cancel()
+}
+
 /// Whether in-app updates are set up in this build (see `updater_key_is_set`).
 struct UpdaterReady(bool);
 
@@ -146,7 +246,9 @@ pub fn run() {
             .and_then(|pubkey| pubkey.as_str()),
     );
     let mut builder = tauri::Builder::default()
-        .manage(StartupFile(Mutex::new(pdf_from_args())))
+        .manage(StartupFile(Mutex::new(file_from_args())))
+        .manage(Arc::new(Conversions::default()))
+        .manage(Arc::new(WordConversions::default()))
         .manage(UpdaterReady(updater_ready))
         // Native "Save as" and folder dialogs. A file or folder the user picks there is added
         // to the fs scope, so the app can write only where the user chose.
@@ -172,7 +274,12 @@ pub fn run() {
             startup_file_name,
             read_startup_file,
             timestamp_request,
-            updates_configured
+            updates_configured,
+            office_apps,
+            convert_office,
+            cancel_office_conversion,
+            convert_to_word,
+            cancel_word_conversion
         ])
         .run(context)
         .expect("error while running PDFoctopus");
@@ -181,6 +288,18 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn opens_pdfs_and_office_files() {
+        assert!(opens(Path::new("C:\\Users\\me\\a.pdf")));
+        assert!(opens(Path::new("a.PDF")));
+        assert!(opens(Path::new("Report.docx")));
+        assert!(opens(Path::new("Budget.XLSX")));
+        assert!(opens(Path::new("Deck.odp")));
+        assert!(!opens(Path::new("setup.exe")));
+        assert!(!opens(Path::new("notes.txt")));
+        assert!(!opens(Path::new("pdf")));
+    }
 
     #[test]
     fn only_the_two_timestamp_servers() {

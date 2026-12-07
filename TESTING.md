@@ -3,8 +3,8 @@
 Checks that can't run in CI and need a person. Tick a box (`- [x]`) once it passes. If one
 fails, write down what happened (file, browser, what you did) under **Problems found**.
 
-Use the live app at <https://pdfoctopus.josanderson25.workers.dev> (it updates when `main`
-changes). Test files are in [`fixtures/`](./fixtures); `fixtures/generated/` has small ones
+Use the live app at <https://pdfoctopus.app> (also check <https://www.pdfoctopus.app>;
+it updates when `main` changes). Test files are in [`fixtures/`](./fixtures); `fixtures/generated/` has small ones
 to start with.
 
 New features add their checks here as they're built, so this list is the whole backlog of
@@ -383,6 +383,141 @@ text-only one (`fixtures/generated/contract-libreoffice.pdf`).
       Firefox and Safari it downloads
 - [ ] **Desktop app:** the save dialog lets you choose where the file goes
 - [ ] The top bar is still one line at your usual window size, before and after a search
+
+## Phase 4: Office to PDF (desktop)
+
+CI can't run Office: the COM code is built and type-checked on Windows in CI, and everything
+around it is unit-tested on Linux, but no conversion has run yet. Use a real Windows 10 or 11
+PC with Microsoft 365 or Office 2016 or later, and the desktop app (`bun run desktop`, or an
+installer from the release dry run). Keep Task Manager open on the Details tab, sorted by name,
+to watch WINWORD.EXE, EXCEL.EXE and POWERPNT.EXE. Afterwards, `%TEMP%` should have no
+`pdfoctopus-office-*` folder left.
+
+- [ ] **Word:** open a `.docx` with headings, a table, pictures and a footnote. A window says
+      it's converting with Microsoft Word; the PDF opens as a new unsaved document named after
+      the file; it looks like Word's own "Save as PDF"; the headings are bookmarks. No Word
+      window or dialog appears at any point, and WINWORD.EXE is gone from Task Manager once
+      the PDF has opened. If Word's File → Options → Advanced → "Update automatic links at
+      open" was ticked, it still is afterwards
+- [ ] The same for `.doc`, `.rtf`, `.odt` and a `.docm`
+- [ ] **Excel:** a `.xlsx` with several sheets, one with a print area: every sheet is in the
+      PDF, the print area respected. Then `.xls`, `.xlsb`, `.ods` and a `.xlsm`
+- [ ] **PowerPoint:** a `.pptx` with pictures and speaker notes (one slide per page, no
+      notes). Then `.ppt`, `.ppsx`, `.odp` and a `.pptm`
+- [ ] **PowerPoint already open** with a presentation: converting a `.pptx` says to close
+      PowerPoint first, and the open presentation is untouched (PowerPoint isn't closed)
+- [ ] **Word or Excel already open** with an unsaved document: converting works (Word and
+      Excel normally start a separate copy for PDFoctopus) or says to close it first; note
+      which. Either way the open document and window are untouched
+- [ ] **Saving:** Save asks where to put the PDF (suggesting "Name.pdf"); the original
+      Office file's modified date doesn't change; no `~$name.docx` lock file appears next to it
+- [ ] **Password-protected** (File → Info → Protect → Encrypt with Password) `.docx`, `.xlsx`
+      and `.pptx`: each says it's protected with a password, at once, without Office asking for
+      one. Then an old-format `.doc` and `.xls` with a password, and a `.docx` with only a
+      "password to modify": the old ones say "protected" (Office refuses the dummy password);
+      for the modify-only one, note whether it converts or says "protected"
+- [ ] **Corrupt:** a text file renamed to `.docx`; a `.xlsx` cut in half (copy the first
+      half of its bytes); a `.pptx` with random bytes: each says the file may be damaged, and
+      no Office process is left behind
+- [ ] **Macros:** a `.docm` and a `.xlsm` whose `AutoOpen` / `Workbook_Open` macro shows a
+      message box or writes a file: no message box, no file written, no macro warning bar, and
+      the conversion finishes
+- [ ] **Links:** a Word file linked to an Excel file that has moved, and an Excel file with
+      external links: no "update links?" question; the conversion finishes
+- [ ] **Large file:** a 100+ page Word document with pictures, and a 200-slide deck: the
+      waiting window stays up, the rest of the app stays responsive (the window can be moved
+      and resized), and the PDF opens. Note how long it took
+- [ ] **Cancel:** start a large conversion, then **Cancel** (and once, Escape): it says the
+      conversion was cancelled within a few seconds, the Office process is gone, and a new
+      conversion can start
+- [ ] **Timeout** (developers): set `TIME_LIMIT` in `office/mod.rs` to 30 seconds and convert a
+      large file: it says Office "took longer than 30 seconds", and the Office process is
+      ended. Start another conversion at once: it works (or says one is still stopping, then
+      works a few seconds later)
+- [ ] **PowerPoint opened during a conversion:** start converting a large `.pptx`, then open
+      another presentation in PowerPoint and edit it: when the conversion ends (or is
+      cancelled), your presentation and PowerPoint stay open
+- [ ] **Links are cut (2007+ files):** make one file of each kind below, with each link
+      pointing at a web server you can watch (Fiddler, or a small local server on another PC)
+      and, once, at a shared folder on another PC. Convert each with Resource Monitor →
+      Network (filter on WINWORD.EXE / EXCEL.EXE / POWERPNT.EXE) or Fiddler running: no
+      request reaches the server or the share, no "update links?" or repair question appears,
+      and the conversion finishes
+  - [ ] `.docx`: a picture inserted with **Insert → Pictures → Link to File** (only linked),
+        one with **Insert and Link** (linked and saved), a linked Excel range (**Paste
+        Special → Paste link**), and a template attached from a web address (**Developer →
+        Document Template**). The linked-and-saved picture and the Excel range show their
+        saved copy in the PDF; the only-linked picture is empty (a box or red cross)
+  - [ ] `.xlsx`: a data connection to a web page or database with **Refresh data when opening
+        the file** and **Refresh every 1 minute** ticked, a pivot table on it with **Refresh
+        data when opening the file**, and a formula linked to another workbook on the share.
+        The PDF shows the saved values
+  - [ ] `.pptx`: a linked Excel chart or worksheet (**Paste Special → Paste link**) with
+        automatic update, and a video linked from the web. The chart shows its saved picture
+  - [ ] Hyperlinks in each (to a web page and to a file): still clickable in the PDF, and
+        nothing was fetched while converting
+  - [ ] The original files are unchanged (same modified date and size), and opening them in
+        Office afterwards still shows every link
+- [ ] **Links not cut (older formats):** the same Excel connection and PowerPoint linked chart
+      saved as `.xls` and `.ppt`: note whether anything reaches the network (these aren't
+      cleaned; Word's link options and Excel's "don't update links" still apply)
+- [ ] **Renamed:** the `.docx` with the linked picture renamed to `.doc`: still no request
+      (it's cleaned by what's inside, not its name)
+- [ ] **Cancel while cleaning:** a large `.xlsx` (100+ MB): press Cancel right away; it says
+      cancelled within a few seconds, and Office never starts
+- [ ] **A damaged 2007+ file** (a `.docx` with a linked picture, its
+      `word/_rels/document.xml.rels` edited into broken XML): says it couldn't be checked for
+      links, and Office isn't started
+- [ ] **Office not installed** (a PC or VM without Office, or a user without it): the Open
+      dialog offers only PDFs; dropping a `.docx` says Microsoft Word isn't installed. With
+      only Word installed, the Open dialog offers Word files only and a `.xlsx` says Excel
+      isn't installed
+- [ ] **32-bit Office** on 64-bit Windows: converts, and the Open dialog lists its files
+- [ ] **Drag and drop:** dropping a PDF opens it; dropping a `.docx` converts it; dropping a
+      picture on an open PDF still places it (Tauri's own drag and drop is now off)
+- [ ] **Open with:** in File Explorer, right-click a `.docx` → Open with → Choose another app
+      → PDFoctopus: the app starts and converts it
+- [ ] **Unsaved changes:** with an edited PDF open, opening a `.docx` asks first; Cancel keeps
+      the edited PDF
+- [ ] **Network:** with the network off (airplane mode), conversions still work
+- [ ] **Non-English Office** (if you have one): a password-protected and a damaged file still
+      get the right message
+- [ ] **Web app:** dropping a `.docx` on the web app says conversion needs the desktop app for
+      now, and the browser's network tab shows no request
+
+## Phase 4: PDF to Word, beta (desktop)
+
+CI converts the test files on Windows only, in the `desktop` job
+(`apps/desktop/src-tauri/src/word/tests.rs`: the text is there, every picture is a PNG, the
+package is complete). On Linux the tests were run by hand, and the results opened in LibreOffice;
+no CI job runs them there. No one has opened one in Microsoft Word yet. Use a Windows 10 or 11 PC with the desktop app
+(`bun run desktop`, or an installer from the release dry run) and, if you have it, Word 2016 or
+later. Afterwards, `%TEMP%` should have no `pdfoctopus-word-*` folder left.
+
+- [ ] **Export → Word document (beta)** on `fixtures/generated/contract-chromium.pdf`, all
+      pages: the save dialog suggests `contract-chromium.docx`; the file opens in **Word**
+      without "Word found unreadable content", and the text reads in order with its headings
+      bold. Note how close the layout is
+- [ ] The same in **LibreOffice Writer** and, if you can, Google Docs (upload it yourself)
+- [ ] `fixtures/generated/invoice.pdf`: the table comes through as plain paragraphs (expected,
+      the note says so); nothing is missing
+- [ ] **Pictures:** `fixtures/generated/scanned-invoice.pdf` and a PDF with photos and a logo:
+      the pictures show in Word (no red cross or "can't be displayed"), in the right places
+- [ ] **File type → OpenDocument (.odt):** saves an `.odt` that opens in LibreOffice and Word
+- [ ] **Pages:** "2-3" converts just those; "The selected pages" too
+- [ ] **Unsaved changes** (rotate a page, delete one) are in the document; the open PDF isn't
+      changed or marked as saved
+- [ ] **A password-protected PDF** (`fixtures/generated/encrypted-aes256.pdf`, password
+      `open-sesame`): once opened, it converts
+- [ ] **Stop:** on `fixtures/generated/report-500-pages.pdf` many times over (merge it with
+      itself a few times first), press Stop: "Export stopped. Nothing was saved." within a
+      second or two, no file is written, and a new export starts at once
+- [ ] **Network:** with the network off (airplane mode), it still works
+- [ ] **Memory:** a 200-page scanned PDF: Task Manager shows the app's memory going back down
+      afterwards; the document opens in Word
+- [ ] **Web app:** Export shows "Word document (beta)" greyed out with the note that it's
+      desktop-only for now; the browser's network tab shows no request when exporting other
+      formats
 
 ## Page labels
 

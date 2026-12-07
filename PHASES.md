@@ -16,7 +16,8 @@ tasks needed to finish it and the **exit criteria** that must be true before we 
 ## Next up
 
 Start here if you're picking the project up. Do these in order, and update this list in the
-same PR that changes it. Last updated: 2026-12-06, after the user guide and privacy statement.
+same PR that changes it. Last updated: 2026-12-06, after PDF to Word (beta) in the desktop
+app.
 
 ### 0. Keep `main` green (2026-11-18)
 
@@ -87,7 +88,7 @@ What was built, for reference:
 
 ### 3. Admin tasks still open from Phase 0
 
-The domain, SignPath, Oracle Cloud and the trademark check (see
+SignPath, Oracle Cloud and the trademark check (the domain is done: `pdfoctopus.app`, see
 [Phase 0](#phase-0-foundations)). Also confirm the exit criteria on a real Windows machine:
 `bun run desktop`, and "Open with" for PDFs, which has only been compiled so far.
 
@@ -1272,7 +1273,7 @@ needs a person.
   compress / export / new PDFs), keyboard shortcuts (from `App.tsx`'s key handler, the
   thumbnail list and placement keys), offline use, installing, updating and uninstalling the
   desktop app, and an FAQ. Button names are as in the app. The web address is the temporary
-  `pdfoctopus.josanderson25.workers.dev`; change it when the domain is chosen.
+  `pdfoctopus.app` (registered 2026-12-06; `wrangler.jsonc` routes it and `www` to the Worker).
 - **In the app:** the footer (`packages/ui/src/Footer.tsx`) now has **Help** and **Privacy**
   links next to **Source code**, to the two pages on GitHub (`main`). The footer wraps on
   narrow screens; `a11y.e2e.ts` checks the links in the accessibility tree, and its 320 px
@@ -1297,6 +1298,275 @@ needs a person.
    to GitHub issues and private vulnerability reporting.
 3. **Where the docs live:** the links go to the Markdown on GitHub. When the landing page is
    built, the guide and privacy page could move to the site, and the links with them.
+
+### 28. Phase 4: Office to PDF with the installed Microsoft Office (2026-12-06)
+
+**Still open (needs a person):** the "Phase 4: Office to PDF (desktop)" checks in
+[TESTING.md](./TESTING.md) on a Windows PC with Office: every format, password-protected,
+damaged and macro files, a large file, cancelling, and a PC without Office. No conversion has
+run yet: there's no Windows or Office here. The Phase 4 box is ticked for the code; untick it
+if the hand checks fail.
+
+In the desktop app on Windows, opening a Word, Excel or PowerPoint file (Open, drag and drop,
+or "Open with") converts it to PDF with the Office installed on the PC, offline, and opens the
+PDF as a new unsaved document. The web app gives these files a message and uploads nothing.
+
+- **Native side** (`apps/desktop/src-tauri/src/office/`): `mod.rs` holds everything that
+  isn't COM and is tested on every platform; `com.rs` (`#[cfg(windows)]`) drives Office; on
+  other platforms a stub says "not supported". Three commands in `lib.rs`: `office_apps`
+  (which apps are installed), `convert_office` and `cancel_office_conversion`, each with its
+  own permission and nothing else added to the capability.
+  - **Why COM through the `windows` crate:** late binding through `IDispatch`, as VBScript
+    or PowerShell would, needs no Office type libraries to build, works with Office 2010 and
+    later (32- or 64-bit, Click-to-Run or MSI), and `windows` 0.62 was already in the app
+    (Tauri, WebView2), so only its features were added. The calls are Office's documented
+    object model with named arguments: Word `Documents.Open` + `ExportAsFixedFormat`
+    (headings become bookmarks, tagged), Excel `Workbooks.Open` + `ExportAsFixedFormat`,
+    PowerPoint `Presentations.Open` (no window) + `SaveAs` as PDF (its `ExportAsFixedFormat`
+    is unreliable through late binding).
+  - **No dialogs:** invisible, `DisplayAlerts` off, `AutomationSecurity` =
+    `msoAutomationSecurityForceDisable` (macros don't run), read-only, Word and Excel links not updated,
+    no MRU entries, `OpenAndRepair` off; a dummy password is passed wherever Office would
+    ask for one, so a protected file fails instead of prompting. Otherwise only properties of
+    the automation session are set; Word's saved options that update links and fields
+    (`UpdateLinksAtOpen`, `UpdateLinksAtPrint`, `UpdateFieldsAtPrint`) are turned off for the
+    conversion and put back before Word quits (not if Word had to be ended). Calls Office
+    turns away while busy are retried. **Not controlled here:** Excel data connections set to
+    refresh on open and PowerPoint's linked objects; for 2007+ files these are now cleaned
+    out of the copy before Office opens it (#29 below).
+  - **Cleanup:** the document is closed without saving and Office is quit whatever happens
+    (`Session`'s Drop), every COM object is released before `CoUninitialize`. If Quit fails,
+    or a call never returns (5 minutes, or Cancel), the Office process this conversion
+    started is ended. Its id is known before any call is made to Office: the app's processes
+    running before and after starting it (ToolHelp), or, if two started at once, its main
+    window (Word: a unique caption found with `FindWindow`; Excel and PowerPoint: their
+    `Hwnd`). A conversion that can't tell stops with an error. Before ending it, it's checked
+    to still be WINWORD.EXE / EXCEL.EXE / POWERPNT.EXE. **An Office the user is using is never
+    quit or ended:** PowerPoint runs only once, so it isn't used at all while it's running
+    (the user is asked to close it); and nothing is quit or ended once a main window of that
+    process is showing or it has other files open (the user opened something in it during
+    the conversion), or when Office can't say whether it's in use. PowerPoint can't be
+    hidden, so the main windows it shows before and right after opening the file are
+    recorded as the conversion's own and don't count (`someone_elses_window`,
+    `leave_running`, both tested). A conversion counts as running (new ones get "busy") until its worker
+    has really ended, even after a timeout or cancel has been reported.
+  - **Files:** the web app sends the bytes (raw IPC body, the name in a URI-encoded header),
+    never a path, so every way of opening goes the same way and Office never sees the
+    original. The copy and the PDF are written to a new folder under `%TEMP%`
+    (`pdfoctopus-office-<pid>-…`, created with `create_dir` so it's always new), named after
+    the file with Windows-unsafe characters and device names removed, and deleted when the
+    conversion ends; folders a crash left behind are deleted after an hour.
+  - **Errors** (`OfficeError`, sent as `{ code, message, app }`): not supported, not
+    installed, in use, password-protected, damaged, timeout, cancelled, busy (one at a time),
+    too large (512 MB), failed (with Office's own words). Password-protected and broken
+    files are mostly caught before Office starts (`inspect_input`: an encrypted 2007+ file is
+    a Compound File with an `EncryptionInfo` stream, PowerPoint 97-2003 has
+    `EncryptedSummary`, a `.docx` that isn't a ZIP is broken); the rest from Word's error
+    numbers (5408, 5792), Office's English messages, and any other failure while opening
+    being reported as a damaged file (so a non-English Office still gets a sensible message).
+  - **Off the main thread:** `convert_office` is async and blocks a pool thread, which runs
+    the COM work on a thread of its own (an STA) and waits with a time limit
+    (`run_with_limit`).
+  - **Which apps are installed** is read from the registry without starting anything:
+    `HKCR\<ProgID>\CLSID`, then the class's `LocalServer32`, whose program must exist (both
+    the 64- and 32-bit registry).
+- **Web side:** `apps/web/src/office/convert.ts` (the extension list, routing, messages,
+  the IPC calls) and `ConvertingDialog.tsx` (an indeterminate progress bar, Cancel,
+  Escape). A cancel always takes effect (`startOfficeConversion`): pressed while the file is
+  still being read, Office is never started; before the native side has registered the
+  conversion, the cancel is sent again until it has; a PDF that arrives afterwards is
+  dropped. In `App.tsx`, `openFile` routes each file: PDFs open, Office files convert
+  (desktop) or get a message (web), anything else is refused as before. The Open dialog
+  lists the Office types this PC can convert; the drop hint and the start screen mention
+  them only then. Unsaved changes are asked about before converting.
+- **Drag and drop on Windows:** Tauri's own drag and drop handling was on, which on Windows
+  keeps dropped files from the page, so dropping even a PDF on the desktop app's window
+  probably did nothing there. `dragDropEnabled` is now off (`tauri.conf.json`); see TESTING.md.
+- **File associations:** not added. Registering for `.docx` and the others would put
+  PDFoctopus in every Office file's "Open with" list (also on PCs without Office) and risks
+  taking over Office's own icons; "Open with → Choose another app" works without it, as the
+  startup file now accepts Office files too.
+- **Tests:** `office/mod.rs` (the extension table, error codes and messages, classifying
+  Office's failures, spotting encrypted and broken files, safe file names, percent-decoding,
+  the temporary folders and their cleanup, the time limit, cancelling, one conversion at a
+  time, the registry check), `lib.rs` (which startup files open), `convert.test.ts` (the
+  extension list matches the Rust table, routing on the web and desktop, the Open dialog's
+  types, the IPC call and its errors, nothing sent from the browser), `release.test.ts` (each
+  command has exactly one permission, and drag and drop stays with the page).
+- **Checked here (Linux):** `bun run check`, `cargo fmt --check`, `cargo clippy --all-targets
+  -D warnings` and `cargo test` for the desktop crate, and `cargo clippy` of the office module
+  for `x86_64-pc-windows-msvc` (so `com.rs` compiles against the real Windows APIs; the whole
+  app can't be built for Windows here). CI's `desktop` job builds it all on Windows.
+- **Not covered:** Office's progress (there is none, so the bar is indeterminate); converting
+  several files at once; the conversion server fallback for PCs without Office (the next
+  Phase 4 box); `PRIVACY.md` is unchanged because nothing new goes over the network.
+
+### 29. Office conversion: links cut before Office opens the file (2026-12-06)
+
+**Still open (needs a person):** the "Links are cut" checks in [TESTING.md](./TESTING.md) on a
+Windows PC with Office, watching the network with Resource Monitor or Fiddler. Nothing has
+been tried with real Office yet: the cleaning is unit-tested on Linux only.
+
+Office used to follow some links in the file it converted: Excel data connections set to
+refresh on open, PowerPoint's linked objects, linked pictures, attached templates. Now the
+temporary copy of a 2007+ file is cleaned as it's written, before Office starts, so Office
+uses what the file has saved.
+
+- **Where:** `apps/desktop/src-tauri/src/office/sanitize.rs` (not `cfg(windows)`, so it's
+  built and tested everywhere), called from `write_copy` in `office/mod.rs`. The copy is
+  now written (and cleaned) on the conversion's worker thread, under the 5-minute limit and
+  with the conversion slot held; the cleaning asks the job's cancel flag between parts and
+  every 256 KB unpacked, so Cancel and the time limit stop it. Which files: a ZIP with an
+  OOXML extension (`.docx`, `.docm`, `.xlsx`, `.xlsm`, `.xlsb`, `.pptx`, `.pptm`, `.ppsx`,
+  templates) **or**, whatever its extension, a `[Content_Types].xml` (a `.docx` renamed `.doc`
+  is still cleaned: Office goes by the content); a ZIP whose directory can't be read is sent
+  to the cleaning too, which refuses it. `.xlsb`: relationships only. Everything else
+  (OpenDocument, old binary formats, RTF) is written as it was.
+- **What changes:** relationships with `TargetMode="External"` other than hyperlinks get the
+  target `pdfoctopus-removed-link`, a relative name that doesn't exist in the conversion's
+  own temporary folder. The relationship is kept (removing it would leave dangling `r:id`s
+  and make Office offer a repair). Excel: `refreshOnLoad` and `interval` on connections,
+  `refreshOnLoad` on pivot caches and query tables, `refreshAllConnections` on `workbookPr`
+  set to `0`. Linked objects set to update automatically switched to manual: PowerPoint
+  `p:link updateAutomatic`, Word `w:objectLink w:updateMode` and VML `o:OLEObject
+  UpdateMode`, Excel `oleObject oleUpdate`, chart `c:autoUpdate`. Hyperlinks are unchanged.
+- **Which parts:** every `.rels`; every `.xml` part (including `customXml/`); every part
+  `[Content_Types].xml` gives an XML content type (Override or Default, part names
+  percent-decoded); and every part an internal relationship points at, except pictures,
+  media, fonts and embedded objects. So a connections part named `customXml/conn.bin` is
+  still found. Attribute values are compared with character and entity references decoded
+  (`TargetMode="&#73;nternal"` is internal, a `.../hyperlin&#107;` type is a hyperlink).
+- **How:** each part is first scanned as it's unpacked, in 256 KB chunks, without keeping it;
+  only a part that mentions one of the settings (as an attribute or element name), or holds
+  a NUL byte (UTF-16, with or without a BOM), is unpacked into memory and parsed
+  (quick-xml). Only the start tags that change are rewritten and the rest of the part is
+  copied as it was; every other part is copied byte for byte, still compressed
+  (`raw_copy_file`).
+- **Limits:** at most 20,000 parts; 2 GB unpacked in total (as declared, and as actually
+  unpacked by the scan); 64 MB for a part held in memory (one that needs cleaning, a `.rels`
+  or `[Content_Types].xml`), which keeps peak memory around a few hundred MB on top of the
+  file itself. A package over a limit, that isn't a readable ZIP, or that has a part to change
+  that isn't readable XML stops the conversion with "couldn't check this one for links" (code
+  `failed`) rather than falling back to the uncleaned file. A large sheet with nothing to
+  clean is only scanned, so big workbooks still convert.
+- **Dependencies:** `zip` 9 (no default features, Deflate through flate2's pure-Rust backend)
+  and `quick-xml` 0.42, both already in the lockfile (the updater uses `zip`, Tauri's build
+  tooling `quick-xml`), so nothing new is downloaded or audited.
+- **Tests** (`sanitize.rs`): a `.docx` with an external picture, OLE link, subdocument,
+  attached template and a hyperlink; a `.xlsx` with connections, pivot cache, query table,
+  workbook setting, OLE object, linked chart and an external workbook link; a `.pptx` with a
+  linked OLE object and linked video. Each checks what changed, that hyperlinks and every
+  other part are unchanged, cleaning twice changes nothing. Also: detection by content
+  (renamed `.docx`, OpenDocument, damaged ZIP), parts found by relationship and content type,
+  decoded references, UTF-16 with and without a BOM, quote escaping, damaged packages, the
+  limits (a ZIP bomb, a big part that only needs scanning, the scanned total), cancelling,
+  and `write_copy` (cleaned copy, RTF unchanged, damaged file refused).
+- **Still not covered:**
+  - The older binary formats (`.doc`, `.xls`, `.ppt`, `.pps`), RTF and OpenDocument aren't
+    cleaned. Word's link options and Excel's `UpdateLinks:=0` still apply to them.
+  - `.xlsb` connections and pivot caches (binary parts).
+  - Excel formulas that fetch data themselves (`WEBSERVICE`, `IMAGE`, `RTD`) if Excel
+    recalculates on open. Switching calculation to manual would show stale or empty values
+    in files that rely on recalculation, so it wasn't done.
+  - Word field codes (`INCLUDETEXT`, `INCLUDEPICTURE`, `LINK`) aren't rewritten. Their
+    pictures are external relationships, which are cut; otherwise they rely on Word's
+    `UpdateFieldsAtPrint` and `UpdateLinksAtOpen` being off (as before).
+  - A part held in memory (one that needs cleaning, a `.rels` or `[Content_Types].xml`) and
+    bigger than 64 MB: the conversion is refused rather than streamed. Rare (connections, relationships and slides are small); a sheet with a
+    linked OLE object would have to be that big.
+  - Links inside embedded OLE objects' own binary data, and external references inside SVG
+    pictures.
+  - Microsoft's own Office diagnostic data is out of PDFoctopus's control (PRIVACY.md).
+
+### 30. Phase 4: PDF to Word, beta, in the desktop app (2026-12-06)
+
+**Still open (needs a person):** the "Phase 4: PDF to Word, beta (desktop)" checks in
+[TESTING.md](./TESTING.md), above all opening the results in **Microsoft Word** (nothing here
+has Word: they open in LibreOffice on Linux) and the app's size and memory on a real Windows
+PC. The Phase 4 box is ticked for the code; untick it if Word refuses the files.
+
+In the desktop app, **Export → Word document (beta)** saves the chosen pages as `.docx`, or
+`.odt` (File type), made on the computer by MuPDF's own DOCX/ODT writer. The browser build
+shows the option greyed out with "only in the desktop app for now": the MuPDF the web app uses
+(npm `mupdf` 1.28.1) is built without the writer (its `.wasm` says "DOCX/ODT writer not
+enabled"), and nothing is uploaded.
+
+- **Why the `mupdf` crate** (`mupdf` 0.8.0 / `mupdf-sys` 0.8.0, pinned with `=`): it builds
+  MuPDF 1.27.2 from the source it bundles (make on Linux and macOS, MSBuild with MSVC on
+  Windows) and has a `docx-output` feature that builds MuPDF's `extract` library and turns the
+  writer on (`FZ_ENABLE_DOCX_OUTPUT`). So nothing is vendored or patched here. AGPL-3.0, like
+  MuPDF and the app. Default features off: only `docx-output` and `base14-fonts` (no
+  JavaScript, other input formats or `font-kit` system fonts). On Windows the crate builds
+  `libmupdf` from MuPDF's own Visual Studio solution, which compiles its third-party libraries
+  whatever the features. `[profile.dev.package.mupdf-sys] opt-level = 2` so `cargo test` and
+  `tauri dev` get an optimised MuPDF, and on Windows not the debug C runtime next to Rust's
+  release one.
+- **Build needs:** a C/C++ compiler, `make` and libclang (bindgen) on Linux; Visual Studio's
+  C++ tools and LLVM on Windows (GitHub's `windows-latest` has both). The first build of
+  MuPDF takes about a minute on Linux, several on Windows; the Rust cache keeps it.
+- **Size:** the Linux release binary (stripped) went from 15.4 MB to 21.8 MB (+6.5 MB, of which
+  the writer itself is about 0.2 MB: MuPDF is most of it). Not measured on Windows yet: the
+  MSVC build of MuPDF includes more (its OCR writer pulls in Tesseract), so expect more there.
+  Check the installer size in the next release dry run.
+- **Native side** (`apps/desktop/src-tauri/src/word/`): `mod.rs` (formats, errors, limits,
+  `write_word`, `convert`), `device.rs` (the drawing device below), `package.rs` (fixes to the
+  package), `tests.rs`. Two commands in `lib.rs`, `convert_to_word` (raw IPC body = the PDF,
+  `x-word-format: docx|odt` header) and `cancel_word_conversion`, each with its own permission.
+  - The web app sends `extractPages(pages)` of the open document: the chosen pages as they
+    are now (unsaved changes included), without a password. MuPDF opens it from memory, each
+    page is drawn into the writer, and the document is written to a new folder under the
+    temporary folder (`pdfoctopus-word-<pid>-…`, `JobDir::create_named`), read back and the
+    folder deleted; folders a crash left are deleted after an hour. The web app saves the
+    bytes where the user chose in the Save dialog (plugin-fs, scoped to that path), so the
+    native side never takes a path from the web app.
+  - **Pictures:** MuPDF's writer copies a picture's data as the PDF stores it, so anything but
+    a JPEG became a part Word can't show (`image/flate`, `raw`, `fax`, `lzw`, `jpx`, seen with
+    the py-pdf and Internet Archive fixtures). `ToWord` (`device.rs`, a `NativeDevice` in
+    front of the writer's device) draws every picture into a white grey or RGB pixmap (at most
+    16 megapixels, scaled down beyond) and passes it on as a PNG; stencil masks
+    (black-and-white scans), which the writer skips, come through the same way. It passes on
+    text, paths, structure (tagged PDFs) and the clips the writer reads (text as a clip), and
+    keeps those balanced.
+  - **Package fixes** (`package.rs`): font sizes (`w:sz`, `w:szCs`) are written as
+    `39.980000`; the schema allows whole half points only, so they're rounded (a strict
+    reader could refuse the file). The ODT's `mimetype` part is moved to the front,
+    uncompressed, as the spec asks. Reading the package back is also the check that the
+    writer finished: MuPDF's writer closes on drop and reports nothing if that fails.
+  - **Cancel and the time limit:** the same machinery as Office conversion. `run_with_limit`
+    became a wrapper around a generic `office::run_job` (worker thread, 5-minute limit,
+    Cancel, `Halt` reason mapped to each side's error); the worker now gets an 8 MB stack
+    (MuPDF can recurse deeply). The device asks the job's cancel flag before every drawing
+    call and does nothing more once it's set, and `write_word` checks between pages, so
+    Stop takes effect within a page. One conversion at a time (its own slot, separate from
+    Office's).
+  - **Limits:** 512 MB in (as Office), 512 MB out (pictures are counted as they're made, so
+    a huge scan fails early with "would be bigger than 512 MB"), 16 megapixels per picture.
+  - **Errors** (`WordError`, sent as `{ code, message }`): unknown format, too large, output
+    too large, busy, corrupt (not readable as a PDF), password, no pages, timeout, cancelled,
+    failed (with details).
+- **Web side:** `apps/web/src/export/word.ts` (the formats, names, `canExportWord`, the IPC
+  call, `startWordConversion` with the same cancel-until-registered retry as Office), the
+  Word option and File type in `ExportDialog.tsx`, `exportWord` in `App.tsx` (save dialog
+  first, then extract, convert, write; Stop cancels).
+- **Tests:** `word/tests.rs`: the contract becomes a DOCX whose `word/document.xml` has the
+  text of both pages; ODT with `mimetype` first; every picture (Flate, raw, CCITT, LZW, CMYK,
+  JPEG, JPEG 2000) becomes a PNG with the right content type and relationships; non-PDFs,
+  an HTML file and an encrypted PDF are refused; Cancel before and during a page; `convert`
+  returns the document and leaves no folder; too large and busy; the package check; whole
+  font sizes. `package.rs` and `device.rs` have their own. `export/word.test.ts`: the option
+  is enabled with the beta note in the desktop app and disabled with the explanation in the
+  browser (rendered with `react-dom/server`), names, the IPC call and errors, Stop's retry,
+  nothing sent in the browser, and the error codes and format names match the Rust side.
+  CI's `desktop` job now also runs `cargo test --lib word::` on Windows, so MuPDF is linked
+  with MSVC and the conversions run there.
+- **Checked here (Linux):** `bun run check`, `cargo fmt --check`, `cargo clippy --all-targets
+  -- -D warnings`, `cargo test`; the DOCX and ODT of four fixtures (contract, invoice, a
+  Google Docs PDF with a picture, a scan) open in LibreOffice 24.2 (`soffice --convert-to pdf`).
+- **Not covered:** Word itself (see above); tables (the writer can detect some, but the
+  result is mostly paragraphs) and columns; headers and footers become ordinary text; text
+  colours aren't kept; no OCR for scans; progress within the conversion (the dialog shows
+  "Making the Word document from N pages…"); the web app (needs the conversion server, the
+  next box). `PRIVACY.md` is unchanged: nothing goes over the network.
 
 ### Where things are
 
@@ -1338,8 +1608,7 @@ needs a person.
 
 ### Accounts & admin
 
-- [ ] Choose and register the domain (`pdfoctopus.com` or `pdfoctopus.fyi`) on Cloudflare.
-      Until then, the web app will be served from `pdfoctopus.josanderson25.workers.dev` (Cloudflare Workers)
+- [x] Choose and register the domain on Cloudflare: `pdfoctopus.app` (2026-12-06)
 - [ ] Apply to SignPath's free code-signing program for open source
 - [ ] Create an Oracle Cloud account and try to claim an Always Free ARM VM
 - [ ] Quick trademark check on the name before any commercial use
@@ -1536,13 +1805,16 @@ needs a person.
 
 ### PDF → Word (DOCX / ODT), labelled "beta"
 
-- [ ] Desktop: native MuPDF via the Rust layer
+- [x] Desktop: native MuPDF via the Rust layer (2026-12-06, Next up #30); not yet opened in
+      Microsoft Word or tried on a Windows PC (TESTING.md)
 - [ ] Web: send to the conversion server with explicit opt-in consent
-- [ ] Clear note that tables may come through as plain text
+- [x] Clear note that tables may come through as plain text (desktop; the web app shows the
+      option greyed out, desktop-only for now)
 
 ### Office → PDF (Word, Excel, PowerPoint)
 
-- [ ] Desktop: use the installed Microsoft Office (COM automation)
+- [x] Desktop: use the installed Microsoft Office (COM automation) (2026-12-06, Next up #28);
+      the hand checks on a Windows PC with Office (TESTING.md) are still open
 - [ ] Desktop fallback when Office isn't installed: conversion server
 - [ ] Web: conversion server (Gotenberg) with explicit opt-in consent
 
@@ -1667,7 +1939,7 @@ needs a person.
 - [x] GitHub repo connected to Cloudflare Workers Builds (auto-deploys `main`)
 - [x] First successful deploy of the web app from `main`
 - [x] Live at `pdfoctopus.josanderson25.workers.dev` (temporary address)
-- [ ] Point the chosen domain at it once registered
+- [x] Point the chosen domain at it: `pdfoctopus.app` via `routes` in `wrangler.jsonc` (2026-12-06)
 - [ ] Offline support (service worker): the automated pass is done (2026-12-05, Next up #25);
       the hand checks in TESTING.md (other browsers, phones, a live deploy) are still open
 

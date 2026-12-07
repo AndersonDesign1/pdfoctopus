@@ -35,6 +35,29 @@ The first release is still to come. What's in it so far, by phase (details in
   entry and opens PDFs ("Open with"); uninstalling leaves your files alone. The app can look
   for updates if you agree to it, and only downloads one when you ask. Not yet tried on a
   real Windows PC; updates work only once the project's updater key is set up.
+- **Word, Excel and PowerPoint to PDF (desktop app on Windows):** open a `.docx`, `.xlsx`,
+  `.pptx` (or older or OpenDocument) file and it's converted with the Microsoft Office
+  installed on the PC, offline, then opened as a new unsaved PDF. Office runs in the background with
+  macros off; conversions can be cancelled and stop after 5 minutes; password-protected or
+  damaged files, and Office not being installed, each get their own message. Nothing is
+  uploaded. Dropping files on the desktop app's window now reaches the app on Windows too. Not
+  yet tried on a real Windows PC.
+- **Office conversion doesn't follow links (desktop app on Windows, 2007 and later
+  files):** before Office opens the temporary copy of a `.docx`, `.xlsx` or `.pptx` file (or
+  their macro and `.ppsx` variants, also when renamed), PDFoctopus points its links to other
+  files and websites at nothing, stops Excel data connections and pivot tables refreshing, and
+  stops linked objects updating, so Office uses what the file has saved. Hyperlinks are kept.
+  Not cleaned yet: older formats, RTF and OpenDocument files; `.xlsb` connections and pivot
+  caches (only its links are cleaned); Word field codes such as `INCLUDETEXT` (Word's link and
+  field options still apply); links inside embedded objects or SVG pictures; and formulas that
+  fetch data, such as `WEBSERVICE` (see `docs/PRIVACY.md`). Not yet tried on a real Windows PC.
+- **PDF to Word, beta (desktop app):** Export → "Word document (beta)" saves the chosen pages
+  as a `.docx` (or an OpenDocument `.odt`) with text you can edit, made on your computer by
+  MuPDF, which is now built into the desktop app. Tables and complex layouts may come through
+  as plain text or only approximately. Pictures are kept (as PNG). It can be stopped, and
+  stops after 5 minutes. The web app shows the option greyed out: it would need a server, and
+  nothing is uploaded. Not yet tried on a real Windows PC or opened in Microsoft Word (tested
+  in CI on Windows and by hand on Linux, and opened in LibreOffice).
 - **Help and privacy:** a user guide with an FAQ (`docs/user-guide.md`) and a privacy
   statement (`docs/PRIVACY.md`) saying what stays on your device and what uses the network,
   and when. The app's footer links to both; in the desktop app, its links open in the default

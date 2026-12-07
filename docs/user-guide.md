@@ -17,6 +17,7 @@ change. Buttons are named below as they appear in the app.
 - [Editing text](#editing-text)
 - [Forms](#forms)
 - [Password, compress, export and new PDFs](#password-compress-export-and-new-pdfs)
+- [PDF to Word (beta)](#pdf-to-word-beta)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Working offline](#working-offline)
 - [The desktop app](#the-desktop-app)
@@ -24,8 +25,7 @@ change. Buttons are named below as they appear in the app.
 
 ## Getting started
 
-- **In a browser:** go to `https://pdfoctopus.josanderson25.workers.dev` (a temporary address
-  until the project has its own domain) in an up-to-date browser. Your browser may offer to
+- **In a browser:** go to `https://pdfoctopus.app` in an up-to-date browser. Your browser may offer to
   install it as an app.
 - **On Windows:** install the desktop app (see [The desktop app](#the-desktop-app)).
 
@@ -35,6 +35,9 @@ The first visit downloads the PDF engine (about 10 MB); after that it starts qui
 
 - **Open a PDF:** click **Open**, press **Ctrl+O**, or drag a file onto the window. In the
   desktop app you can also use "Open with → PDFoctopus" on a PDF in File Explorer.
+- **Open a Word, Excel or PowerPoint file (desktop app on Windows, with Microsoft Office
+  installed):** open it the same way, and it's converted to PDF first. See
+  [Converting Word, Excel and PowerPoint files](#converting-word-excel-and-powerpoint-files).
 - **Password-protected files** ask for their password when opened.
 - **Move around:** scroll, type a page number, or use the previous / next page buttons. The
   **Pages** button shows or hides the page thumbnails; click one to go to that page.
@@ -166,9 +169,95 @@ that help.
   applied when you save, which rebuilds the whole file.
 - **Compress** saves a smaller copy: **High quality**, **Balanced** or **Smallest**.
 - **Export** saves pages as **PNG** or **JPEG** pictures, **SVG** drawings, **plain text** or a
-  **web page (HTML)**.
+  **web page (HTML)**, and in the desktop app as a **Word document (beta)** (see
+  [PDF to Word](#pdf-to-word-beta)).
 - **Make a new PDF** (on the start screen): from **Blank pages**, **Pictures**, or **Text**
   (plain text, Markdown or HTML).
+
+## PDF to Word (beta)
+
+In the **desktop app**, **Export → Word document (beta)** turns the chosen pages into a document
+you can edit in a word processor. It's made on your computer by MuPDF, the PDF
+engine built into the app, and works offline: nothing is uploaded.
+
+- **File type:** **Word (.docx)**, or **OpenDocument (.odt)** for LibreOffice and other
+  programs that use it. Choose the pages as for other exports; the save dialog asks where to
+  put the file. Unsaved changes (a rotated page, a highlight) are included; the open PDF isn't
+  changed. As with the other exports, a file that doesn't allow copying its content needs its
+  permissions password first (**Password**).
+- **What comes through:** the text as paragraphs, with its fonts, sizes, bold and italic, and
+  the pictures (saved as PNG). Text colours aren't kept, and lines and shapes are only used to
+  find tables (whose borders come out as thin grey lines), not copied.
+- **It's a beta: check the result.** Tables and complex layouts (columns, text boxes, forms)
+  may come through as plain text or only approximately; headers, footers and page numbers
+  become ordinary text. A scanned page has no text to edit, only the picture of the page (there's no
+  text recognition yet).
+- **Stop** ends it; long documents can take a minute, and after 5 minutes it's stopped. The
+  limits are 512 MB for the PDF and for the document made.
+- **In the browser** the option is shown greyed out: the engine the web app uses can't make
+  Word files, and doing it on a server would mean uploading your file, which the web app
+  doesn't do.
+
+## Converting Word, Excel and PowerPoint files
+
+In the **desktop app on Windows**, PDFoctopus converts Word, Excel and PowerPoint files to PDF
+with the Microsoft Office installed on your PC. It works offline: nothing is uploaded.
+
+- **Which files:** Word (`.doc`, `.docx`, `.docm`, `.rtf`, `.odt`), Excel (`.xls`, `.xlsx`,
+  `.xlsm`, `.xlsb`, `.ods`) and PowerPoint (`.ppt`, `.pptx`, `.pptm`, `.pps`, `.ppsx`, `.odp`).
+  Each needs its own Office app: a Word file needs Word, and so on. The **Open** dialog lists
+  the kinds your PC can convert.
+- **How:** click **Open** and choose the file, drag it onto the window, or use "Open with →
+  Choose another app → PDFoctopus" in File Explorer. A window shows that Office is working;
+  **Cancel** (or Escape) stops it. Large files can take a few minutes; after 5 minutes the
+  conversion is stopped.
+- **The result** opens as a new PDF that isn't saved yet, named after the file ("Report.pdf"
+  for "Report.docx"). **Save** asks where to put it. Your original file isn't changed: Office
+  works on a temporary copy, which is deleted afterwards.
+- **Office runs in the background**, with its macros turned off. Word and Excel are hidden;
+  PowerPoint can't be hidden, but the presentation is opened without a window (PowerPoint may
+  still show briefly on some PCs). Word's "update links" options are turned off during a
+  conversion and back on afterwards, and Excel is told not to update links to other workbooks.
+- **Links to other files and websites:** before Office opens a Word, Excel or PowerPoint 2007
+  or later file (`.docx`, `.docm`, `.xlsx`, `.xlsm`, `.pptx`, `.pptm`, `.ppsx`, or one of
+  these renamed to another extension), PDFoctopus cleans the temporary copy: linked pictures,
+  linked objects, attached templates and links to other workbooks point nowhere, Excel data
+  connections and pivot tables don't refresh, and linked objects don't update. Office then
+  uses what the file has saved: a linked chart or picture shows its saved copy, or is left
+  empty if the file has none. Hyperlinks are kept and stay clickable in the PDF. Your own file
+  isn't changed. In an `.xlsb` workbook only the links to other files are cleaned (see below).
+  A file that can't be cleaned isn't converted: a damaged one, or one where a part that has
+  to be read to check the file (one holding links or refresh settings, or the file's list of
+  parts and links) is bigger than 64 MB, or one that unpacks to far more data or has far more
+  parts than a real document (as a ZIP bomb does).
+- **Links that Office may still follow:**
+  - older files (`.doc`, `.xls`, `.ppt`, `.pps`), RTF and OpenDocument files aren't cleaned,
+    so a data connection or linked object in them can still refresh or update (Word's
+    "update links" options are still off, and Excel still doesn't update links to other
+    workbooks);
+  - data connections and pivot tables in an `.xlsb` workbook (they're stored in binary form);
+  - Excel formulas that fetch data themselves (`WEBSERVICE`, `IMAGE`, `RTD`), if Excel
+    recalculates them while opening the file;
+  - Word field codes such as `INCLUDETEXT` and `LINK` aren't changed; they rely on Word's
+    options to update fields and links being off during the conversion (pictures from
+    `INCLUDEPICTURE` are cleaned like other linked pictures);
+  - links inside an embedded object's own data, or inside an SVG picture.
+
+  Any of these can reach another file or the network. Convert files you trust, save an older
+  file in the newer format first, or remove those links first (Excel: **Data → Queries &
+  Connections** and **Data → Edit Links**; Word and PowerPoint: **File → Info → Edit Links to
+  Files**).
+- **Close PowerPoint before converting a presentation, and don't open it until the conversion
+  is over.** PowerPoint runs only once, so PDFoctopus won't use it while you have it open. If
+  you open a presentation during a conversion, PDFoctopus leaves PowerPoint running rather
+  than close it, but stopping a conversion that hangs could still close it: save your work.
+- **Password-protected files** can't be converted: open the file in Office, save a copy
+  without the password, and convert that.
+- **What it looks like:** the PDF is what Office's own "Save as PDF" makes: Word headings
+  become bookmarks, and Excel converts every sheet, using each sheet's print area and page
+  setup.
+- **In the browser** this isn't available yet: an Office file gets a message, and nothing is
+  uploaded.
 
 ## Keyboard shortcuts
 
@@ -213,6 +302,8 @@ Shortcuts don't work while a dialog is open; dialogs close with Escape.
 
 - **Installing:** the Windows installer installs for your user account only, with no admin
   rights needed, adds a Start menu entry and offers PDFoctopus in "Open with" for PDFs. It
+  doesn't register itself for Word, Excel or PowerPoint files (pick it with "Open with →
+  Choose another app" to convert one). It
   shows the licence before installing. Until the app is code-signed, Windows may warn that
   it's from an unknown publisher (More info → Run anyway). Downloads will be on the project's
   [GitHub Releases](https://github.com/AndersonDesign1/pdfoctopus/releases) page once the first
@@ -259,8 +350,16 @@ as a whole paragraph. Click the grey dashed box around a line to see why, or ope
 help next to **Edit text**.
 
 **Can I convert Word, Excel or PowerPoint files to PDF, or a PDF to Word?**
-Not yet. These are planned and would need a conversion server; the app will ask before sending
-any file to it.
+Word, Excel and PowerPoint to PDF: yes, in the desktop app on Windows when Microsoft Office is
+installed. It uses your own Office, offline, and nothing is uploaded (see
+[Converting Word, Excel and PowerPoint files](#converting-word-excel-and-powerpoint-files)).
+In the web app, and on PCs without Office, not yet: that will need a conversion server, and
+the app will ask before sending any file to it. PDF to Word: in the desktop app, as a beta
+(see [PDF to Word](#pdf-to-word-beta)); not in the web app yet.
+
+**Converting says the file is damaged, or protected with a password.**
+Office couldn't open it. Try opening it in Word, Excel or PowerPoint yourself: if it opens
+there, save a copy (without a password) and convert that copy.
 
 **Is there a Mac or Linux app?**
 Not yet: the desktop app is Windows only for now. The web app works on any recent browser.

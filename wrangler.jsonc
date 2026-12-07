@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // Cloudflare Workers config. Serves the built web app (apps/web/dist) as static assets at
-// https://pdfoctopus.josanderson25.workers.dev until a custom domain is chosen.
+// https://pdfoctopus.app (and www), with pdfoctopus.josanderson25.workers.dev still working.
 // A Worker script ("main") can be added later for server-side features.
 //
 // Deployed automatically by Cloudflare Workers Builds on every push to main
@@ -16,5 +16,12 @@
   },
   // Branch previews (Workers Builds runs `npx wrangler preview` on non-main branches).
   // Empty: previews use the same settings as production.
-  "previews": {}
+  "previews": {},
+  // Custom domains: Cloudflare creates the DNS records and certificates on deploy.
+  // Setting routes turns workers.dev off by default, so keep it on explicitly.
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "pdfoctopus.app", "custom_domain": true },
+    { "pattern": "www.pdfoctopus.app", "custom_domain": true }
+  ]
 }

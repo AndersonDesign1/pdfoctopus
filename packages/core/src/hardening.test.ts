@@ -115,6 +115,7 @@ describe("drawings nested too deeply for MuPDF", () => {
     engine.open(bytes);
     expect(() => engine.renderPage(0, 0.5)).toThrow(/can't be shown safely.*contains itself/);
     expect(() => engine.exportPage(0, { format: "text" })).toThrow(/can't be shown safely/);
+    expect(() => engine.pagesForConversion([0])).toThrow(/can't be shown safely/);
     expect(() => engine.listTextLines(0)).toThrow(/can't be shown safely/);
     expect(engine.search("x").hits).toEqual([]);
     // Saving doesn't draw, so it still works.
@@ -127,8 +128,10 @@ describe("drawings nested too deeply for MuPDF", () => {
     const engine = new PdfEngine();
     engine.open(nestedDrawings(kind, 40));
     expect(() => engine.renderPage(0, 1)).toThrow(/nested too deeply/);
+    expect(() => engine.pagesForConversion([0])).toThrow(/nested too deeply/);
     engine.open(nestedDrawings(kind, 10));
     expect(engine.renderPage(0, 1).width).toBe(100);
+    expect(engine.pagesForConversion([0]).byteLength).toBeGreaterThan(0);
     engine.close();
     stillWorks(engine);
   });
