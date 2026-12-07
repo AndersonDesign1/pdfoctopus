@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { LIMITS, REASONS, type Status } from "@pdfoctopus/convert-api";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, test, vi } from "vitest";
+import { ConsentDialog, type ConsentState } from "./ConsentDialog";
+import { convertOnServer, refusalMessage, ServerConvertError, status } from "./client";
+
+const PDF = new TextEncoder().encode("%PDF-1.7 test");
+
+function fakeFetch(answer: Response | Error) {
+  return vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => {
+    if (answer instanceof Error) throw answer;
+    return answer;
+  });
+}
+
+describe("converting on the server", () => {
+  test("sends only the bytes, to the job's route, and returns the file and what's left", async () => {
+    const fetchFn = fakeFetch(
+      new Response(new Uint8Array([0x50, 0x4b, 3, 4]), {
+        headers: { "X-Conversions-Left": "7", "X-Conversions-Left-Global": "250" },
+      }),
+    );
+    const result = await convertOnServer({ kind: "word", format: "docx" }, PDF, undefined, fetchFn);
+    expect(Array.from(result.bytes)).toEqual([0x50, 0x4b, 3, 4]);
+    expect(result.left).toBe(7);
+    const [url, init] = fetchFn.mock.calls[0] ?? [];
+    expect(url).toBe("/api/convert/pdf-to-word?format=docx");
+    expect(init?.method).toBe("POST");
+    expect(init?.body).toBe(PDF);
+    expect(init?.headers).toEqual({ "Content-Type": "application/octet-stream" });
+  });
+
+  test("the Office type is escaped in the URL", async () => {
+    const fetchFn = fakeFetch(new Response(PDF));
+    await convertOnServer({ kind: "office", type: "x&y" }, PDF, undefined, fetchFn);
+    expect(fetchFn.mock.calls[0]?.[0]).toBe("/api/convert/office-to-pdf?type=x%26y");
+  });
+
+  test("a file over the limit is refused without sending it", async () => {
+    const fetchFn = fakeFetch(new Response(PDF));
+    const big = new Uint8Array(LIMITS.maxFileBytes + 1);
+    await expect(
+      convertOnServer({ kind: "word", format: "odt" }, big, undefined, fetchFn),
+    ).rejects.toMatchObject({
+      code: "too_large",
+      message: expect.stringMatching(/Nothing was sent/),
+    });
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  test("stopped before or during the upload: cancelled", async () => {
+    const before = new AbortController();
+    before.abort();
+    const fetchFn = fakeFetch(new Response(PDF));
+    await expect(
+      convertOnServer({ kind: "word", format: "docx" }, PDF, before.signal, fetchFn),
+    ).rejects.toMatchObject({ code: "cancelled" });
+    expect(fetchFn).not.toHaveBeenCalled();
+
+    const during = new AbortController();
+    const aborting = vi.fn(async () => {
+      during.abort();
+      throw new DOMException("aborted", "AbortError");
+    });
+    await expect(
+      convertOnServer({ kind: "word", format: "docx" }, PDF, during.signal, aborting),
+    ).rejects.toMatchObject({ code: "cancelled" });
+  });
+
+  test("no connection: offline", async () => {
+    const fetchFn = fakeFetch(new TypeError("Failed to fetch"));
+    await expect(
+      convertOnServer({ kind: "word", format: "docx" }, PDF, undefined, fetchFn),
+    ).rejects.toMatchObject({ code: "offline" });
+  });
+
+  test("the server's reason and detail become the error", async () => {
+    const fetchFn = fakeFetch(
+      Response.json({ reason: "failed", detail: "password", message: "x" }, { status: 422 }),
+    );
+    const error = await convertOnServer(
+      { kind: "office", type: "docx" },
+      PDF,
+      undefined,
+      fetchFn,
+    ).catch((err: unknown) => err);
+    expect(error).toBeInstanceOf(ServerConvertError);
+    expect(error).toMatchObject({ code: "failed", detail: "password" });
+    expect((error as Error).message).toMatch(/password/);
+  });
+
+  test("an answer that isn't the API's is a plain failure", async () => {
+    const fetchFn = fakeFetch(new Response("<html>Bad gateway</html>", { status: 502 }));
+    await expect(
+      convertOnServer({ kind: "word", format: "docx" }, PDF, undefined, fetchFn),
+    ).rejects.toMatchObject({ code: "failed", message: "The file couldn't be converted." });
+  });
+
+  test("every reason has its own message", () => {
+    const messages = REASONS.map((reason) => refusalMessage(reason));
+    expect(new Set(messages).size).toBe(REASONS.length);
+    expect(refusalMessage("daily_ip", { resetsAt: "2026-12-08T00:00:00Z" })).toMatch(
+      /today's 20 conversions.*midnight UTC/,
+    );
+  });
+});
+
+describe("the status", () => {
+  test("is read from the server", async () => {
+    const body = statusOf({});
+    const fetchFn = fakeFetch(Response.json(body));
+    expect(await status(fetchFn)).toEqual(body);
+    expect(fetchFn.mock.calls[0]?.[0]).toBe("/api/convert/status");
+  });
+
+  test("a broken answer or no connection is an error", async () => {
+    await expect(status(fakeFetch(new Response("nope", { status: 500 })))).rejects.toMatchObject({
+      code: "failed",
+    });
+    await expect(status(fakeFetch(new TypeError("offline")))).rejects.toMatchObject({
+      code: "offline",
+    });
+  });
+});
+
+function statusOf(overrides: Partial<Status>): Status {
+  return {
+    enabled: true,
+    maxFileBytes: LIMITS.maxFileBytes,
+    perMinute: LIMITS.perMinute,
+    dailyPerIp: LIMITS.dailyPerIp,
+    dailyGlobal: LIMITS.dailyGlobal,
+    timeoutSeconds: LIMITS.timeoutSeconds,
+    ipLeft: 18,
+    globalLeft: 290,
+    resetsAt: "2026-12-08T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+describe("the consent dialog", () => {
+  const render = (initial: ConsentState) =>
+    renderToStaticMarkup(
+      createElement(ConsentDialog, {
+        request: { what: "Budget.xlsx (an Excel workbook)", result: "a PDF" },
+        onAccept() {},
+        onCancel() {},
+        loadStatus: () => new Promise<Status>(() => {}),
+        initial,
+      }),
+    );
+
+  test("says what is sent and what happens to it, and offers to send", () => {
+    const html = render({ kind: "ready", status: statusOf({}) });
+    expect(html).toContain("Budget.xlsx (an Excel workbook)");
+    expect(html).toContain("not its name");
+    expect(html).toContain("deleted from the server");
+    expect(html).toContain("no internet access");
+    expect(html).toContain("18 left today");
+    expect(html).toContain("Send and convert");
+    expect(html).toContain("Cancel");
+  });
+
+  test("says when only a few are left", () => {
+    expect(render({ kind: "ready", status: statusOf({ globalLeft: 2 }) })).toContain(
+      "Only 2 left today",
+    );
+  });
+
+  test("can't send while checking, when switched off, when none are left, or on an error", () => {
+    for (const state of [
+      { kind: "loading" },
+      { kind: "ready", status: statusOf({ enabled: false, ipLeft: null, globalLeft: null }) },
+      { kind: "ready", status: statusOf({ ipLeft: 0 }) },
+      { kind: "error", message: "No connection." },
+    ] as ConsentState[]) {
+      const html = render(state);
+      expect(html).not.toContain("Send and convert");
+      expect(html).toContain("Cancel");
+    }
+    expect(render({ kind: "ready", status: statusOf({ enabled: false }) })).toContain(
+      "switched off",
+    );
+  });
+});

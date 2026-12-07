@@ -194,9 +194,10 @@ engine built into the app, and works offline: nothing is uploaded.
   text recognition yet).
 - **Stop** ends it; long documents can take a minute, and after 5 minutes it's stopped. The
   limits are 512 MB for the PDF and for the document made.
-- **In the browser** the option is shown greyed out: the engine the web app uses can't make
-  Word files, and doing it on a server would mean uploading your file, which the web app
-  doesn't do.
+- **In the browser** the engine can't make Word files, so the chosen pages are made on
+  PDFoctopus's conversion server, but only if you agree: a dialog says what would be sent, and
+  nothing is sent unless you press **Send and convert**. There the limits are 25 MB and one
+  minute (see [the privacy statement](PRIVACY.md#conversion-server-web-app)).
 
 ## Converting Word, Excel and PowerPoint files
 
@@ -256,8 +257,10 @@ with the Microsoft Office installed on your PC. It works offline: nothing is upl
 - **What it looks like:** the PDF is what Office's own "Save as PDF" makes: Word headings
   become bookmarks, and Excel converts every sheet, using each sheet's print area and page
   setup.
-- **In the browser** this isn't available yet: an Office file gets a message, and nothing is
-  uploaded.
+- **In the browser** the file is converted on PDFoctopus's conversion server (with
+  LibreOffice, so the layout can differ a little from Office's), but only if you agree: a
+  dialog says what would be sent, and nothing is sent unless you press **Send and convert**.
+  The PDF opens as a new, unsaved document.
 
 ## Keyboard shortcuts
 
@@ -353,9 +356,12 @@ help next to **Edit text**.
 Word, Excel and PowerPoint to PDF: yes, in the desktop app on Windows when Microsoft Office is
 installed. It uses your own Office, offline, and nothing is uploaded (see
 [Converting Word, Excel and PowerPoint files](#converting-word-excel-and-powerpoint-files)).
-In the web app, and on PCs without Office, not yet: that will need a conversion server, and
-the app will ask before sending any file to it. PDF to Word: in the desktop app, as a beta
-(see [PDF to Word](#pdf-to-word-beta)); not in the web app yet.
+In the web app: on PDFoctopus's conversion server, only if you agree. Opening a Word, Excel or
+PowerPoint file, or choosing **Export → Word document (beta)**, first shows a dialog saying what
+would be sent and what happens to it; nothing is sent unless you press **Send and convert**
+(see the [privacy statement](PRIVACY.md#conversion-server-web-app)). Up to 20 conversions a
+day, files up to 25 MB. On PCs without Office, the desktop app can't convert Office files yet.
+PDF to Word in the desktop app is made on your computer (see [PDF to Word](#pdf-to-word-beta)).
 
 **Converting says the file is damaged, or protected with a password.**
 Office couldn't open it. Try opening it in Word, Excel or PowerPoint yourself: if it opens

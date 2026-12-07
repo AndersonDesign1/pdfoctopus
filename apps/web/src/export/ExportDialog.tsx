@@ -96,6 +96,7 @@ export function ExportDialog({
   progress,
   error,
   wordAvailable,
+  wordOnServer = false,
   onExport,
   onExportWord,
   onStop,
@@ -112,6 +113,8 @@ export function ExportDialog({
   error?: string;
   /** Whether Word documents can be made here (the desktop app); offered, disabled, if not. */
   wordAvailable: boolean;
+  /** Made on the conversion server (the browser): says so, and that it asks first. */
+  wordOnServer?: boolean;
   onExport(options: ExportOptions, pages: number[]): void;
   onExportWord(format: WordFormat, pages: number[]): void;
   onStop(): void;
@@ -195,7 +198,11 @@ export function ExportDialog({
             />
             <span>
               <strong>{WORD_LABEL}</strong>
-              <span className="status">{wordAvailable ? WORD_NOTE : WORD_BROWSER_NOTE}</span>
+              <span className="status">
+                {wordAvailable ? WORD_NOTE : null}
+                {wordAvailable && wordOnServer ? " " : null}
+                {!wordAvailable || wordOnServer ? WORD_BROWSER_NOTE : null}
+              </span>
             </span>
           </label>
         </fieldset>

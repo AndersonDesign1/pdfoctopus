@@ -2,10 +2,12 @@
 
 # Privacy
 
-_Last updated: 2026-12-06. This describes what the code does today, in the web app and the
+_Last updated: 2026-12-07. This describes what the code does today, in the web app and the
 Windows desktop app._
 
-**In short:** your PDFs never leave your device. PDFoctopus has no accounts, and the apps'
+**In short:** your files never leave your device unless you agree, for that file, to convert
+it on PDFoctopus's conversion server (web app only; see
+[Conversion server](#conversion-server-web-app)). PDFoctopus has no accounts, and the apps'
 own code has no tracking, telemetry or analytics. The website is different: its host,
 Cloudflare, counts visits and keeps request logs for up to 7 days (see [Hosting](#hosting)).
 Apart from that, the only things that go over the network are the app itself being
@@ -17,7 +19,8 @@ in the desktop app, a few kinds of link inside that file that PDFoctopus can't s
 ## What stays on your device
 
 - **Your files.** PDFs are opened, edited, signed and saved on your own computer or in your own
-  browser tab. They are never uploaded, by the web app or the desktop app.
+  browser tab. They are never uploaded, by the web app or the desktop app, except a file you
+  agree to send to the conversion server (web app only, below).
 - **Digital IDs.** A `.p12` / `.pfx` file and its password are used in memory to sign and then
   forgotten. They are never stored or sent anywhere.
 - **What the app remembers**, in your browser's local storage (in the desktop app, its own
@@ -37,20 +40,21 @@ in the desktop app, a few kinds of link inside that file that PDFoctopus can't s
 
 ## What goes over the network, and when
 
-| What                                     | When                                                                                                                                                                                                                                                                                             | Sent to                                                  | What's sent                                                                                   |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Loading the web app                      | Automatically: when you open the site, then a check for a new version every hour while it's open and when your connection comes back                                                                                                                                                             | The site's host, Cloudflare                              | Ordinary web requests for the app's files. No PDF.                                            |
-| Visit counting (website only)            | When a page of the site loads, if Cloudflare adds its counting script to it                                                                                                                                                                                                                      | Cloudflare Web Analytics                                 | The page address, the referring site, and browser and device type. No cookies, no PDF.        |
-| Trusted timestamp (desktop app only)     | Only when you tick **Add a trusted timestamp** while signing (off by default)                                                                                                                                                                                                                    | DigiCert or Sectigo, whichever you choose                | A fingerprint (SHA-256 hash) of the signature and a random number. Never the file.            |
-| Update check (desktop app only)          | Only if you said yes to checking at start, or click **Check for updates**                                                                                                                                                                                                                        | GitHub (the project's release page)                      | A request for one small file listing the newest version. Nothing about you or your files.     |
-| Downloading an update (desktop app only) | Only when you click **Download and install**                                                                                                                                                                                                                                                     | GitHub                                                   | A normal download request.                                                                    |
-| Installing the desktop app               | Only on a PC without Microsoft Edge WebView2 (rare on Windows 10 and 11)                                                                                                                                                                                                                         | Microsoft                                                | The installer downloads WebView2, which the app needs to run.                                 |
-| Office conversion (desktop app only)     | Only when you convert an Office file with a link that isn't switched off: mostly older formats (`.doc`, `.xls`, `.ppt`), RTF and OpenDocument files with a data connection or linked object set to update, and workbooks whose formulas fetch data (see [Office conversion](#office-conversion)) | Wherever that connection or link points                  | What the file's connection or link asks for, sent by Microsoft Office itself. Never your PDF. |
-| Links you click                          | When you click one (for example **Source code** in the footer)                                                                                                                                                                                                                                   | Wherever the link goes (GitHub, for the app's own links) | A normal visit to that page.                                                                  |
+| What                                     | When                                                                                                                                                                                                                                                                                             | Sent to                                                  | What's sent                                                                                                                     |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Loading the web app                      | Automatically: when you open the site, then a check for a new version every hour while it's open and when your connection comes back                                                                                                                                                             | The site's host, Cloudflare                              | Ordinary web requests for the app's files. No PDF.                                                                              |
+| Visit counting (website only)            | When a page of the site loads, if Cloudflare adds its counting script to it                                                                                                                                                                                                                      | Cloudflare Web Analytics                                 | The page address, the referring site, and browser and device type. No cookies, no PDF.                                          |
+| Trusted timestamp (desktop app only)     | Only when you tick **Add a trusted timestamp** while signing (off by default)                                                                                                                                                                                                                    | DigiCert or Sectigo, whichever you choose                | A fingerprint (SHA-256 hash) of the signature and a random number. Never the file.                                              |
+| Update check (desktop app only)          | Only if you said yes to checking at start, or click **Check for updates**                                                                                                                                                                                                                        | GitHub (the project's release page)                      | A request for one small file listing the newest version. Nothing about you or your files.                                       |
+| Downloading an update (desktop app only) | Only when you click **Download and install**                                                                                                                                                                                                                                                     | GitHub                                                   | A normal download request.                                                                                                      |
+| Installing the desktop app               | Only on a PC without Microsoft Edge WebView2 (rare on Windows 10 and 11)                                                                                                                                                                                                                         | Microsoft                                                | The installer downloads WebView2, which the app needs to run.                                                                   |
+| Office conversion (desktop app only)     | Only when you convert an Office file with a link that isn't switched off: mostly older formats (`.doc`, `.xls`, `.ppt`), RTF and OpenDocument files with a data connection or linked object set to update, and workbooks whose formulas fetch data (see [Office conversion](#office-conversion)) | Wherever that connection or link points                  | What the file's connection or link asks for, sent by Microsoft Office itself. Never your PDF.                                   |
+| Conversion server (web app only)         | Only when you open a Word, Excel or PowerPoint file, or export to Word, and then press **Send and convert** in the dialog that asks first. Opening that dialog asks the server how many conversions are left (no file is sent)                                                                   | PDFoctopus's conversion server, on Cloudflare            | The file's contents and its kind (such as `docx`), never its name. For PDF to Word: a new PDF of the pages you chose, as shown. |
+| Links you click                          | When you click one (for example **Source code** in the footer)                                                                                                                                                                                                                                   | Wherever the link goes (GitHub, for the app's own links) | A normal visit to that page.                                                                                                    |
 
 Like any server you connect to, each of these sees your IP address and the usual request
-details (such as your browser or app type and the address requested). They don't receive any
-PDF.
+details (such as your browser or app type and the address requested). Apart from the
+conversion server, none of them receives any of your files.
 
 Some details worth knowing:
 
@@ -132,9 +136,35 @@ Office also sends Microsoft its own diagnostic data while it works, as it does w
 it. How much depends on your Office version and its privacy settings (in Office: **File >
 Account > Account Privacy**). PDFoctopus doesn't control or see that data.
 
-The web app doesn't convert Office files. There is no conversion server. If one is ever added,
-it will only be used for those conversions, the app will ask you before any file is sent, files
-will be deleted right after conversion, and this page will be updated first.
+## Conversion server (web app)
+
+A browser can't convert Word, Excel or PowerPoint files to PDF, or a PDF to Word, by itself.
+For those two jobs only, the web app can send the file to PDFoctopus's conversion server, which
+runs on Cloudflare at `pdfoctopus.app/api/convert/`. The desktop app never uses it.
+
+- **You're asked every time.** Before anything is sent, a dialog says what will be sent and
+  what happens to it. Nothing is sent unless you press **Send and convert**; Cancel, Escape or
+  closing the dialog sends nothing.
+- **What's sent:** the file's contents and its kind (such as `docx`), over HTTPS. Never its
+  name. For PDF to Word, a new PDF of the pages you chose, with any unsaved changes, and
+  without a password.
+- **What happens to it:** it's converted and the result is sent back to your browser. The file
+  is held in memory and in a temporary folder of its own, which is deleted as soon as the
+  answer is ready, also after an error or a timeout. Nothing is kept and nothing about the
+  file is logged: the server's own logs say only which kind of conversion ran, how it ended
+  and how long it took. Cloudflare's request logs (see [Hosting](#hosting)) record the request
+  as for any other page, not the file.
+- **Cut off:** the conversion servers have no internet access, so a link or picture in a
+  document can't fetch anything while it's converted. Links to other files and websites are
+  cut before LibreOffice opens an Office file, as in the desktop app (above); clickable
+  hyperlinks are kept and stay links in the PDF.
+- **Limits, without storing who you are:** 3 conversions a minute and 20 a day per IP address,
+  300 a day for everyone, files up to 25 MB. The daily counts are kept under a hash of your IP
+  address with a random value made for that day, and both are deleted when the day ends (UTC),
+  so the counts can't be traced back to an address afterwards.
+
+The code is in [`services/convert`](../services/convert/README.md). The owner can switch the
+server off at any time; the app then says conversions are unavailable, and sends nothing.
 
 ## Changes
 
