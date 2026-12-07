@@ -4,9 +4,9 @@
  * The web app's side of PDFoctopus's conversion server (services/convert): Office files to
  * PDF, and PDF to Word, which the browser can't do itself. Nothing here runs unless the user
  * has agreed, for that file, in the consent dialog (ConsentDialog.tsx); `status()` sends no
- * file and is only asked once the user has chosen a conversion. Same origin, so no
- * credentials or anything else leave with the file: only its bytes and its kind (its
- * extension, or the Word format). Its name is never sent.
+ * file and is only asked once the user has chosen a conversion. Both are sent without
+ * cookies or other credentials (`credentials: "omit"`): only the file's bytes and its kind
+ * (its extension, or the Word format) leave with it. Its name is never sent.
  */
 
 import {
@@ -43,12 +43,18 @@ type Fetch = typeof fetch;
 export async function status(fetchFn: Fetch = fetch): Promise<Status> {
   let answer: Response;
   try {
-    answer = await fetchFn(ROUTES.status, { cache: "no-store" });
+    answer = await fetchFn(ROUTES.status, { cache: "no-store", credentials: "omit" });
   } catch {
     throw offline();
   }
   if (!answer.ok) throw new ServerConvertError("failed", serverDown());
-  const body = (await answer.json()) as Status;
+  let body: Status;
+  try {
+    body = (await answer.json()) as Status;
+  } catch {
+    // Not the API's answer (a proxy's page, say).
+    throw new ServerConvertError("failed", serverDown());
+  }
   if (typeof body?.enabled !== "boolean") throw new ServerConvertError("failed", serverDown());
   return body;
 }
@@ -85,6 +91,7 @@ export async function convertOnServer(
       body: file as BodyInit,
       headers: { "Content-Type": "application/octet-stream" },
       cache: "no-store",
+      credentials: "omit",
       signal,
     });
   } catch {
@@ -104,8 +111,10 @@ export async function convertOnServer(
   try {
     body = (await answer.json()) as Partial<ErrorBody>;
   } catch {
+    if (signal?.aborted) throw cancelled();
     // Not the API's answer (a proxy's error page, say): said as "failed" below.
   }
+  if (signal?.aborted) throw cancelled();
   const reason: Reason = isReason(body.reason) ? body.reason : "failed";
   throw new ServerConvertError(reason, refusalMessage(reason, body), body.detail);
 }
@@ -187,6 +196,8 @@ const FAILED: Record<FailedDetail, string> = {
   corrupt: "The file couldn't be read: it may be damaged, or not what its name says.",
   no_pages: "The file has no pages to convert.",
   output_too_large: "The converted file would be too large.",
+  unpacks_too_large:
+    "The file unpacks to far more than a document of its size should, so it wasn't converted.",
   server: "Something went wrong on the conversion server. It wasn't counted: try again.",
 };
 

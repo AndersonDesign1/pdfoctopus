@@ -117,12 +117,17 @@ export function statusLine(
   }
   const size = `Files up to ${status.maxFileBytes / (1024 * 1024)} MB`;
   const resets = `resets ${resetPhrase(status.resetsAt, time)}`;
+  // Everyone's conversions together run out before this person's own.
+  const shared =
+    status.globalLeft !== null && status.ipLeft !== null && status.globalLeft < status.ipLeft;
   if (left === null || left <= 0) {
-    return `No conversions are left today; the limit ${resets}. Nothing was sent.`;
+    return shared
+      ? `PDFoctopus's conversions for today are used up; they reset ${resetPhrase(status.resetsAt, time)}. Nothing was sent.`
+      : `No conversions are left today; the limit ${resets}. Nothing was sent.`;
   }
-  const count =
-    left <= LOW_LEFT
-      ? `Only ${left} of ${status.dailyPerIp} left today`
-      : `${left} of ${status.dailyPerIp} left today`;
+  const only = left <= LOW_LEFT ? "Only " : "";
+  const count = shared
+    ? `${only}${left} ${left === 1 ? "conversion" : "conversions"} left today for everyone`
+    : `${only}${left} of ${status.dailyPerIp} left today`;
   return `${count}, ${resets}. ${size}. Nothing is sent until you press "Send and convert".`;
 }

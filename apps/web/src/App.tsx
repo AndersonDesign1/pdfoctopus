@@ -486,12 +486,20 @@ export function App() {
     request: ConsentRequest;
     resolve(yes: boolean): void;
   }>();
+  /**
+   * Whether the consent dialog is open. A ref as well as the state, so a callback holding an
+   * older render (a drop, the desktop startup file) sees it too: nothing new is opened while
+   * the user is being asked about a file.
+   */
+  const consentOpen = useRef(false);
   /** Asks, in the consent dialog, whether the file may be sent. Nothing is sent on "no". */
   function askConsent(request: ConsentRequest): Promise<boolean> {
+    consentOpen.current = true;
     return new Promise((resolve) =>
       setConsent({
         request,
         resolve(yes) {
+          consentOpen.current = false;
           setConsent(undefined);
           resolve(yes);
         },
@@ -650,8 +658,8 @@ export function App() {
   ) {
     // A ref, not the `busy` state: callbacks holding an older render's openFile (the
     // desktop startup file, a drop) would otherwise see a stale `busy` and run in parallel
-    // with another open or a save.
-    if (workingRef.current) return;
+    // with another open or a save. Nor while the consent dialog asks about another file.
+    if (workingRef.current || consentOpen.current) return;
     const route = routeFile(file.name, file.type);
     if (route.kind === "refuse") {
       setStatus(route.message);
@@ -1706,9 +1714,9 @@ export function App() {
   }
 
   /**
-   * The chosen pages as a Word (.docx) or OpenDocument (.odt) file, made by the desktop app
-   * (export/word.ts): the pages are copied into a new PDF as they are now, and that copy is
-   * converted on this computer.
+   * The chosen pages as a Word (.docx) or OpenDocument (.odt) file (export/word.ts): the pages
+   * are copied into a new PDF as they are now, and that copy is converted on this computer by
+   * the desktop app, or, in the browser, sent to the conversion server once the user agrees.
    */
   function exportWord(format: WordFormat, pages: number[]) {
     if (!doc) return;
@@ -2217,7 +2225,8 @@ export function App() {
         moveDialog ||
         fieldDialog ||
         textHelp ||
-        textConfirm
+        textConfirm ||
+        consent
       ) {
         return;
       }
@@ -2336,7 +2345,14 @@ export function App() {
   /** Places a dropped picture, while a document is open and nothing else is in progress. */
   const dropPictureRef = useRef<((file: File) => void) | null>(null);
   dropPictureRef.current =
-    doc && !locked && !pageDialog && !signDialog && !stampDialog && !redactDialog && !passwordPrompt
+    doc &&
+    !locked &&
+    !pageDialog &&
+    !signDialog &&
+    !stampDialog &&
+    !redactDialog &&
+    !passwordPrompt &&
+    !consent
       ? (file) => void placePicture(file)
       : null;
   useEffect(() => {

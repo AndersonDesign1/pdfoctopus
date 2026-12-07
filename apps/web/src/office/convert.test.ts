@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { readFileSync } from "node:fs";
+import { OFFICE_TYPES } from "@pdfoctopus/convert-api";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
   acceptList,
@@ -71,6 +72,20 @@ describe("which files are Office files", () => {
     );
     expect(Object.keys(fromRust).length).toBeGreaterThan(10);
     expect(fromRust).toEqual(OFFICE_EXTENSIONS);
+  });
+
+  test("the same list as the conversion server's, and the Worker's", () => {
+    const rust = readFileSync(
+      new URL("../../../../services/convert/server/src/office.rs", import.meta.url),
+      "utf8",
+    );
+    const start = rust.indexOf("pub const OFFICE_TYPES");
+    const table = rust.slice(start, rust.indexOf("];", start));
+    const fromServer = [...table.matchAll(/"(\w+)"/g)].map(([, ext]) => ext);
+    const desktop = Object.keys(OFFICE_EXTENSIONS);
+    expect(fromServer.length).toBeGreaterThan(10);
+    expect([...fromServer].sort()).toEqual([...desktop].sort());
+    expect([...OFFICE_TYPES].sort()).toEqual([...desktop].sort());
   });
 
   test("the PDF is named after the file", () => {
@@ -211,7 +226,19 @@ describe("converting", () => {
     expect(invoke).not.toHaveBeenCalled();
     const [url, init] = fetchSpy.mock.calls[0] ?? [];
     expect(url).toBe("/api/convert/office-to-pdf?type=docx");
-    expect(JSON.stringify(init?.headers)).not.toContain(docx().name);
+    // Only the type: nothing that could carry the name, encoded or not.
+    expect(init?.headers).toEqual({ "Content-Type": "application/octet-stream" });
+    fetchSpy.mockRestore();
+  });
+
+  test("in the browser a file over the limit is refused before it's read or sent", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const big = docx();
+    Object.defineProperty(big, "size", { value: 25 * 1024 * 1024 + 1 });
+    const read = vi.spyOn(big, "arrayBuffer");
+    await expect(convertOfficeFile(big)).rejects.toMatchObject({ code: "too_large" });
+    expect(read).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });
 

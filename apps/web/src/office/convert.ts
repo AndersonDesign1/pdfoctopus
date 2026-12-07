@@ -9,6 +9,7 @@
  * PDFoctopus's conversion server (services/convert, LibreOffice); its name is never sent.
  */
 
+import { LIMITS } from "@pdfoctopus/convert-api";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { convertOnServer, ServerConvertError } from "../convertServer/client";
 
@@ -207,6 +208,13 @@ async function convertOnTheServer(file: File, signal?: AbortSignal): Promise<Uin
   if (!officeAppFor(file.name)) {
     throw new OfficeConversionError("unknown-type", `${file.name} isn't an Office file.`);
   }
+  // Refused before the file is read into memory, let alone sent.
+  if (file.size > LIMITS.maxFileBytes) {
+    throw new OfficeConversionError(
+      "too_large",
+      `The conversion server takes files up to ${LIMITS.maxFileBytes / (1024 * 1024)} MB. Nothing was sent.`,
+    );
+  }
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     return (await convertOnServer({ kind: "office", type }, bytes, signal)).bytes;
@@ -272,7 +280,9 @@ export function startOfficeConversion(file: File): OfficeConversion {
     cancel() {
       if (abort.signal.aborted) return;
       abort.abort();
-      // On the server, aborting the upload is enough.
+      // In the browser, aborting stops the upload, or the wait for the answer. A conversion
+      // the server has already started is ended by the Worker when the request goes away, and
+      // still counts (PRIVACY.md); its file is never shown.
       if (!isTauri()) return;
       // The file may still be on its way to the native side, which registers the conversion
       // only once it has it: keep asking until it's cancelled there, or over.

@@ -31,6 +31,8 @@ describe("converting on the server", () => {
     expect(init?.method).toBe("POST");
     expect(init?.body).toBe(PDF);
     expect(init?.headers).toEqual({ "Content-Type": "application/octet-stream" });
+    // No cookies or other credentials go with the file.
+    expect(init?.credentials).toBe("omit");
   });
 
   test("the Office type is escaped in the URL", async () => {
@@ -67,6 +69,18 @@ describe("converting on the server", () => {
     });
     await expect(
       convertOnServer({ kind: "word", format: "docx" }, PDF, during.signal, aborting),
+    ).rejects.toMatchObject({ code: "cancelled" });
+  });
+
+  test("stopped while the error answer is read: cancelled, not failed", async () => {
+    const stop = new AbortController();
+    const answer = new Response("{}", { status: 422 });
+    vi.spyOn(answer, "json").mockImplementation(async () => {
+      stop.abort();
+      throw new DOMException("aborted", "AbortError");
+    });
+    await expect(
+      convertOnServer({ kind: "word", format: "docx" }, PDF, stop.signal, fakeFetch(answer)),
     ).rejects.toMatchObject({ code: "cancelled" });
   });
 
@@ -182,9 +196,22 @@ describe("the status", () => {
     expect(fetchFn.mock.calls[0]?.[0]).toBe("/api/convert/status");
   });
 
+  test("is asked for without cookies", async () => {
+    const fetchFn = fakeFetch(Response.json(statusOf({})));
+    await status(fetchFn);
+    expect(fetchFn.mock.calls[0]?.[1]).toMatchObject({ credentials: "omit" });
+  });
+
   test("a broken answer or no connection is an error", async () => {
     await expect(status(fakeFetch(new Response("nope", { status: 500 })))).rejects.toMatchObject({
       code: "failed",
+    });
+    // A 200 that isn't the API's (a captive portal's page, say): the same error, not a crash.
+    const page = status(fakeFetch(new Response("<html>Welcome</html>", { status: 200 })));
+    await expect(page).rejects.toBeInstanceOf(ServerConvertError);
+    await expect(page).rejects.toMatchObject({
+      code: "failed",
+      message: expect.stringMatching(/isn't answering properly/),
     });
     await expect(status(fakeFetch(new TypeError("offline")))).rejects.toMatchObject({
       code: "offline",
@@ -231,8 +258,35 @@ describe("the consent dialog", () => {
   });
 
   test("says when only a few are left", () => {
-    expect(render({ kind: "ready", status: statusOf({ globalLeft: 2 }) })).toContain(
+    expect(render({ kind: "ready", status: statusOf({ ipLeft: 2 }) })).toContain(
       "Only 2 of 20 left today",
+    );
+  });
+
+  test("says when it's everyone's conversions that are running out", () => {
+    const time = {
+      locale: "en-US",
+      timeZone: "Europe/Berlin",
+      now: Date.parse("2026-12-07T15:00:00Z"),
+    };
+    const line = (ipLeft: number, globalLeft: number) =>
+      statusLine(
+        { kind: "ready", status: statusOf({ ipLeft, globalLeft }) },
+        Math.min(ipLeft, globalLeft),
+        time,
+      );
+    expect(line(18, 2)).toBe(
+      'Only 2 conversions left today for everyone, resets tomorrow at 1:00 AM. Files up to 25 MB. Nothing is sent until you press "Send and convert".',
+    );
+    expect(line(18, 1)).toMatch(/^Only 1 conversion left today for everyone,/);
+    expect(line(18, 10)).toMatch(/^10 conversions left today for everyone,/);
+    // The same number for both: it's this person's own limit that's said.
+    expect(line(2, 2)).toMatch(/^Only 2 of 20 left today,/);
+    expect(line(18, 0)).toBe(
+      "PDFoctopus's conversions for today are used up; they reset tomorrow at 1:00 AM. Nothing was sent.",
+    );
+    expect(render({ kind: "ready", status: statusOf({ globalLeft: 2 }) })).toContain(
+      "Only 2 conversions left today for everyone",
     );
   });
 
