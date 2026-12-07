@@ -179,17 +179,23 @@ p {
   }
 }
 
-/* entrance: rise, sharpen, settle */
+/* entrance: rise, sharpen, settle. Each piece sets its own start (--d) and how far it rises
+   (--y): the title leads and travels furthest, the rest follow closer behind and move less. */
 .in {
   animation: rise 620ms var(--out) both;
-  animation-delay: calc(var(--i, 0) * 70ms);
+  animation-delay: var(--d, 0ms);
 }
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(12px);
-    filter: blur(6px);
+    transform: translateY(var(--y, 12px));
+    filter: blur(var(--b, 6px));
   }
+}
+/* small parts only fade */
+.in.fade {
+  --y: 0px;
+  --b: 0px;
 }
 
 /* product window */
@@ -234,7 +240,7 @@ p {
   height: 100%;
   object-fit: cover;
   object-position: top left;
-  transition: opacity 220ms var(--out);
+  transition: opacity 260ms var(--out);
 }
 .xf img.off {
   opacity: 0;
@@ -246,15 +252,15 @@ p {
   left: 0;
   top: 0;
   pointer-events: none;
-  transition: transform 300ms var(--out);
+  transition: transform 260ms var(--out);
 }
 
 /* content swaps: out fast, in a touch slower */
 .swap {
   transition:
-    opacity 200ms var(--out),
-    filter 200ms var(--out),
-    transform 200ms var(--out);
+    opacity 260ms var(--out),
+    filter 260ms var(--out),
+    transform 260ms var(--out);
 }
 .swap.fading {
   opacity: 0;
@@ -502,18 +508,6 @@ p {
 }
 .tabs.paused .pg i {
   animation-play-state: paused;
-}
-.tabs.auto .thumb {
-  transition-timing-function: cubic-bezier(0.77, 0, 0.175, 1);
-}
-.win.auto .xf img {
-  transition: opacity 400ms cubic-bezier(0.77, 0, 0.175, 1);
-}
-.win.auto .body > .card {
-  transition-duration: 260ms;
-}
-.win.auto .body > .card.fading {
-  transition-duration: 200ms;
 }
 @keyframes fill {
   to {
@@ -2011,6 +2005,8 @@ p {
 .ctac.rv p,
 .ctac.rv .cact {
   opacity: 0;
+}
+.ctac.rv h2 {
   transform: translateY(14px);
   filter: blur(4px);
 }
@@ -2020,16 +2016,18 @@ p {
   opacity: 1;
   transform: none;
   filter: none;
+}
+.ctac.rv.seen h2 {
   transition:
     opacity 700ms var(--out),
     transform 700ms var(--out),
     filter 700ms var(--out);
 }
 .ctac.rv.seen p {
-  transition-delay: 90ms;
+  transition: opacity 500ms var(--out) 90ms;
 }
 .ctac.rv.seen .cact {
-  transition-delay: 180ms;
+  transition: opacity 500ms var(--out) 150ms;
 }
 
 /* 9 footer: links, then the name lying back on the floor, flat, with the octopus standing at its far edge */
@@ -2442,20 +2440,6 @@ p {
     display: grid;
     gap: 2px;
   }
-  .menu li,
-  .menu .mact {
-    opacity: 0;
-    transform: translateY(8px);
-    transition:
-      opacity 260ms var(--out),
-      transform 260ms var(--out);
-  }
-  .nav.open .menu li,
-  .nav.open .menu .mact {
-    opacity: 1;
-    transform: none;
-    transition-delay: calc(40ms + var(--i) * 30ms);
-  }
   .menu li a {
     display: block;
     padding: 12px 0;
@@ -2789,9 +2773,7 @@ p {
 }
 @media (prefers-reduced-motion: reduce) {
   .burger i,
-  .menu,
-  .menu li,
-  .menu .mact {
+  .menu {
     transition: none;
   }
 }

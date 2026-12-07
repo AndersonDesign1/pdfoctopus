@@ -37,13 +37,13 @@ const app = {
 
 <section class="hero pad" id="top"><div class="wrap">
   <h1 class="in"><span>Every PDF tool you need,</span> <span><em>on your own device.</em></span></h1>
-  <p class="sub in" style="--i:1">Edit, sign, fill in and merge PDFs right in your browser. It's free, open source, and your files never leave your device.</p>
-  <UrlBar class="in" style="--i:2" caret />
-  <p class="then in" style="--i:3"><Octo size={22} alive />and drop a PDF in. That's it.</p>
+  <p class="sub in" style="--y:8px">Edit, sign, fill in and merge PDFs right in your browser. It's free, open source, and your files never leave your device.</p>
+  <UrlBar class="in" style="--d:90ms;--y:6px;--b:3px" caret />
+  <p class="then in fade" style="--d:150ms"><Octo size={22} alive />and drop a PDF in. That's it.</p>
 </div></section>
 
 <section class="try pad" id="try"><div class="wrap">
-  <div class="tabs in" style="--i:4" id="tabs" role="group" aria-label="Use cases">
+  <div class="tabs in fade" style="--d:190ms" id="tabs" role="group" aria-label="Use cases">
     <span class="thumb" aria-hidden="true"></span>
     {cases.map((c, i) => (
       <button type="button" class="tab" data-i={i} aria-pressed={i === 0 ? "true" : "false"} tabindex={i === 0 ? 0 : -1}>
@@ -51,7 +51,7 @@ const app = {
       </button>
     ))}
   </div>
-  <div class="win in" style="--i:5" id="win">
+  <div class="win in" style="--d:220ms;--y:8px;--b:3px" id="win">
     <div class="frame"><div class="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="fn" id="fn">{cases[0]?.file}</span></div>
       <div class="body"><div class="xf" id="shot">
         {cases.map((c, i) => (
