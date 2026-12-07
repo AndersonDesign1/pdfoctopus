@@ -45,6 +45,35 @@ jobs:
       # tests CI runs: the rest of the crate's tests are run by hand (`cargo test`).
       - run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib "word::"
 
+  # The web app's conversion server (services/convert): its tests with LibreOffice installed
+  # (required here, never skipped), then the container image Cloudflare runs, built and
+  # checked with the smoke test.
+  convert:
+    runs-on: ubuntu-latest
+    env:
+      # One build of MuPDF for both crates.
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: services/convert/server -> ../../../target
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libclang-dev libreoffice-writer-nogui
+      - run: cargo fmt --check --manifest-path services/convert/server/Cargo.toml
+      - run: cargo fmt --check --manifest-path crates/convert/Cargo.toml
+      - run: cargo clippy --locked --all-targets --manifest-path services/convert/server/Cargo.toml -- -D warnings
+      # The code shared with the desktop app: link cleaning (ooxml) and PDF to Word.
+      - run: cargo test --manifest-path crates/convert/Cargo.toml
+      - run: cargo test --locked --manifest-path services/convert/server/Cargo.toml
+        env:
+          PDFOCTOPUS_REQUIRE_SOFFICE: "1"
+      - run: docker build -f services/convert/server/Dockerfile -t pdfoctopus-convert .
+      - run: services/convert/server/smoke-test.sh pdfoctopus-convert
+
   # Independent check that the signed test files still validate as documented in
   # fixtures/README.md (pyhanko is a separate, well-tested PDF signature validator), and
   # that PDFs signed by this pull request's own signing code validate too.

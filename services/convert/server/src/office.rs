@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// Word, Excel, PowerPoint and OpenDocument files to PDF with LibreOffice (headless, no GUI
+// packages in the image). Before LibreOffice sees a 2007+ file, its links to other files and
+// the network are cut, exactly as the desktop app does before Microsoft Office opens one
+// (`pdfoctopus_convert::ooxml`); the container has no internet access either way.
+//
+// Each conversion gets a fresh LibreOffice profile in the request's own folder, so nothing
+// carries over from one file to the next, and LibreOffice is ended (its whole process group)
+// when the time is up.
+
+use std::path::Path;
+use std::time::Duration;
+
+use pdfoctopus_convert::ooxml;
+use tokio::process::Command;
+
+use crate::error::{ConvError, Detail};
+use crate::job::{self, JobDir, RunError};
+
+/// The types converted, the same list the web app and the Worker use (a test in
+/// packages/convert-api keeps them equal).
+pub const OFFICE_TYPES: &[&str] = &[
+    "doc", "docx", "docm", "rtf", "odt", "xls", "xlsx", "xlsm", "xlsb", "ods", "ppt", "pptx",
+    "pptm", "pps", "ppsx", "odp",
+];
+
+pub fn is_office_type(ext: &str) -> bool {
+    OFFICE_TYPES.contains(&ext)
+}
+
+/// A 2007+ file protected with a password is a Compound File holding an `EncryptionInfo`
+/// stream (its name is stored in UTF-16). LibreOffice would only say it couldn't load it.
+pub fn is_encrypted_ooxml(bytes: &[u8]) -> bool {
+    const CFB: &[u8] = &[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+    if !bytes.starts_with(CFB) {
+        return false;
+    }
+    let name: Vec<u8> = "EncryptionInfo"
+        .encode_utf16()
+        .flat_map(|unit| unit.to_le_bytes())
+        .collect();
+    bytes.windows(name.len()).any(|window| window == name)
+}
+
+/// Writes the copy LibreOffice opens: cleaned of links if it's a 2007+ package.
+fn write_input(path: &Path, ext: &str, bytes: &[u8]) -> Result<(), ConvError> {
+    if ooxml::is_ooxml(ext, bytes) {
+        let file = std::fs::File::create(path).map_err(ConvError::internal)?;
+        ooxml::sanitize(
+            bytes,
+            std::io::BufWriter::new(file),
+            &ooxml::LIMITS,
+            &|| false,
+        )
+        // A package that can't be checked for links isn't converted at all.
+        .map_err(|_| ConvError::failed(Some(Detail::Corrupt)))?;
+        Ok(())
+    } else {
+        std::fs::write(path, bytes).map_err(ConvError::internal)
+    }
+}
+
+/// The LibreOffice command that converts `input` into `out_dir`.
+pub fn soffice_command(program: &str, dir: &Path, input: &Path, out_dir: &Path) -> Command {
+    let mut command = Command::new(program);
+    command
+        .arg(format!(
+            "-env:UserInstallation=file://{}",
+            dir.join("profile").display()
+        ))
+        .args([
+            "--headless",
+            "--invisible",
+            "--norestore",
+            "--nolockcheck",
+            "--nodefault",
+            "--nologo",
+            "--nofirststartwizard",
+            "--convert-to",
+            "pdf",
+            "--outdir",
+        ])
+        .arg(out_dir)
+        .arg(input)
+        // Nothing of LibreOffice's goes anywhere but the request's folder.
+        .env("HOME", dir)
+        .env("TMPDIR", dir);
+    command
+}
+
+/// Converts an Office file to PDF. `program` is LibreOffice (`soffice`).
+pub async fn to_pdf(
+    program: &str,
+    ext: &str,
+    bytes: Vec<u8>,
+    limit: Duration,
+) -> Result<Vec<u8>, ConvError> {
+    if !is_office_type(ext) {
+        return Err(ConvError::unsupported());
+    }
+    if is_encrypted_ooxml(&bytes) {
+        return Err(ConvError::failed(Some(Detail::Password)));
+    }
+    let dir = JobDir::new().map_err(ConvError::internal)?;
+    let input = dir.file(&format!("input.{ext}"));
+    let out_dir = dir.file("out");
+    std::fs::create_dir(&out_dir).map_err(ConvError::internal)?;
+    // Cleaning is CPU work: off the async threads, within the time limit.
+    let started = tokio::time::Instant::now();
+    let (path, ext_owned) = (input.clone(), ext.to_string());
+    let cleaning = tokio::task::spawn_blocking(move || write_input(&path, &ext_owned, &bytes));
+    match tokio::time::timeout(limit, cleaning).await {
+        Ok(Ok(result)) => result?,
+        Ok(Err(_)) => return Err(ConvError::failed(None)),
+        Err(_) => return Err(ConvError::timeout()),
+    }
+    let left = limit.saturating_sub(started.elapsed());
+    let command = soffice_command(program, dir.path(), &input, &out_dir);
+    match job::run(command, left).await {
+        Err(RunError::Timeout) => return Err(ConvError::timeout()),
+        Err(RunError::Start(_)) => return Err(ConvError::internal("LibreOffice didn't start")),
+        Ok(_) => {}
+    }
+    // LibreOffice's exit status says little: the PDF is there, or it couldn't convert.
+    match std::fs::read(out_dir.join("input.pdf")) {
+        Ok(pdf) if pdf.starts_with(b"%PDF-") => Ok(pdf),
+        _ => Err(ConvError::failed(None)),
+    }
+    // `dir` (the copy, the profile and the PDF) is deleted here.
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encrypted_packages_are_recognised() {
+        let mut cfb = vec![0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+        cfb.extend(vec![0; 100]);
+        assert!(!is_encrypted_ooxml(&cfb));
+        cfb.extend(
+            "EncryptionInfo"
+                .encode_utf16()
+                .flat_map(|unit| unit.to_le_bytes()),
+        );
+        assert!(is_encrypted_ooxml(&cfb));
+        assert!(!is_encrypted_ooxml(b"PK\x03\x04EncryptionInfo"));
+    }
+
+    #[test]
+    fn libreoffice_gets_a_profile_and_home_of_its_own() {
+        let dir = Path::new("/tmp/pdfoctopus-job-x");
+        let command = soffice_command("soffice", dir, &dir.join("input.docx"), &dir.join("out"));
+        let std = command.as_std();
+        let args: Vec<_> = std
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            args[0],
+            "-env:UserInstallation=file:///tmp/pdfoctopus-job-x/profile"
+        );
+        assert!(args.contains(&"--headless".to_string()));
+        assert_eq!(
+            &args[args.len() - 2..],
+            [
+                "/tmp/pdfoctopus-job-x/out",
+                "/tmp/pdfoctopus-job-x/input.docx"
+            ]
+        );
+        let envs: Vec<_> = std
+            .get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().into_owned(),
+                    v.map(|v| v.to_string_lossy().into_owned()),
+                )
+            })
+            .collect();
+        assert!(envs.contains(&("HOME".into(), Some("/tmp/pdfoctopus-job-x".into()))));
+    }
+
+    #[tokio::test]
+    async fn other_types_and_protected_files_are_refused_before_libreoffice() {
+        let err = to_pdf("/no/soffice", "exe", b"MZ".to_vec(), Duration::from_secs(5))
+            .await
+            .unwrap_err();
+        assert_eq!(err.reason, "unsupported");
+        let mut protected = vec![0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+        protected.extend(
+            "EncryptionInfo"
+                .encode_utf16()
+                .flat_map(|u| u.to_le_bytes()),
+        );
+        let err = to_pdf("/no/soffice", "docx", protected, Duration::from_secs(5))
+            .await
+            .unwrap_err();
+        assert_eq!((err.reason, err.detail), ("failed", Some(Detail::Password)));
+    }
+
+    #[tokio::test]
+    async fn a_package_that_cant_be_checked_for_links_isnt_converted() {
+        let err = to_pdf(
+            "/no/soffice",
+            "docx",
+            b"PK\x03\x04broken".to_vec(),
+            Duration::from_secs(5),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!((err.reason, err.detail), ("failed", Some(Detail::Corrupt)));
+    }
+}
