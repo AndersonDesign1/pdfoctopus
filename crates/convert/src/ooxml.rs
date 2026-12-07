@@ -3,7 +3,9 @@
 // Cleaning the temporary copy of a Word, Excel or PowerPoint 2007+ file (an OOXML package: a
 // ZIP of XML parts) before Office opens it, so that Office doesn't reach another file or the
 // network while converting it. Only the copy in the conversion's own folder is changed; the
-// user's file is never touched. Plain Rust, built and tested on every platform.
+// user's file is never touched. Plain Rust, built and tested on every platform. Used by the
+// desktop app before Microsoft Office opens a file, and by the conversion server
+// (services/convert) before LibreOffice does.
 //
 // What is changed, and nothing else:
 // - Relationships (`*.rels`) that point outside the package (`TargetMode="External"`): linked
@@ -71,7 +73,7 @@ pub struct Limits {
 /// ZIP bomb unpacks to, and a bounded amount of memory.
 pub const LIMITS: Limits = Limits {
     max_entries: 20_000,
-    max_total_bytes: 4 * super::MAX_INPUT_BYTES as u64,
+    max_total_bytes: 4 * crate::MAX_INPUT_BYTES as u64,
     max_part_bytes: 64 * MB,
 };
 
@@ -409,7 +411,7 @@ impl ContentTypes {
                 "Override" => {
                     if let (Some(part), Some(kind)) = (get("PartName"), get("ContentType")) {
                         // Part names are URIs: percent-encoded.
-                        let part = super::percent_decode(&part).unwrap_or(part);
+                        let part = crate::percent_decode(&part).unwrap_or(part);
                         let part = part_name(part.trim_start_matches('/'));
                         types.overrides.insert(part, kind);
                     }
@@ -479,7 +481,7 @@ fn internal_targets(
         if let Some(target) = value(attrs, "Target") {
             let target = target.trim();
             let target = target.split('#').next().unwrap_or(target);
-            let target = super::percent_decode(target).unwrap_or_else(|| target.to_string());
+            let target = crate::percent_decode(target).unwrap_or_else(|| target.to_string());
             let path = match target.strip_prefix('/') {
                 Some(absolute) => absolute.to_string(),
                 None => format!("{base}{target}"),
@@ -1342,41 +1344,5 @@ mod tests {
     fn cleaning_stops_when_the_conversion_is_cancelled() {
         let stopped = sanitize(&docx(), Cursor::new(Vec::new()), &LIMITS, &|| true);
         assert_eq!(stopped.map(|_| ()), Err(SanitizeError::Stopped));
-        let path = std::env::temp_dir().join(format!(
-            "pdfoctopus-sanitize-cancel-{}.docx",
-            std::process::id()
-        ));
-        let err = super::super::write_copy(&path, "docx", &docx(), &|| true).unwrap_err();
-        assert_eq!(err, super::super::OfficeError::Cancelled);
-        let _ = std::fs::remove_file(&path);
-    }
-
-    #[test]
-    fn the_copy_office_opens_is_cleaned_and_other_formats_are_left_alone() {
-        let dir =
-            std::env::temp_dir().join(format!("pdfoctopus-sanitize-test-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-
-        let docx_path = dir.join("a.docx");
-        super::super::write_copy(&docx_path, "docx", &docx(), &|| false).unwrap();
-        let written = std::fs::read(&docx_path).unwrap();
-        assert!(part(&written, "word/_rels/document.xml.rels").contains(REMOVED_TARGET));
-
-        let rtf = br"{\rtf1 {\field{\*\fldinst INCLUDEPICTURE http://example.com/a.png}}}";
-        let rtf_path = dir.join("a.rtf");
-        super::super::write_copy(&rtf_path, "rtf", rtf, &|| false).unwrap();
-        assert_eq!(std::fs::read(&rtf_path).unwrap(), rtf);
-
-        let bad_path = dir.join("b.docx");
-        let err = super::super::write_copy(&bad_path, "docx", b"PK\x03\x04broken", &|| false)
-            .unwrap_err();
-        assert_eq!(err.code(), "failed");
-        assert!(
-            err.message().contains("couldn't check this one"),
-            "{}",
-            err.message()
-        );
-
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

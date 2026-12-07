@@ -34,23 +34,13 @@ tauri-plugin-updater = "2"
 base64 = "0.23"
 minisign-verify = "0.3"
 tauri-plugin-opener = "2"
-# Cleaning the temporary copy of a Word, Excel or PowerPoint file before Office opens it
-# (src/office/sanitize.rs). Both pure Rust and already in the build: `zip` (the updater uses
-# it) and `quick-xml` (Tauri's build tooling). Only Deflate is enabled (what OOXML uses), with
-# flate2's Rust backend (miniz_oxide), so nothing needs a C compiler or links zlib.
-zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
-flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
-quick-xml = "0.42"
-# PDF to Word (.docx) and OpenDocument text (.odt), fully offline (src/word). The Rust binding
-# to MuPDF (AGPL-3.0, like MuPDF and this app), which builds MuPDF from the source it bundles:
-# with make on Linux and macOS, with MSBuild and MSVC on Windows. Only what the export needs:
-# the DOCX/ODT writer (MuPDF's `extract` library) and the 14 standard PDF fonts, for files that
-# don't embed theirs. No JavaScript, other input formats or system font lookup. Pinned exactly:
-# the crate bundles MuPDF itself, so an update is a new MuPDF, tried with `cargo test` first.
-mupdf = { version = "=0.8.0", default-features = false, features = [
-  "docx-output",
-  "base14-fonts",
-] }
+# Code shared with the web app's conversion server (crates/convert), so both give the same
+# results: cleaning the temporary copy of a Word, Excel or PowerPoint file of links before
+# Office opens it (`ooxml`), and PDF to Word (.docx) and OpenDocument text (.odt), fully
+# offline (`word`, with MuPDF built from source: make on Linux and macOS, MSBuild and MSVC on
+# Windows). Its dependencies (`zip`, `quick-xml`, `mupdf` =0.8.0) are explained in its
+# Cargo.toml.
+pdfoctopus-convert = { path = "../../../crates/convert" }
 
 # Converting Word, Excel and PowerPoint files with the Microsoft Office installed on the PC,
 # through COM automation (src/office/com.rs). Microsoft's own bindings, the version Tauri and
@@ -70,5 +60,10 @@ windows = { version = "0.62", features = [
 # MuPDF is C. Built without optimisation (cargo test, tauri dev) it's many times slower, and on
 # Windows its debug build would link Microsoft's debug C runtime next to the release one Rust
 # uses. So it's always built optimised.
+# Reading the packages the tests make (src/office, src/word): the same `zip` as the shared
+# crate and the updater, so nothing new is built.
+[dev-dependencies]
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+
 [profile.dev.package.mupdf-sys]
 opt-level = 2

@@ -23,7 +23,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::ser::SerializeStruct;
 use serde::Serialize;
 
-pub mod sanitize;
+// Cleaning the copy of a 2007+ file of links, shared with the web app's conversion server
+// (crates/convert), which does the same before LibreOffice opens a file.
+pub use pdfoctopus_convert::ooxml as sanitize;
+pub use pdfoctopus_convert::percent_decode;
 
 #[cfg(windows)]
 mod com;
@@ -59,7 +62,7 @@ mod platform {
 /// The longest a conversion may take, from starting Office to the PDF being written.
 pub const TIME_LIMIT: Duration = Duration::from_secs(5 * 60);
 /// The biggest file accepted. It's held in memory twice on its way here, as the PDF is.
-pub const MAX_INPUT_BYTES: usize = 512 * 1024 * 1024;
+pub const MAX_INPUT_BYTES: usize = pdfoctopus_convert::MAX_INPUT_BYTES;
 /// How often the wait for Office looks at the clock and for a cancel.
 const POLL: Duration = Duration::from_millis(100);
 /// After a timeout or cancel, how long Office gets to close and the folder to be deleted
@@ -476,24 +479,6 @@ pub fn safe_stem(name: &str) -> String {
     } else {
         cleaned
     }
-}
-
-/// Decodes `encodeURIComponent`'s output (HTTP headers are ASCII, file names aren't).
-pub fn percent_decode(text: &str) -> Option<String> {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' {
-            let hex = std::str::from_utf8(bytes.get(i + 1..i + 3)?).ok()?;
-            out.push(u8::from_str_radix(hex, 16).ok()?);
-            i += 3;
-        } else {
-            out.push(bytes[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8(out).ok()
 }
 
 static DIR_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -1529,5 +1514,80 @@ mod tests {
         );
         assert_eq!(server_exe("\"unterminated"), None);
         assert_eq!(server_exe("no program here"), None);
+    }
+
+    /// A small .docx with a picture linked from a website, as Office would save it.
+    fn linked_docx() -> Vec<u8> {
+        use std::io::Write;
+        let mut writer = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
+        let parts: [(&str, &str); 3] = [
+            (
+                "[Content_Types].xml",
+                r#"<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>"#,
+            ),
+            (
+                "word/document.xml",
+                r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document>"#,
+            ),
+            (
+                "word/_rels/document.xml.rels",
+                r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="http://tracker.example/pixel.png" TargetMode="External"/></Relationships>"#,
+            ),
+        ];
+        for (name, data) in parts {
+            writer
+                .start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(data.as_bytes()).unwrap();
+        }
+        writer.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn cleaning_the_copy_stops_when_the_conversion_is_cancelled() {
+        let path = std::env::temp_dir().join(format!(
+            "pdfoctopus-sanitize-cancel-{}.docx",
+            std::process::id()
+        ));
+        let err = write_copy(&path, "docx", &linked_docx(), &|| true).unwrap_err();
+        assert_eq!(err, OfficeError::Cancelled);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn the_copy_office_opens_is_cleaned_and_other_formats_are_left_alone() {
+        use std::io::Read;
+        let dir =
+            std::env::temp_dir().join(format!("pdfoctopus-sanitize-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let docx_path = dir.join("a.docx");
+        write_copy(&docx_path, "docx", &linked_docx(), &|| false).unwrap();
+        let written = std::fs::read(&docx_path).unwrap();
+        let mut archive = zip::ZipArchive::new(io::Cursor::new(written)).unwrap();
+        let mut rels = String::new();
+        archive
+            .by_name("word/_rels/document.xml.rels")
+            .unwrap()
+            .read_to_string(&mut rels)
+            .unwrap();
+        assert!(rels.contains(sanitize::REMOVED_TARGET), "{rels}");
+        assert!(!rels.contains("tracker.example"), "{rels}");
+
+        let rtf = br"{\rtf1 {\field{\*\fldinst INCLUDEPICTURE http://example.com/a.png}}}";
+        let rtf_path = dir.join("a.rtf");
+        write_copy(&rtf_path, "rtf", rtf, &|| false).unwrap();
+        assert_eq!(std::fs::read(&rtf_path).unwrap(), rtf);
+
+        let bad_path = dir.join("b.docx");
+        let err = write_copy(&bad_path, "docx", b"PK\x03\x04broken", &|| false).unwrap_err();
+        assert_eq!(err.code(), "failed");
+        assert!(
+            err.message().contains("couldn't check this one"),
+            "{}",
+            err.message()
+        );
+
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
