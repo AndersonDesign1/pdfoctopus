@@ -15,6 +15,9 @@ if (nav && button && menu) {
     button.setAttribute("aria-label", open ? "Close menu" : "Menu");
     document.documentElement.classList.toggle("locked", open);
     menu.inert = !open;
+    // The open menu covers the page, so the page behind it can't take focus either.
+    for (const el of document.querySelectorAll<HTMLElement>("body > :not(#nav, .skip, script)"))
+      el.inert = open;
     if (!open && refocus) button.focus();
   };
   set(false);

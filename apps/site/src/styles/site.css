@@ -617,7 +617,7 @@ p {
 .body > .card.fading {
   transform: scale(0.97);
 }
-.body > .card h3 {
+.body > .card h2 {
   font: 600 20px / 1.15 var(--disp);
   letter-spacing: -0.02em;
 }
@@ -1482,7 +1482,7 @@ p {
   gap: 10px;
   padding: 9px 12px;
   font-size: 11px;
-  color: #6f6f80;
+  color: #8a8a9c;
 }
 .tt .dots i {
   background: #33333f;
@@ -2009,7 +2009,7 @@ p {
   margin-top: 16px;
   max-width: 36ch;
   font-size: 18px;
-  color: #e5dcff;
+  color: #f1ecff;
   position: relative;
   z-index: 1;
 }
@@ -2126,7 +2126,7 @@ p {
   grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
   gap: 32px;
 }
-.fc h4 {
+.fc h2 {
   margin: 0 0 12px;
   font-size: 14px;
   font-weight: 600;
@@ -2679,7 +2679,7 @@ p {
   margin: 6px 0;
 }
 .prose li::marker {
-  color: #a3a3b4;
+  color: var(--mute);
 }
 .prose strong {
   font-weight: 600;
@@ -3290,4 +3290,49 @@ p {
 .uct h2,
 .pgh h1 {
   overflow-wrap: anywhere;
+}
+
+/* Accessibility. A link to jump past the bar, hidden until it gets keyboard focus. */
+.skip {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-160%);
+}
+.skip:focus-visible {
+  transform: none;
+}
+/* Text for screen readers only. */
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* The focus ring stays visible on the violet card and the dark section. */
+.ctac :focus-visible {
+  outline-color: #fff;
+}
+.why :focus-visible {
+  outline-color: #b9a5ff;
+}
+/* The "?" buttons look 20px but take taps across 32px, above the 24px minimum. */
+.q {
+  position: relative;
+}
+.q::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
 }

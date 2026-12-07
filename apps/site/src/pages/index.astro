@@ -31,6 +31,7 @@ const app = {
 >
 <script slot="head" type="application/ld+json" set:html={JSON.stringify(app)} />
 <Nav />
+<main id="main">
 
 <section class="hero pad" id="top"><div class="wrap">
   <h1 class="in"><span>Every PDF tool you need,</span> <span><em>on your own device.</em></span></h1>
@@ -55,7 +56,7 @@ const app = {
           <img src={c.img} alt={c.alt} width="1360" height="860" decoding="async" loading={i ? "lazy" : "eager"} class={i ? "off" : undefined} aria-hidden={i ? "true" : undefined} />
         ))}
       </div>
-      <div class="card" id="card" aria-live="polite"><Steps c={cases[0]!} /></div></div></div>
+      <div class="card" id="card" aria-live="off"><Steps c={cases[0]!} /></div></div></div>
   </div>
   <p class="note">Real screens from PDFoctopus with sample documents.</p>
   {cases.map((c) => <template data-file>{c.file}</template>)}
@@ -69,9 +70,9 @@ const app = {
   </div>
   <div class="desk">
     <span class="mode"><Icon name="cursor-text" size={14} />Edit text</span>
-    <div class="paper" aria-label="A sample invoice in Edit text mode">
+    <div class="paper" role="group" aria-label="A sample invoice in Edit text mode">
       <div><span class="ln co" contenteditable="true" spellcheck="false">Northwind Paper Co.</span><span class="ln" contenteditable="true" spellcheck="false">42 Example Street, Springfield 01234</span><span class="ln" contenteditable="true" spellcheck="false">billing@northwind.example</span></div>
-      <div class="r"><span class="ln inv" contenteditable="true" spellcheck="false">INVOICE</span><span class="ln" contenteditable="true" spellcheck="false">Invoice no. INV-2026-0142</span><span class="ln" contenteditable="true" spellcheck="false">Date: 3 November 2026</span><span class="fix" aria-label="Due: 3 December 2026"><span class="old" aria-hidden="true">Due: 3 Decmber 2026</span><span class="new" aria-hidden="true">Due: 3 December 2026</span></span></div>
+      <div class="r"><span class="ln inv" contenteditable="true" spellcheck="false">INVOICE</span><span class="ln" contenteditable="true" spellcheck="false">Invoice no. INV-2026-0142</span><span class="ln" contenteditable="true" spellcheck="false">Date: 3 November 2026</span><span class="fix"><span class="sr">Due: 3 December 2026</span><span class="old" aria-hidden="true">Due: 3 Decmber 2026</span><span class="new" aria-hidden="true">Due: 3 December 2026</span></span></div>
     </div>
     <p class="hint">Try it: click a line and type.</p>
   </div>
@@ -140,6 +141,7 @@ const app = {
   <div class="cact"><a class="bar" href={APP}><span class="u"><s>https://</s>pdfoctopus.app/app</span><span class="go">Open <Icon name="arrow-right" size={14} /></span></a>
     <a class="ghost" href={REPO} target="_blank" rel="noopener"><Icon name="github-logo" size={18} />View on GitHub</a></div>
 </div></div></section>
+</main>
 
 <Footer />
 

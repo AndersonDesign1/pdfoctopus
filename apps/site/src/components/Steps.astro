@@ -11,7 +11,7 @@ const { c } = Astro.props;
 const bold = (s: string) => s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
 ---
 
-<h3>{c.title}</h3>
+<h2>{c.title}</h2>
 <ol class="steps">
   {c.steps.map((s) => <li><span set:html={bold(s)} /></li>)}
 </ol>

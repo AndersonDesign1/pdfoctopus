@@ -105,6 +105,9 @@ function group(
   // different number of steps, so the card keeps the height of the longest one; otherwise the
   // page below it would jump every time the tour moves on by itself.
   const card = byId("card");
+  // When someone picks a tab, screen readers read out the new steps.
+  for (const type of ["pointerdown", "keydown"])
+    tabs.addEventListener(type, () => card.setAttribute("aria-live", "polite"), { capture: true });
   const reserve = () => {
     card.style.minHeight = "";
     if (getComputedStyle(card).position !== "static") return;
@@ -135,7 +138,10 @@ function group(
     tabs.classList.add("auto");
     win.classList.add("auto");
     tabs.addEventListener("animationend", (e) => {
-      if (e.animationName === "fill") select((cur + 1) % shots.length, true);
+      if (e.animationName !== "fill") return;
+      // Moving on by itself: screen readers aren't told, or they'd hear a new card every 5s.
+      byId("card").setAttribute("aria-live", "off");
+      select((cur + 1) % shots.length, true);
     });
     for (const el of [tabs, win]) {
       el.addEventListener("pointerenter", (e) => {
