@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Everyday paperwork PDFoctopus handles: a short statement with an index of the cases, then
 // each case with the tool at work beside it, then a way in.
+import Button from "../components/Button.astro";
 import Footer from "../components/Footer.astro";
 import Icon from "../components/Icon.astro";
 import Mini from "../components/Mini.astro";
@@ -71,7 +72,7 @@ import Base from "../layouts/Base.astro";
 
     <section class="ucend pad">
       <h2>Try it on your next PDF.</h2>
-      <a class="btn" href={APP}>Open the web app <Icon name="arrow-right" size={14} /></a>
+      <Button href={APP} size="lg" arrow="right">Open the web app</Button>
     </section>
   </main>
   <Footer />

@@ -1,11 +1,13 @@
 ---
-// SPDX-License-Identifier: AGPL-3.0-or-later
+import Button from "../components/Button.astro";
 import Footer from "../components/Footer.astro";
 import Icon from "../components/Icon.astro";
 import Mini from "../components/Mini.astro";
 import Nav from "../components/Nav.astro";
 import Octo from "../components/Octo.astro";
 import Steps from "../components/Steps.astro";
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import UrlBar from "../components/UrlBar.astro";
 import { APP, cases, faq, REPO } from "../data";
 import Base from "../layouts/Base.astro";
 
@@ -36,7 +38,7 @@ const app = {
 <section class="hero pad" id="top"><div class="wrap">
   <h1 class="in"><span>Every PDF tool you need,</span> <span><em>on your own device.</em></span></h1>
   <p class="sub in" style="--i:1">Edit, sign, fill in and merge PDFs right in your browser. It's free, open source, and your files never leave your device.</p>
-  <a class="bar in" style="--i:2" href={APP}><span class="u"><s>https://</s>pdfoctopus.app/app<span class="caret"></span></span><span class="go">Open <Icon name="arrow-right" size={14} /></span></a>
+  <UrlBar class="in" style="--i:2" caret />
   <p class="then in" style="--i:3"><Octo size={22} alive />and drop a PDF in. That's it.</p>
 </div></section>
 
@@ -138,8 +140,8 @@ const app = {
   <div class="cm" aria-hidden="true"><Octo size={132} color="#fff" eye="#2a1663" alive /></div>
   <h2>Open a PDF and try it.</h2>
   <p>No sign-up and nothing to install.</p>
-  <div class="cact"><a class="bar" href={APP}><span class="u"><s>https://</s>pdfoctopus.app/app</span><span class="go">Open <Icon name="arrow-right" size={14} /></span></a>
-    <a class="ghost" href={REPO} target="_blank" rel="noopener"><Icon name="github-logo" size={18} />View on GitHub</a></div>
+  <div class="cact"><UrlBar tone="light" />
+    <Button href={REPO} external variant="outline" size="lg" icon="github-logo">View on GitHub</Button></div>
 </div></div></section>
 </main>
 

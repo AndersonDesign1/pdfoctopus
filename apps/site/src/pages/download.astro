@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Every way to get PDFoctopus, desktop first: a short hero with the app's icon among the
 // platforms, then one group each for desktop, mobile and the web.
+import Button from "../components/Button.astro";
 import Footer from "../components/Footer.astro";
 import Icon from "../components/Icon.astro";
 import Nav from "../components/Nav.astro";
@@ -83,7 +84,7 @@ const dock: IconName[] = ["windows-logo", "apple-logo", "android-logo", "linux-l
     <section class="dlh pad">
       <h1>Get PDFoctopus.</h1>
       <p>Free on Windows, Mac, Linux, iPhone and Android.</p>
-      <a class="btn" href={APP}>Open the web app <Icon name="arrow-right" size={14} /></a>
+      <Button href={APP} size="lg" arrow="right">Open the web app</Button>
       <div class="dock" aria-hidden="true">
         {dock.slice(0, 2).map((i) => <span class="dt"><Icon name={i} size={24} /></span>)}
         <span class="dt app"><Octo size={46} color="#fff" eye="#2a1663" alive /></span>
@@ -109,15 +110,16 @@ const dock: IconName[] = ["windows-logo", "apple-logo", "android-logo", "linux-l
                       <b>{r.name}</b>
                       <span>{r.how}</span>
                     </span>
-                    {r.action.external ? (
-                      <a class="ra" href={r.action.href} target="_blank" rel="noopener">
-                        {r.action.label} <Icon name="arrow-up-right" size={14} />
-                      </a>
-                    ) : (
-                      <a class="ra" href={r.action.href}>
-                        {r.action.label} <Icon name="arrow-right" size={14} />
-                      </a>
-                    )}
+                    <Button
+                      href={r.action.href}
+                      external={r.action.external}
+                      variant="white"
+                      size="sm"
+                      arrow={r.action.external ? "out" : "right"}
+                      class="ra"
+                    >
+                      {r.action.label}
+                    </Button>
                   </li>
                 ))}
               </ul>

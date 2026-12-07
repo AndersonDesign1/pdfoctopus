@@ -1,8 +1,9 @@
 ---
+import { APP, pages, REPO } from "../data";
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The top bar. On narrow screens the links fold into a menu that opens below it
 // (src/scripts/nav.ts).
-import { APP, pages, REPO } from "../data";
+import Button from "./Button.astro";
 import Icon from "./Icon.astro";
 import Octo from "./Octo.astro";
 
@@ -17,8 +18,8 @@ const here = Astro.url.pathname;
       {pages.map((p) => <a href={p.href} aria-current={here === p.href ? "page" : undefined}>{p.label}</a>)}
     </div>
     <div class="end">
-      <a class="gh" href={REPO} target="_blank" rel="noopener" aria-label="PDFoctopus on GitHub"><Icon name="github-logo" size={18} /><span>GitHub</span></a>
-      <a class="btn" href={APP}>Get started</a>
+      <Button href={REPO} external variant="soft" icon="github-logo" label="PDFoctopus on GitHub" tight class="gh">GitHub</Button>
+      <Button href={APP} class="start">Get started</Button>
       <button type="button" class="burger" aria-expanded="false" aria-controls="menu" aria-label="Menu"><i></i><i></i></button>
     </div>
   </div>
@@ -28,8 +29,8 @@ const here = Astro.url.pathname;
       <li style={`--i:${pages.length}`}><a href="/privacy/" aria-current={here === "/privacy/" ? "page" : undefined}>Privacy</a></li>
     </ul>
     <div class="mact" style={`--i:${pages.length + 1}`}>
-      <a class="gh" href={REPO} target="_blank" rel="noopener"><Icon name="github-logo" size={18} />GitHub</a>
-      <a class="btn" href={APP}>Get started</a>
+      <Button href={REPO} external variant="soft" size="lg" icon="github-logo">GitHub</Button>
+      <Button href={APP} size="lg">Get started</Button>
     </div>
   </div>
 </nav>
