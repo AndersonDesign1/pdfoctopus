@@ -2659,6 +2659,7 @@ textarea.pdfo-form-text {
   }
 
   .dock-pill,
+  .dock-job[aria-selected="true"],
   .pdfo-tour-hole,
   .pdfo-tour-card,
   .start-card,
