@@ -40,6 +40,8 @@ export function render(markdown: string, from: string, { introless = false } = {
     .replace(/^<!--[\s\S]*?-->\s*/, "") // licence header
     .replace(/^# .*\n+/m, ""); // the title
   if (introless) md = md.slice(Math.max(0, md.search(/^## /m)));
+  // Keep a Changelog's "## [1.0.0]" headings read as plain names.
+  md = md.replace(/^## \[(.+?)\]/gm, "## $1");
   // A list of nothing but links into the page is its contents; the page draws its own.
   md = md.replace(/^(?:- \[[^\]]+\]\(#[\w-]+\)\n)+\n?/m, "");
   const marked = new Marked(gfmHeadingId(), {

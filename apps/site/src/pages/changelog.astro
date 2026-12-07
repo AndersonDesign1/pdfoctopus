@@ -6,6 +6,6 @@ import Page from "../layouts/Page.astro";
 import { render } from "../lib/docs";
 ---
 
-<Page title="Changelog" lede="What's new in PDFoctopus. The first release is still to come.">
+<Page title="Changelog" lede="What's new in PDFoctopus, newest first.">
   <Doc doc={render(changelog, "CHANGELOG.md", { introless: true })} />
 </Page>
