@@ -1,0 +1,25 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
+# Design rules
+
+Rules for how PDFoctopus looks, reads and moves. They come from Anderson's own corrections during
+the December 2026 app redesign, each with the reason behind it. They cover the landing page and
+the app, which ships to both the web and the desktop app.
+
+## Copy
+
+- **Keep text short: two sentences at most per section.** People skim. A section that needs more
+  than two sentences is usually two sections, or has words to cut.
+
+## Privacy message
+
+- **Tell people their files stay on their device once, in the first-run tour, and nowhere else in
+  the app.** The landing page already makes that promise. Repeating it as a badge or a line under
+  every screen adds noise, and someone who has installed the app has already heard it. The tour
+  is the one place in the app for it, as its first step.
+
+## Interaction
+
+- **Hover effects only run on devices that hover: wrap them in `@media (hover: hover)`.** On a
+  touch screen a hover style sticks after a tap, so a card stays lifted or a button stays
+  tinted.
