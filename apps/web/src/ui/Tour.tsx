@@ -7,30 +7,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Octopus } from "./icons";
-
-const KEY = "pdfoctopus.tour";
-
-/** Whether the tour has been seen (or can't be remembered, so it doesn't open every time). */
-export function tourSeen(): boolean {
-  if (seenThisSession) return true;
-  try {
-    return localStorage.getItem(KEY) === "done";
-  } catch {
-    return true;
-  }
-}
-
-/** Seen in this session, for when storage can't remember it (full, or turned off). */
-let seenThisSession = false;
-
-function markSeen() {
-  seenThisSession = true;
-  try {
-    localStorage.setItem(KEY, "done");
-  } catch {
-    // Not remembered; it just won't open by itself again this session.
-  }
-}
+import { markSeen } from "./tourSeen";
+import "./Tour.css";
 
 type Demo = "privacy" | "dock" | "pages" | "search" | "save";
 

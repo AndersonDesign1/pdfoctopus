@@ -275,11 +275,11 @@ test("Find an action: type, pick with the arrow keys, run with Enter", async ({ 
   const box = page.getByRole("combobox", { name: "Find an action" });
   await expect(box).toBeFocused();
   await page.keyboard.type("rotate");
-  const options = page.getByRole("option");
+  const options = page.getByRole("listbox", { name: "Actions" }).getByRole("option");
   await expect(options.first()).toHaveText(/Rotate pages left/);
   await expect(options.first()).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ArrowDown");
-  await expect(page.getByRole("option", { name: /Rotate pages right/ })).toHaveAttribute(
+  await expect(options.filter({ hasText: "Rotate pages right" })).toHaveAttribute(
     "aria-selected",
     "true",
   );

@@ -40,7 +40,15 @@ import {
 } from "@pdfoctopus/core";
 import { Footer } from "@pdfoctopus/ui";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { AnnotateLayer } from "./annotate/AnnotateLayer";
 import { arrowDelta, moveBox, sameBox } from "./annotate/edit";
 import { RedactDialog } from "./annotate/RedactDialog";
@@ -148,8 +156,8 @@ import {
 import { formatRanges } from "./ui/format";
 import { Icon, type IconName, Octopus } from "./ui/icons";
 import { tabKey } from "./ui/Tabs";
-import { Tour, tourSeen } from "./ui/Tour";
 import { THEMES, type Theme, useTheme } from "./ui/theme";
+import { tourSeen } from "./ui/tourSeen";
 import { percentToScale, scaleToPercent, stepZoom } from "./viewer/layout";
 import { PageRenderer } from "./viewer/renderer";
 import {
@@ -201,6 +209,9 @@ interface PendingStamp {
   /** For a digital signature: the digital ID to sign with, and the reason and location. */
   certificate?: CertificateChoice;
 }
+
+/** The first-run tour, with its styles, loaded only when it opens. */
+const Tour = lazy(() => import("./ui/Tour").then((m) => ({ default: m.Tour })));
 
 const STAMP_NOUN: Record<PendingStamp["kind"], string> = {
   certificate: "digital signature",
@@ -3972,7 +3983,11 @@ export function App() {
         )}
         {doc && dock}
       </main>
-      {touring && doc && <Tour onClose={() => setTouring(false)} />}
+      {touring && doc && (
+        <Suspense fallback={null}>
+          <Tour onClose={() => setTouring(false)} />
+        </Suspense>
+      )}
       {commandsOpen && <Commands commands={commands} onClose={() => setCommandsOpen(false)} />}
 
       {dragging && (
