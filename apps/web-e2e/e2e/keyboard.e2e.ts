@@ -5,7 +5,7 @@
 // shape without a pointer.
 
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { openFileMenu, openFixture, pickJob, rectangleDetails, start } from "./helpers";
+import { openFileMenu, openFind, openFixture, pickJob, rectangleDetails, start } from "./helpers";
 
 /** Press Tab until `target` has the focus (failing after `limit` presses). */
 async function tabTo(page: Page, target: Locator, limit = 80, key = "Tab"): Promise<void> {
@@ -32,7 +32,7 @@ test("skip link, dialogs and focus", async ({ page }) => {
 
   // A dialog opened from the keyboard keeps the focus inside, closes on Escape, and gives the
   // focus back to the menu it came from.
-  const file = page.getByRole("button", { name: "File", exact: true });
+  const file = page.getByRole("button", { name: "More", exact: true });
   await tabTo(page, file, 80, "Shift+Tab");
   await page.keyboard.press("Enter");
   const properties = page.getByRole("button", { name: "Properties" });
@@ -253,6 +253,7 @@ test("an arrow key at the end of the page list doesn't pull the focus back later
   await page.keyboard.press("Home");
   await page.keyboard.press("ArrowUp");
   // Elsewhere, and something re-renders the page list (search results, the zoom).
+  await openFind(page);
   const search = page.getByRole("searchbox");
   await search.focus();
   await page.keyboard.type("the");

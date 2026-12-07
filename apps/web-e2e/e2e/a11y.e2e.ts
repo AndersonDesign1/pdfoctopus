@@ -11,6 +11,7 @@ import {
   type Finding,
   type Job,
   openFileMenu,
+  openFind,
   openFixture,
   overflowing,
   pickJob,
@@ -22,7 +23,7 @@ import {
 
 const THEMES = ["light", "dark"] as const;
 
-/** Where each dialog's button is: the File menu, or one of the dock's jobs. */
+/** Where each dialog's button is: the More menu ("File"), or one of the dock's jobs. */
 const OPENS: Record<string, Job | "File"> = {
   Properties: "File",
   Export: "File",
@@ -86,12 +87,9 @@ test("landmarks, headings and names in the accessibility tree", async ({ page })
       - toolbar "Document":
         - button "Pages" [pressed]
         - heading "PDFoctopus" [level=1]
+        - button "Find an action"
         - button "Undo"
-        - textbox "Page number"
-        - combobox "Zoom"
-        - form "Find in document":
-          - searchbox "Find in document"
-        - button "File"
+        - button "More"
         - button "Save"
     - status
     - alert
@@ -102,6 +100,10 @@ test("landmarks, headings and names in the accessibility tree", async ({ page })
       - region "Document pages":
         - img "Page 1 of 2"
         - img "Page 2 of 2"
+      - toolbar "View":
+        - textbox "Page number"
+        - combobox "Zoom"
+        - button "Find in document"
       - toolbar "Annotate tools":
         - button "Underline"
       - tablist "Jobs":
@@ -223,6 +225,7 @@ for (const theme of THEMES) {
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toHaveCount(0);
 
+      await openFind(page);
       await page.getByRole("searchbox").fill("the");
       await page.keyboard.press("Enter");
       await expect(page.locator(".search-count")).toContainText(/Match 1 of \d/);

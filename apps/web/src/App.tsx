@@ -155,7 +155,18 @@ import {
 } from "./ui/Dialogs";
 import { formatRanges } from "./ui/format";
 import { Icon, type IconName, Octopus } from "./ui/icons";
+import {
+  clearRecent,
+  forgetRecent,
+  listRecent,
+  type RecentFile,
+  readRecent,
+  rememberRecent,
+  whenOpened,
+} from "./ui/recent";
+import { useStuck } from "./ui/stuck";
 import { tabKey } from "./ui/Tabs";
+import { Tips } from "./ui/Tips";
 import { THEMES, type Theme, useTheme } from "./ui/theme";
 import { tourSeen } from "./ui/tourSeen";
 import { percentToScale, scaleToPercent, stepZoom } from "./viewer/layout";
@@ -212,6 +223,9 @@ interface PendingStamp {
 
 /** The first-run tour, with its styles, loaded only when it opens. */
 const Tour = lazy(() => import("./ui/Tour").then((m) => ({ default: m.Tour })));
+const StuckHelp = lazy(() => import("./ui/StuckHelp").then((m) => ({ default: m.StuckHelp })));
+/** Shortcuts read ⌘K on a Mac and Ctrl K elsewhere. */
+const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 const STAMP_NOUN: Record<PendingStamp["kind"], string> = {
   certificate: "digital signature",
@@ -329,15 +343,19 @@ const JOB_TOOLS: Partial<Record<Job, readonly ToolId[]>> = {
   edit: ["text", "whiteout"],
   protect: ["redact"],
 };
-/** The start screen's jobs: what each card says, and the job it opens with. */
+/** The start screen's jobs: the chip's name, the icon, and what the job is for (its hover tip). */
 const START_JOBS: readonly (readonly [Job, IconName, string, string])[] = [
-  ["sign", "sign", "Sign a document", "Draw or type your signature and place it."],
-  ["fill", "form", "Fill in a form", "Type into fields, tick boxes, pick dates."],
-  ["annotate", "highlight", "Mark it up", "Highlight, draw and leave notes."],
-  ["edit", "editText", "Fix a typo", "Change words already on the page."],
-  ["pages", "pages", "Sort out pages", "Combine, reorder, rotate or split."],
-  ["protect", "lock", "Hide private info", "Black out text for good, or add a password."],
+  ["sign", "sign", "Sign", "Draw or type your signature and place it."],
+  ["fill", "form", "Fill", "Type into fields, tick boxes, pick dates."],
+  ["annotate", "highlight", "Mark up", "Highlight, draw and leave notes."],
+  ["edit", "editText", "Edit text", "Change words already on the page."],
+  ["pages", "pages", "Pages", "Combine, reorder, rotate or split."],
+  ["protect", "lock", "Protect", "Black out text for good, or add a password."],
 ];
+/** What each dock job is for, shown in its hover tip. */
+const JOB_TIPS: Record<Job, string> = Object.fromEntries(
+  START_JOBS.map(([id, , , line]) => [id, line]),
+) as Record<Job, string>;
 
 function formNotice(form: FormInfo): string {
   if (form.xfa === "dynamic") {
@@ -544,6 +562,14 @@ export function App() {
     return () => observer.disconnect();
   }, []);
   const [fileMenu, setFileMenu] = useState(false);
+  /** Whether the find box is out (the view pill's search button, or Ctrl+F). */
+  const [findOpen, setFindOpen] = useState(false);
+  /** The recent files on the start screen (ui/recent.ts). */
+  const [recent, setRecent] = useState<RecentFile[]>([]);
+  const refreshRecent = useCallback(() => {
+    void listRecent().then(setRecent);
+  }, []);
+  useEffect(() => refreshRecent(), [refreshRecent]);
   const fileMenuRef = useRef<HTMLDivElement>(null);
   const [touring, setTouring] = useState(false);
   /** The Details panel, for the selected annotation. */
@@ -809,6 +835,8 @@ export function App() {
         );
       } else {
         setStatus(formNotice(info.form));
+        // On the start screen's recent list next time (a copy kept in this browser only).
+        void rememberRecent(file.name, file).then(refreshRecent);
       }
     } catch (err) {
       reportError("open this file", err);
@@ -942,6 +970,9 @@ export function App() {
       // The engine drops the history after saving a redacted file, so it can't be undone.
       if (rewritten) setHistory(NO_HISTORY);
       const name = outcome.fileName ?? doc.fileName;
+      void rememberRecent(name, new Blob([bytes as BlobPart], { type: "application/pdf" })).then(
+        refreshRecent,
+      );
       const done = outcome.result === "saved" ? `Saved ${name}.` : `Downloaded ${name}.`;
       setStatus(
         rewritten
@@ -2405,8 +2436,7 @@ export function App() {
         } else if (!drafting) undoOrRedo(key === "y" || e.shiftKey ? "redo" : "undo");
       } else if (mod && e.key.toLowerCase() === "f") {
         e.preventDefault();
-        searchInput.current?.focus();
-        searchInput.current?.select();
+        openFind();
       } else if (mod && (e.key === "=" || e.key === "+")) {
         e.preventDefault();
         zoomBy(1);
@@ -2503,6 +2533,7 @@ export function App() {
   const openedId = doc?.id;
   useEffect(() => {
     if (openedId === undefined) return;
+    setFindOpen(false);
     if (startJob.current) {
       setJob(startJob.current);
       startJob.current = undefined;
@@ -2564,24 +2595,50 @@ export function App() {
     action();
   }
 
+  // "Need a hand?" when someone seems stuck: an edit, a new job or a tool counts as progress.
+  const [stuck, notStuck] = useStuck(
+    !!doc && !touring && !commandsOpen,
+    `${editVersion}:${job}:${tool ?? ""}:${formTool ?? ""}:${editingText}:${page}`,
+  );
+
+  /** Bring out the find box and put the cursor in it. */
+  function openFind() {
+    setFindOpen(true);
+    requestAnimationFrame(() => {
+      searchInput.current?.focus();
+      searchInput.current?.select();
+    });
+  }
+
+  /** Put the find box away, with its results, and leave the focus on its button. */
+  function closeFind() {
+    clearSearch();
+    setFindOpen(false);
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>('.view-pill [data-tour="search"]')?.focus(),
+    );
+  }
+
+  function cycleTheme() {
+    setTheme(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length] as Theme);
+  }
+
+  /** Open a file from the recent list, or say it's gone (and drop it from the list). */
+  async function openRecent(name: string) {
+    const file = await readRecent(name);
+    if (file) await openFile(file);
+    else {
+      setStatus(`${name} isn't in the recent list any more.`);
+      refreshRecent();
+    }
+  }
+
   // ---- Render ----
 
   const percent = scaleToPercent(scale);
   const zoomValue = zoom.mode === "custom" ? `custom` : zoom.mode;
   const progress = engine.status === "loading" ? engine.progress : null;
   const label = doc?.info.labels[page];
-
-  const newButton = (
-    <button
-      type="button"
-      className="tool"
-      disabled={busy}
-      onClick={() => setCreateDialog({})}
-      title="Make a new PDF: blank pages, pictures, or text"
-    >
-      New
-    </button>
-  );
 
   const fileInputEl = (
     <input
@@ -2878,15 +2935,7 @@ export function App() {
       keywords: "lock encrypt protect permissions",
       disabled: locked,
     });
-    add(
-      "find",
-      "Find in document",
-      "View",
-      () => {
-        document.querySelector<HTMLInputElement>('[data-tour="search"] input')?.focus();
-      },
-      { keywords: "search words text" },
-    );
+    add("find", "Find in document", "View", () => openFind(), { keywords: "search words text" });
     add("zoom-in", "Zoom in", "View", () => zoomBy(1), { keywords: "bigger larger" });
     add("zoom-out", "Zoom out", "View", () => zoomBy(-1), { keywords: "smaller" });
     add(
@@ -2898,13 +2947,7 @@ export function App() {
     );
     add("tour", "Show the tour", "Help", () => setTouring(true), { keywords: "tutorial help" });
   }
-  add(
-    "theme",
-    "Change the theme",
-    "View",
-    () => setTheme(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length] as Theme),
-    { keywords: "dark light mode" },
-  );
+  add("theme", "Change the theme", "View", cycleTheme, { keywords: "dark light mode" });
 
   const jobIndex = JOBS.findIndex(([id]) => id === job);
   const jobLabel = JOBS[jobIndex]?.[2] ?? "Tools";
@@ -3219,6 +3262,7 @@ export function App() {
             aria-controls="pdfo-dock-tray"
             tabIndex={job === id ? 0 : -1}
             className="dock-job"
+            data-tip={JOB_TIPS[id]}
             onClick={() => pickJob(id)}
             onKeyDown={(e) => {
               const n = tabKey(e, index, JOBS.length);
@@ -3271,264 +3315,56 @@ export function App() {
                 </span>
               </p>
             )}
-            {doc && (
-              <>
-                <button
-                  type="button"
-                  className="tool icon"
-                  disabled={locked || !history.canUndo}
-                  onClick={() => undoOrRedo("undo")}
-                  aria-keyshortcuts="Control+Z"
-                  aria-label={history.undoLabel ? `Undo ${history.undoLabel}` : "Undo"}
-                  title={
-                    history.undoLabel ? `Undo ${history.undoLabel} (Ctrl+Z)` : "Nothing to undo"
-                  }
-                >
-                  <Icon name="undo" />
-                </button>
-                <button
-                  type="button"
-                  className="tool icon"
-                  disabled={locked || !history.canRedo}
-                  onClick={() => undoOrRedo("redo")}
-                  aria-keyshortcuts="Control+Y"
-                  aria-label={history.redoLabel ? `Redo ${history.redoLabel}` : "Redo"}
-                  title={
-                    history.redoLabel ? `Redo ${history.redoLabel} (Ctrl+Y)` : "Nothing to redo"
-                  }
-                >
-                  <Icon name="redo" />
-                </button>
-              </>
-            )}
           </div>
-          {doc && (
-            <div className="bar-center">
-              <button
-                type="button"
-                className="tool icon"
-                onClick={() => goToPage(page - 1)}
-                disabled={page === 0}
-                aria-label="Previous page"
-                title="Previous page"
-              >
-                <Icon name="prev" />
-              </button>
-              <form
-                className="page-nav"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const n = Number.parseInt(pageInput, 10);
-                  if (Number.isFinite(n)) goToPage(n - 1);
-                  else setPageInput(String(page + 1));
-                }}
-              >
-                <input
-                  aria-label="Page number"
-                  inputMode="numeric"
-                  value={pageInput}
-                  onChange={(e) => setPageInput(e.target.value)}
-                  onBlur={() => setPageInput(String(page + 1))}
-                  size={Math.max(2, String(pageCount).length)}
-                />
-                <span>
-                  <span className="visually-hidden">of </span>
-                  <span aria-hidden="true">/ </span>
-                  {pageCount}
-                  {label ? ` (${label})` : ""}
-                </span>
-              </form>
-              <button
-                type="button"
-                className="tool icon"
-                onClick={() => goToPage(page + 1)}
-                disabled={page >= pageCount - 1}
-                aria-label="Next page"
-                title="Next page"
-              >
-                <Icon name="next" />
-              </button>
-              <span className="divider wide-only" />
-              <button
-                type="button"
-                className="tool icon wide-only"
-                onClick={() => zoomBy(-1)}
-                aria-label="Zoom out"
-                title="Zoom out (Ctrl+-)"
-                aria-keyshortcuts="Control+-"
-              >
-                <Icon name="minus" />
-              </button>
-              <select
-                aria-label="Zoom"
-                value={zoomValue}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  if (v === "fit-width" || v === "fit-page") setZoom({ mode: v, scale });
-                  else if (v !== "custom") {
-                    setZoom({ mode: "custom", scale: percentToScale(Number(v)) });
-                  }
-                }}
-              >
-                <option value="fit-width">Fit width</option>
-                <option value="fit-page">Fit page</option>
-                <option value="custom" hidden>
-                  {percent}%
-                </option>
-                {ZOOM_PRESETS.map((p) => (
-                  <option key={p} value={p}>
-                    {p}%
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="tool icon wide-only"
-                onClick={() => zoomBy(1)}
-                aria-label="Zoom in"
-                title="Zoom in (Ctrl++)"
-                aria-keyshortcuts="Control++"
-              >
-                <Icon name="plus" />
-              </button>
-            </div>
-          )}
           <div className="bar-end">
-            {doc && (
-              <form
-                className="search"
-                data-tour="search"
-                aria-label="Find in document"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void runSearch(1);
-                }}
-              >
-                <input
-                  ref={searchInput}
-                  type="search"
-                  placeholder="Find in document"
-                  aria-label="Find in document"
-                  aria-keyshortcuts="Control+F"
-                  value={query}
-                  onChange={(e) => {
-                    if (e.target.value === "") {
-                      clearSearch();
-                      return;
-                    }
-                    setQuery(e.target.value);
-                    // The text changed: a search still running is for the old text.
-                    if (searching) {
-                      searchGeneration.current++;
-                      setSearching(false);
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Escape") clearSearch();
-                    else if (e.key === "Enter" && e.shiftKey) {
-                      e.preventDefault();
-                      void runSearch(-1);
-                    }
-                  }}
-                />
-                <button
-                  type="button"
-                  className="tool icon"
-                  onClick={() => void runSearch(-1)}
-                  disabled={!query.trim()}
-                  aria-label="Previous match"
-                  title="Previous match (Shift+Enter)"
-                >
-                  ↑
-                </button>
-                <button
-                  type="submit"
-                  className="tool icon"
-                  disabled={!query.trim()}
-                  aria-label="Next match"
-                  title="Next match (Enter)"
-                >
-                  ↓
-                </button>
-                <span className="search-count" aria-live="polite" aria-atomic="true">
-                  {searching ? (
-                    "Searching…"
-                  ) : searched === null ? (
-                    ""
-                  ) : hits.length ? (
-                    <>
-                      <span className="visually-hidden">Match </span>
-                      {`${currentHit + 1} of ${hits.length}${truncated ? "+" : ""}`}
-                    </>
-                  ) : (
-                    "No matches"
-                  )}
-                </span>
-                {/* Only for the search shown: not for results of an earlier one after the box changed. */}
-                {hits.length > 0 && !searching && query.trim() === searched && (
-                  <button
-                    type="button"
-                    className="tool"
-                    disabled={locked}
-                    onClick={redactSearchHits}
-                    title={
-                      truncated
-                        ? "Too many matches to mark them all: search for something more specific"
-                        : "Mark every match for redaction"
-                    }
-                  >
-                    Redact all
-                  </button>
-                )}
-              </form>
-            )}
             <button
               type="button"
-              className="tool icon"
+              className={doc ? "find-action" : "tool icon"}
               data-tour="actions"
               disabled={drafting || textDraft !== null}
               onClick={() => setCommandsOpen(true)}
               aria-label="Find an action"
-              title="Find an action (Ctrl+K)"
+              title="Every tool in one search: type what you want to do"
               aria-keyshortcuts="Control+K Meta+K"
             >
-              <Icon name="command" />
+              <Icon name="search" size={18} />
+              {doc && (
+                <>
+                  <span className="find-action-text">Find an action</span>
+                  <kbd>{MAC ? "⌘K" : "Ctrl K"}</kbd>
+                </>
+              )}
             </button>
             {doc && (
               <button
                 type="button"
                 className="tool icon"
-                onClick={() => setTouring(true)}
-                aria-label="Show the tour"
-                title="Show the tour"
+                disabled={locked || !history.canUndo}
+                onClick={() => undoOrRedo("undo")}
+                aria-keyshortcuts="Control+Z"
+                aria-label={history.undoLabel ? `Undo ${history.undoLabel}` : "Undo"}
+                title={history.undoLabel ? `Undo ${history.undoLabel}` : "Nothing to undo"}
               >
-                <Icon name="help" />
+                <Icon name="undo" />
               </button>
             )}
-            <button
-              type="button"
-              className="tool icon theme-toggle"
-              onClick={() => setTheme(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length] as Theme)}
-              title={`${THEME_LABEL[theme]} (click to change)`}
-              aria-label={`Theme: ${THEME_LABEL[theme]}. Click to change.`}
-            >
-              <Icon name={THEME_ICON[theme]} />
-            </button>
             {doc ? (
               <>
                 <div className="menu" ref={fileMenuRef}>
                   <button
                     type="button"
-                    className="tool menu-button"
+                    className="tool icon menu-button"
+                    aria-label="More"
+                    title="File, view and help"
                     aria-expanded={fileMenu}
                     aria-controls={fileMenu ? "pdfo-file-menu" : undefined}
                     onClick={() => setFileMenu((m) => !m)}
                   >
-                    File
-                    <Icon name="down" size={14} />
+                    <Icon name="more" />
                   </button>
                   {fileMenu && (
                     <div id="pdfo-file-menu" className="menu-list">
+                      <p className="menu-head">File</p>
                       <button
                         type="button"
                         className="tool"
@@ -3552,7 +3388,7 @@ export function App() {
                         className="tool"
                         disabled={locked}
                         onClick={() => fromMenu(() => onSave(true))}
-                        title="Save a copy under a new name (Ctrl+Shift+S)"
+                        title="Save a copy under a new name"
                         aria-keyshortcuts="Control+Shift+S"
                       >
                         Save as
@@ -3573,6 +3409,41 @@ export function App() {
                       >
                         Properties
                       </button>
+                      <p className="menu-head">Edit and view</p>
+                      <button
+                        type="button"
+                        className="tool"
+                        disabled={locked || !history.canRedo}
+                        onClick={() => fromMenu(() => undoOrRedo("redo"))}
+                        aria-keyshortcuts="Control+Y"
+                        title={history.redoLabel ? `Redo ${history.redoLabel}` : "Nothing to redo"}
+                      >
+                        Redo
+                      </button>
+                      <button
+                        type="button"
+                        className="tool"
+                        onClick={() => fromMenu(openFind)}
+                        aria-keyshortcuts="Control+F"
+                      >
+                        Find in document
+                      </button>
+                      <button
+                        type="button"
+                        className="tool"
+                        onClick={() => fromMenu(cycleTheme)}
+                        title="Switch between light, dark and your system's setting"
+                      >
+                        Theme: {THEME_LABEL[theme]}
+                      </button>
+                      <p className="menu-head">Help</p>
+                      <button
+                        type="button"
+                        className="tool"
+                        onClick={() => fromMenu(() => setTouring(true))}
+                      >
+                        Show the tour
+                      </button>
                     </div>
                   )}
                 </div>
@@ -3582,12 +3453,12 @@ export function App() {
                   data-tour="save"
                   disabled={locked}
                   onClick={() => onSave(false)}
-                  title="Save (Ctrl+S)"
+                  title="Save your changes to the file"
                   aria-keyshortcuts="Control+S"
                 >
                   Save
                   {dirty && (
-                    <span className="unsaved-dot" title="Unsaved changes">
+                    <span className="unsaved-dot">
                       <span aria-hidden="true">•</span>
                       <span className="visually-hidden">(unsaved changes)</span>
                     </span>
@@ -3596,7 +3467,15 @@ export function App() {
               </>
             ) : (
               <>
-                {newButton}
+                <button
+                  type="button"
+                  className="tool icon theme-toggle"
+                  onClick={cycleTheme}
+                  title="Switch between light, dark and your system's setting"
+                  aria-label={`Theme: ${THEME_LABEL[theme]}. Click to change.`}
+                >
+                  <Icon name={THEME_ICON[theme]} />
+                </button>
                 {openButton}
               </>
             )}
@@ -3754,7 +3633,7 @@ export function App() {
         <SignatureBanner state={signatures} onShow={() => setShowSignatures(true)} />
       )}
 
-      <main className="app-main" id="pdfo-main" tabIndex={-1}>
+      <main className={doc ? "app-main" : "app-main empty"} id="pdfo-main" tabIndex={-1}>
         {doc ? (
           // Keyed by document, so a newly opened file starts with fresh views and caches.
           <div className="workspace" key={doc.id}>
@@ -3782,181 +3661,432 @@ export function App() {
                 }}
               />
             )}
-            <Viewer
-              ref={viewer}
-              id="pdfo-document"
-              pages={doc.info.pages}
-              labels={doc.info.labels}
-              renderer={doc.renderer}
-              zoom={zoom}
-              onZoomChange={setZoom}
-              onScaleChange={setScale}
-              onCurrentPageChange={onCurrentPageChange}
-              hits={hits}
-              currentHit={currentHit}
-              onPageClick={pending && !busy ? movePendingTo : undefined}
-              // A draft, or the selection (so it stays up to date), keeps its page loaded.
-              keepPage={draftPage ?? formDraftPage ?? selectedAnnot?.page ?? textDraft?.page}
-              renderPageOverlay={(index, viewScale) => {
-                const size = doc.info.pages[index] ?? { width: 1, height: 1 };
-                if (pending) {
-                  return pending.page === index ? (
-                    <Placement
-                      rect={pending.rect}
-                      page={size}
-                      scale={viewScale}
-                      imageUrl={pending.image.dataUrl}
-                      noun={STAMP_NOUN[pending.kind]}
-                      busy={busy}
-                      onChange={(rect) => setPending((p) => (p ? { ...p, rect } : p))}
-                      onApply={applyPending}
-                      onCancel={cancelPending}
-                    />
-                  ) : null;
-                }
-                if (editingText) {
+            <div className="view-area">
+              <Viewer
+                ref={viewer}
+                id="pdfo-document"
+                pages={doc.info.pages}
+                labels={doc.info.labels}
+                renderer={doc.renderer}
+                zoom={zoom}
+                onZoomChange={setZoom}
+                onScaleChange={setScale}
+                onCurrentPageChange={onCurrentPageChange}
+                hits={hits}
+                currentHit={currentHit}
+                onPageClick={pending && !busy ? movePendingTo : undefined}
+                // A draft, or the selection (so it stays up to date), keeps its page loaded.
+                keepPage={draftPage ?? formDraftPage ?? selectedAnnot?.page ?? textDraft?.page}
+                renderPageOverlay={(index, viewScale) => {
+                  const size = doc.info.pages[index] ?? { width: 1, height: 1 };
+                  if (pending) {
+                    return pending.page === index ? (
+                      <Placement
+                        rect={pending.rect}
+                        page={size}
+                        scale={viewScale}
+                        imageUrl={pending.image.dataUrl}
+                        noun={STAMP_NOUN[pending.kind]}
+                        busy={busy}
+                        onChange={(rect) => setPending((p) => (p ? { ...p, rect } : p))}
+                        onApply={applyPending}
+                        onCancel={cancelPending}
+                      />
+                    ) : null;
+                  }
+                  if (editingText) {
+                    return (
+                      <TextEditLayer
+                        key={`${editVersion}:${index}`}
+                        scale={viewScale}
+                        busy={busy}
+                        list={() => getClient().listTextLines(index)}
+                        editing={textDraft?.page === index ? textDraft : null}
+                        onEditingChange={(draft) =>
+                          setTextDraft(draft ? { ...draft, page: index } : null)
+                        }
+                        onEdit={(line, text, signed) => editText(index, line, text, signed)}
+                        onEditParagraph={(paragraph, line, text, signed) =>
+                          editParagraphText(index, paragraph, line, text, signed)
+                        }
+                        onExplain={(reason) => setStatus(reason ?? "This text can't be edited.")}
+                      />
+                    );
+                  }
+                  if (selecting) {
+                    return (
+                      <SelectLayer
+                        key={`${editVersion}:${index}`}
+                        pageIndex={index}
+                        page={size}
+                        scale={viewScale}
+                        busy={busy}
+                        blocked={drafting && draftPage !== index}
+                        selectedId={
+                          selectedAnnot?.page === index ? selectedAnnot.annotation.id : null
+                        }
+                        list={() => getClient().listAnnotations(index)}
+                        onSelect={(a) => selectAnnotation(index, a)}
+                        onRefresh={(annotation) => setSelectedAnnot({ page: index, annotation })}
+                        onEdit={(a, change) => editAnnotation(index, a, change)}
+                        onDelete={(a) => deleteAnnotation(index, a)}
+                        onDetails={(a) => {
+                          setSelectedAnnot({ page: index, annotation: a });
+                          setDetails(true);
+                        }}
+                        onDraftChange={setDraftPage}
+                      />
+                    );
+                  }
+                  if (formTool === "edit") {
+                    return (
+                      <FieldEditLayer
+                        key={`${editVersion}:${index}`}
+                        scale={viewScale}
+                        busy={busy}
+                        list={() => getClient().listFields(index)}
+                        onPick={(field) => setFieldDialog({ mode: "edit", page: index, field })}
+                      />
+                    );
+                  }
+                  if (formTool) {
+                    return (
+                      <FieldDrawLayer
+                        kind={formTool}
+                        pageIndex={index}
+                        centre={() => viewer.current?.visibleCentre(index) ?? null}
+                        page={size}
+                        scale={viewScale}
+                        busy={busy}
+                        onDraw={(rect) => openAddDialog(formTool, index, rect)}
+                      />
+                    );
+                  }
+                  if (!tool) {
+                    if (doc.info.form.fields === 0) return null;
+                    return (
+                      <FormLayer
+                        key={`${editVersion}:${index}`}
+                        pageIndex={index}
+                        scale={viewScale}
+                        busy={busy || drafting}
+                        list={() => getClient().listFields(index)}
+                        onSet={(field, value) => setField(index, field, value)}
+                        onDraft={(field, value) => setFormDraftValue(index, field, value)}
+                        focusId={focusedField}
+                        onFocusField={setFocusedField}
+                      />
+                    );
+                  }
+                  const picked = toolById(tool);
                   return (
-                    <TextEditLayer
-                      key={`${editVersion}:${index}`}
-                      scale={viewScale}
-                      busy={busy}
-                      list={() => getClient().listTextLines(index)}
-                      editing={textDraft?.page === index ? textDraft : null}
-                      onEditingChange={(draft) =>
-                        setTextDraft(draft ? { ...draft, page: index } : null)
-                      }
-                      onEdit={(line, text, signed) => editText(index, line, text, signed)}
-                      onEditParagraph={(paragraph, line, text, signed) =>
-                        editParagraphText(index, paragraph, line, text, signed)
-                      }
-                      onExplain={(reason) => setStatus(reason ?? "This text can't be edited.")}
-                    />
-                  );
-                }
-                if (selecting) {
-                  return (
-                    <SelectLayer
+                    <AnnotateLayer
+                      // A fresh layer after every edit, so nothing half-done carries over to
+                      // whatever page now has this index.
                       key={`${editVersion}:${index}`}
                       pageIndex={index}
                       page={size}
                       scale={viewScale}
+                      tool={picked}
+                      color={toolColors[tool] ?? picked.defaultColor}
+                      width={lineWidth}
                       busy={busy}
-                      blocked={drafting && draftPage !== index}
-                      selectedId={
-                        selectedAnnot?.page === index ? selectedAnnot.annotation.id : null
-                      }
-                      list={() => getClient().listAnnotations(index)}
-                      onSelect={(a) => selectAnnotation(index, a)}
-                      onRefresh={(annotation) => setSelectedAnnot({ page: index, annotation })}
-                      onEdit={(a, change) => editAnnotation(index, a, change)}
-                      onDelete={(a) => deleteAnnotation(index, a)}
-                      onDetails={(a) => {
-                        setSelectedAnnot({ page: index, annotation: a });
-                        setDetails(true);
-                      }}
+                      selectText={(from, to) => getClient().selectText(index, from, to)}
+                      onCommit={addAnnotation}
                       onDraftChange={setDraftPage}
+                      blocked={drafting && draftPage !== index}
+                      centre={() => {
+                        const at = viewer.current?.visibleCentre(index);
+                        return at ? [at.x, at.y] : null;
+                      }}
                     />
                   );
-                }
-                if (formTool === "edit") {
-                  return (
-                    <FieldEditLayer
-                      key={`${editVersion}:${index}`}
-                      scale={viewScale}
-                      busy={busy}
-                      list={() => getClient().listFields(index)}
-                      onPick={(field) => setFieldDialog({ mode: "edit", page: index, field })}
-                    />
-                  );
-                }
-                if (formTool) {
-                  return (
-                    <FieldDrawLayer
-                      kind={formTool}
-                      pageIndex={index}
-                      centre={() => viewer.current?.visibleCentre(index) ?? null}
-                      page={size}
-                      scale={viewScale}
-                      busy={busy}
-                      onDraw={(rect) => openAddDialog(formTool, index, rect)}
-                    />
-                  );
-                }
-                if (!tool) {
-                  if (doc.info.form.fields === 0) return null;
-                  return (
-                    <FormLayer
-                      key={`${editVersion}:${index}`}
-                      pageIndex={index}
-                      scale={viewScale}
-                      busy={busy || drafting}
-                      list={() => getClient().listFields(index)}
-                      onSet={(field, value) => setField(index, field, value)}
-                      onDraft={(field, value) => setFormDraftValue(index, field, value)}
-                      focusId={focusedField}
-                      onFocusField={setFocusedField}
-                    />
-                  );
-                }
-                const picked = toolById(tool);
-                return (
-                  <AnnotateLayer
-                    // A fresh layer after every edit, so nothing half-done carries over to
-                    // whatever page now has this index.
-                    key={`${editVersion}:${index}`}
-                    pageIndex={index}
-                    page={size}
-                    scale={viewScale}
-                    tool={picked}
-                    color={toolColors[tool] ?? picked.defaultColor}
-                    width={lineWidth}
-                    busy={busy}
-                    selectText={(from, to) => getClient().selectText(index, from, to)}
-                    onCommit={addAnnotation}
-                    onDraftChange={setDraftPage}
-                    blocked={drafting && draftPage !== index}
-                    centre={() => {
-                      const at = viewer.current?.visibleCentre(index);
-                      return at ? [at.x, at.y] : null;
-                    }}
+                }}
+              />
+              <div className="view-pill" role="toolbar" aria-label="View">
+                <button
+                  type="button"
+                  className="tool icon"
+                  onClick={() => goToPage(page - 1)}
+                  disabled={page === 0}
+                  aria-label="Previous page"
+                  title="Previous page"
+                >
+                  <Icon name="prev" />
+                </button>
+                <form
+                  className="page-nav"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const n = Number.parseInt(pageInput, 10);
+                    if (Number.isFinite(n)) goToPage(n - 1);
+                    else setPageInput(String(page + 1));
+                  }}
+                >
+                  <input
+                    aria-label="Page number"
+                    inputMode="numeric"
+                    value={pageInput}
+                    onChange={(e) => setPageInput(e.target.value)}
+                    onBlur={() => setPageInput(String(page + 1))}
+                    size={Math.max(2, String(pageCount).length)}
                   />
-                );
-              }}
-            />
+                  <span>
+                    <span className="visually-hidden">of </span>
+                    <span aria-hidden="true">/ </span>
+                    {pageCount}
+                    {label ? ` (${label})` : ""}
+                  </span>
+                </form>
+                <button
+                  type="button"
+                  className="tool icon"
+                  onClick={() => goToPage(page + 1)}
+                  disabled={page >= pageCount - 1}
+                  aria-label="Next page"
+                  title="Next page"
+                >
+                  <Icon name="next" />
+                </button>
+                <span className="divider wide-only" />
+                <button
+                  type="button"
+                  className="tool icon wide-only"
+                  onClick={() => zoomBy(-1)}
+                  aria-label="Zoom out"
+                  title="Zoom out (Ctrl+-)"
+                  aria-keyshortcuts="Control+-"
+                >
+                  <Icon name="minus" />
+                </button>
+                <select
+                  aria-label="Zoom"
+                  value={zoomValue}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v === "fit-width" || v === "fit-page") setZoom({ mode: v, scale });
+                    else if (v !== "custom") {
+                      setZoom({ mode: "custom", scale: percentToScale(Number(v)) });
+                    }
+                  }}
+                >
+                  <option value="fit-width">Fit width</option>
+                  <option value="fit-page">Fit page</option>
+                  <option value="custom" hidden>
+                    {percent}%
+                  </option>
+                  {ZOOM_PRESETS.map((p) => (
+                    <option key={p} value={p}>
+                      {p}%
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="tool icon wide-only"
+                  onClick={() => zoomBy(1)}
+                  aria-label="Zoom in"
+                  title="Zoom in (Ctrl++)"
+                  aria-keyshortcuts="Control++"
+                >
+                  <Icon name="plus" />
+                </button>
+                <span className="divider" />
+                {findOpen ? (
+                  <form
+                    className="search"
+                    data-tour="search"
+                    aria-label="Find in document"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void runSearch(1);
+                    }}
+                  >
+                    <input
+                      ref={searchInput}
+                      type="search"
+                      placeholder="Find in document"
+                      aria-label="Find in document"
+                      aria-keyshortcuts="Control+F"
+                      value={query}
+                      onChange={(e) => {
+                        if (e.target.value === "") {
+                          clearSearch();
+                          return;
+                        }
+                        setQuery(e.target.value);
+                        // The text changed: a search still running is for the old text.
+                        if (searching) {
+                          searchGeneration.current++;
+                          setSearching(false);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") {
+                          // Escape clears the box; a second Escape puts it away.
+                          if (query) clearSearch();
+                          else closeFind();
+                        } else if (e.key === "Enter" && e.shiftKey) {
+                          e.preventDefault();
+                          void runSearch(-1);
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="tool icon"
+                      onClick={() => void runSearch(-1)}
+                      disabled={!query.trim()}
+                      aria-label="Previous match"
+                      title="Previous match (Shift+Enter)"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="submit"
+                      className="tool icon"
+                      disabled={!query.trim()}
+                      aria-label="Next match"
+                      title="Next match (Enter)"
+                    >
+                      ↓
+                    </button>
+                    <span className="search-count" aria-live="polite" aria-atomic="true">
+                      {searching ? (
+                        "Searching…"
+                      ) : searched === null ? (
+                        ""
+                      ) : hits.length ? (
+                        <>
+                          <span className="visually-hidden">Match </span>
+                          {`${currentHit + 1} of ${hits.length}${truncated ? "+" : ""}`}
+                        </>
+                      ) : (
+                        "No matches"
+                      )}
+                    </span>
+                    {/* Only for the search shown: not for results of an earlier one after the box changed. */}
+                    {hits.length > 0 && !searching && query.trim() === searched && (
+                      <button
+                        type="button"
+                        className="tool"
+                        disabled={locked}
+                        onClick={redactSearchHits}
+                        title={
+                          truncated
+                            ? "Too many matches to mark them all: search for something more specific"
+                            : "Mark every match for redaction"
+                        }
+                      >
+                        Redact all
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="tool icon"
+                      onClick={closeFind}
+                      aria-label="Close find"
+                    >
+                      <Icon name="close" size={16} />
+                    </button>
+                  </form>
+                ) : (
+                  <button
+                    type="button"
+                    className="tool icon"
+                    data-tour="search"
+                    onClick={openFind}
+                    aria-label="Find in document"
+                    aria-keyshortcuts="Control+F"
+                    title="Find words in this PDF"
+                  >
+                    <Icon name="search" />
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
         ) : (
           <div className="start">
-            <h2 className="start-title">What do you want to do?</h2>
-            <p className="start-lead">Pick a job, or drop a PDF anywhere on this page.</p>
-            <ul className="start-jobs">
-              {START_JOBS.map(([id, icon, title, line], index) => (
-                <li key={id} style={{ animationDelay: `${index * 40}ms` }}>
+            <h2 className="start-title">
+              What do you <em>want to do?</em>
+            </h2>
+            <button
+              type="button"
+              className="start-drop"
+              disabled={busy}
+              onClick={() => chooseFile()}
+            >
+              <span className="start-paper" aria-hidden="true">
+                <span />
+                <span />
+              </span>
+              <span className="start-drop-title">Drop a PDF here</span>
+              <span className="start-drop-line">or click to choose one.</span>
+            </button>
+            <ul className="start-jobs" aria-label="Start with a job">
+              {START_JOBS.map(([id, icon, name, line]) => (
+                <li key={id}>
                   <button
                     type="button"
-                    className="start-card"
+                    className="start-chip"
                     disabled={busy}
                     onClick={() => chooseFile(id)}
+                    data-tip={line}
                   >
-                    <span className="start-card-icon">
-                      <Icon name={icon} size={22} />
-                    </span>
-                    <span className="start-card-title">{title}</span>
-                    <span className="start-card-line">{line}</span>
+                    <Icon name={icon} size={18} />
+                    {name}
                   </button>
                 </li>
               ))}
             </ul>
-            <div className="start-more">
-              {openButton}
-              <button
-                type="button"
-                className="button secondary"
-                disabled={busy}
-                onClick={() => setCreateDialog({})}
-              >
-                Make a new PDF
-              </button>
-            </div>
+            <button
+              type="button"
+              className="link-button start-new"
+              disabled={busy}
+              onClick={() => setCreateDialog({})}
+            >
+              Make a new PDF
+            </button>
+            {recent.length > 0 && (
+              <section className="start-recent" aria-labelledby="pdfo-recent-title">
+                <div className="start-recent-head">
+                  <h3 id="pdfo-recent-title">Recent</h3>
+                  <button
+                    type="button"
+                    className="tool"
+                    onClick={() => void clearRecent().then(refreshRecent)}
+                    title="Remove these copies from this browser"
+                  >
+                    Clear
+                  </button>
+                </div>
+                <ul>
+                  {recent.map((f) => (
+                    <li key={f.name}>
+                      <button
+                        type="button"
+                        className="start-recent-file"
+                        disabled={busy}
+                        onClick={() => void openRecent(f.name)}
+                      >
+                        <Icon name="file" size={18} />
+                        <span className="start-recent-name">{f.name}</span>
+                        <span className="start-recent-when">{whenOpened(f.at)}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="tool icon"
+                        aria-label={`Remove ${f.name} from the list`}
+                        onClick={() => void forgetRecent(f.name).then(refreshRecent)}
+                      >
+                        <Icon name="close" size={16} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             {isTauri() && canConvertOffice(officeApps) && (
               <p className="status">
                 Word, Excel and PowerPoint files are converted to PDF with the Microsoft Office on
@@ -3982,6 +4112,22 @@ export function App() {
           />
         )}
         {doc && dock}
+        {stuck && doc && (
+          <Suspense fallback={null}>
+            <StuckHelp
+              job={job}
+              onFind={() => {
+                notStuck();
+                setCommandsOpen(true);
+              }}
+              onTour={() => {
+                notStuck();
+                setTouring(true);
+              }}
+              onClose={notStuck}
+            />
+          </Suspense>
+        )}
       </main>
       {touring && doc && (
         <Suspense fallback={null}>
@@ -3989,6 +4135,7 @@ export function App() {
         </Suspense>
       )}
       {commandsOpen && <Commands commands={commands} onClose={() => setCommandsOpen(false)} />}
+      <Tips />
 
       {dragging && (
         <div className="drop-overlay" aria-hidden="true">

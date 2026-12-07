@@ -3,7 +3,7 @@
 // The first-run tour: a few short steps, each pointing at one part of the app with a tiny
 // looping demo of what to do there. The first step is the one place the app says that files
 // stay on the device (DESIGN.md). It opens by itself the first time a document is open, and the
-// help button in the top bar plays it again. It never blocks the app: clicks go through.
+// More menu's Show the tour plays it again. It never blocks the app: clicks go through.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Octopus } from "./icons";
@@ -41,7 +41,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     target: '[data-tour="search"]',
     title: "Find words in the file",
-    body: "Type here and press Enter to jump from match to match.",
+    body: "Press this, or Ctrl+F, and type a word. Enter jumps from match to match.",
     demo: "search",
   },
   {
@@ -53,7 +53,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     target: '[data-tour="save"]',
     title: "Save when you're done",
-    body: "Save keeps your changes in the file. Save as, Export and Properties are in the File menu.",
+    body: "Save keeps your changes in the file. Save as, Export and Properties are under More.",
     demo: "save",
   },
 ];
