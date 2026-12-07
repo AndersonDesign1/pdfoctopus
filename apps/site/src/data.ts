@@ -75,7 +75,7 @@ export const cases: UseCase[] = [
 export const faq: { q: string; a: string }[] = [
   {
     q: "Are my files uploaded?",
-    a: "No. Your PDFs are opened, edited and saved on your own device.",
+    a: "Not unless you ask. Your PDFs stay on your device, and Word or Office conversion asks before sending a file.",
   },
   { q: "Is it really free?", a: "Yes. No account, no trial and no watermark." },
   {

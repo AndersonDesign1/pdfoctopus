@@ -168,7 +168,7 @@ function picture(share: Share): Node {
       return card(
         { width: 340, padding: "28px 30px", gap: 14, fontFamily: "Mono", fontSize: 22 },
         ...[
-          ["uploaded:", "nothing"],
+          ["uploaded:", "only if you ask"],
           ["account:", "none"],
           ["cost:", "free"],
         ].map(([k, v]) =>
