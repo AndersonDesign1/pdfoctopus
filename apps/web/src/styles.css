@@ -393,7 +393,7 @@ textarea {
   flex: 1;
 }
 
-.find-action kbd,
+.find-action-keys,
 .pdfo-tip kbd {
   padding: 3px 6px;
   border-radius: 6px;
@@ -1091,7 +1091,7 @@ textarea {
   }
 
   .find-action-text,
-  .find-action kbd {
+  .find-action-keys {
     display: none;
   }
 

@@ -103,6 +103,21 @@ function findings(state: string, results: Awaited<ReturnType<AxeBuilder["analyze
  * them bigger), which WCAG 2.5.8 allows.
  */
 export async function audit(page: Page, state: string): Promise<Finding[]> {
+  // Check what people see once things stop moving: halfway through a fade, colours are a blend
+  // of the two states and the contrast measured is neither's. Looping animations don't end.
+  await page
+    .waitForFunction(
+      () =>
+        document
+          .getAnimations()
+          .every(
+            (a) =>
+              a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity,
+          ),
+      undefined,
+      { timeout: 5_000 },
+    )
+    .catch(() => {});
   const app = await new AxeBuilder({ page }).withTags(TAGS).exclude(".pdfo-page").analyze();
   const pages = (await page.locator(".pdfo-page").count())
     ? await new AxeBuilder({ page })

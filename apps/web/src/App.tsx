@@ -3323,7 +3323,8 @@ export function App() {
               data-tour="actions"
               disabled={drafting || textDraft !== null}
               onClick={() => setCommandsOpen(true)}
-              aria-label="Find an action"
+              // With the words showing, they are its name (the shortcut is shown, not read).
+              aria-label={doc ? undefined : "Find an action"}
               title="Every tool in one search: type what you want to do"
               aria-keyshortcuts="Control+K Meta+K"
             >
@@ -3331,7 +3332,9 @@ export function App() {
               {doc && (
                 <>
                   <span className="find-action-text">Find an action</span>
-                  <kbd>{MAC ? "⌘K" : "Ctrl K"}</kbd>
+                  <span className="find-action-keys" aria-hidden="true">
+                    {MAC ? "⌘K" : "Ctrl K"}
+                  </span>
                 </>
               )}
             </button>
