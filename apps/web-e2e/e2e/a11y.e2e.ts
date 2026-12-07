@@ -9,14 +9,40 @@ import {
   audit,
   chooseFile,
   type Finding,
+  type Job,
+  openFileMenu,
   openFixture,
   overflowing,
+  pickJob,
   report,
   serious,
   start,
 } from "./helpers";
 
 const THEMES = ["light", "dark"] as const;
+
+/** Where each dialog's button is: the File menu, or one of the dock's jobs. */
+const OPENS: Record<string, Job | "File"> = {
+  Properties: "File",
+  Export: "File",
+  Compress: "Pages",
+  Password: "Protect",
+  Split: "Pages",
+  "Insert PDF": "Pages",
+  Merge: "Pages",
+  Move: "Pages",
+  Stamp: "Sign",
+  Initials: "Sign",
+  Sign: "Sign",
+  "Flatten form": "Fill",
+};
+
+/** Show the button that opens a dialog: open the File menu, or switch to its job. */
+async function reveal(page: Page, button: string): Promise<void> {
+  const where = OPENS[button];
+  if (where === "File") await openFileMenu(page);
+  else if (where) await pickJob(page, where);
+}
 
 /** Collects findings over a test, and fails it at the end if any are serious. */
 class Audit {
@@ -29,6 +55,7 @@ class Audit {
 
   /** Open a dialog with a button, check it, and close it with Escape. */
   async dialog(button: string | RegExp, state = String(button), close = true) {
+    if (typeof button === "string") await reveal(this.page, button);
     await this.page
       .getByRole("button", { name: button, exact: typeof button === "string" })
       .first()
@@ -55,22 +82,16 @@ test("landmarks, headings and names in the accessibility tree", async ({ page })
   await expect(page.locator("body")).toMatchAriaSnapshot(`
     - link "Skip to the document"
     - banner:
-      - heading "PDFoctopus" [level=1]
       - toolbar "Document":
         - button "Pages" [pressed]
+        - heading "PDFoctopus" [level=1]
+        - button "Undo"
         - textbox "Page number"
         - combobox "Zoom"
         - form "Find in document":
           - searchbox "Find in document"
-      - toolbar "Page tools":
-        - button "Undo"
-        - button "Rotate left"
-        - button "Move"
-      - toolbar "Annotate":
-        - button "Edit text"
-        - button "Underline"
-      - toolbar "Form":
-        - button "Date field"
+        - button "File"
+        - button "Save"
     - status
     - alert
     - main:
@@ -80,6 +101,11 @@ test("landmarks, headings and names in the accessibility tree", async ({ page })
       - region "Document pages":
         - img "Page 1 of 2"
         - img "Page 2 of 2"
+      - toolbar "Annotate tools":
+        - button "Underline"
+      - tablist "Jobs":
+        - tab "Annotate"
+        - tab "Pages"
     - contentinfo:
       - link "Source code"
       - link "Help"
@@ -126,6 +152,14 @@ for (const theme of THEMES) {
       await start(page);
       await openFixture(page, "generated/annotated-contract.pdf");
       await a.check("document open");
+      await openFileMenu(page);
+      await a.check("File menu");
+      await page.keyboard.press("Escape");
+      await expect(page.locator("#pdfo-file-menu")).toHaveCount(0);
+      for (const job of ["Sign", "Fill", "Edit", "Pages", "Protect"] as const) {
+        await pickJob(page, job);
+        await a.check(`${job} job`);
+      }
       for (const name of [
         "Properties",
         "Export",
@@ -147,17 +181,20 @@ for (const theme of THEMES) {
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toHaveCount(0);
 
-      const pageTools = page.getByRole("toolbar", { name: "Page tools" });
-      await pageTools.getByRole("button", { name: "Date", exact: true }).click();
+      await pickJob(page, "Sign");
+      const signTools = page.getByRole("toolbar", { name: "Sign tools" });
+      await signTools.getByRole("button", { name: "Date", exact: true }).click();
       await a.check("placing a date");
       await page.keyboard.press("Enter");
       await expect(page.getByRole("status")).toContainText("Added the date");
 
+      await pickJob(page, "Annotate");
       await page.getByRole("button", { name: "Select, move or delete annotations" }).click();
       await a.check("select tool");
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toHaveCount(0);
 
+      await pickJob(page, "Edit");
       await page.getByRole("button", { name: "Edit text", exact: true }).click();
       await expect(page.locator(".pdfo-text-line").first()).toBeVisible();
       await a.check("edit text");
@@ -165,11 +202,13 @@ for (const theme of THEMES) {
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toHaveCount(0);
 
+      await pickJob(page, "Annotate");
       await page.getByRole("button", { name: "Rectangle" }).click();
       await a.check("annotate");
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toHaveCount(0);
 
+      await pickJob(page, "Fill");
       await page.getByRole("button", { name: "Text field" }).click();
       await a.check("form building");
       await page
@@ -188,9 +227,11 @@ for (const theme of THEMES) {
       await expect(page.locator(".search-count")).toContainText(/Match 1 of \d/);
       await a.check("search results");
       await page.getByRole("button", { name: "Redact all" }).click();
+      await pickJob(page, "Protect");
       await a.dialog(/Apply redactions/, "apply redactions");
 
       // Export again, after the edits above (redaction marks, a date).
+      await openFileMenu(page);
       await page.getByRole("button", { name: "Export", exact: true }).click();
       await a.check("export");
       await page.keyboard.press("Escape");
