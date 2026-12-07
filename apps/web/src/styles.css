@@ -2437,6 +2437,11 @@ textarea.pdfo-form-text {
   font-size: 0.85rem;
 }
 
+/* On the tinted row, the muted grey falls short of 4.5:1: the full text colour instead. */
+.pdfo-command[aria-selected="true"] .pdfo-command-group {
+  color: var(--fg);
+}
+
 .pdfo-commands-empty {
   margin: 0;
   padding: 16px 18px;
