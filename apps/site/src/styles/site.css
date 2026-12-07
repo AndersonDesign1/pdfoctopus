@@ -168,6 +168,9 @@ p {
   color: var(--ink);
   box-shadow: 0 10px 30px -12px rgba(30, 8, 90, 0.55);
 }
+.bar-light .u s {
+  color: var(--mute);
+}
 @media (hover: hover) and (pointer: fine) {
   .bar:hover .b-primary {
     background: var(--violet-2);

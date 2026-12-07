@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // The changelog page shows a short version of CHANGELOG.md: each release, and the name of
-// each change in it. The full text stays on GitHub.
+// each change in it (or the whole change, when it has no bold name). The full text stays on
+// GitHub.
 
 import { Marked } from "marked";
 
@@ -26,8 +27,9 @@ export function summarize(markdown: string): Release[] {
   const flush = () => {
     if (!item || !group) return;
     const text = item.join(" ");
+    // The bold name when the item has one, otherwise the whole item.
     const m = /^\*\*(.+?):?\*\*/.exec(text);
-    if (m) group.items.push(html(m[1] ?? ""));
+    group.items.push(html(m ? (m[1] ?? "") : text));
     item = undefined;
   };
   for (const line of markdown.split("\n")) {

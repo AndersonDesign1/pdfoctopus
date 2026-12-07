@@ -29,7 +29,7 @@ function serviceWorkerPrecache(): Plugin {
     },
     closeBundle() {
       const assets = readdirSync(join(outDir, "assets")).map((name) => `${base}assets/${name}`);
-      // Top-level public files (e.g. the favicon). The page itself is cached as the base ("/").
+      // Top-level public files (e.g. the favicon). The page itself is cached as the app base.
       const skip = new Set(["index.html", "sw.js", "_headers", "assets"]);
       const publicFiles = readdirSync(outDir)
         .filter((name) => !skip.has(name))

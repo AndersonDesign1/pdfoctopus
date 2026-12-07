@@ -24,4 +24,4 @@ coverage/
 /apps/web-e2e/test-results/
 /apps/web-e2e/playwright-report/
 # Astro writes generated types here (apps/site).
-.astro/
+/apps/site/.astro/
