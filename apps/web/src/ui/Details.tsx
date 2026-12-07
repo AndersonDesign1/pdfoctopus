@@ -41,10 +41,19 @@ export function Details({
   const [opacity, setOpacity] = useState(percent);
   const words = annotation.canEditText ? (annotation.text ?? "") : (annotation.comment ?? "");
   const [draft, setDraft] = useState(words);
+  // What's been changed here and not yet saved: an undo elsewhere doesn't overwrite it, and a
+  // change made while the last one is still being saved goes in as soon as that's done.
+  const [opacityMoved, setOpacityMoved] = useState(false);
+  const [typed, setTyped] = useState(false);
+  const [saveWaiting, setSaveWaiting] = useState(false);
 
-  // A new selection, or the same one changed by an undo, shows what it is now.
-  useEffect(() => setOpacity(percent), [percent]);
-  useEffect(() => setDraft(words), [words]);
+  // The annotation as it is now (a new selection, or an undo), unless it's being changed here.
+  useEffect(() => {
+    if (!opacityMoved) setOpacity(percent);
+  }, [percent, opacityMoved]);
+  useEffect(() => {
+    if (!typed) setDraft(words);
+  }, [words, typed]);
 
   // Opens with the focus on its first control, so the keyboard carries on in the panel.
   useEffect(() => {
@@ -53,18 +62,32 @@ export function Details({
       ?.focus();
   }, []);
 
-  // The controls stay enabled while a change is saved, so they keep the keyboard focus; a
-  // change made meanwhile waits for the next one.
+  // The controls stay enabled while a change is saved, so they keep the keyboard focus.
   const commitOpacity = () => {
-    if (!busy && opacity !== percent) onEdit({ opacity: opacity / 100 });
+    if (busy || !opacityMoved) return;
+    setOpacityMoved(false);
+    if (opacity !== percent) onEdit({ opacity: opacity / 100 });
   };
   const changed = draft.trim() !== words.trim();
   const save = () => {
-    if (!changed || busy) return;
+    if (!changed) return;
+    if (busy) {
+      setSaveWaiting(true);
+      return;
+    }
+    setTyped(false);
+    setSaveWaiting(false);
     onEdit(annotation.canEditText ? { text: draft } : { comment: draft });
     // The Save button goes once saved: keep the focus in the panel.
     wordsRef.current?.focus();
   };
+  // A change made while the last one was being saved, once that's done.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when a save finishes
+  useEffect(() => {
+    if (busy) return;
+    if (opacityMoved) commitOpacity();
+    if (saveWaiting) save();
+  }, [busy]);
   const wordsLabel = annotation.canEditText ? "Text" : "Comment";
 
   return (
@@ -135,7 +158,10 @@ export function Details({
             // value beside it until the slider is moved.
             value={Math.max(10, opacity)}
             aria-valuetext={`${opacity}%`}
-            onChange={(e) => setOpacity(Number(e.target.value))}
+            onChange={(e) => {
+              setOpacity(Number(e.target.value));
+              setOpacityMoved(true);
+            }}
             onPointerUp={commitOpacity}
             onKeyUp={commitOpacity}
             onBlur={commitOpacity}
@@ -154,7 +180,10 @@ export function Details({
             rows={3}
             value={draft}
             placeholder={annotation.canEditText ? "" : "Add a note for whoever reads this"}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setTyped(true);
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
                 e.preventDefault();
@@ -164,7 +193,14 @@ export function Details({
           />
           {changed && (
             <div className="pdfo-details-row">
-              <button type="button" className="button secondary" onClick={() => setDraft(words)}>
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => {
+                  setTyped(false);
+                  setDraft(words);
+                }}
+              >
                 Cancel
               </button>
               <button

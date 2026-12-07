@@ -248,7 +248,7 @@
   font-size: 12px;
   padding: 4px 8px;
   border-radius: 8px;
-  color: #4a4a58;
+  color: var(--muted);
   animation: demo-lit 3.2s ease infinite;
 }
 
