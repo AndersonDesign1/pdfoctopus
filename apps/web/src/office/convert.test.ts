@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { readFileSync } from "node:fs";
+import { OFFICE_TYPES } from "@pdfoctopus/convert-api";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
   acceptList,
-  browserOfficeMessage,
   canConvertOffice,
   cancelOfficeConversion,
   conversionError,
+  convertingMessage,
   convertOfficeFile,
+  describeOfficeFile,
   dropHint,
   NO_OFFICE,
   OFFICE_EXTENSIONS,
@@ -72,6 +74,20 @@ describe("which files are Office files", () => {
     expect(fromRust).toEqual(OFFICE_EXTENSIONS);
   });
 
+  test("the same list as the conversion server's, and the Worker's", () => {
+    const rust = readFileSync(
+      new URL("../../../../services/convert/server/src/office.rs", import.meta.url),
+      "utf8",
+    );
+    const start = rust.indexOf("pub const OFFICE_TYPES");
+    const table = rust.slice(start, rust.indexOf("];", start));
+    const fromServer = [...table.matchAll(/"(\w+)"/g)].map(([, ext]) => ext);
+    const desktop = Object.keys(OFFICE_EXTENSIONS);
+    expect(fromServer.length).toBeGreaterThan(10);
+    expect([...fromServer].sort()).toEqual([...desktop].sort());
+    expect([...OFFICE_TYPES].sort()).toEqual([...desktop].sort());
+  });
+
   test("the PDF is named after the file", () => {
     expect(pdfNameFor("Report.docx")).toBe("Report.pdf");
     expect(pdfNameFor("a.b.pptx")).toBe("a.b.pdf");
@@ -82,31 +98,31 @@ describe("which files are Office files", () => {
 
 describe("opening a file", () => {
   test("a PDF opens, on the web and on the desktop", () => {
-    expect(routeFile("a.pdf", "", false)).toEqual({ kind: "pdf" });
-    expect(routeFile("download", "application/pdf", true)).toEqual({ kind: "pdf" });
+    expect(routeFile("a.pdf", "")).toEqual({ kind: "pdf" });
+    expect(routeFile("download", "application/pdf")).toEqual({ kind: "pdf" });
   });
 
   test("the desktop app converts Office files", () => {
-    expect(routeFile("Report.docx", "", true)).toEqual({ kind: "convert", app: "word" });
-    expect(routeFile("Budget.xlsx", "application/vnd.ms-excel", true)).toEqual({
+    expect(routeFile("Report.docx", "")).toEqual({ kind: "convert", app: "word" });
+    expect(routeFile("Budget.xlsx", "application/vnd.ms-excel")).toEqual({
       kind: "convert",
       app: "excel",
     });
   });
 
-  test("the web app explains, and uploads nothing", () => {
-    const route = routeFile("Deck.pptx", "", false);
-    expect(route.kind).toBe("refuse");
-    const message = route.kind === "refuse" ? route.message : "";
-    expect(message).toContain("Deck.pptx is a PowerPoint presentation");
-    expect(message).toContain("desktop app");
-    expect(message).toContain("Nothing was uploaded");
-    expect(message).toBe(browserOfficeMessage("Deck.pptx", "powerpoint"));
+  test("the web app converts too (on the server, after asking: App.tsx)", () => {
+    expect(routeFile("Deck.pptx", "")).toEqual({ kind: "convert", app: "powerpoint" });
+    expect(describeOfficeFile("Deck.pptx", "powerpoint")).toBe(
+      "Deck.pptx (a PowerPoint presentation)",
+    );
+    expect(convertingMessage("Deck.pptx", "powerpoint", true)).toBe(
+      "Converting Deck.pptx to PDF with PDFoctopus's conversion server…",
+    );
     expect(invoke).not.toHaveBeenCalled();
   });
 
   test("anything else isn't a PDF", () => {
-    expect(routeFile("notes.txt", "text/plain", true)).toEqual({
+    expect(routeFile("notes.txt", "text/plain")).toEqual({
       kind: "refuse",
       message: "notes.txt isn't a PDF.",
     });
@@ -201,10 +217,40 @@ describe("converting", () => {
     expect(conversionError(known)).toBe(known);
   });
 
-  test("never sends anything from the browser", async () => {
-    const error = await convertOfficeFile(docx()).catch((err: unknown) => err);
-    expect(error).toMatchObject({ code: "not-supported" });
+  test("in the browser the file goes to the conversion server, without its name", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(new TextEncoder().encode("%PDF-1.7")));
+    const pdf = await convertOfficeFile(docx());
+    expect(new TextDecoder().decode(pdf)).toBe("%PDF-1.7");
     expect(invoke).not.toHaveBeenCalled();
+    const [url, init] = fetchSpy.mock.calls[0] ?? [];
+    expect(url).toBe("/api/convert/office-to-pdf?type=docx");
+    // Only the type: nothing that could carry the name, encoded or not.
+    expect(init?.headers).toEqual({ "Content-Type": "application/octet-stream" });
+    fetchSpy.mockRestore();
+  });
+
+  test("in the browser a file over the limit is refused before it's read or sent", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const big = docx();
+    Object.defineProperty(big, "size", { value: 25 * 1024 * 1024 + 1 });
+    const read = vi.spyOn(big, "arrayBuffer");
+    await expect(convertOfficeFile(big)).rejects.toMatchObject({ code: "too_large" });
+    expect(read).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  test("in the browser the server's refusal is the error", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(Response.json({ reason: "busy" }, { status: 503 }));
+    await expect(convertOfficeFile(docx())).rejects.toMatchObject({
+      code: "busy",
+      message: expect.stringMatching(/busy/),
+    });
+    fetchSpy.mockRestore();
   });
 
   test("cancelling asks the desktop app, and never throws", async () => {

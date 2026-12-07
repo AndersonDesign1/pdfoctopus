@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /**
- * PDF to Word (.docx) or OpenDocument text (.odt), in beta. Only the desktop app can: it has
- * MuPDF's Word writer built in (apps/desktop/src-tauri/src/word), which the engine the web app
- * uses doesn't include. The chosen pages are copied into a new PDF (as they are now, with any
- * unsaved changes and without a password), sent to the app's own native side, and the
- * document comes back to be saved where the user chose. Nothing goes over the network. The
- * web app doesn't offer it: it would need a server, and nothing is uploaded.
+ * PDF to Word (.docx) or OpenDocument text (.odt), in beta, with MuPDF's Word writer, which
+ * the engine the web app uses doesn't include. The chosen pages are copied into a new PDF (as
+ * they are now, with any unsaved changes and without a password), then:
+ * - in the desktop app, sent to the app's own native side (apps/desktop/src-tauri/src/word),
+ *   with nothing going over the network;
+ * - in the browser, only after the user agrees in the consent dialog, sent to PDFoctopus's
+ *   conversion server (services/convert), which runs the same code (crates/convert).
+ * The document comes back to be saved where the user chose.
  */
 
 import { exportStem } from "@pdfoctopus/core";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { convertOnServer, ServerConvertError } from "../convertServer/client";
 import type { FileKind } from "../saveFile";
 
 export type WordFormat = "docx" | "odt";
@@ -34,12 +37,17 @@ export const WORD_NOTE =
   "Text you can edit in a word processor. Beta: tables and complex layouts " +
   "may come through as plain text or only approximately, so check the result.";
 export const WORD_BROWSER_NOTE =
-  "Only in the PDFoctopus desktop app for now: it converts on your computer, and the web " +
-  "app doesn't upload your files.";
+  "Made on PDFoctopus's conversion server: you'll be asked before the pages are sent. " +
+  "The desktop app converts on your computer instead.";
 
-/** Whether this app can make Word documents: the desktop app only. */
+/** Whether this app can make Word documents: always, on the desktop or on the server. */
 export function canExportWord(): boolean {
-  return isTauri();
+  return true;
+}
+
+/** Whether Word documents are made on the conversion server (the browser), after consent. */
+export function wordOnServer(): boolean {
+  return !isTauri();
 }
 
 /** "Report.pdf" → "Report.docx". */
@@ -78,15 +86,23 @@ const cancelled = () => new WordExportError("cancelled", "The export was stopped
 
 /**
  * Converts a PDF (its bytes, which are sent as they are) to a Word or OpenDocument file with
- * the desktop app. Throws a WordExportError.
+ * the desktop app, or in the browser with the conversion server: call it there only once the
+ * user has agreed to send the pages. Throws a WordExportError.
  */
 export async function convertToWord(
   pdf: Uint8Array,
   format: WordFormat,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
-  if (!canExportWord()) throw new WordExportError("not-supported", WORD_BROWSER_NOTE);
   if (signal?.aborted) throw cancelled();
+  if (wordOnServer()) {
+    try {
+      return (await convertOnServer({ kind: "word", format }, pdf, signal)).bytes;
+    } catch (err) {
+      if (err instanceof ServerConvertError) throw new WordExportError(err.code, err.message);
+      throw wordError(err);
+    }
+  }
   try {
     const document = await invoke<ArrayBuffer>("convert_to_word", pdf, {
       headers: { "x-word-format": format },
@@ -132,6 +148,8 @@ export function startWordConversion(pdf: Uint8Array, format: WordFormat): WordCo
     cancel() {
       if (abort.signal.aborted) return;
       abort.abort();
+      // On the server, aborting the upload is enough.
+      if (wordOnServer()) return;
       // The PDF may still be on its way to the native side: keep asking until the
       // conversion is cancelled there, or over.
       const send = async () => {

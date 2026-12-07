@@ -11,7 +11,7 @@
 // Every other part is copied as it is, still compressed. Reading the package (and the text part
 // in full) is also the check that the writer finished: it reports nothing when writing fails.
 
-use std::io::{Cursor, Read, Write};
+use std::io::{Cursor, Read, Seek, Write};
 
 use zip::result::{ZipError, ZipResult};
 use zip::write::SimpleFileOptions;
@@ -26,13 +26,36 @@ pub const PART_TOO_LARGE: &str = "a part of the document is too large";
 /// The fixed package. Fails if it isn't a readable ZIP with the format's text part, or with
 /// `PART_TOO_LARGE` if a part it reads is over `MAX_OUTPUT_BYTES` unpacked.
 pub fn tidy(package: &[u8], format: WordFormat) -> ZipResult<Vec<u8>> {
-    tidy_within(package, format, MAX_OUTPUT_BYTES)
+    tidy_within(
+        Cursor::new(package),
+        package.len(),
+        format,
+        MAX_OUTPUT_BYTES,
+    )
 }
 
-fn tidy_within(package: &[u8], format: WordFormat, limit: usize) -> ZipResult<Vec<u8>> {
-    let mut archive = ZipArchive::new(Cursor::new(package))?;
+/// `tidy`, reading the package from a file instead of memory, so only the fixed copy is held
+/// in full (near the size limit, two copies at once would need twice the memory).
+pub fn tidy_file(path: &std::path::Path, format: WordFormat) -> ZipResult<Vec<u8>> {
+    let file = std::fs::File::open(path)?;
+    let size = file.metadata()?.len() as usize;
+    tidy_within(
+        std::io::BufReader::new(file),
+        size,
+        format,
+        MAX_OUTPUT_BYTES,
+    )
+}
+
+fn tidy_within<R: Read + Seek>(
+    package: R,
+    size: usize,
+    format: WordFormat,
+    limit: usize,
+) -> ZipResult<Vec<u8>> {
+    let mut archive = ZipArchive::new(package)?;
     let main = read_part(&mut archive, format.main_part(), limit)?;
-    let mut writer = ZipWriter::new(Cursor::new(Vec::with_capacity(package.len())));
+    let mut writer = ZipWriter::new(Cursor::new(Vec::with_capacity(size)));
     let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
     match format {
         WordFormat::Odt => {
@@ -69,8 +92,8 @@ fn tidy_within(package: &[u8], format: WordFormat, limit: usize) -> ZipResult<Ve
 
 /// A part, read in full (which checks it isn't cut short). One larger than `limit` is refused
 /// (`PART_TOO_LARGE`), never cut short.
-fn read_part(
-    archive: &mut ZipArchive<Cursor<&[u8]>>,
+fn read_part<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
     name: &str,
     limit: usize,
 ) -> ZipResult<Vec<u8>> {
@@ -139,11 +162,40 @@ mod tests {
     }
 
     #[test]
+    fn tidying_from_a_file_gives_the_same_document() {
+        let package = docx(r#"<w:sz w:val="39.980000"/>"#);
+        let dir = tempfile_dir();
+        let path = dir.join("document.docx");
+        std::fs::write(&path, &package).unwrap();
+        assert_eq!(
+            tidy_file(&path, WordFormat::Docx).unwrap(),
+            tidy(&package, WordFormat::Docx).unwrap()
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    fn tempfile_dir() -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "pdfoctopus-tidy-test-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
     fn a_part_over_the_limit_is_refused_not_cut_short() {
         let text = r#"<w:t>0123456789</w:t>"#;
         let package = docx(text);
         // Exactly at the limit: kept whole.
-        let tidied = tidy_within(&package, WordFormat::Docx, text.len()).unwrap();
+        let tidied = tidy_within(
+            Cursor::new(&package),
+            package.len(),
+            WordFormat::Docx,
+            text.len(),
+        )
+        .unwrap();
         let mut archive = ZipArchive::new(Cursor::new(tidied.as_slice())).unwrap();
         let mut back = String::new();
         archive
@@ -153,7 +205,13 @@ mod tests {
             .unwrap();
         assert_eq!(back, text);
         // One byte over: refused, and reported as too large.
-        let error = tidy_within(&package, WordFormat::Docx, text.len() - 1).unwrap_err();
+        let error = tidy_within(
+            Cursor::new(&package),
+            package.len(),
+            WordFormat::Docx,
+            text.len() - 1,
+        )
+        .unwrap_err();
         assert!(is_too_large(&error), "{error:?}");
         // Anything else that's wrong isn't "too large".
         let error = tidy(b"not a zip", WordFormat::Docx).unwrap_err();

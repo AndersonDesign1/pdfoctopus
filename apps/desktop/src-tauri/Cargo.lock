@@ -2668,10 +2668,8 @@ name = "pdfoctopus"
 version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
- "flate2",
  "minisign-verify",
- "mupdf",
- "quick-xml",
+ "pdfoctopus-convert",
  "serde",
  "serde_json",
  "tauri",
@@ -2682,6 +2680,16 @@ dependencies = [
  "tauri-plugin-updater",
  "ureq",
  "windows",
+ "zip",
+]
+
+[[package]]
+name = "pdfoctopus-convert"
+version = "0.0.0"
+dependencies = [
+ "flate2",
+ "mupdf",
+ "quick-xml",
  "zip",
 ]
 
