@@ -37,7 +37,11 @@ export function StuckHelp({
   // Escape closes it, unless something else (a dialog, a menu) is open and wants Escape.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.querySelector("dialog[open], [role='dialog']")) onClose();
+      if (
+        e.key === "Escape" &&
+        !document.querySelector("dialog[open], [role='dialog'], .menu-list")
+      )
+        onClose();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);

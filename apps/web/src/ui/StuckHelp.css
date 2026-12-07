@@ -5,8 +5,8 @@
   /* Bottom right, just above the dock, so it never covers the tools. */
   position: absolute;
   right: 16px;
-  bottom: var(--dock-room, 150px);
-  max-height: calc(100% - var(--dock-room, 150px) - 16px);
+  bottom: calc(var(--dock-room, 150px) + env(safe-area-inset-bottom, 0px));
+  max-height: calc(100% - var(--dock-room, 150px) - env(safe-area-inset-bottom, 0px) - 16px);
   overflow-y: auto;
   z-index: 30;
   width: min(320px, calc(100% - 32px));

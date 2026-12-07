@@ -58,13 +58,13 @@ The first visit downloads the PDF engine (about 10 MB); after that it starts qui
 - **More** (the ⋯ button in the top bar) has Open, New, Save as, Export and Properties. On a
   narrow window or a phone it also holds Redo, Find in document, the theme and the tour, which
   otherwise sit in the top bar.
-- **Hover tips:** rest the pointer on a button, or reach it with Tab, to see what it does and
-  its shortcut.
+- **Hover tips:** rest the pointer on a button, or reach it with Tab, to see what it's called,
+  what it does and its shortcut (buttons whose words already say it all have none).
 - **Need a hand?** If you seem stuck, a small card offers the next step for the job you're in.
   **Don't show this again** turns it off.
 - **Properties** (under **More**) shows the file's size, page count and page size, and
   the document's title, author, dates and encryption.
-- **Theme:** the theme button in the top bar (under **More** on a phone) switches between the light theme, the dark theme
+- **Theme:** the theme button in the top bar (under **More** in a narrow window or on a phone) switches between the light theme, the dark theme
   and following your system's setting (Auto).
 - **Signed files:** if a PDF has digital signatures, a bar at the top says whether they're
   valid. **Signatures** shows each one: who signed, when, and whether the file was changed
@@ -81,8 +81,8 @@ The first visit downloads the PDF engine (about 10 MB); after that it starts qui
   checkable. A few things have to rebuild the whole file: applying redactions, adding or
   removing a password, and saving a damaged file that had to be repaired. You are always told
   or asked first.
-- **Undo / redo:** the undo and redo buttons in the top bar (Redo is under **More** on a
-  phone), or Ctrl+Z and Ctrl+Y.
+- **Undo / redo:** the undo and redo buttons in the top bar (Redo is under **More** in a
+  narrow window or on a phone), or Ctrl+Z and Ctrl+Y.
 
 ## Pages
 

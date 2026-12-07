@@ -51,7 +51,10 @@ export function tipBody(name: string, title: string): string {
 function nameOf(el: Element): string {
   const label = el.getAttribute("aria-label");
   if (label) return label;
-  return (el.textContent ?? "").replace(/\s+/g, " ").trim();
+  // Its own words, without the parts hidden from screen readers (a shortcut shown on it).
+  const copy = el.cloneNode(true) as Element;
+  for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+  return (copy.textContent ?? "").replace(/\s+/g, " ").trim();
 }
 
 let nextId = 1;
