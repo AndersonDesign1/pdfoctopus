@@ -76,3 +76,31 @@ async fn a_converter_that_cant_start_is_the_servers_fault() {
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(body, r#"{"reason":"failed","detail":"server"}"#);
 }
+
+/// A request body that breaks off, like an interrupted upload.
+struct BrokenUpload;
+
+impl http_body::Body for BrokenUpload {
+    type Data = Bytes;
+    type Error = std::io::Error;
+
+    fn poll_frame(
+        self: std::pin::Pin<&mut Self>,
+        _: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<http_body::Frame<Bytes>, Self::Error>>> {
+        std::task::Poll::Ready(Some(Err(std::io::Error::other("connection reset"))))
+    }
+}
+
+#[tokio::test]
+async fn an_upload_that_breaks_off_isnt_called_too_large() {
+    assert_eq!(
+        read(Body::new(BrokenUpload)).await,
+        Err(ConvError::failed(Some(crate::error::Detail::Server)))
+    );
+    assert_eq!(
+        read(Body::from(vec![0u8; MAX_FILE_BYTES + 1])).await,
+        Err(ConvError::too_large())
+    );
+    assert_eq!(read(Body::from("ok")).await.unwrap(), Bytes::from("ok"));
+}

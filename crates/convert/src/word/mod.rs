@@ -177,8 +177,8 @@ pub fn write_word(
     if size > MAX_OUTPUT_BYTES as u64 {
         return Err(WriteError::OutputTooLarge);
     }
-    let document = std::fs::read(output).map_err(|_| failed("no document was written"))?;
-    let document = package::tidy(&document, format).map_err(|error| {
+    // Read from the file as it's tidied: only the tidied copy is held in memory.
+    let document = package::tidy_file(output, format).map_err(|error| {
         if package::is_too_large(&error) {
             WriteError::OutputTooLarge
         } else {

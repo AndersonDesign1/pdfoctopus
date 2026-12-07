@@ -27,6 +27,7 @@ FROM debian:trixie-slim
 # Cambria), so pages break where they do in Office, plus DejaVu and Noto for other scripts.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
+      tini \
       libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui \
       fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea \
       fonts-dejavu-core fonts-noto-core \
@@ -37,4 +38,6 @@ COPY --from=build /usr/local/bin/pdfoctopus-convert-server /usr/local/bin/
 ENV PORT=8080 SOFFICE=/usr/bin/soffice TMPDIR=/tmp
 USER convert
 EXPOSE 8080
-ENTRYPOINT ["/usr/local/bin/pdfoctopus-convert-server"]
+# tini is PID 1: it reaps the processes LibreOffice leaves behind once their parent is gone
+# (the server ends each conversion's whole process group), so no zombies pile up.
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/pdfoctopus-convert-server"]

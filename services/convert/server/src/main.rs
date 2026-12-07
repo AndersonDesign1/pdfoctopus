@@ -73,11 +73,24 @@ pub fn app(state: AppState) -> Router {
         .with_state(state)
 }
 
-/// The request's body, refused once it's over `MAX_FILE_BYTES`.
+/// The request's body, refused once it's over `MAX_FILE_BYTES`. An upload that breaks off
+/// isn't the file's fault: it's a server-side failure, which the Worker hands back.
 async fn read(body: Body) -> Result<Bytes, ConvError> {
     axum::body::to_bytes(body, MAX_FILE_BYTES)
         .await
-        .map_err(|_| ConvError::too_large())
+        .map_err(body_error)
+}
+
+fn body_error(error: axum::Error) -> ConvError {
+    let inner = error.into_inner();
+    let mut cause: Option<&(dyn std::error::Error + 'static)> = Some(inner.as_ref());
+    while let Some(error) = cause {
+        if error.is::<http_body_util::LengthLimitError>() {
+            return ConvError::too_large();
+        }
+        cause = error.source();
+    }
+    ConvError::internal("the upload broke off")
 }
 
 fn file(bytes: Vec<u8>, mime: &'static str) -> Response {
@@ -116,7 +129,7 @@ async fn office_to_pdf(
             return Err(ConvError::unsupported());
         }
         let bytes = read(body).await?;
-        let pdf = office::to_pdf(&state.soffice, &ext, bytes.to_vec(), state.limit).await?;
+        let pdf = office::to_pdf(&state.soffice, &ext, Vec::from(bytes), state.limit).await?;
         Ok(file(pdf, "application/pdf"))
     }
     .await;
@@ -142,7 +155,7 @@ async fn pdf_to_word(
         let format = WordFormat::parse(query.format.as_deref().unwrap_or("docx"))
             .ok_or_else(ConvError::unsupported)?;
         let bytes = read(body).await?;
-        let document = word::to_word(&state.me, format, bytes.to_vec(), state.limit).await?;
+        let document = word::to_word(&state.me, format, Vec::from(bytes), state.limit).await?;
         Ok(file(document, format.mime()))
     }
     .await;

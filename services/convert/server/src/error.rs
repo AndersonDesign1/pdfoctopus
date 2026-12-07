@@ -14,6 +14,9 @@ pub enum Detail {
     Corrupt,
     NoPages,
     OutputTooLarge,
+    /// An Office package that unpacks to more than the server allows (a ZIP bomb, or simply
+    /// too big to convert here).
+    UnpacksTooLarge,
     /// Something went wrong here, not with the file.
     Server,
 }
@@ -64,6 +67,13 @@ impl ConvError {
     /// A problem on the server's side. The error itself isn't kept: it could name the file's
     /// folder, and nothing about files is logged.
     pub fn internal(_error: impl std::fmt::Display) -> Self {
+        Self::failed(Some(Detail::Server))
+    }
+
+    /// A problem on the server's side that says nothing about the file (LibreOffice is
+    /// missing, say): logged as it is, so the log says what went wrong.
+    pub fn server(what: &'static str) -> Self {
+        eprintln!("server error: {what}");
         Self::failed(Some(Detail::Server))
     }
 

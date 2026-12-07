@@ -134,6 +134,21 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn what_a_finished_process_leaves_running_is_ended() {
+        let marker = JobDir::new().unwrap();
+        let file = marker.file("child-was-left");
+        // The shell starts a child that would write a file after a second, then exits.
+        let mut command = Command::new("sh");
+        command
+            .arg("-c")
+            .arg(format!("(sleep 1; touch '{}') & exit 0", file.display()));
+        let status = run(command, Duration::from_secs(5)).await.unwrap();
+        assert_eq!(status.code(), Some(0));
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert!(!file.exists(), "the child kept running");
+    }
+
+    #[tokio::test]
     async fn a_process_that_finishes_gives_its_exit_status() {
         let mut command = Command::new("sh");
         command.arg("-c").arg("exit 3");

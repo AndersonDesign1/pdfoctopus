@@ -521,6 +521,7 @@ name = "pdfoctopus-convert-server"
 version = "0.0.0"
 dependencies = [
  "axum",
+ "http-body",
  "http-body-util",
  "libc",
  "pdfoctopus-convert",

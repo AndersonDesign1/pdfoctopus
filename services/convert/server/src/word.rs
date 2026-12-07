@@ -61,6 +61,22 @@ pub fn outcome(code: Option<i32>) -> Result<(), ConvError> {
     }
 }
 
+/// The largest document sent back: the 4 GiB container holds it and the request's other
+/// buffers comfortably (the shared writer's own limit is the desktop app's 512 MB).
+pub const MAX_DOCUMENT_BYTES: u64 = 256 * 1024 * 1024;
+
+/// Reads the document the converter wrote, unless it's over `max` bytes. A document that
+/// can't be read after a clean exit is the server's fault, not the file's.
+fn read_document(path: &Path, max: u64) -> Result<Vec<u8>, ConvError> {
+    let size = std::fs::metadata(path)
+        .map_err(|_| ConvError::server("the Word converter wrote no document"))?
+        .len();
+    if size > max {
+        return Err(ConvError::failed(Some(Detail::OutputTooLarge)));
+    }
+    std::fs::read(path).map_err(ConvError::internal)
+}
+
 /// Converts a PDF to a Word or OpenDocument file. `program` is this server's own executable.
 pub async fn to_word(
     program: &Path,
@@ -82,17 +98,40 @@ pub async fn to_word(
         .env("TMPDIR", dir.path());
     let status = match job::run(command, limit).await {
         Err(RunError::Timeout) => return Err(ConvError::timeout()),
-        Err(RunError::Start(_)) => return Err(ConvError::internal("the converter didn't start")),
+        Err(RunError::Start(_)) => {
+            return Err(ConvError::server("the Word converter didn't start"))
+        }
         Ok(status) => status,
     };
     outcome(status.code())?;
-    std::fs::read(&output).map_err(|_| ConvError::failed(None))
+    read_document(&output, MAX_DOCUMENT_BYTES)
     // `dir` (the PDF and the document) is deleted here.
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_document_is_read_only_if_its_size_is_allowed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("document.docx");
+        std::fs::write(&path, b"PK\x03\x04 0123456789").unwrap();
+        assert_eq!(
+            read_document(&path, 10),
+            Err(ConvError::failed(Some(Detail::OutputTooLarge)))
+        );
+        assert_eq!(
+            read_document(&path, 1024).unwrap(),
+            b"PK\x03\x04 0123456789"
+        );
+        // None after a clean exit: the server's fault, handed back by the Worker.
+        assert_eq!(
+            read_document(&dir.path().join("none.docx"), 1024),
+            Err(ConvError::failed(Some(Detail::Server)))
+        );
+        assert_eq!(MAX_DOCUMENT_BYTES, 256 * 1024 * 1024);
+    }
 
     #[test]
     fn exit_codes_become_the_apis_details() {

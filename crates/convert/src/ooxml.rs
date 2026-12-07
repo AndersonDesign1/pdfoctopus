@@ -1279,6 +1279,27 @@ mod tests {
     }
 
     #[test]
+    fn a_target_with_a_signed_escape_still_finds_its_part() {
+        // "%+4" isn't an escape: the target is the part's literal name, which is checked.
+        let connections = br#"<connections><connection id="1" refreshOnLoad="1"/></connections>"#;
+        let rels = format!(
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{R}/connections" Target="../customXml/conn%+41.bin"/></Relationships>"#
+        );
+        let input = package(&[
+            (
+                "[Content_Types].xml",
+                br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>"#,
+            ),
+            ("xl/workbook.xml", b"<workbook/>"),
+            ("xl/_rels/workbook.xml.rels", rels.as_bytes()),
+            ("customXml/conn%+41.bin", connections),
+        ]);
+        let (output, cleaned) = clean(&input).unwrap();
+        assert!(part(&output, "customXml/conn%+41.bin").contains(r#"refreshOnLoad="0""#));
+        assert_eq!(cleaned.refreshes, 1);
+    }
+
+    #[test]
     fn values_are_compared_with_their_references_decoded() {
         let rels = format!(
             r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{R}/styles" Target="styles.xml" TargetMode="&#73;nternal"/><Relationship Id="rId2" Type="{R}/hyperlin&#107;" Target="https://example.com/" TargetMode="External"/><Relationship Id="rId3" Type="{R}/image" Target="http://example.com/a.png" TargetMode="E&#x78;ternal"/></Relationships>"#

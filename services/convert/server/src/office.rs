@@ -9,6 +9,7 @@
 // carries over from one file to the next, and LibreOffice is ended (its whole process group)
 // when the time is up.
 
+use std::io::{Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -26,6 +27,15 @@ pub const OFFICE_TYPES: &[&str] = &[
     "doc", "docx", "docm", "rtf", "odt", "xls", "xlsx", "xlsm", "xlsb", "ods", "ppt", "pptx",
     "pptm", "pps", "ppsx", "odp",
 ];
+
+/// How much a package may unpack to here: the desktop app's limits (`ooxml::LIMITS`) are
+/// sized for its 512 MB files, which would let a 25 MB upload unpack to 2 GB. A real document
+/// unpacks to a few times its size; 8 times the largest upload is plenty, and bounded work.
+pub const LIMITS: ooxml::Limits = ooxml::Limits {
+    max_entries: 10_000,
+    max_total_bytes: 8 * crate::MAX_FILE_BYTES as u64,
+    max_part_bytes: 64 * 1024 * 1024,
+};
 
 /// The largest PDF sent back. LibreOffice can make a huge PDF from a small spreadsheet; one
 /// over this is refused before it's read into memory.
@@ -49,6 +59,63 @@ pub fn is_encrypted_ooxml(bytes: &[u8]) -> bool {
     bytes.windows(name.len()).any(|window| window == name)
 }
 
+/// A writer that remembers whether writing failed, so a full disk isn't taken for a damaged
+/// file (the cleaning reports both as the same kind of error).
+struct Tracked<W> {
+    inner: W,
+    failed: bool,
+}
+
+impl<W: Write> Write for Tracked<W> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let result = self.inner.write(buf);
+        self.failed |= result.is_err();
+        result
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        let result = self.inner.flush();
+        self.failed |= result.is_err();
+        result
+    }
+}
+
+impl<W: Seek> Seek for Tracked<W> {
+    fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+        let result = self.inner.seek(pos);
+        self.failed |= result.is_err();
+        result
+    }
+}
+
+/// Cleans the package `bytes` into `out`, and flushes it, so an error on the last write isn't
+/// lost (LibreOffice would get a truncated copy).
+fn clean<W: Write + Seek>(
+    bytes: &[u8],
+    out: W,
+    limits: &ooxml::Limits,
+    stop: &dyn Fn() -> bool,
+) -> Result<(), ConvError> {
+    let mut out = Tracked {
+        inner: out,
+        failed: false,
+    };
+    let result = ooxml::sanitize(bytes, &mut out, limits, stop).map(|_| ());
+    let flushed = out.flush();
+    match result {
+        Ok(()) if flushed.is_ok() => Ok(()),
+        Ok(()) => Err(ConvError::internal("writing the copy failed")),
+        Err(ooxml::SanitizeError::Stopped) => Err(ConvError::timeout()),
+        Err(
+            ooxml::SanitizeError::TooLarge
+            | ooxml::SanitizeError::TooManyParts(_)
+            | ooxml::SanitizeError::PartTooLarge { .. },
+        ) => Err(ConvError::failed(Some(Detail::UnpacksTooLarge))),
+        Err(_) if out.failed => Err(ConvError::internal("writing the copy failed")),
+        // A package that can't be checked for links isn't converted at all.
+        Err(_) => Err(ConvError::failed(Some(Detail::Corrupt))),
+    }
+}
+
 /// Writes the copy LibreOffice opens: cleaned of links if it's a 2007+ package.
 /// `stop` is asked between parts and while unpacking: true once the time is up.
 fn write_input(
@@ -59,12 +126,7 @@ fn write_input(
 ) -> Result<(), ConvError> {
     if ooxml::is_ooxml(ext, bytes) {
         let file = std::fs::File::create(path).map_err(ConvError::internal)?;
-        match ooxml::sanitize(bytes, std::io::BufWriter::new(file), &ooxml::LIMITS, stop) {
-            Ok(_) => Ok(()),
-            Err(ooxml::SanitizeError::Stopped) => Err(ConvError::timeout()),
-            // A package that can't be checked for links isn't converted at all.
-            Err(_) => Err(ConvError::failed(Some(Detail::Corrupt))),
-        }
+        clean(bytes, std::io::BufWriter::new(file), &LIMITS, stop)
     } else {
         std::fs::write(path, bytes).map_err(ConvError::internal)
     }
@@ -111,7 +173,8 @@ async fn blocking_within<T: Send + 'static>(
     let mut handle = tokio::task::spawn_blocking(move || task(&|| flag.load(Ordering::Relaxed)));
     match tokio::time::timeout(limit, &mut handle).await {
         Ok(Ok(result)) => result,
-        Ok(Err(_)) => Err(ConvError::failed(None)),
+        // The task panicked: the server's fault, not the file's.
+        Ok(Err(_)) => Err(ConvError::server("the cleaning task panicked")),
         Err(_) => {
             stop.store(true, Ordering::Relaxed);
             // Whatever it gives back now, the answer is a timeout.
@@ -133,7 +196,9 @@ fn read_pdf(path: &Path, max: u64) -> Result<Vec<u8>, ConvError> {
     }
     match std::fs::read(path) {
         Ok(pdf) if pdf.starts_with(b"%PDF-") => Ok(pdf),
-        _ => Err(ConvError::failed(None)),
+        Ok(_) => Err(ConvError::failed(None)),
+        // There but unreadable: the server's fault.
+        Err(error) => Err(ConvError::internal(error)),
     }
 }
 
@@ -166,7 +231,7 @@ pub async fn to_pdf(
     let command = soffice_command(program, dir.path(), &input, &out_dir);
     match job::run(command, left).await {
         Err(RunError::Timeout) => return Err(ConvError::timeout()),
-        Err(RunError::Start(_)) => return Err(ConvError::internal("LibreOffice didn't start")),
+        Err(RunError::Start(_)) => return Err(ConvError::server("LibreOffice didn't start")),
         Ok(_) => {}
     }
     read_pdf(&out_dir.join("input.pdf"), MAX_PDF_BYTES)
@@ -182,6 +247,10 @@ mod tests {
         let finished = Arc::new(AtomicBool::new(false));
         let done = finished.clone();
         let started = std::time::Instant::now();
+        // A panic in the work is the server's fault.
+        let panicked: Result<(), ConvError> =
+            blocking_within(Duration::from_secs(5), |_| panic!("bug")).await;
+        assert_eq!(panicked, Err(ConvError::failed(Some(Detail::Server))));
         let result = blocking_within(Duration::from_millis(50), move |stop| {
             // Slow work that only ends when told to stop.
             while !stop() {
@@ -217,6 +286,97 @@ mod tests {
             Err(ConvError::timeout())
         );
         assert_eq!(write_input(&path, "docx", &docx, &|| false), Ok(()));
+    }
+
+    fn small_docx() -> Vec<u8> {
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for name in ["[Content_Types].xml", "word/document.xml"] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            std::io::Write::write_all(&mut zip, &[b' '; 4096]).unwrap();
+        }
+        zip.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn the_server_lets_far_less_unpack_than_the_desktop() {
+        assert_eq!(LIMITS.max_total_bytes, 200 * 1024 * 1024);
+        const {
+            assert!(LIMITS.max_total_bytes < ooxml::LIMITS.max_total_bytes / 8);
+            assert!(LIMITS.max_entries <= ooxml::LIMITS.max_entries);
+        }
+        // Over the limit: refused as too large to unpack, not as a damaged file.
+        let tight = ooxml::Limits {
+            max_total_bytes: 1024,
+            ..LIMITS
+        };
+        let out = std::io::Cursor::new(Vec::new());
+        assert_eq!(
+            clean(&small_docx(), out, &tight, &|| false),
+            Err(ConvError::failed(Some(Detail::UnpacksTooLarge)))
+        );
+        let few = ooxml::Limits {
+            max_entries: 1,
+            ..LIMITS
+        };
+        let out = std::io::Cursor::new(Vec::new());
+        assert_eq!(
+            clean(&small_docx(), out, &few, &|| false),
+            Err(ConvError::failed(Some(Detail::UnpacksTooLarge)))
+        );
+    }
+
+    /// Takes `room` bytes, then fails like a full disk.
+    struct FullDisk {
+        data: std::io::Cursor<Vec<u8>>,
+        room: usize,
+    }
+
+    impl Write for FullDisk {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            if self.data.get_ref().len() + buf.len() > self.room {
+                return Err(std::io::Error::other("no space left on device"));
+            }
+            self.data.write(buf)
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Seek for FullDisk {
+        fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+            self.data.seek(pos)
+        }
+    }
+
+    #[test]
+    fn a_full_disk_is_the_servers_fault_not_a_damaged_file() {
+        let full = FullDisk {
+            data: std::io::Cursor::new(Vec::new()),
+            room: 100,
+        };
+        assert_eq!(
+            clean(&small_docx(), full, &LIMITS, &|| false),
+            Err(ConvError::failed(Some(Detail::Server)))
+        );
+        // The last write, only made when the buffer is flushed, isn't lost either.
+        let size = {
+            let mut out = std::io::Cursor::new(Vec::new());
+            clean(&small_docx(), &mut out, &LIMITS, &|| false).unwrap();
+            out.into_inner().len()
+        };
+        let buffered = std::io::BufWriter::with_capacity(
+            1 << 20,
+            FullDisk {
+                data: std::io::Cursor::new(Vec::new()),
+                room: size - 1,
+            },
+        );
+        assert_eq!(
+            clean(&small_docx(), buffered, &LIMITS, &|| false),
+            Err(ConvError::failed(Some(Detail::Server)))
+        );
     }
 
     #[test]

@@ -35,15 +35,26 @@ check() { # name, expected status, curl arguments...
 
 check "PDF to Word" 200 --data-binary @fixtures/generated/invoice.pdf \
   "http://127.0.0.1:$port/pdf-to-word?format=docx"
-head -c 4 "$out/body" | grep -q PK
+head -c 4 "$out/body" | grep -q PK || { echo "FAIL PDF to Word: the body isn't a ZIP (DOCX)" >&2; exit 1; }
 check "PDF to ODT" 200 --data-binary @fixtures/generated/invoice.pdf \
   "http://127.0.0.1:$port/pdf-to-word?format=odt"
+grep -aq 'application/vnd.oasis.opendocument.text' "$out/body" ||
+  { echo "FAIL PDF to ODT: the body has no ODF text mimetype" >&2; exit 1; }
 check "RTF to PDF" 200 --data-binary '{\rtf1\ansi Hello from PDFoctopus.\par}' \
   "http://127.0.0.1:$port/office-to-pdf?type=rtf"
-head -c 5 "$out/body" | grep -q '%PDF-'
+head -c 5 "$out/body" | grep -q '%PDF-' || { echo "FAIL RTF to PDF: the body isn't a PDF" >&2; exit 1; }
 check "protected PDF" 422 --data-binary @fixtures/generated/encrypted-aes256.pdf \
   "http://127.0.0.1:$port/pdf-to-word?format=docx"
-grep -q '"detail":"password"' "$out/body"
+grep -q '"detail":"password"' "$out/body" ||
+  { echo "FAIL protected PDF: no password detail: $(head -c 300 "$out/body")" >&2; exit 1; }
+
+# No zombies: tini (PID 1) reaps what LibreOffice leaves behind.
+zombies="$(docker exec "$name" sh -c 'grep -l "^State:.*Z" /proc/[0-9]*/status 2>/dev/null | wc -l')"
+if [ "$zombies" != 0 ]; then
+  echo "FAIL $zombies zombie processes left" >&2
+  exit 1
+fi
+echo "ok   no zombie processes"
 
 left="$(docker exec "$name" sh -c 'ls -A /tmp')"
 if [ -n "$left" ]; then

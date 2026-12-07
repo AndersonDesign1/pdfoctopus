@@ -35,7 +35,8 @@ impl Server {
                 soffice().unwrap_or_else(|| PathBuf::from("soffice")),
             )
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            // The server's own log (one line per conversion, and why it failed to start).
+            .stderr(Stdio::inherit())
             .spawn()
             .unwrap();
         let server = Self { child, port, tmp };
