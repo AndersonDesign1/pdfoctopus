@@ -67,6 +67,12 @@ export const TOUR_STEPS: readonly TourStep[] = [
     demo: "search",
   },
   {
+    target: '[data-tour="actions"]',
+    title: "Find any action",
+    body: "Press Ctrl+K, or ⌘K on a Mac, and type what you want to do. Enter runs it.",
+    demo: "search",
+  },
+  {
     target: '[data-tour="save"]',
     title: "Save when you're done",
     body: "Save keeps your changes in the file. Save as, Export and Properties are in the File menu.",

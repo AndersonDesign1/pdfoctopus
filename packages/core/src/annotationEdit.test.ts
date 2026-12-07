@@ -390,6 +390,51 @@ describe("resizing, recolouring and editing text", () => {
     expect(engine.listAnnotations(0)).toEqual([highlight, signature]);
   });
 
+  it("changes a highlight's opacity and comment, each one undoable step", () => {
+    const engine = open(textPdf());
+    engine.addAnnotation({ kind: "highlight", page: 0, from: [41, 75], to: [200, 75], color: RED });
+    const before = only(engine);
+    expect(before).toMatchObject({ canComment: true, comment: "", opacity: 1 });
+
+    engine.editAnnotation(0, before.id, { opacity: 0.4 });
+    expect(engine.history().undoLabel).toBe("Change the opacity of highlight");
+    expect(only(engine).opacity).toBeCloseTo(0.4, 3);
+
+    engine.editAnnotation(0, before.id, { comment: "  Check this figure  " });
+    expect(engine.history().undoLabel).toBe("Comment on highlight");
+    expect(only(engine).comment).toBe("Check this figure");
+
+    // An empty comment removes it.
+    engine.editAnnotation(0, before.id, { comment: "" });
+    expect(only(engine).comment).toBe("");
+
+    engine.undo();
+    expect(only(engine).comment).toBe("Check this figure");
+    engine.undo();
+    expect(only(engine).comment).toBe("");
+    engine.undo();
+    expect(only(engine).opacity).toBe(1);
+
+    // Kept through a save.
+    engine.redo();
+    engine.redo();
+    const [saved] = reopen(engine.save()) as [AnnotationInfo];
+    expect(saved.opacity).toBeCloseTo(0.4, 3);
+    expect(saved.comment).toBe("Check this figure");
+  });
+
+  it("keeps comments and opacity to markup, and checks the opacity", () => {
+    const engine = open(textPdf());
+    engine.addAnnotation({ kind: "note", page: 0, at: [20, 20], text: "Hi", color: RED });
+    engine.addAnnotation({ kind: "highlight", page: 0, from: [41, 75], to: [200, 75], color: RED });
+    const [note, highlight] = engine.listAnnotations(0) as [AnnotationInfo, AnnotationInfo];
+    expect(note).toMatchObject({ canComment: false, comment: null });
+    expect(() => engine.editAnnotation(0, note.id, { comment: "x" })).toThrow(/comment/);
+    expect(() => engine.editAnnotation(0, note.id, { opacity: 0.5 })).toThrow(/opacity/);
+    expect(() => engine.editAnnotation(0, highlight.id, { opacity: 0 })).toThrow(/Opacity/);
+    expect(() => engine.editAnnotation(0, highlight.id, { opacity: 2 })).toThrow(/Opacity/);
+  });
+
   it("records nothing when a change changes nothing", () => {
     const engine = open(createBlankPdf(1, 400, 300));
     rectangle(engine);

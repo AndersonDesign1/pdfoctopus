@@ -138,3 +138,30 @@ export function report(found: Finding[]): string {
     .map((f) => `[${f.state}] ${f.impact} ${f.id}: ${f.help}\n  ${f.targets.join("\n  ")}`)
     .join("\n");
 }
+
+/** Draw a rectangle on page 1 with the pointer, select it, and open its Details panel. */
+export async function rectangleDetails(page: Page): Promise<void> {
+  await pickJob(page, "Annotate");
+  await page.getByRole("button", { name: "Rectangle" }).click();
+  const layer = page.locator(".pdfo-annotate-layer").first();
+  await expect(layer).toBeVisible();
+  const at = await layer.boundingBox();
+  if (!at) throw new Error("No page to draw on");
+  await page.mouse.move(at.x + 100, at.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 220, at.y + 180, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.getByRole("status")).toHaveText(/^Added a rectangle to page 1/);
+  await page.getByRole("button", { name: "Select, move or delete annotations" }).click();
+  const select = page.locator(".pdfo-select-layer").first();
+  const details = page.getByRole("button", { name: "Details", exact: true });
+  // The layer reads the page's annotations first: click until the selection shows.
+  await expect(async () => {
+    const box = await select.boundingBox();
+    if (!box) throw new Error("No selection layer");
+    await page.mouse.click(box.x + 160, box.y + 140);
+    await expect(details).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+  await details.click();
+  await expect(page.getByRole("region", { name: "Rectangle" })).toBeVisible();
+}

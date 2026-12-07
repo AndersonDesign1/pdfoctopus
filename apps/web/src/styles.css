@@ -2715,3 +2715,264 @@ textarea.pdfo-form-text {
     background: #fff;
   }
 }
+
+/* ---- Details panel ---- */
+
+.pdfo-details {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 25;
+  box-sizing: border-box;
+  width: min(300px, calc(100% - 24px));
+  max-height: calc(100% - var(--dock-room, 150px) - 12px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: 0 18px 50px rgb(17 17 24 / 0.18);
+  transform-origin: top right;
+  animation: pdfo-pop-in 0.22s var(--spring);
+}
+
+.pdfo-details-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pdfo-details-title {
+  margin: 0;
+  font-family: Outfit, Inter, system-ui, sans-serif;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.pdfo-details-sub {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.pdfo-details-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.pdfo-details-colours {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pdfo-details-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pdfo-details-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pdfo-details-field .pdfo-details-label {
+  margin-bottom: 0;
+}
+
+.pdfo-details-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.pdfo-details-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 72px;
+  padding: 8px 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  resize: vertical;
+}
+
+.pdfo-details-field input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.pdfo-details-delete {
+  align-self: flex-start;
+}
+
+/* ---- Find an action ---- */
+
+.pdfo-commands {
+  box-sizing: border-box;
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: 12vh auto auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: 0 24px 70px rgb(17 17 24 / 0.3);
+  overflow: hidden;
+}
+
+.pdfo-commands[open] {
+  animation: pdfo-pop-in 0.2s var(--spring);
+}
+
+.pdfo-commands::backdrop {
+  background: rgb(17 17 24 / 0.32);
+}
+
+.pdfo-commands-box {
+  display: flex;
+  flex-direction: column;
+  max-height: min(480px, calc(100dvh - 34px));
+}
+
+.pdfo-commands-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 16px 18px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 1.05rem;
+}
+
+.pdfo-commands-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.pdfo-commands-list {
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.pdfo-command {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.pdfo-command[aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.pdfo-command[aria-disabled="true"] {
+  color: var(--muted);
+  cursor: default;
+}
+
+.pdfo-command-group {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.pdfo-commands-empty {
+  margin: 0;
+  padding: 16px 18px;
+  color: var(--muted);
+}
+
+/* ---- Start cards: three and three on a wide screen, two and two, then one ---- */
+
+.start-jobs {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 900px) {
+  .start-jobs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .start-jobs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---- The dock on a phone ---- */
+
+.dock {
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (max-width: 720px) {
+  .dock {
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Icons alone, so a job's tools fit on one or two rows; each keeps its name for screen
+     readers and its tooltip. */
+  .dock-tray .tool-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .dock-tray .tool.with-icon {
+    justify-content: center;
+    min-width: 40px;
+    padding: 0 8px;
+  }
+
+  .dock-tray .tool.icon {
+    width: 40px;
+    height: 40px;
+  }
+
+  .dock-tray {
+    gap: 2px;
+    padding: 4px;
+    border-radius: 16px;
+  }
+
+  .pdfo-details {
+    top: auto;
+    right: 8px;
+    bottom: calc(var(--dock-room, 150px) - 16px);
+    width: calc(100% - 16px);
+    max-height: 55%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pdfo-details,
+  .pdfo-commands[open] {
+    animation: none;
+  }
+}

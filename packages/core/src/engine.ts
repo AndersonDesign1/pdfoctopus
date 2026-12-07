@@ -6,6 +6,7 @@
 import * as mupdf from "mupdf";
 import "./pdfNull";
 import {
+  canComment,
   canEditText,
   canRecolor,
   canResize,
@@ -18,6 +19,7 @@ import {
   type Matrix6,
   putRect,
   readColor,
+  readOpacity,
   readRect,
   restore,
   shiftAnnotation,
@@ -265,9 +267,15 @@ export interface AnnotationInfo {
   color: RgbColor | null;
   /** The text of a note or text box; null for other annotations. */
   text: string | null;
+  /** How opaque it's drawn, from 0 to 1. */
+  opacity: number;
+  /** A comment on a highlight, drawing or shape (its /Contents); null for others. */
+  comment: string | null;
   canResize: boolean;
   canRecolor: boolean;
   canEditText: boolean;
+  /** Whether it takes a comment and a new opacity (highlights, drawings and shapes). */
+  canComment: boolean;
 }
 
 /** Changes to an annotation. A new rect the same size as the old one moves it. */
@@ -275,6 +283,10 @@ export interface AnnotationChange {
   rect?: [number, number, number, number];
   color?: RgbColor;
   text?: string;
+  /** From 0.1 to 1. */
+  opacity?: number;
+  /** A comment on a highlight, drawing or shape; an empty one removes it. */
+  comment?: string;
 }
 
 /** An image to put on a page, such as a signature. */
@@ -1586,16 +1598,21 @@ export class PdfEngine {
       const object = annots.get(i);
       if (!isListed(object)) continue;
       const editableText = canEditText(object);
+      const commentable = canComment(object);
       const contents = object.get("Contents");
+      const said = contents.isString() ? contents.asString() : "";
       list.push({
         id: object.asIndirect(),
         label: describe(object),
         rect: transformRect(shown, readRect(object)),
         color: readColor(object),
-        text: editableText ? (contents.isString() ? contents.asString() : "") : null,
+        text: editableText ? said : null,
+        opacity: readOpacity(object),
+        comment: commentable ? said : null,
         canResize: canResize(object),
         canRecolor: canRecolor(object),
         canEditText: editableText,
+        canComment: commentable,
       });
     }
     return list;
@@ -1686,7 +1703,23 @@ export class PdfEngine {
       const old = object.get("Contents");
       if (old.isString() && old.asString() === text) text = null;
     }
-    const changes = [move, resizeTo, color, text].filter((c) => c !== null).length;
+    let opacity: number | null = null;
+    if (change.opacity !== undefined) {
+      if (!canComment(object)) throw new Error(`A ${noun}'s opacity can't be changed`);
+      const next = checkOpacity(change.opacity);
+      opacity = Math.abs(next - readOpacity(object)) < 0.001 ? null : next;
+    }
+    let comment: string | null = null;
+    if (change.comment !== undefined) {
+      if (!canComment(object)) throw new Error(`A ${noun} can't have a comment`);
+      const next = change.comment.trim();
+      if (next.length > MAX_ANNOTATION_TEXT) throw new Error("The comment is too long");
+      const old = object.get("Contents");
+      comment = (old.isString() ? old.asString() : "") === next ? null : next;
+    }
+    const changes = [move, resizeTo, color, text, opacity, comment].filter(
+      (c) => c !== null,
+    ).length;
     if (changes === 0) return this.run({ label: "", undo() {}, redo() {} }, true);
 
     const popup = object.get("Popup");
@@ -1722,6 +1755,15 @@ export class PdfEngine {
         }
         redraw = true;
       }
+      if (opacity !== null) {
+        annot.setOpacity(opacity);
+        redraw = true;
+      }
+      if (comment !== null) {
+        if (comment) annot.setContents(comment);
+        else object.delete("Contents");
+        object.delete("RC");
+      }
       if (text !== null) {
         annot.setContents(text);
         // Some viewers show rich text, when there is any, instead of the plain text.
@@ -1751,7 +1793,11 @@ export class PdfEngine {
             ? `Resize ${noun}`
             : color
               ? `Recolour ${noun}`
-              : `Edit ${noun}`;
+              : opacity !== null
+                ? `Change the opacity of ${noun}`
+                : comment !== null
+                  ? `Comment on ${noun}`
+                  : `Edit ${noun}`;
     let applied = true;
     const apply = (state: typeof before) => {
       restore(pdf, object, state.entries);
@@ -3195,6 +3241,11 @@ function checkWidth(w: number): number {
   if (!(Number.isFinite(w) && w > 0 && w <= 50))
     throw new Error("Line width must be 0 to 50 points");
   return w;
+}
+
+function checkOpacity(o: number): number {
+  if (!(Number.isFinite(o) && o >= 0.1 && o <= 1)) throw new Error("Opacity must be 10% to 100%");
+  return o;
 }
 
 function checkText(text: string): string {
