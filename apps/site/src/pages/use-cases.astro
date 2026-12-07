@@ -1,0 +1,77 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Everyday paperwork PDFoctopus handles: a short statement with an index of the cases, then
+// each case with the tool at work beside it, then a way in.
+import Footer from "../components/Footer.astro";
+import Icon from "../components/Icon.astro";
+import Mini from "../components/Mini.astro";
+import Nav from "../components/Nav.astro";
+import { APP, uses } from "../data";
+import Base from "../layouts/Base.astro";
+---
+
+<Base
+  title="Use cases · PDFoctopus"
+  description="Everyday paperwork, done on your own device: leases, invoices, statements, tax forms, applications and readings."
+>
+  <Nav />
+  <main>
+    <section class="uch pad">
+      <div class="wrap ucg">
+        <div>
+          <p class="eyebrow">Use cases</p>
+          <h1>Everyday paperwork, done on your own device.</h1>
+          <p class="ucs">Six things people use PDFoctopus for. None of them upload a file.</p>
+        </div>
+        <nav class="uci" aria-label="Use cases">
+          {
+            uses.map((u) => (
+              <a href={`#${u.id}`}>
+                <span class="ri">
+                  <Icon name={u.icon} size={20} />
+                </span>
+                <span>{u.label}</span>
+                <Icon name="arrow-right" size={15} />
+              </a>
+            ))
+          }
+        </nav>
+      </div>
+    </section>
+
+    <div class="ucl pad">
+      <div class="wrap">
+        {
+          uses.map((u, i) => (
+            <section class:list={["uc", { flip: i % 2 === 1 }]} id={u.id}>
+              <div class="ucv" aria-hidden="true">
+                <Mini kind={u.mini} />
+              </div>
+              <div class="uct">
+                <p class="eyebrow">
+                  <Icon name={u.icon} size={16} />
+                  {u.label}
+                </p>
+                <h2>{u.title}</h2>
+                <p>{u.text}</p>
+                <ul class="tools" aria-label="Tools">
+                  {u.tools.map((t) => (
+                    <li>
+                      <a href={`/guide/#${t.guide}`}>{t.name}</a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </section>
+          ))
+        }
+      </div>
+    </div>
+
+    <section class="ucend pad">
+      <h2>Try it on your next PDF.</h2>
+      <a class="btn" href={APP}>Open the web app <Icon name="arrow-right" size={14} /></a>
+    </section>
+  </main>
+  <Footer />
+</Base>

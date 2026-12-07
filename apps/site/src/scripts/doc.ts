@@ -34,3 +34,18 @@ if (links.length && sections.length) {
   );
   mark();
 }
+
+// Folded documents: a link to a section (or to anything inside one) opens it first.
+const folds = [...document.querySelectorAll<HTMLDetailsElement>("details.fs")];
+if (folds.length) {
+  const reveal = () => {
+    const id = decodeURIComponent(location.hash.slice(1));
+    const target = id ? document.getElementById(id) : null;
+    const box = target?.closest<HTMLDetailsElement>("details.fs");
+    if (!target || !box) return;
+    box.open = true;
+    target.scrollIntoView({ block: "start" });
+  };
+  addEventListener("hashchange", reveal);
+  reveal();
+}

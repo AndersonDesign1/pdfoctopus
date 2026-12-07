@@ -12,7 +12,7 @@ export const ISSUES = `${REPO}/issues`;
 
 /** The site's own pages, in the order the menu shows them. */
 export const pages = [
-  { href: "/#try", label: "Use cases" },
+  { href: "/use-cases/", label: "Use cases" },
   { href: "/guide/", label: "Guide" },
   { href: "/download/", label: "Download" },
   { href: "/changelog/", label: "Changelog" },
@@ -93,5 +93,91 @@ export const faq: { q: string; a: string }[] = [
   {
     q: "Do you track me?",
     a: "No. The app has no tracking, and the website counts visits without cookies.",
+  },
+];
+
+/** Everyday things people do with PDFoctopus, for the use cases page. */
+export interface Use {
+  id: string;
+  icon: IconName;
+  /** Who or when, short: the page's index lists these. */
+  label: string;
+  title: string;
+  /** Two sentences at most. */
+  text: string;
+  mini: "sign" | "merge" | "redact" | "forms" | "annotate" | "organise" | "protect";
+  /** The tools it uses, each with its section of the user guide. */
+  tools: { name: string; guide: string }[];
+}
+
+export const uses: Use[] = [
+  {
+    id: "renting",
+    icon: "house-line",
+    label: "Renting a home",
+    title: "Sign the lease without printing it.",
+    text: "Draw or type your signature, place it on the line and save. Fill in the application form in the same app.",
+    mini: "sign",
+    tools: [
+      { name: "Sign", guide: "signing" },
+      { name: "Forms", guide: "forms" },
+    ],
+  },
+  {
+    id: "freelancing",
+    icon: "briefcase",
+    label: "Freelance work",
+    title: "Send the invoice with its receipts.",
+    text: "Fix a wrong date in the invoice's own font, then merge it with your receipts into one file. Your client gets one tidy PDF.",
+    mini: "merge",
+    tools: [
+      { name: "Edit text", guide: "editing-text" },
+      { name: "Merge", guide: "pages" },
+    ],
+  },
+  {
+    id: "sharing",
+    icon: "bank",
+    label: "Sharing a statement",
+    title: "Send a bank statement, minus the account number.",
+    text: "Redaction removes the text for good, not just covers it. Add a password before the file leaves your device.",
+    mini: "redact",
+    tools: [
+      { name: "Redact", guide: "annotating" },
+      { name: "Password", guide: "password-compress-export-and-new-pdfs" },
+    ],
+  },
+  {
+    id: "taxes",
+    icon: "receipt",
+    label: "Taxes and forms",
+    title: "Fill in a tax form and lock it in.",
+    text: "Click a field and type, tick the boxes, then flatten it so nothing moves. It works on forms like the IRS W-9.",
+    mini: "forms",
+    tools: [{ name: "Forms", guide: "forms" }],
+  },
+  {
+    id: "applying",
+    icon: "paper-plane-tilt",
+    label: "Job applications",
+    title: "Fit your CV under the upload limit.",
+    text: "Put your CV and cover letter in one PDF, then save a smaller copy. Three presets keep it readable.",
+    mini: "protect",
+    tools: [
+      { name: "Merge", guide: "pages" },
+      { name: "Compress", guide: "password-compress-export-and-new-pdfs" },
+    ],
+  },
+  {
+    id: "studying",
+    icon: "graduation-cap",
+    label: "Studying",
+    title: "Highlight a reading and keep your notes in it.",
+    text: "Highlight, underline and add notes right on the page. Rotate or reorder scanned pages first.",
+    mini: "annotate",
+    tools: [
+      { name: "Annotate", guide: "annotating" },
+      { name: "Pages", guide: "pages" },
+    ],
   },
 ];

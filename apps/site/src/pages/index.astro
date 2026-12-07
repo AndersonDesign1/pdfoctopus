@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import Footer from "../components/Footer.astro";
 import Icon from "../components/Icon.astro";
+import Mini from "../components/Mini.astro";
 import Nav from "../components/Nav.astro";
 import Octo from "../components/Octo.astro";
 import Steps from "../components/Steps.astro";
@@ -64,21 +65,19 @@ import Base from "../layouts/Base.astro";
   <div class="shd"><h2 class="h2">Every PDF tool,<br>in one place.</h2>
     <div class="side"><p>Everything you'd pay a PDF app for, free and private.</p></div></div>
   <div class="bento">
-    <div class="cell s4"><div class="vis" aria-hidden="true"><div class="sig card"><span class="lbl">Signature</span>
-      <svg viewBox="0 0 400 80" preserveAspectRatio="xMidYMid meet"><path d="M18 58c14-30 26-46 34-40 9 7-12 44-2 46 11 2 22-36 33-34 9 2-6 30 3 31 8 1 16-19 24-20 7-1 3 15 10 16 9 1 15-14 22-14 6 0 2 12 9 12 10 0 20-30 30-28 8 2-8 34 1 35 10 1 22-24 32-25 7 0 4 12 11 12 12 0 26-16 40-18 10-1 18 6 30 2 10-3 22-12 34-10"/></svg>
-      <div class="sline"></div><div class="ok"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg><span><b>Signature intact.</b> Nothing was changed after it was signed.</span></div></div></div>
+    <div class="cell s4"><div class="vis" aria-hidden="true"><Mini kind="sign" /></div>
       <div class="cap"><b>Sign</b><span>Draw, type, or use a digital ID.</span></div></div>
-    <div class="cell s2"><div class="vis" aria-hidden="true"><div class="mg"><div class="pdf card pa"><i></i><i></i><i></i><small>agreement.pdf<br>3 pages</small></div><div class="pdf card pb"><i></i><i></i><i></i><small>schedule.pdf<br>2 pages</small></div><div class="pdf card pm"><i></i><i></i><i></i><small>merged.pdf<br>5 pages</small></div></div></div>
+    <div class="cell s2"><div class="vis" aria-hidden="true"><Mini kind="merge" /></div>
       <div class="cap"><b>Merge &amp; split</b><span>Combine files or pull pages out.</span></div></div>
-    <div class="cell s2"><div class="vis" aria-hidden="true"><div class="rd card"><div class="row"><span>Account holder</span><span>Contoso Design Ltd</span></div><div class="row"><span>Account no.</span><span class="num">0042 1187 5521</span></div><div class="row"><span>Sort code</span><span>20-14-09</span></div></div></div>
+    <div class="cell s2"><div class="vis" aria-hidden="true"><Mini kind="redact" /></div>
       <div class="cap"><b>Redact</b><span>Remove text for good.</span></div></div>
-    <div class="cell s2"><div class="vis" aria-hidden="true"><div class="fm card"><span class="lbl">1&nbsp; Name of entity/individual</span><div class="fld"><span>Contoso Design Ltd</span></div><div class="cb"><i><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg></i>Individual/sole proprietor</div></div></div>
+    <div class="cell s2"><div class="vis" aria-hidden="true"><Mini kind="forms" /></div>
       <div class="cap"><b>Forms</b><span>Fill in any form.</span></div></div>
-    <div class="cell s2"><div class="vis" aria-hidden="true"><div class="an card">This Services Agreement is made <span class="hlt">between Fabrikam Consulting LLC</span> and Tailspin Toys Inc.<span class="stk"><Icon name="note-pencil" size={13} />Approved by legal</span></div></div>
+    <div class="cell s2"><div class="vis" aria-hidden="true"><Mini kind="annotate" /></div>
       <div class="cap"><b>Annotate</b><span>Highlight, draw and add notes.</span></div></div>
-    <div class="cell s3"><div class="vis" aria-hidden="true"><div class="og"><div class="pg2 card p1"><i></i><i></i><i></i><i></i><b>1</b></div><div class="pg2 card p2"><i></i><i></i><i></i><i></i><b>2</b></div><div class="pg2 card p3"><i></i><i></i><i></i><i></i><b>3</b></div><div class="pg2 card p4"><i></i><i></i><i></i><i></i><b>4</b></div></div></div>
+    <div class="cell s3"><div class="vis" aria-hidden="true"><Mini kind="organise" /></div>
       <div class="cap"><b>Organise pages</b><span>Rotate, reorder and delete.</span></div></div>
-    <div class="cell s3"><div class="vis" aria-hidden="true"><div class="pr card"><span class="lbl">Password to open</span><div class="pw"><Icon name="lock-simple" size={16} /><span class="dots2">••••••••</span></div><div class="sz"><span>File size</span><span class="meter"><i></i></span><span>smaller</span></div></div></div>
+    <div class="cell s3"><div class="vis" aria-hidden="true"><Mini kind="protect" /></div>
       <div class="cap"><b>Protect &amp; compress</b><span>Lock it, or shrink it.</span></div></div>
   </div>
 </div></section>
