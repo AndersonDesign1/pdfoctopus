@@ -26,6 +26,7 @@ describe("tipBody", () => {
       "Delete (Delete key in the page list)",
     );
     expect(tipBody("Next match", "Next match (Enter)")).toBe("");
+    expect(tipBody("Close details", "Close details (Escape)")).toBe("");
   });
 
   it("says nothing when the title only repeats the name", () => {

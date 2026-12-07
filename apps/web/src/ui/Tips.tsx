@@ -15,7 +15,8 @@ import { useEffect, useRef, useState } from "react";
 const DELAY_MS = 450;
 /** Controls that get a card. Plain text with a title (a file name cut short) gets one too. */
 const TARGET =
-  "[data-tip], [title], [aria-keyshortcuts], button[aria-label], [role='tab'][aria-label]";
+  "[data-tip], [title], [aria-keyshortcuts], button[aria-label], [role='tab'][aria-label], " +
+  "input[aria-label]:not([type='search']), select[aria-label]";
 
 interface Tip {
   id: number;
@@ -44,7 +45,7 @@ export function formatKeys(shortcuts: string | null, onMac = mac): string {
 
 /** What a title says, without a shortcut in brackets at its end (the card shows that apart). */
 export function tipBody(name: string, title: string): string {
-  const body = title.replace(/\s*\((?:Ctrl|Shift|Alt|⌘|Enter|Shift\+Enter)[^)]*\)\s*$/, "").trim();
+  const body = title.replace(/\s*\((?:Ctrl|Shift|Alt|⌘|Enter|Escape|Esc)[^)]*\)\s*$/, "").trim();
   return body.toLowerCase() === name.toLowerCase() ? "" : body;
 }
 

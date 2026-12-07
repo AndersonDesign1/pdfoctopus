@@ -455,8 +455,6 @@ textarea {
 .view-pill select,
 .view-pill input {
   height: 32px;
-  border-color: transparent;
-  background: var(--surface-2);
 }
 
 .view-pill .divider {
@@ -2279,6 +2277,11 @@ textarea.pdfo-form-text {
 @media (hover: hover) {
   .start-drop:hover:not(:disabled) {
     background: var(--surface-3);
+  }
+
+  /* The muted grey falls just short of 4.5:1 on the hover grey. */
+  .start-drop:hover:not(:disabled) .start-drop-line {
+    color: var(--fg);
   }
 }
 
