@@ -2425,6 +2425,13 @@ p {
   }
   html.locked {
     overflow: hidden;
+    /* keeps the bar where it was when the scrollbar goes */
+    scrollbar-gutter: stable;
+  }
+  /* the menu has its own Get started */
+  .nav.open .nv .end .btn {
+    opacity: 0;
+    visibility: hidden;
   }
   .nav.pad {
     position: sticky;
