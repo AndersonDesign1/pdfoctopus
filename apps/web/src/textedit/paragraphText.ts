@@ -47,10 +47,14 @@ export function lineSpans(paragraph: string, lines: readonly string[]): LineSpan
 /** The paragraph's text with one line's text replaced by what was typed for it. */
 export function spliceLine(paragraph: string, span: LineSpan, typed: string): string {
   let line = tidy(typed);
-  // The word broken across lines stays joined if the hyphen is still there.
-  if (span.hyphen && line.endsWith("-")) line = line.slice(0, -1);
+  let after = paragraph.slice(span.end);
+  if (span.hyphen) {
+    // The word broken across lines stays joined if the hyphen is still there; with the
+    // hyphen gone, the line ends a word of its own, so a space comes before the next line.
+    if (line.endsWith("-")) line = line.slice(0, -1);
+    else if (line && after && !after.startsWith(" ")) after = ` ${after}`;
+  }
   let before = paragraph.slice(0, span.start);
-  const after = paragraph.slice(span.end);
   // A line emptied leaves one space between its neighbours, not two.
   if (!line && before.endsWith(" ") && (after.startsWith(" ") || !after)) {
     before = before.slice(0, -1);
@@ -101,13 +105,17 @@ export function lineFromParagraph(
 }
 
 /**
- * Where to put the cursor in the paragraph's text when a line is clicked: at the word nearest
- * the click, given how far along the line it was (0 to 1).
+ * Where to put the cursor in the paragraph's text when a line is clicked: after the word under
+ * the click (or at the click, in text without spaces), given how far along the line it was
+ * (0 to 1).
  */
 export function caretAt(paragraph: string, span: LineSpan, along: number): number {
   const length = span.end - span.start;
   const guess = span.start + Math.round(Math.min(Math.max(along, 0), 1) * length);
   // The end of the word under the click reads best: the cursor after the word, not inside it.
+  // Text without spaces (Chinese, Japanese) has no words to snap to: the cursor goes where
+  // the click was.
+  if (!paragraph.slice(span.start, span.end).includes(" ")) return guess;
   let at = guess;
   while (at < span.end && paragraph[at] !== " ") at++;
   return at;

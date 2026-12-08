@@ -57,6 +57,12 @@ describe("spliceLine", () => {
     );
     expect(spliceLine(paragraph, span(1), "  ")).toContain("Data Analyst for analysis");
   });
+
+  it("puts a space back when the hyphen of a broken word is removed", () => {
+    expect(spliceLine(paragraph, span(2), "for analysis, and a Power BI summary ")).toContain(
+      "a Power BI summary port and presentation.",
+    );
+  });
 });
 
 describe("lineFromParagraph", () => {
@@ -98,6 +104,16 @@ describe("lineFromParagraph", () => {
 });
 
 describe("caretAt", () => {
+  it("puts the cursor where the click was in text without spaces", () => {
+    const cjk = "今日は良い天気です";
+    const [first] = lineSpans(cjk, ["今日は良い天気です"]) ?? [];
+    expect(first).toBeDefined();
+    if (!first) return;
+    expect(caretAt(cjk, first, 0)).toBe(0);
+    expect(caretAt(cjk, first, 1 / 3)).toBe(3);
+    expect(caretAt(cjk, first, 1)).toBe(9);
+  });
+
   const spans = lineSpans(paragraph, lines) ?? [];
   const span = (i: number) => spans[i] as LineSpan;
 
