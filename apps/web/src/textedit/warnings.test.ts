@@ -2,7 +2,7 @@
 
 import type { ParagraphEditCheck, TextEditCheck } from "@pdfoctopus/core";
 import { describe, expect, it } from "vitest";
-import { editWarnings, paragraphWarnings } from "./warnings";
+import { editWarnings, paragraphWarnings, runsPastMargin } from "./warnings";
 
 const plain: TextEditCheck = {
   font: "DejaVu Sans",
@@ -42,6 +42,48 @@ describe("editWarnings", () => {
     expect(all[0]).toMatch(/longer than the space/);
     expect(all[1]).toMatch(/more than one font/);
     expect(all[2]).toMatch(/digitally signed/);
+  });
+});
+
+describe("tooWideWarning", () => {
+  const inParagraph = { editable: true, reason: null, room: 400, size: 12 };
+
+  it("says the line is edited on its own and points to the paragraph when it can flow", () => {
+    const [warning] = editWarnings({ ...plain, tooWide: true }, false, "Arial", inParagraph);
+    expect(warning).toMatch(/editing this one line on its own/);
+    expect(warning).toMatch(/can't move down to the next line/);
+    expect(warning).toMatch(/edit the whole paragraph instead/);
+  });
+
+  it("gives the paragraph's own reason when it can't be edited as a whole", () => {
+    const warning = editWarnings({ ...plain, tooWide: true }, false, "Arial", {
+      ...inParagraph,
+      editable: false,
+      reason:
+        "This paragraph uses more than one font or size (a bold word, say), so it can only be edited a line at a time.",
+    })[0];
+    expect(warning).toMatch(
+      /can't be edited as a whole, so its text can't be reflowed: this paragraph uses more than one font/,
+    );
+    expect(warning).toMatch(/Shorten the text, or apply it anyway\.$/);
+  });
+
+  it("warns when the line still fits the page but sticks out past the paragraph's margin", () => {
+    const wide = { ...plain, width: 430, room: 500 };
+    expect(runsPastMargin(wide, inParagraph)).toBe(true);
+    expect(runsPastMargin({ ...wide, width: 402 }, inParagraph)).toBe(false);
+    expect(runsPastMargin(wide, { ...inParagraph, room: null })).toBe(false);
+    expect(runsPastMargin(wide, null)).toBe(false);
+    const [warning] = editWarnings(wide, false, "Arial", inParagraph);
+    expect(warning).toMatch(/stick out past the edge of the rest of the paragraph/);
+    expect(warning).toMatch(/edit the whole paragraph instead/);
+    expect(editWarnings({ ...plain, width: 300 }, false, "Arial", inParagraph)).toEqual([]);
+  });
+
+  it("keeps the plain warning for a line that isn't in a paragraph", () => {
+    expect(editWarnings({ ...plain, tooWide: true }, false, "Arial", null)[0]).toMatch(
+      /^The new text is longer than the space it has/,
+    );
   });
 });
 

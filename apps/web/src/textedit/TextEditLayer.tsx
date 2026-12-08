@@ -2,15 +2,27 @@
 //
 // The Edit text tool's layer over a page: every line of text outlined (purple if it can be
 // edited, grey and dashed if not, with the reason), and a text box over the line being edited.
-// Enter applies, Escape cancels. A line that's part of a paragraph offers "Edit paragraph",
-// which puts a bigger box over the whole paragraph; its text flows from line to line, and
-// Ctrl+Enter applies it. The text being typed is kept by the app (see TextDraft), so it
-// survives the page being scrolled away and its layer removed.
+// Enter applies, Escape cancels. Clicking a line of a paragraph that can be edited as a whole
+// opens the whole paragraph, with the cursor where the line was clicked, so text flows from
+// line to line as it's typed (Ctrl+Enter applies); "Edit just this line" goes back to the one
+// line, and "Edit paragraph" from a line to its paragraph. What's been typed comes along both
+// ways (see paragraphText.ts). A line edited on its own doesn't wrap, so typing past its length
+// says so. The text being typed is kept by the app (see TextDraft), so it survives the page
+// being scrolled away and its layer removed.
 
 import type { PageText, ParagraphInfo, TextLineInfo } from "@pdfoctopus/core";
 import { MAX_LINE_TEXT, MAX_PARAGRAPH_TEXT } from "@pdfoctopus/core";
-import { type CSSProperties, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { lineKey, paragraphKey } from "./keys";
+import { caretAt, type LineSpan, lineFromParagraph, lineSpans, spliceLine } from "./paragraphText";
+import type { LineParagraph } from "./warnings";
 
 /** A line (or the paragraph it's in) being edited, and the text typed so far. */
 export interface TextDraft {
@@ -18,6 +30,8 @@ export interface TextDraft {
   text: string;
   /** Set when the whole paragraph is being edited: `text` is then the paragraph's. */
   paragraph?: ParagraphInfo;
+  /** Where to put the cursor in the paragraph's text when its box opens. */
+  caret?: number;
 }
 
 /** Room around a line's box, in points, so small text is easy to click. */
@@ -42,8 +56,18 @@ export function TextEditLayer({
   editing: TextDraft | null;
   /** A line picked, the text changed, or the edit finished or cancelled (null). */
   onEditingChange(draft: TextDraft | null): void;
-  /** Apply new text to a line. Resolves true once it's done (or false to keep editing). */
-  onEdit(line: TextLineInfo, text: string, signed: boolean): Promise<boolean>;
+  /**
+   * Apply new text to a line. Resolves true once it's done (or false to keep editing).
+   * `paragraph` is the paragraph the line is part of, for the warnings; `flow`, when given,
+   * moves what's been typed into the paragraph's box instead, so it can wrap.
+   */
+  onEdit(
+    line: TextLineInfo,
+    text: string,
+    signed: boolean,
+    paragraph: LineParagraph,
+    flow: (() => void) | null,
+  ): Promise<boolean>;
   /** Apply new text to a paragraph, the same way. */
   onEditParagraph(
     paragraph: ParagraphInfo,
@@ -96,11 +120,20 @@ export function TextEditLayer({
   const fresh = editing ? editing.text === original : false;
   const freshRef = useRef(fresh);
   freshRef.current = fresh;
+  const caretRef = useRef(editing?.caret);
+  caretRef.current = editing?.caret;
   useEffect(() => {
     if (editingKey === undefined || !loaded) return;
     const box = input.current ?? area.current;
     box?.focus();
     if (freshRef.current && input.current) input.current.select();
+    const caret = caretRef.current;
+    if (area.current && caret !== undefined) {
+      area.current.setSelectionRange(caret, caret);
+      // Bring the clicked line into view inside the box, not just the paragraph's first one.
+      const { scrollHeight, value } = area.current;
+      area.current.scrollTop = value.length ? (scrollHeight * caret) / value.length - 20 : 0;
+    }
   }, [editingKey, loaded]);
 
   if (!page) return null;
@@ -111,15 +144,82 @@ export function TextEditLayer({
   const hidden = new Set(paragraph ? paragraph.lines : editing ? [editing.line.id] : []);
   const lineParagraph = editing && !paragraph ? paragraphOf(editing.line) : null;
 
+  /** Where a line sits in its paragraph's text, or null when it can't be found. */
+  const spanOf = (para: ParagraphInfo, line: TextLineInfo): LineSpan | null => {
+    const texts = para.lines.map((id) => page.lines.find((l) => l.id === id)?.text ?? "");
+    return lineSpans(para.text, texts)?.[para.lines.indexOf(line.id)] ?? null;
+  };
+
+  /** Open a paragraph's box, carrying over what's been typed for one of its lines. */
+  const openParagraph = (para: ParagraphInfo, line: TextLineInfo, typed: string, along = 0) => {
+    const span = spanOf(para, line);
+    const changed = typed !== line.text;
+    if (!span) {
+      if (changed) {
+        onExplain(
+          "What you've typed on this line couldn't be matched up with the paragraph's text, so it can't be carried over. Apply it to the line, or press Escape and click the line again to edit the whole paragraph.",
+        );
+        return;
+      }
+      setEditing({ line, text: para.text, paragraph: para });
+      return;
+    }
+    const text = changed ? spliceLine(para.text, span, typed) : para.text;
+    const caret = changed
+      ? span.start + Math.min(typed.replace(/\s+/g, " ").trim().length, text.length - span.start)
+      : caretAt(para.text, span, along);
+    setEditing({ line, text, paragraph: para, caret });
+  };
+
+  /** Go from the paragraph's box back to the one line, if what's been typed fits in it. */
+  const openLine = () => {
+    if (!editing?.paragraph) return;
+    const para = editing.paragraph;
+    const span = spanOf(para, editing.line);
+    const text = span
+      ? lineFromParagraph(para.text, editing.text, span, editing.line.text)
+      : editing.text === para.text
+        ? editing.line.text
+        : null;
+    if (text === null) {
+      onExplain(
+        "Your changes reach past this line (or start a new line), so they can only be made to the whole paragraph. Apply them here, or undo them to edit just this line.",
+      );
+      return;
+    }
+    setEditing({ line: editing.line, text });
+  };
+
+  /** The paragraph a line being edited on its own is part of, as the warnings need it. */
+  const lineContext: LineParagraph =
+    editing && lineParagraph
+      ? {
+          editable: lineParagraph.editable,
+          reason: lineParagraph.reason,
+          room: roomInParagraph(editing.line, lineParagraph),
+          size: editing.line.size,
+        }
+      : null;
+  // Typed past the line's length in a paragraph: say the line won't wrap, before it's applied.
+  const longer =
+    editing !== null &&
+    lineParagraph !== null &&
+    editing.text.trim().length > editing.line.text.trim().length;
+
   const commit = async () => {
     if (!editing || busy) return;
     if (editing.text === original) {
       setEditing(null);
       return;
     }
+    const flowInto = lineParagraph?.editable ? lineParagraph : null;
+    const flow =
+      flowInto && spanOf(flowInto, editing.line)
+        ? () => openParagraph(flowInto, editing.line, editing.text)
+        : null;
     const done = paragraph
       ? await onEditParagraph(paragraph, editing.line, editing.text, page.signed)
-      : await onEdit(editing.line, editing.text, page.signed);
+      : await onEdit(editing.line, editing.text, page.signed, lineContext, flow);
     if (done) setEditing(null);
     else (input.current ?? area.current)?.focus();
   };
@@ -155,9 +255,18 @@ export function TextEditLayer({
                 ? `Edit line “${line.text.trim()}”`
                 : `“${line.text.trim()}” can't be edited: ${line.reason ?? ""}`
             }
-            onClick={() => {
-              if (line.editable) setEditing({ line, text: line.text });
-              else onExplain(line.reason);
+            onClick={(e) => {
+              if (!line.editable) {
+                onExplain(line.reason);
+                return;
+              }
+              // A line of a paragraph opens the whole paragraph, so the text can flow.
+              const para = paragraphOf(line);
+              if (para?.editable && para.lines.length > 1) {
+                openParagraph(para, line, line.text, alongLine(e, line));
+              } else {
+                setEditing({ line, text: line.text });
+              }
             }}
           />
         );
@@ -209,10 +318,30 @@ export function TextEditLayer({
               onExplain(lineParagraph.reason);
               return;
             }
-            setEditing({ line: editing.line, text: lineParagraph.text, paragraph: lineParagraph });
+            openParagraph(lineParagraph, editing.line, editing.text);
           }}
         >
           Edit paragraph
+        </button>
+      )}
+      {editing && !paragraph && longer && (
+        <div className="pdfo-text-hint" role="status" style={hintStyle(editing.line, scale)}>
+          {lineParagraph?.editable
+            ? "Only this line changes, so words won't wrap to the next line. Press Edit paragraph to let them flow."
+            : "Only this line changes, so words won't wrap to the next line, and this paragraph can't be reflowed (hover over Edit paragraph to see why)."}
+        </div>
+      )}
+      {editing && paragraph && (
+        <button
+          type="button"
+          className="pdfo-text-switch pdfo-text-switch-quiet"
+          style={switchStyle({ ...editing.line, rect: paragraph.rect }, scale)}
+          disabled={busy}
+          title="Change only the line you clicked; text won't flow to the next line"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={openLine}
+        >
+          Edit just this line
         </button>
       )}
       {editing && paragraph && (
@@ -312,8 +441,53 @@ function inputStyle(line: TextLineInfo, scale: number): CSSProperties {
   };
 }
 
-/** The "Edit paragraph" button, just above the line's text box. */
-function switchStyle(line: TextLineInfo, scale: number): CSSProperties {
+/**
+ * Points from where a line starts to its paragraph's far edge, the way the line reads (to the
+ * right margin for left-to-right text), or null for a turned line read right to left.
+ */
+function roomInParagraph(line: TextLineInfo, paragraph: ParagraphInfo): number | null {
+  const [lx0, ly0, lx1, ly1] = line.rect;
+  const [px0, py0, px1, py1] = paragraph.rect;
+  const rtl = line.direction === "rtl";
+  if (rtl && line.rotation !== 0) return null;
+  switch (line.rotation) {
+    case 90:
+      return py1 - ly0;
+    case 180:
+      return lx1 - px0;
+    case 270:
+      return ly1 - py0;
+    default:
+      return rtl ? lx1 - px0 : px1 - lx0;
+  }
+}
+
+/** How far along a line it was clicked, in reading order, from 0 to 1 (0 from the keyboard). */
+function alongLine(e: MouseEvent<HTMLElement>, line: TextLineInfo): number {
+  if (e.detail === 0) return 0;
+  const box = e.currentTarget.getBoundingClientRect();
+  const x = box.width ? (e.clientX - box.left) / box.width : 0;
+  const y = box.height ? (e.clientY - box.top) / box.height : 0;
+  const along =
+    line.rotation === 90 ? y : line.rotation === 180 ? 1 - x : line.rotation === 270 ? 1 - y : x;
+  return line.direction === "rtl" ? 1 - along : along;
+}
+
+/** The note under a line's text box saying it won't wrap. */
+function hintStyle(line: TextLineInfo, scale: number): CSSProperties {
+  const [x0, y0, x1, y1] = line.rect;
+  const across = line.rotation === 90 || line.rotation === 270 ? x1 - x0 : y1 - y0;
+  const [left, top] = origin(line.rect, line.rotation);
+  return {
+    left: (left - PAD) * scale,
+    top: (top + across + PAD) * scale + 4,
+    transform: line.rotation ? `rotate(${line.rotation}deg)` : undefined,
+    transformOrigin: `0 ${-(across + 2 * PAD) * scale - 4}px`,
+  };
+}
+
+/** The "Edit paragraph" (or "Edit just this line") button, just above the box being edited. */
+function switchStyle(line: Pick<TextLineInfo, "rect" | "rotation">, scale: number): CSSProperties {
   const [left, top] = origin(line.rect, line.rotation);
   return {
     left: (left - PAD) * scale,

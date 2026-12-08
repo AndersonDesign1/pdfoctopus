@@ -9,15 +9,21 @@ export function TextEditConfirm({
   warnings,
   title = "Change this line?",
   applyLabel = "Change it",
+  switchLabel,
   onApply,
+  onSwitch,
   onCancel,
 }: {
   warnings: string[];
   title?: string;
   applyLabel?: string;
+  /** Another way to make the change (editing the whole paragraph): then it's the main button. */
+  switchLabel?: string;
   onApply(): void;
+  onSwitch?(): void;
   onCancel(): void;
 }) {
+  const switching = Boolean(switchLabel && onSwitch);
   return (
     <Modal title={title} onClose={onCancel}>
       {warnings.map((w) => (
@@ -28,9 +34,18 @@ export function TextEditConfirm({
         <button type="button" className="button secondary" onClick={onCancel}>
           Keep editing
         </button>
-        <button type="button" className="button" onClick={onApply}>
+        <button
+          type="button"
+          className={switching ? "button secondary" : "button"}
+          onClick={onApply}
+        >
           {applyLabel}
         </button>
+        {switching && (
+          <button type="button" className="button" onClick={onSwitch}>
+            {switchLabel}
+          </button>
+        )}
       </div>
     </Modal>
   );
@@ -44,10 +59,15 @@ export function TextEditHelp({ onClose }: { onClose(): void }) {
         cancel. The new text starts where the line did, in the same font, size and colour.
       </p>
       <p>
-        <strong>A whole paragraph:</strong> click one of its lines, then{" "}
-        <strong>Edit paragraph</strong>. The text flows from line to line inside the paragraph,
-        lined up as it was; <kbd>Ctrl</kbd>+<kbd>Enter</kbd> applies. If it no longer fits, you're
-        asked first, as the extra lines would overlap what's below. Nothing else on the page moves.
+        <strong>Paragraphs:</strong> clicking a line of a paragraph opens the whole paragraph, so
+        the text flows from line to line as you add or remove words, lined up as it was;{" "}
+        <kbd>Ctrl</kbd>+<kbd>Enter</kbd> applies. If it no longer fits, you're asked first, as the
+        extra lines would overlap what's below. Nothing else on the page moves.
+      </p>
+      <p>
+        <strong>Just one line:</strong> press <strong>Edit just this line</strong> above the
+        paragraph. A line edited on its own doesn't wrap: words that don't fit run past its end.
+        Whatever you typed comes along when you switch between the two.
       </p>
       <p>
         <strong>Other writing:</strong> Hebrew and Arabic are typed in reading order and keep the

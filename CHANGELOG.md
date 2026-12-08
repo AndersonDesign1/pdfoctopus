@@ -29,7 +29,11 @@ The first release is still to come. What's in it so far, by phase (details in
   trusted timestamp (B-T, desktop app); a panel that checks every signature in a file and
   says what changed after signing.
 - **Text editing:** edit a line of text or reflow a paragraph in the PDF's own font,
-  including columns, right-to-left scripts and Chinese, Japanese and Korean text.
+  including columns, right-to-left scripts and Chinese, Japanese and Korean text. Clicking a
+  line of a paragraph opens the whole paragraph, so added words wrap onto the next lines;
+  "Edit just this line" still edits one line, and what's typed carries over either way. A
+  line edit that would stick out past its paragraph's margin, or off the page, says why (a
+  line on its own can't wrap) and offers to flow the text into the paragraph instead.
 - **Quality:** a fuzzer for damaged and hostile files, an accessibility pass (keyboard,
   screen readers, contrast), a performance pass (startup, large files, memory) and offline
   use of the web app after one visit.
