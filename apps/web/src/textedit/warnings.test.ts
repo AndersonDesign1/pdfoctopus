@@ -80,6 +80,21 @@ describe("tooWideWarning", () => {
     expect(editWarnings({ ...plain, width: 300 }, false, "Arial", inParagraph)).toEqual([]);
   });
 
+  it("gives the reason when a line sticks out past the margin of a paragraph that can't reflow", () => {
+    const [warning] = editWarnings({ ...plain, width: 430, room: 500 }, false, "Arial", {
+      ...inParagraph,
+      editable: false,
+      reason:
+        "This paragraph uses more than one font or size (a bold word, say), so it can only be edited a line at a time.",
+    });
+    expect(warning).toMatch(/stick out past the edge of the rest of the paragraph/);
+    expect(warning).toMatch(
+      /can't be edited as a whole, so its text can't be reflowed: this paragraph uses more than one font/,
+    );
+    expect(warning).toMatch(/Shorten the text, or apply it anyway\.$/);
+    expect(warning).not.toMatch(/edit the whole paragraph instead/);
+  });
+
   it("keeps the plain warning for a line that isn't in a paragraph", () => {
     expect(editWarnings({ ...plain, tooWide: true }, false, "Arial", null)[0]).toMatch(
       /^The new text is longer than the space it has/,
