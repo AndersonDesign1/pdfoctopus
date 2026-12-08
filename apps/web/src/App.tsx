@@ -141,7 +141,12 @@ import {
 } from "./signatures/SignaturesPanel";
 import { TextEditConfirm, TextEditHelp } from "./textedit/TextEditDialogs";
 import { type TextDraft, TextEditLayer } from "./textedit/TextEditLayer";
-import { editWarnings, paragraphWarnings } from "./textedit/warnings";
+import {
+  editWarnings,
+  type LineParagraph,
+  paragraphWarnings,
+  runsPastMargin,
+} from "./textedit/warnings";
 import { type Command, Commands } from "./ui/Commands";
 import { Details } from "./ui/Details";
 import {
@@ -465,7 +470,9 @@ export function App() {
     warnings: string[];
     title?: string;
     applyLabel?: string;
-    answer(apply: boolean): void;
+    /** A button for the other way to make the change (the whole paragraph), if there is one. */
+    switchLabel?: string;
+    answer(apply: boolean | "switch"): void;
   } | null>(null);
   /** Whether the user has been told, for this file, that editing text shows on its signatures. */
   const signedWarned = useRef(false);
@@ -1394,15 +1401,23 @@ export function App() {
     setFormTool(undefined);
     setEditingText(true);
     setStatus(
-      "Click a line of text to change it; for a whole paragraph, click one of its lines, then Edit paragraph. Grey dashed lines can't be edited: click one to see why. Press Escape when you're done.",
+      "Click a line of text to change it; a line in a paragraph that can be edited as a whole opens the paragraph, so the text flows from line to line. Grey dashed lines can't be edited: click one to see why. Press Escape when you're done.",
     );
   }
 
   /**
    * Change a line of text: check it first, show any warnings (a stand-in font, too long, a
-   * signed file), then make the change. Resolves true once it's made.
+   * signed file), then make the change. Resolves true once it's made. When the text is too long
+   * and the line's paragraph can take it, the warning offers to flow it there instead (`flow`).
    */
-  async function editText(page: number, line: TextLineInfo, text: string, signed: boolean) {
+  async function editText(
+    page: number,
+    line: TextLineInfo,
+    text: string,
+    signed: boolean,
+    paragraph: LineParagraph,
+    flow: (() => void) | null,
+  ) {
     if (workingRef.current) return false;
     let check: Awaited<ReturnType<PdfWorkerClient["checkTextEdit"]>>;
     try {
@@ -1411,10 +1426,26 @@ export function App() {
       reportError("change the text", err);
       return false;
     }
-    const warnings = editWarnings(check, signed && !signedWarned.current, line.font);
+    const warnings = editWarnings(check, signed && !signedWarned.current, line.font, paragraph);
     if (warnings.length > 0) {
-      const apply = await new Promise<boolean>((answer) => setTextConfirm({ warnings, answer }));
+      const long = check.tooWide || runsPastMargin(check, paragraph);
+      const offerFlow = long && flow !== null;
+      const apply = await new Promise<boolean | "switch">((answer) =>
+        setTextConfirm({
+          warnings,
+          ...(long && {
+            title: "This text is too long for the line",
+            applyLabel: offerFlow ? "Change just this line" : "Apply anyway",
+          }),
+          ...(offerFlow && { switchLabel: "Flow into paragraph" }),
+          answer,
+        }),
+      );
       setTextConfirm(null);
+      if (apply === "switch") {
+        flow?.();
+        return false;
+      }
       if (!apply) return false;
       if (signed) signedWarned.current = true;
     }
@@ -1454,7 +1485,7 @@ export function App() {
     }
     const warnings = paragraphWarnings(check, signed && !signedWarned.current, line.font);
     if (warnings.length > 0) {
-      const apply = await new Promise<boolean>((answer) =>
+      const apply = await new Promise<boolean | "switch">((answer) =>
         setTextConfirm({
           warnings,
           title: check.overflow ? "The new text doesn't fit" : "Change this paragraph?",
@@ -1463,7 +1494,7 @@ export function App() {
         }),
       );
       setTextConfirm(null);
-      if (!apply) return false;
+      if (apply !== true) return false;
       if (signed) signedWarned.current = true;
     }
     let done = false;
@@ -3917,7 +3948,9 @@ export function App() {
                         onEditingChange={(draft) =>
                           setTextDraft(draft ? { ...draft, page: index } : null)
                         }
-                        onEdit={(line, text, signed) => editText(index, line, text, signed)}
+                        onEdit={(line, text, signed, paragraph, flow) =>
+                          editText(index, line, text, signed, paragraph, flow)
+                        }
                         onEditParagraph={(paragraph, line, text, signed) =>
                           editParagraphText(index, paragraph, line, text, signed)
                         }
@@ -4263,7 +4296,9 @@ export function App() {
           warnings={textConfirm.warnings}
           title={textConfirm.title}
           applyLabel={textConfirm.applyLabel}
+          switchLabel={textConfirm.switchLabel}
           onApply={() => textConfirm.answer(true)}
+          onSwitch={() => textConfirm.answer("switch")}
           onCancel={() => textConfirm.answer(false)}
         />
       )}

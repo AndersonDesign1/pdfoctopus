@@ -983,6 +983,7 @@ textarea {
 
 .pdfo-dialog-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 16px;
@@ -2004,6 +2005,28 @@ textarea.pdfo-form-text {
   border-color: rgb(120 120 130 / 0.7);
   background: rgb(120 120 130);
   cursor: help;
+}
+
+/* "Edit just this line": the way out of the paragraph's box, so it asks for less attention. */
+.pdfo-text-switch-quiet {
+  border-color: var(--link);
+  background: var(--surface);
+  color: var(--link);
+}
+
+/* Under a line's text box once it's longer than it was: the line won't wrap. */
+.pdfo-text-hint {
+  position: absolute;
+  z-index: 2;
+  max-width: 360px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--float);
+  color: var(--fg);
+  font-size: 12px;
+  line-height: 1.35;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.2);
+  pointer-events: none;
 }
 
 .pdfo-paragraph-editor {
