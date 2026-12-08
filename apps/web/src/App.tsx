@@ -1401,7 +1401,7 @@ export function App() {
     setFormTool(undefined);
     setEditingText(true);
     setStatus(
-      "Click a line of text to change it; a line in a paragraph opens the whole paragraph, so the text flows from line to line. Grey dashed lines can't be edited: click one to see why. Press Escape when you're done.",
+      "Click a line of text to change it; a line in a paragraph that can be edited as a whole opens the paragraph, so the text flows from line to line. Grey dashed lines can't be edited: click one to see why. Press Escape when you're done.",
     );
   }
 

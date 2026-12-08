@@ -165,8 +165,9 @@ export function TextEditLayer({
       return;
     }
     const text = changed ? spliceLine(para.text, span, typed) : para.text;
+    // After what was typed: where the rest of the paragraph starts again.
     const caret = changed
-      ? span.start + Math.min(typed.replace(/\s+/g, " ").trim().length, text.length - span.start)
+      ? text.length - (para.text.length - span.end)
       : caretAt(para.text, span, along);
     setEditing({ line, text, paragraph: para, caret });
   };

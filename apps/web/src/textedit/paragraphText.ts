@@ -55,9 +55,12 @@ export function spliceLine(paragraph: string, span: LineSpan, typed: string): st
     else if (line && after && !after.startsWith(" ")) after = ` ${after}`;
   }
   let before = paragraph.slice(0, span.start);
-  // A line emptied leaves one space between its neighbours, not two.
-  if (!line && before.endsWith(" ") && (after.startsWith(" ") || !after)) {
-    before = before.slice(0, -1);
+  // A line emptied leaves one space between its neighbours, not two, and none at either end.
+  if (!line) {
+    if (!before) after = after.replace(/^ /, "");
+    else if (before.endsWith(" ") && (after.startsWith(" ") || !after)) {
+      before = before.slice(0, -1);
+    }
   }
   return before + line + after;
 }
@@ -73,7 +76,7 @@ export function lineFromParagraph(
   line: string,
 ): string | null {
   if (before === after) return line;
-  if (/[\r\n]/.test(after)) return null;
+  if (/[\r\n\u2028\u2029]/.test(after)) return null;
   let head = 0;
   const most = Math.min(before.length, after.length);
   while (head < most && before[head] === after[head]) head++;

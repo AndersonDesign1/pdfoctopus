@@ -45,22 +45,29 @@ describe("spliceLine", () => {
 
   it("puts a line's new text into the paragraph (the edit in the bug report)", () => {
     const typed = "understand the business. Using the presentation of the dataset provided, carry";
-    const out = spliceLine(paragraph, span(1), typed);
-    expect(out).toContain("Using the presentation of the dataset");
-    expect(out.startsWith("You have been engaged as a Data Analyst understand")).toBe(true);
-    expect(out.endsWith("carry for analysis, and a Power BI report and presentation.")).toBe(true);
+    expect(spliceLine(paragraph, span(1), typed)).toBe(
+      "You have been engaged as a Data Analyst understand the business. Using the presentation of the dataset provided, carry for analysis, and a Power BI report and presentation.",
+    );
   });
 
   it("keeps a broken word joined, and an emptied line leaves one space", () => {
-    expect(spliceLine(paragraph, span(2), "for study, and a Power BI re-")).toContain(
-      "for study, and a Power BI report and",
+    expect(spliceLine(paragraph, span(2), "for study, and a Power BI re-")).toBe(
+      "You have been engaged as a Data Analyst understand the business. Using the of the dataset provided, carry for study, and a Power BI report and presentation.",
     );
-    expect(spliceLine(paragraph, span(1), "  ")).toContain("Data Analyst for analysis");
+    expect(spliceLine(paragraph, span(1), "  ")).toBe(
+      "You have been engaged as a Data Analyst for analysis, and a Power BI report and presentation.",
+    );
+    expect(spliceLine(paragraph, span(0), "")).toBe(
+      "understand the business. Using the of the dataset provided, carry for analysis, and a Power BI report and presentation.",
+    );
+    expect(spliceLine(paragraph, span(3), "")).toBe(
+      "You have been engaged as a Data Analyst understand the business. Using the of the dataset provided, carry for analysis, and a Power BI re",
+    );
   });
 
   it("puts a space back when the hyphen of a broken word is removed", () => {
-    expect(spliceLine(paragraph, span(2), "for analysis, and a Power BI summary ")).toContain(
-      "a Power BI summary port and presentation.",
+    expect(spliceLine(paragraph, span(2), "for analysis, and a Power BI summary ")).toBe(
+      "You have been engaged as a Data Analyst understand the business. Using the of the dataset provided, carry for analysis, and a Power BI summary port and presentation.",
     );
   });
 });
@@ -96,6 +103,8 @@ describe("lineFromParagraph", () => {
     expect(lineFromParagraph(paragraph, other, span(1), line)).toBeNull();
     const broken = paragraph.replace("Using", "\nUsing");
     expect(lineFromParagraph(paragraph, broken, span(1), line)).toBeNull();
+    const separated = paragraph.replace("Using", "\u2028Using");
+    expect(lineFromParagraph(paragraph, separated, span(1), line)).toBeNull();
   });
 
   it("returns the line as it was when nothing changed", () => {
