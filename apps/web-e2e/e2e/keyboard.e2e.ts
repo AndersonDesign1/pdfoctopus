@@ -320,3 +320,19 @@ test("the Details panel changes a comment and the opacity from the keyboard", as
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
 });
+
+test("quick arrow keys on the opacity slider each count", async ({ page }) => {
+  await start(page);
+  await openFixture(page, "generated/invoice.pdf");
+  await rectangleDetails(page);
+  const panel = page.getByRole("region", { name: "Rectangle" });
+  const opacity = panel.getByRole("slider", { name: "Opacity" });
+  await opacity.focus();
+
+  // Faster than a change is saved and the page redrawn: the slider mustn't go back to the
+  // opacity the rectangle had before, or the next key would start from there.
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("status")).toHaveText(/^Set the rectangle to 85% opacity/);
+  await expect(opacity).toHaveValue("85");
+  await expect(opacity).toBeFocused();
+});

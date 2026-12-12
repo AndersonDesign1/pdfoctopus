@@ -48,9 +48,19 @@ export function Details({
   const [saveWaiting, setSaveWaiting] = useState(false);
   const [closeWaiting, setCloseWaiting] = useState(false);
 
+  // Opacities sent from here that the annotation hasn't caught up with yet, and the value it
+  // had before them. The annotation is read again only after its page redraws, so until then
+  // it still shows an older opacity: following it would put the slider back, and the next
+  // arrow key would start from there.
+  const sentOpacity = useRef<{ last: number; ours: Set<number> } | null>(null);
+
   // The annotation as it is now (a new selection, or an undo), unless it's being changed here.
   useEffect(() => {
-    if (!opacityMoved) setOpacity(percent);
+    if (opacityMoved) return;
+    const sent = sentOpacity.current;
+    if (sent && percent !== sent.last && sent.ours.has(percent)) return;
+    sentOpacity.current = null;
+    setOpacity(percent);
   }, [percent, opacityMoved]);
   useEffect(() => {
     if (!typed) setDraft(words);
@@ -67,7 +77,13 @@ export function Details({
   const commitOpacity = () => {
     if (busy || !opacityMoved) return;
     setOpacityMoved(false);
-    if (opacity !== percent) onEdit({ opacity: opacity / 100 });
+    // Compared with what was last sent from here, which the annotation may not show yet.
+    if (opacity === (sentOpacity.current?.last ?? percent)) return;
+    const sent = sentOpacity.current ?? { last: percent, ours: new Set([percent]) };
+    sent.ours.add(opacity);
+    sent.last = opacity;
+    sentOpacity.current = sent;
+    onEdit({ opacity: opacity / 100 });
   };
   const changed = draft.trim() !== words.trim();
   const save = () => {
