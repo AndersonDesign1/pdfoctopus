@@ -373,6 +373,17 @@ function countPages(n: number): string {
 
 let nextDocId = 1;
 
+/** What the Details panel shows of an annotation after `change`, until the page is read again. */
+function shownChange(change: AnnotationChange): Partial<AnnotationInfo> {
+  const shown: Partial<AnnotationInfo> = {};
+  if (change.opacity !== undefined) shown.opacity = change.opacity;
+  if (change.color) shown.color = change.color;
+  // Trimmed, as the engine saves them.
+  if (change.text !== undefined) shown.text = change.text.trim();
+  if (change.comment !== undefined) shown.comment = change.comment.trim();
+  return shown;
+}
+
 export function App() {
   const client = useRef<PdfWorkerClient | null>(null);
   const viewer = useRef<ViewerHandle>(null);
@@ -1544,6 +1555,16 @@ export function App() {
                   ? `Resized ${noun}.`
                   : `Moved ${noun}.`;
       applyEdit(result, `${done} Undo with Ctrl+Z.`, undefined, undefined, true);
+      // The layer reads the annotation again only once its page has redrawn. Until then the
+      // Details panel would show the old values and put its controls back: an opacity slider
+      // jumps back, and the next arrow key starts from there.
+      const shown = shownChange(change);
+      if (Object.keys(shown).length === 0) return;
+      setSelectedAnnot((current) =>
+        current && current.page === page && current.annotation.id === annotation.id
+          ? { page, annotation: { ...current.annotation, ...shown } }
+          : current,
+      );
     });
   }
 

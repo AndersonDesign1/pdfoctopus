@@ -37,6 +37,16 @@ export function FormLayer({
 }: FormLayerProps) {
   const [fields, setFields] = useState<FormField[] | null>(null);
   const elements = useRef(new Map<number, HTMLElement>());
+  // A box ticked or a choice picked here, while it's saved. The layer is replaced once it's done;
+  // until then the field is still read with its old value, and the box would untick itself.
+  const [picked, setPicked] = useState<{ field: FormField; value: string | boolean } | null>(null);
+  useEffect(() => {
+    if (!busy) setPicked(null);
+  }, [busy]);
+  const pick = (field: FormField, value: string | boolean) => {
+    setPicked({ field, value });
+    onSet(field, value);
+  };
 
   // Read the page's fields once. The layer is replaced after every change.
   const listRef = useRef(list);
@@ -99,9 +109,18 @@ export function FormLayer({
               type={field.kind}
               name={field.kind === "radio" ? `pdfo-field-${field.name}` : undefined}
               className="pdfo-form-field pdfo-form-toggle"
-              checked={field.checked}
+              checked={
+                picked?.field.id === field.id
+                  ? picked.value === true
+                  : // Picking one button in a group clears the others.
+                    field.kind === "radio" &&
+                      picked?.field.kind === "radio" &&
+                      picked.field.name === field.name
+                    ? false
+                    : field.checked
+              }
               disabled={busy}
-              onChange={(e) => onSet(field, field.kind === "radio" ? true : e.target.checked)}
+              onChange={(e) => pick(field, field.kind === "radio" ? true : e.target.checked)}
               {...common}
             />
           );
@@ -111,9 +130,9 @@ export function FormLayer({
             <select
               key={field.id}
               className="pdfo-form-field pdfo-form-choice"
-              value={field.value}
+              value={picked?.field.id === field.id ? String(picked.value) : field.value}
               disabled={busy}
-              onChange={(e) => onSet(field, e.target.value)}
+              onChange={(e) => pick(field, e.target.value)}
               {...common}
             >
               {/* A field with no value yet shows nothing chosen. */}

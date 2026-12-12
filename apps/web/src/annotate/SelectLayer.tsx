@@ -63,6 +63,12 @@ export function SelectLayer({
   const boxRef = useRef<HTMLButtonElement>(null);
   const [annotations, setAnnotations] = useState<AnnotationInfo[] | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
+  // Where a dragged box was let go, while that move is saved. The layer is replaced once it's
+  // done; until then the annotation is still read at its old place, and the box would jump back.
+  const [dropped, setDropped] = useState<Box | null>(null);
+  useEffect(() => {
+    if (!busy) setDropped(null);
+  }, [busy]);
   const [hovering, setHovering] = useState(false);
   const [editingText, setEditingText] = useState(false);
 
@@ -158,7 +164,9 @@ export function SelectLayer({
     if (!drag || e.pointerId !== drag.pointer) return;
     const done = drag;
     setDrag(null);
-    if (!sameBox(done.box, done.from)) onEdit(done.target, { rect: done.box });
+    if (sameBox(done.box, done.from)) return;
+    setDropped(done.box);
+    onEdit(done.target, { rect: done.box });
   }
 
   function cancel() {
@@ -191,7 +199,7 @@ export function SelectLayer({
   }
 
   const s = scale;
-  const shown = selected ? (drag ? drag.box : selected.rect) : null;
+  const shown = selected ? (drag?.box ?? dropped ?? selected.rect) : null;
   // Keep the buttons on screen: above the box when it's near the bottom of the page.
   const nearBottom = shown ? (page.height - shown[3]) * s < 56 : false;
   // And lined up with the box's right edge when it's near the right of the page.
