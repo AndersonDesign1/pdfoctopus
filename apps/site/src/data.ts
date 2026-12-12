@@ -35,7 +35,7 @@ export const cases: UseCase[] = [
     name: "Sign a contract",
     file: "contract.pdf",
     img: "/img/viewer.jpg",
-    alt: "A services agreement open in PDFoctopus",
+    alt: "A services agreement open in PDFoctopus, with the Sign tools showing",
     title: "Sign a contract",
     steps: ["Open the PDF", "Click **Sign**, then draw, type or upload", "Place it and save"],
   },
