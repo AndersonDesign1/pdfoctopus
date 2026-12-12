@@ -572,12 +572,13 @@ p {
 }
 @media (min-width: 861px) {
   .win {
-    -webkit-mask-image: linear-gradient(#000 50%, transparent 94%);
-    mask-image: linear-gradient(#000 50%, transparent 94%);
-    margin-bottom: -8%;
+    /* soften only the bottom edge, so the app's bottom dock stays in view */
+    -webkit-mask-image: linear-gradient(#000 92%, transparent);
+    mask-image: linear-gradient(#000 92%, transparent);
   }
   .try .note {
     position: relative;
+    margin-top: 16px;
   }
 }
 
