@@ -48,19 +48,13 @@ export function Details({
   const [saveWaiting, setSaveWaiting] = useState(false);
   const [closeWaiting, setCloseWaiting] = useState(false);
 
-  // Opacities sent from here that the annotation hasn't caught up with yet, and the value it
-  // had before them. The annotation is read again only after its page redraws, so until then
-  // it still shows an older opacity: following it would put the slider back, and the next
-  // arrow key would start from there.
-  const sentOpacity = useRef<{ last: number; ours: Set<number> } | null>(null);
+  // An opacity sent from here that's still being saved: the annotation shows the old one until
+  // then, and following it would put the slider back, so the next arrow key started from there.
+  const opacitySent = useRef(false);
 
   // The annotation as it is now (a new selection, or an undo), unless it's being changed here.
   useEffect(() => {
-    if (opacityMoved) return;
-    const sent = sentOpacity.current;
-    if (sent && percent !== sent.last && sent.ours.has(percent)) return;
-    sentOpacity.current = null;
-    setOpacity(percent);
+    if (!opacityMoved && !opacitySent.current) setOpacity(percent);
   }, [percent, opacityMoved]);
   useEffect(() => {
     if (!typed) setDraft(words);
@@ -77,12 +71,8 @@ export function Details({
   const commitOpacity = () => {
     if (busy || !opacityMoved) return;
     setOpacityMoved(false);
-    // Compared with what was last sent from here, which the annotation may not show yet.
-    if (opacity === (sentOpacity.current?.last ?? percent)) return;
-    const sent = sentOpacity.current ?? { last: percent, ours: new Set([percent]) };
-    sent.ours.add(opacity);
-    sent.last = opacity;
-    sentOpacity.current = sent;
+    if (opacity === percent) return;
+    opacitySent.current = true;
     onEdit({ opacity: opacity / 100 });
   };
   const changed = draft.trim() !== words.trim();
@@ -102,6 +92,11 @@ export function Details({
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when a save finishes
   useEffect(() => {
     if (busy) return;
+    // Saved, or not: either way the annotation shows what it has now.
+    if (opacitySent.current) {
+      opacitySent.current = false;
+      if (!opacityMoved) setOpacity(percent);
+    }
     if (opacityMoved) commitOpacity();
     if (saveWaiting) save();
     if (closeWaiting) onClose();
