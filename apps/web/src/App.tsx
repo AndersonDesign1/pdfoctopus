@@ -378,8 +378,9 @@ function shownChange(change: AnnotationChange): Partial<AnnotationInfo> {
   const shown: Partial<AnnotationInfo> = {};
   if (change.opacity !== undefined) shown.opacity = change.opacity;
   if (change.color) shown.color = change.color;
-  if (change.text !== undefined) shown.text = change.text;
-  if (change.comment !== undefined) shown.comment = change.comment.trim() ? change.comment : null;
+  // Trimmed, as the engine saves them.
+  if (change.text !== undefined) shown.text = change.text.trim();
+  if (change.comment !== undefined) shown.comment = change.comment.trim();
   return shown;
 }
 

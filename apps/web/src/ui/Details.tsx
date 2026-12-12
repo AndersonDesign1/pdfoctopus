@@ -56,8 +56,10 @@ export function Details({
   useEffect(() => {
     if (!opacityMoved && !opacitySent.current) setOpacity(percent);
   }, [percent, opacityMoved]);
+  // Text or a comment sent from here that's still being saved, held for the same reason.
+  const wordsSent = useRef(false);
   useEffect(() => {
-    if (!typed) setDraft(words);
+    if (!typed && !wordsSent.current) setDraft(words);
   }, [words, typed]);
 
   // Opens with the focus on its first control, so the keyboard carries on in the panel.
@@ -75,15 +77,17 @@ export function Details({
     opacitySent.current = true;
     onEdit({ opacity: opacity / 100 });
   };
-  const changed = draft.trim() !== words.trim();
+  // Not while what was typed is being saved: the annotation shows the old words until then.
+  const changed = !wordsSent.current && draft.trim() !== words.trim();
   const save = () => {
-    if (!changed) return;
+    if (draft.trim() === words.trim()) return;
     if (busy) {
       setSaveWaiting(true);
       return;
     }
     setTyped(false);
     setSaveWaiting(false);
+    wordsSent.current = true;
     onEdit(annotation.canEditText ? { text: draft } : { comment: draft });
     // The Save button goes once saved: keep the focus in the panel.
     wordsRef.current?.focus();
@@ -96,6 +100,10 @@ export function Details({
     if (opacitySent.current) {
       opacitySent.current = false;
       if (!opacityMoved) setOpacity(percent);
+    }
+    if (wordsSent.current) {
+      wordsSent.current = false;
+      if (!typed) setDraft(words);
     }
     if (opacityMoved) commitOpacity();
     if (saveWaiting) save();
