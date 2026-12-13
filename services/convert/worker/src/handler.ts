@@ -177,7 +177,6 @@ async function serverError(response: Response): Promise<{ reason: Reason; detail
 const FAILED_MESSAGES: Record<FailedDetail, string> = {
   password: "The file is protected with a password, so it can't be converted.",
   corrupt: "The file couldn't be read. It may be damaged.",
-  no_pages: "The file has no pages to convert.",
   output_too_large: "The converted file would be too large.",
   unpacks_too_large: "The file unpacks to far more than its size suggests.",
   server: "The conversion server had a problem. This conversion wasn't counted.",
@@ -199,11 +198,8 @@ async function convert(request: Request, ip: string, deps: Deps): Promise<Respon
   if (declared) return problem(declared);
   const file = await readBody(request.body);
   if (!file) return problem(tooLarge());
-  if (file.byteLength === 0 || !looksRight(job, file)) {
-    return refuse(
-      "unsupported",
-      job.kind === "word" ? "That isn't a PDF." : "That isn't a Word, Excel or PowerPoint file.",
-    );
+  if (file.byteLength === 0 || !looksRight(file)) {
+    return refuse("unsupported", "That isn't a Word, Excel or PowerPoint file.");
   }
   if (!(await deps.rateLimit(await deps.limits.rateKey(ip)))) {
     return refuse("rate_minute", `Up to ${LIMITS.perMinute} conversions a minute.`, {
@@ -303,8 +299,7 @@ async function convert(request: Request, ip: string, deps: Deps): Promise<Respon
       counts,
     );
   }
-  // The server's own failure (LibreOffice or the Word converter didn't start, an internal
-  // error) isn't the user's: handed back, as the message says. Anything else is about the
+  // The server's own failure (LibreOffice didn't start, an internal error) isn't the user's: handed back, as the message says. Anything else is about the
   // file (damaged, protected, too slow), and counts.
   const counted = !(reason === "failed" && detail === "server");
   const counts = await deps.limits.finish(lease, counted, ip);
@@ -352,7 +347,7 @@ async function route(request: Request, ip: string, deps: Deps): Promise<Response
     if (request.method !== "GET") return refuse("unsupported", "Use GET.", {}, 405);
     return status(ip, deps);
   }
-  if (pathname === ROUTES.officeToPdf || pathname === ROUTES.pdfToWord) {
+  if (pathname === ROUTES.officeToPdf) {
     if (request.method !== "POST") return refuse("unsupported", "Use POST.", {}, 405);
     return convert(request, ip, deps);
   }

@@ -51,7 +51,7 @@ jobs:
   convert:
     runs-on: ubuntu-latest
     env:
-      # One build of MuPDF for both crates.
+      # One build of the dependencies for both crates.
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -62,13 +62,13 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: services/convert/server -> ../../../target
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libclang-dev libreoffice-writer-nogui
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libreoffice-writer-nogui
       - run: cargo fmt --check --manifest-path services/convert/server/Cargo.toml
       - run: cargo fmt --check --manifest-path crates/convert/Cargo.toml
       - run: cargo clippy --locked --all-targets --manifest-path services/convert/server/Cargo.toml -- -D warnings
-      # The code shared with the desktop app: link cleaning (ooxml) and PDF to Word. It has no
-      # lockfile of its own (it's a library), so it's tested with the server's, pinned to the
-      # versions the server ships.
+      # The code shared with the desktop app: link cleaning (ooxml). It has no lockfile of its
+      # own (it's a library), so it's tested with the server's, pinned to the versions the
+      # server ships.
       - run: cp services/convert/server/Cargo.lock crates/convert/Cargo.lock
       - run: cargo clippy --all-targets --manifest-path crates/convert/Cargo.toml -- -D warnings
       - run: cargo test --manifest-path crates/convert/Cargo.toml

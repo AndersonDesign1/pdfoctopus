@@ -8,6 +8,8 @@ import { ConsentDialog, type ConsentState, statusLine } from "./ConsentDialog";
 import { convertOnServer, refusalMessage, resetPhrase, ServerConvertError, status } from "./client";
 
 const PDF = new TextEncoder().encode("%PDF-1.7 test");
+const DOCX = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0, 0, 0]);
+const OFFICE = { kind: "office", type: "docx" } as const;
 
 function fakeFetch(answer: Response | Error) {
   return vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => {
@@ -23,13 +25,13 @@ describe("converting on the server", () => {
         headers: { "X-Conversions-Left": "7", "X-Conversions-Left-Global": "250" },
       }),
     );
-    const result = await convertOnServer({ kind: "word", format: "docx" }, PDF, undefined, fetchFn);
+    const result = await convertOnServer(OFFICE, DOCX, undefined, fetchFn);
     expect(Array.from(result.bytes)).toEqual([0x50, 0x4b, 3, 4]);
     expect(result.left).toBe(7);
     const [url, init] = fetchFn.mock.calls[0] ?? [];
-    expect(url).toBe("/api/convert/pdf-to-word?format=docx");
+    expect(url).toBe("/api/convert/office-to-pdf?type=docx");
     expect(init?.method).toBe("POST");
-    expect(init?.body).toBe(PDF);
+    expect(init?.body).toBe(DOCX);
     expect(init?.headers).toEqual({ "Content-Type": "application/octet-stream" });
     // No cookies or other credentials go with the file.
     expect(init?.credentials).toBe("omit");
@@ -44,9 +46,7 @@ describe("converting on the server", () => {
   test("a file over the limit is refused without sending it", async () => {
     const fetchFn = fakeFetch(new Response(PDF));
     const big = new Uint8Array(LIMITS.maxFileBytes + 1);
-    await expect(
-      convertOnServer({ kind: "word", format: "odt" }, big, undefined, fetchFn),
-    ).rejects.toMatchObject({
+    await expect(convertOnServer(OFFICE, big, undefined, fetchFn)).rejects.toMatchObject({
       code: "too_large",
       message: expect.stringMatching(/Nothing was sent/),
     });
@@ -57,9 +57,9 @@ describe("converting on the server", () => {
     const before = new AbortController();
     before.abort();
     const fetchFn = fakeFetch(new Response(PDF));
-    await expect(
-      convertOnServer({ kind: "word", format: "docx" }, PDF, before.signal, fetchFn),
-    ).rejects.toMatchObject({ code: "cancelled" });
+    await expect(convertOnServer(OFFICE, DOCX, before.signal, fetchFn)).rejects.toMatchObject({
+      code: "cancelled",
+    });
     expect(fetchFn).not.toHaveBeenCalled();
 
     const during = new AbortController();
@@ -67,9 +67,9 @@ describe("converting on the server", () => {
       during.abort();
       throw new DOMException("aborted", "AbortError");
     });
-    await expect(
-      convertOnServer({ kind: "word", format: "docx" }, PDF, during.signal, aborting),
-    ).rejects.toMatchObject({ code: "cancelled" });
+    await expect(convertOnServer(OFFICE, DOCX, during.signal, aborting)).rejects.toMatchObject({
+      code: "cancelled",
+    });
   });
 
   test("stopped while the error answer is read: cancelled, not failed", async () => {
@@ -80,15 +80,15 @@ describe("converting on the server", () => {
       throw new DOMException("aborted", "AbortError");
     });
     await expect(
-      convertOnServer({ kind: "word", format: "docx" }, PDF, stop.signal, fakeFetch(answer)),
+      convertOnServer(OFFICE, DOCX, stop.signal, fakeFetch(answer)),
     ).rejects.toMatchObject({ code: "cancelled" });
   });
 
   test("no connection: offline", async () => {
     const fetchFn = fakeFetch(new TypeError("Failed to fetch"));
-    await expect(
-      convertOnServer({ kind: "word", format: "docx" }, PDF, undefined, fetchFn),
-    ).rejects.toMatchObject({ code: "offline" });
+    await expect(convertOnServer(OFFICE, DOCX, undefined, fetchFn)).rejects.toMatchObject({
+      code: "offline",
+    });
   });
 
   test("the server's reason and detail become the error", async () => {
@@ -108,9 +108,10 @@ describe("converting on the server", () => {
 
   test("an answer that isn't the API's is a plain failure", async () => {
     const fetchFn = fakeFetch(new Response("<html>Bad gateway</html>", { status: 502 }));
-    await expect(
-      convertOnServer({ kind: "word", format: "docx" }, PDF, undefined, fetchFn),
-    ).rejects.toMatchObject({ code: "failed", message: "The file couldn't be converted." });
+    await expect(convertOnServer(OFFICE, DOCX, undefined, fetchFn)).rejects.toMatchObject({
+      code: "failed",
+      message: "The file couldn't be converted.",
+    });
   });
 
   test("every reason has its own message", () => {

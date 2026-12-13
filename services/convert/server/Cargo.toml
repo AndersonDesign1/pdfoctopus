@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # The conversion server that runs in each Cloudflare container (services/convert/README.md):
-# Office to PDF with LibreOffice, after the same link cleaning as the desktop app, and PDF to
-# Word with the desktop app's own MuPDF code (crates/convert). Reached only through the
-# PDFoctopus Worker; one conversion at a time; files only in a per-request temporary folder.
+# Office to PDF with LibreOffice, after the same link cleaning as the desktop app
+# (crates/convert). Reached only through the PDFoctopus Worker; one conversion at a time;
+# files only in a per-request temporary folder.
 [package]
 name = "pdfoctopus-convert-server"
 version = "0.0.0"
-description = "PDFoctopus conversion server (Office to PDF, PDF to Word) for Cloudflare Containers."
+description = "PDFoctopus conversion server (Office to PDF) for Cloudflare Containers."
 authors = ["PDFoctopus contributors"]
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/AndersonDesign1/pdfoctopus"
@@ -36,7 +36,3 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 [profile.release]
 strip = true
 lto = "thin"
-
-# MuPDF is C; built without optimisation (cargo test) it's many times slower.
-[profile.dev.package.mupdf-sys]
-opt-level = 2

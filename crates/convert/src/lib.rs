@@ -6,12 +6,6 @@
 // up to each side.
 
 pub mod ooxml;
-#[cfg(feature = "word")]
-pub mod word;
-
-/// The MuPDF binding `word` is built on, for callers' tests that open what it reads.
-#[cfg(feature = "word")]
-pub use mupdf;
 
 /// The biggest input the desktop app accepts. The OOXML cleaning's limits are based on it
 /// (`ooxml::LIMITS`); the server has a much lower limit of its own in front.

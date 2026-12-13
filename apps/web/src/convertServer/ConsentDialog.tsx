@@ -20,7 +20,7 @@ export type ConsentState =
 /** What the dialog says will be sent: "Budget.xlsx", or "3 pages of Report.pdf". */
 export interface ConsentRequest {
   what: string;
-  /** What comes back: "a PDF", "a Word document". */
+  /** What comes back: "a PDF". */
   result: string;
 }
 

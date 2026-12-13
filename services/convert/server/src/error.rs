@@ -12,7 +12,6 @@ use serde::Serialize;
 pub enum Detail {
     Password,
     Corrupt,
-    NoPages,
     OutputTooLarge,
     /// An Office package that unpacks to more than the server allows (a ZIP bomb, or simply
     /// too big to convert here).

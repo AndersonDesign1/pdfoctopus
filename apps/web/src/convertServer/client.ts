@@ -2,11 +2,12 @@
 
 /**
  * The web app's side of PDFoctopus's conversion server (services/convert): Office files to
- * PDF, and PDF to Word, which the browser can't do itself. Nothing here runs unless the user
- * has agreed, for that file, in the consent dialog (ConsentDialog.tsx); `status()` sends no
- * file and is only asked once the user has chosen a conversion. Both are sent without
- * cookies or other credentials (`credentials: "omit"`): only the file's bytes and its kind
- * (its extension, or the Word format) leave with it. Its name is never sent.
+ * PDF, which the browser can't do itself. (PDF to Word is made on the device:
+ * packages/core/src/word.ts.) Nothing here runs unless the user has agreed, for that file, in
+ * the consent dialog (ConsentDialog.tsx); `status()` sends no file and is only asked once the
+ * user has chosen a conversion. Both are sent without cookies or other credentials
+ * (`credentials: "omit"`): only the file's bytes and its kind (its extension) leave with it.
+ * Its name is never sent.
  */
 
 import {
@@ -21,7 +22,7 @@ import {
   type Status,
 } from "@pdfoctopus/convert-api";
 
-export type ServerJob = { kind: "office"; type: string } | { kind: "word"; format: "docx" | "odt" };
+export type ServerJob = { kind: "office"; type: string };
 
 /** Why a conversion on the server didn't give a file: the API's reasons, or ours. */
 export type ServerErrorCode = Reason | "offline" | "cancelled";
@@ -80,10 +81,7 @@ export async function convertOnServer(
     throw new ServerConvertError("too_large", tooLargeMessage());
   }
   if (signal?.aborted) throw cancelled();
-  const url =
-    job.kind === "office"
-      ? `${ROUTES.officeToPdf}?type=${encodeURIComponent(job.type)}`
-      : `${ROUTES.pdfToWord}?format=${job.format}`;
+  const url = `${ROUTES.officeToPdf}?type=${encodeURIComponent(job.type)}`;
   let answer: Response;
   try {
     answer = await fetchFn(url, {
@@ -194,7 +192,6 @@ const FAILED: Record<FailedDetail, string> = {
   password:
     "The file is protected with a password. Remove the password, then convert a copy without it.",
   corrupt: "The file couldn't be read: it may be damaged, or not what its name says.",
-  no_pages: "The file has no pages to convert.",
   output_too_large: "The converted file would be too large.",
   unpacks_too_large:
     "The file unpacks to far more than a document of its size should, so it wasn't converted.",

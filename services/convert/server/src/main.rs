@@ -7,14 +7,14 @@
 //
 //   GET  /health                         "ok"
 //   POST /office-to-pdf?type=docx        the file          -> the PDF
-//   POST /pdf-to-word?format=docx|odt    the PDF           -> the document
+//
+// (PDF to Word used to be here too; the apps now make Word documents on the device.)
 //
 // Errors are JSON `{ reason, detail? }` (error.rs). Files are held in memory and in the
 // request's own temporary folder, deleted as soon as the answer is ready, also after an error
 // or timeout. Only the kind of job, how it ended and how long it took are logged: never file
 // names (the server is never told one) or contents.
 
-use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -25,14 +25,12 @@ use axum::http::header::CONTENT_TYPE;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Router;
-use pdfoctopus_convert::word::WordFormat;
 use serde::Deserialize;
 use tokio::sync::Semaphore;
 
 mod error;
 mod job;
 mod office;
-mod word;
 
 use error::ConvError;
 
@@ -47,17 +45,14 @@ pub struct AppState {
     slot: Arc<Semaphore>,
     /// LibreOffice.
     soffice: String,
-    /// This program, run as `pdf-to-word` for each PDF.
-    me: PathBuf,
     limit: Duration,
 }
 
 impl AppState {
-    pub fn new(soffice: String, me: PathBuf, limit: Duration) -> Self {
+    pub fn new(soffice: String, limit: Duration) -> Self {
         Self {
             slot: Arc::new(Semaphore::new(1)),
             soffice,
-            me,
             limit,
         }
     }
@@ -67,7 +62,6 @@ pub fn app(state: AppState) -> Router {
     Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/office-to-pdf", post(office_to_pdf))
-        .route("/pdf-to-word", post(pdf_to_word))
         // The size is checked while reading (`read`), with a JSON answer.
         .layer(axum::extract::DefaultBodyLimit::disable())
         .with_state(state)
@@ -137,37 +131,7 @@ async fn office_to_pdf(
     result
 }
 
-#[derive(Deserialize)]
-struct WordQuery {
-    format: Option<String>,
-}
-
-async fn pdf_to_word(
-    State(state): State<AppState>,
-    Query(query): Query<WordQuery>,
-    body: Body,
-) -> Result<Response, ConvError> {
-    let Ok(_slot) = state.slot.clone().try_acquire_owned() else {
-        return Err(ConvError::busy());
-    };
-    let started = Instant::now();
-    let result = async {
-        let format = WordFormat::parse(query.format.as_deref().unwrap_or("docx"))
-            .ok_or_else(ConvError::unsupported)?;
-        let bytes = read(body).await?;
-        let document = word::to_word(&state.me, format, Vec::from(bytes), state.limit).await?;
-        Ok(file(document, format.mime()))
-    }
-    .await;
-    log("pdf-to-word", started, &result);
-    result
-}
-
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().collect();
-    if args.get(1).map(String::as_str) == Some("pdf-to-word") {
-        return word::child(&args[2..]);
-    }
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(runtime) => runtime,
         Err(e) => {
@@ -180,13 +144,6 @@ fn main() -> ExitCode {
 
 async fn serve() -> ExitCode {
     job::remove_leftovers(&std::env::temp_dir());
-    let me = match std::env::current_exe() {
-        Ok(me) => me,
-        Err(e) => {
-            eprintln!("couldn't find this program: {e}");
-            return ExitCode::FAILURE;
-        }
-    };
     let soffice = std::env::var("SOFFICE").unwrap_or_else(|_| "soffice".to_string());
     let port = std::env::var("PORT").unwrap_or_else(|_| "8080".to_string());
     let listener = match tokio::net::TcpListener::bind(format!("0.0.0.0:{port}")).await {
@@ -197,7 +154,7 @@ async fn serve() -> ExitCode {
         }
     };
     eprintln!("listening on port {port}");
-    let state = AppState::new(soffice, me, TIME_LIMIT);
+    let state = AppState::new(soffice, TIME_LIMIT);
     let shutdown = async {
         let _ = tokio::signal::ctrl_c().await;
     };

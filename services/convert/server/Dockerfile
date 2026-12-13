@@ -8,12 +8,8 @@
 #
 # Cloudflare Containers run linux/amd64 images.
 
-# --- Build: the server and MuPDF (built from the source the mupdf crate bundles) ----------
+# --- Build: the server (pure Rust) ---------------------------------------------------------
 FROM rust:1.97-trixie AS build
-# MuPDF's build needs make and a C compiler (in the image already), and bindgen needs libclang.
-RUN apt-get update \
- && apt-get install -y --no-install-recommends libclang-dev pkg-config \
- && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY crates/convert crates/convert
 COPY services/convert/server services/convert/server

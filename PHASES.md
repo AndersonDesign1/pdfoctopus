@@ -1788,12 +1788,18 @@ engine of about 1 MB compressed. Three steps, one PR each:
      the pages and always stops a conversion it didn't finish.
    - **Web app:** the Word export calls it in both apps; the consent dialog, the server call
      and the greyed-out desktop option are gone. The server's `pdf-to-word` route and the
-     client's `word` job are left in place, unused, to be removed with the server's next
-     change.
+     client's `word` job were then removed too (step 4).
    - Tested: `word.test.ts` (the contract's text in order with whole sizes, the ODT's
      `mimetype`, scans as PNG with their size, fitted to the page, in both formats; password
      PDFs refused; picture limits and orientation; the package fixes) and
      `word.e2e.ts` (Chromium: Export → Word saves a `.docx` with no request but GETs).
+
+4. **The server's PDF to Word removed.** The conversion server does Office → PDF only: the
+   `pdf-to-word` route is gone from the Worker, the Rust server and `packages/convert-api`
+   (along with the `no_pages` detail), and the web client has only the `office` job.
+   `crates/convert` is just the `ooxml` link cleaning, with no MuPDF, so the server image no
+   longer needs libclang to build. The server's tests check that the old route answers 404,
+   and that password-protected and damaged Office files are refused before LibreOffice runs.
 
 **Still open (needs a person):** the installer size in the next release dry run, and the
 desktop app on a Windows PC (Export → Word works there; timestamps still work). The PDF to
@@ -2039,7 +2045,7 @@ Word checks in TESTING.md (Word and LibreOffice).
 Moved from an Oracle VM with Gotenberg behind Cloudflare Tunnel and Access to Cloudflare
 Containers behind a Worker (2026-12-07, Next up #31).
 
-- [x] Conversion servers on Cloudflare Containers (LibreOffice + native MuPDF), reachable only
+- [x] Conversion servers on Cloudflare Containers (LibreOffice), reachable only
       through the PDFoctopus Worker, with no internet access; nothing secret ships in the apps
 - [ ] Switched on: Workers Paid plan, deployed, `CONVERSIONS_ENABLED` set (needs the owner)
 - [x] Kill switch (`CONVERSIONS_ENABLED`)

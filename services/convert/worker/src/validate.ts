@@ -7,9 +7,10 @@
  * they claim to be. The file is only ever held in memory here.
  */
 
-import { isOfficeType, LIMITS, ROUTES, type WordFormat } from "@pdfoctopus/convert-api";
+import { isOfficeType, LIMITS, ROUTES } from "@pdfoctopus/convert-api";
 
-export type Job = { kind: "office"; type: string } | { kind: "word"; format: WordFormat };
+/** An Office file to convert to PDF, by its type (its extension). */
+export type Job = { kind: "office"; type: string };
 
 export type Problem = { reason: "unsupported" | "too_large"; message: string };
 
@@ -24,13 +25,6 @@ export function jobFor(url: URL): Job | Problem {
       };
     }
     return { kind: "office", type };
-  }
-  if (url.pathname === ROUTES.pdfToWord) {
-    const format = url.searchParams.get("format") ?? "docx";
-    if (format !== "docx" && format !== "odt") {
-      return { reason: "unsupported", message: "PDFs can be converted to docx or odt." };
-    }
-    return { kind: "word", format };
   }
   return { reason: "unsupported", message: "There's no such conversion." };
 }
@@ -86,22 +80,13 @@ export async function readBody(
 const ZIP = [0x50, 0x4b, 0x03, 0x04];
 const CFB = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 const RTF = [...new TextEncoder().encode("{\\rtf")];
-const PDF = [...new TextEncoder().encode("%PDF-")];
 
-function startsWith(bytes: Uint8Array, magic: number[], at = 0): boolean {
-  return magic.every((b, i) => bytes[at + i] === b);
+function startsWith(bytes: Uint8Array, magic: number[]): boolean {
+  return magic.every((b, i) => bytes[i] === b);
 }
 
-/** Whether the bytes look like the job's kind of file (a first check; the converter decides). */
-export function looksRight(job: Job, bytes: Uint8Array): boolean {
-  if (job.kind === "word") {
-    // Readers accept "%PDF-" anywhere in the first kilobyte, after junk some tools add.
-    const head = bytes.subarray(0, 1024);
-    for (let i = 0; i + PDF.length <= head.length; i++) {
-      if (startsWith(head, PDF, i)) return true;
-    }
-    return false;
-  }
+/** Whether the bytes look like an Office file (a first check; the converter decides). */
+export function looksRight(bytes: Uint8Array): boolean {
   // An Office file is a ZIP (2007+ and OpenDocument), a Compound File (97-2003, and any
   // password-protected 2007+ file) or RTF, whatever its extension says: Word opens RTF saved
   // as .doc, and a renamed file is still converted by its content.
