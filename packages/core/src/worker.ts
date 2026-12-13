@@ -16,6 +16,7 @@ import type {
   WorkerRequest,
   WorkerSuccess,
 } from "./protocol";
+import type { WordWriter } from "./word";
 
 /**
  * Uncompressed size of MuPDF's .wasm file, injected by the app's bundler (see
@@ -108,6 +109,29 @@ function getEngine(): Promise<PdfEngine> {
   return enginePromise;
 }
 
+/** The Word conversion under way (word.ts), a page at a time: one at most. */
+let word: WordWriter | undefined;
+
+function currentWord(): WordWriter {
+  if (!word) throw new Error("No Word conversion is under way");
+  return word;
+}
+
+/** A step of the conversion; a failed step ends it. */
+function runWord<T>(step: (writer: WordWriter) => T): T {
+  try {
+    return step(currentWord());
+  } catch (err) {
+    stopWord();
+    throw err;
+  }
+}
+
+function stopWord(): void {
+  word?.destroy();
+  word = undefined;
+}
+
 function success<K extends RequestType>(
   id: number,
   type: K,
@@ -149,6 +173,31 @@ async function handle(req: WorkerRequest): Promise<WorkerSuccess> {
       return success(req.id, "extractPages", engine.extractPages(req.pages));
     case "pagesForConversion":
       return success(req.id, "pagesForConversion", engine.pagesForConversion(req.pages));
+    case "wordStart": {
+      // One conversion at a time; a new one replaces any left unfinished.
+      stopWord();
+      const { WordWriter } = await import("./word");
+      word = new WordWriter(engine.pagesForConversion(req.pages), req.format);
+      return success(req.id, "wordStart", word.pageCount);
+    }
+    case "wordPage":
+      return success(
+        req.id,
+        "wordPage",
+        runWord((w) => w.writePage()),
+      );
+    case "wordFinish": {
+      const writer = currentWord();
+      try {
+        const bytes = await writer.finish();
+        return success(req.id, "wordFinish", { bytes, skippedImages: writer.skippedImages });
+      } finally {
+        stopWord();
+      }
+    }
+    case "wordStop":
+      stopWord();
+      return success(req.id, "wordStop", null);
     case "splitPages":
       return success(req.id, "splitPages", engine.splitPages(req.groups));
     case "addImageStamp":
@@ -241,6 +290,7 @@ async function handle(req: WorkerRequest): Promise<WorkerSuccess> {
     case "redo":
       return success(req.id, "redo", engine.redo());
     case "close":
+      stopWord();
       engine.close();
       return success(req.id, "close", null);
   }
@@ -259,7 +309,9 @@ function transferables(res: WorkerSuccess): Transferable[] {
     return [res.result.buffer as ArrayBuffer];
   }
   if (res.type === "splitPages") return res.result.map((b) => b.buffer as ArrayBuffer);
-  if (res.type === "compressedCopy") return [res.result.bytes.buffer as ArrayBuffer];
+  if (res.type === "compressedCopy" || res.type === "wordFinish") {
+    return [res.result.bytes.buffer as ArrayBuffer];
+  }
   if (res.type === "prepareSignature" || res.type === "finishSignature") {
     return [res.result.bytes.buffer as ArrayBuffer];
   }

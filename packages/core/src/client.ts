@@ -21,11 +21,13 @@ import type { FieldChanges, NewField } from "./formBuild";
 import type {
   LoadProgress,
   RequestType,
+  WordResult,
   WorkerMessage,
   WorkerRequest,
   WorkerResults,
 } from "./protocol";
 import type { PasswordSpec } from "./security";
+import type { WordFormat } from "./word";
 
 type Pending = { resolve: (value: unknown) => void; reject: (reason: Error) => void };
 type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;
@@ -296,6 +298,39 @@ export class PdfWorkerClient {
    */
   pagesForConversion(pages: number[]) {
     return this.call<"pagesForConversion">({ type: "pagesForConversion", pages });
+  }
+
+  /**
+   * The pages, in the order given, as a Word (.docx) or OpenDocument (.odt) file, made here
+   * with MuPDF's writer (word.ts), a page at a time. `onPage` is told after each page;
+   * `shouldStop` is asked before each, and when it says so the conversion is dropped and this
+   * resolves to undefined. Refused, like pagesForConversion, when the file doesn't allow
+   * copying its content.
+   */
+  async toWord(
+    pages: number[],
+    format: WordFormat,
+    {
+      onPage,
+      shouldStop,
+    }: { onPage?: (done: number, total: number) => void; shouldStop?: () => boolean } = {},
+  ): Promise<WordResult | undefined> {
+    const total = await this.call<"wordStart">({ type: "wordStart", pages, format });
+    let finished = false;
+    try {
+      for (let done = 0; done < total; ) {
+        if (shouldStop?.()) return undefined;
+        done = await this.call<"wordPage">({ type: "wordPage" });
+        onPage?.(done, total);
+      }
+      if (shouldStop?.()) return undefined;
+      finished = true;
+      return await this.call<"wordFinish">({ type: "wordFinish" });
+    } finally {
+      // Dropped when stopped or failed (wordFinish drops it itself). Not if the worker is gone.
+      if (!finished && !this.crashed)
+        await this.call<"wordStop">({ type: "wordStop" }).catch(() => {});
+    }
   }
 
   /** Split into one new PDF per group of pages. The open document is unchanged. */

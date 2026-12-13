@@ -37,6 +37,14 @@ import type { PasswordSpec } from "./security";
 import type { SignatureInspection } from "./signatureCheck";
 import type { SignatureFieldInfo } from "./signatureField";
 import type { TextEditCheck } from "./textEdit";
+import type { WordFormat } from "./word";
+
+/** A finished Word or OpenDocument file. */
+export interface WordResult {
+  bytes: Uint8Array;
+  /** Pictures left out because they couldn't be read. */
+  skippedImages: number;
+}
 
 export type WorkerRequest =
   | { id: number; type: "init" }
@@ -52,6 +60,10 @@ export type WorkerRequest =
   | { id: number; type: "insertPdfs"; at: number; sources: PdfSource[] }
   | { id: number; type: "extractPages"; pages: number[] }
   | { id: number; type: "pagesForConversion"; pages: number[] }
+  | { id: number; type: "wordStart"; pages: number[]; format: WordFormat }
+  | { id: number; type: "wordPage" }
+  | { id: number; type: "wordFinish" }
+  | { id: number; type: "wordStop" }
   | { id: number; type: "splitPages"; groups: number[][] }
   | { id: number; type: "addImageStamp"; stamp: ImageStamp }
   | { id: number; type: "addTextStamp"; stamp: TextStamp }
@@ -131,6 +143,12 @@ export interface WorkerResults {
   insertPdfs: EditResult;
   extractPages: Uint8Array;
   pagesForConversion: Uint8Array;
+  /** The number of pages to write. */
+  wordStart: number;
+  /** The number of pages written so far. */
+  wordPage: number;
+  wordFinish: WordResult;
+  wordStop: null;
   splitPages: Uint8Array[];
   addImageStamp: EditResult;
   addTextStamp: EditResult;
