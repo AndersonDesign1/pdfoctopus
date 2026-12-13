@@ -40,10 +40,10 @@ jobs:
           workspaces: apps/desktop/src-tauri
       - run: bun install --frozen-lockfile
       - run: cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml
-      # PDF to Word: MuPDF is built from source with MSBuild here, so this links it with MSVC
-      # and converts the test files on Windows (src/word/tests.rs). These are the only Rust
-      # tests CI runs: the rest of the crate's tests are run by hand (`cargo test`).
-      - run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib "word::"
+      # The app's own Rust tests on Windows (the Office conversion's handling, the startup file,
+      # the timestamp servers and the updater key). The one that reaches the real timestamp
+      # servers is skipped (`--ignored` runs it).
+      - run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib
 
   # The web app's conversion server (services/convert): its tests with LibreOffice installed
   # (required here, never skipped), then the container image Cloudflare runs, built and

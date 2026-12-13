@@ -3,12 +3,6 @@
 // Turning drawn strokes, typed text and uploaded pictures into the transparent PNG that is
 // stamped on the page. Everything happens on canvases in this browser; nothing is uploaded.
 
-import "@fontsource/caveat/latin-400.css";
-import "@fontsource/caveat/latin-ext-400.css";
-import "@fontsource/dancing-script/latin-400.css";
-import "@fontsource/dancing-script/latin-ext-400.css";
-import "@fontsource/great-vibes/latin-400.css";
-import "@fontsource/great-vibes/latin-ext-400.css";
 import { HEADER_BYTES, readPictureHeader } from "./imageHeader";
 import {
   contentBounds,
@@ -20,6 +14,11 @@ import {
   strokeWidth,
   transparentShare,
 } from "./ink";
+import { registerSignatureFonts } from "./signatureFonts";
+
+// The handwriting fonts below, known to the page as soon as signing is: the Sign dialog's
+// samples use them by name too.
+registerSignatureFonts();
 
 /** A ready-to-stamp image. */
 export interface StampImage {

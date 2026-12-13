@@ -2,7 +2,9 @@
 #
 # Conversion code shared by the desktop app (apps/desktop/src-tauri) and the web app's
 # conversion server (services/convert/server), so both give the same results:
-# - `word`: PDF to Word (.docx) or OpenDocument text (.odt) with MuPDF's own writer.
+# - `word` (the feature of the same name, on by default): PDF to Word (.docx) or OpenDocument
+#   text (.odt) with MuPDF's own writer. Only the server uses it now: the desktop app leaves it
+#   out, so it doesn't carry a second, native copy of MuPDF next to the web app's.
 # - `ooxml`: cleaning a Word, Excel or PowerPoint 2007+ file of links to other files and the
 #   network before an office program opens it.
 [package]
@@ -26,7 +28,11 @@ quick-xml = "0.42"
 # library) and the 14 standard PDF fonts. No JavaScript, other input formats or system font
 # lookup. Pinned exactly: the crate bundles MuPDF itself, so an update is a new MuPDF, tried
 # with `cargo test` first (here, in the desktop app and in the server).
-mupdf = { version = "=0.8.0", default-features = false, features = [
+mupdf = { version = "=0.8.0", optional = true, default-features = false, features = [
   "docx-output",
   "base14-fonts",
 ] }
+
+[features]
+default = ["word"]
+word = ["dep:mupdf"]

@@ -1,12 +1,29 @@
 ---
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import "@fontsource-variable/inter";
-import "@fontsource-variable/outfit";
-import "@fontsource/jetbrains-mono/500.css";
 import "../styles/site.css";
-// The two fonts the first screen uses, fetched before the styles ask for them.
+// The site's three fonts, Latin only and .woff2 only: the site is in English, and every
+// browser it supports reads .woff2. The packages' own stylesheets would also build every other
+// alphabet and older .woff copies. The two the first screen uses are fetched before the styles
+// ask for them.
+import monoUrl from "@fontsource/jetbrains-mono/files/jetbrains-mono-latin-500-normal.woff2?url";
 import interUrl from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
 import outfitUrl from "@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2?url";
+
+/** The characters the Latin files cover; anything else goes straight to the fallback font. */
+const LATIN =
+  "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, " +
+  "U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD";
+const fontFaces = [
+  ["Inter Variable", interUrl, "100 900"],
+  ["Outfit Variable", outfitUrl, "100 900"],
+  ["JetBrains Mono", monoUrl, "500"],
+]
+  .map(
+    ([family, src, weight]) =>
+      `@font-face{font-family:"${family}";font-style:normal;font-display:swap;` +
+      `font-weight:${weight};src:url(${src}) format("woff2");unicode-range:${LATIN}}`,
+  )
+  .join("");
 
 interface Props {
   title: string;
@@ -29,6 +46,7 @@ const alt = `${title}: ${description}`;
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <link rel="preload" href={interUrl} as="font" type="font/woff2" crossorigin />
     <link rel="preload" href={outfitUrl} as="font" type="font/woff2" crossorigin />
+    <style is:inline set:html={fontFaces} />
     <title>{title}</title>
     <meta name="description" content={description} />
     <meta name="theme-color" content="#ffffff" />

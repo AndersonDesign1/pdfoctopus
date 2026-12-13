@@ -11,8 +11,6 @@ fn main() {
             "office_apps",
             "convert_office",
             "cancel_office_conversion",
-            "convert_to_word",
-            "cancel_word_conversion",
         ]),
     ))
     .expect("failed to run tauri-build");

@@ -3,12 +3,12 @@
 // Native layer for the desktop app: the file it was opened with, sending timestamp requests
 // for signatures (which browsers can't), whether in-app updates are set up, and opening the
 // app's links in the default browser, and converting Word, Excel and PowerPoint files to PDF
-// with the Microsoft Office installed on the PC (Windows; src/office), and PDF to Word with
-// MuPDF built into the app (src/word). Later phases add: the Windows certificate store and
-// smart cards.
+// with the Microsoft Office installed on the PC (Windows; src/office). PDF to Word isn't here
+// for now: it used a second, native copy of MuPDF that added megabytes to the app, and comes
+// back once the web app's own engine can write Word documents. Later phases add: the Windows
+// certificate store and smart cards.
 
 pub mod office;
-pub mod word;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -17,7 +17,6 @@ use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::State;
 
 use office::{Conversions, OfficeError};
-use word::{WordConversions, WordError, WordFormat};
 
 /// The file the app was launched with ("Open with" or double-clicking a file), if any: a PDF,
 /// or an Office file the web app converts. It is handed to the web app once, and only that one
@@ -83,28 +82,37 @@ const MAX_TIMESTAMP_REQUEST: usize = 1024;
 /// Real timestamp responses are 5 to 10 KB.
 const MAX_TIMESTAMP_RESPONSE: u64 = 256 * 1024;
 
-fn post_timestamp_request(url: &str, request: &[u8]) -> Result<Vec<u8>, String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(std::time::Duration::from_secs(30)))
-        .max_redirects(0)
-        .http_status_as_error(false)
+async fn post_timestamp_request(url: &str, request: Vec<u8>) -> Result<Vec<u8>, String> {
+    // The updater does the same: rustls needs its crypto chosen once, before the first client.
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // Fails only if another thread just installed one, which is as good.
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .redirect(reqwest::redirect::Policy::none())
         .build()
-        .into();
-    let mut response = agent
+        .map_err(|err| err.to_string())?;
+    let mut response = client
         .post(url)
         .header("Content-Type", "application/timestamp-query")
-        .send(request)
+        .body(request)
+        .send()
+        .await
         .map_err(|err| err.to_string())?;
     let status = response.status();
     if !status.is_success() {
         return Err(format!("HTTP {}", status.as_u16()));
     }
-    response
-        .body_mut()
-        .with_config()
-        .limit(MAX_TIMESTAMP_RESPONSE)
-        .read_to_vec()
-        .map_err(|err| err.to_string())
+    // Read in pieces, so an answer that's far too big is refused before it's all in memory.
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|err| err.to_string())? {
+        if (body.len() + chunk.len()) as u64 > MAX_TIMESTAMP_RESPONSE {
+            return Err("the answer is too big for a timestamp".to_string());
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
 }
 
 /// Send an RFC 3161 timestamp request (made and checked by the web app: it holds only the
@@ -117,9 +125,7 @@ async fn timestamp_request(server: String, request: Vec<u8>) -> Result<Response,
     if request.is_empty() || request.len() > MAX_TIMESTAMP_REQUEST {
         return Err("not a timestamp request".to_string());
     }
-    let body = tauri::async_runtime::spawn_blocking(move || post_timestamp_request(url, &request))
-        .await
-        .map_err(|err| err.to_string())??;
+    let body = post_timestamp_request(url, request).await?;
     Ok(Response::new(body))
 }
 
@@ -187,43 +193,6 @@ fn cancel_office_conversion(conversions: State<'_, Arc<Conversions>>) -> bool {
     conversions.cancel()
 }
 
-/// Convert a PDF to a Word (.docx) or OpenDocument (.odt) file, and return the file. The body
-/// is the PDF's bytes (the pages to convert, as the web app has them now); the `x-word-format`
-/// header says which format. Runs off the main thread; nothing goes over the network. The web
-/// app saves the result where the user chose.
-#[tauri::command]
-async fn convert_to_word(
-    request: Request<'_>,
-    conversions: State<'_, Arc<WordConversions>>,
-) -> Result<Response, WordError> {
-    let InvokeBody::Raw(bytes) = request.body() else {
-        return Err(WordError::UnknownFormat);
-    };
-    let format = request
-        .headers()
-        .get("x-word-format")
-        .and_then(|value| value.to_str().ok())
-        .and_then(WordFormat::parse)
-        .ok_or(WordError::UnknownFormat)?;
-    // Before copying it.
-    if bytes.len() > word::MAX_INPUT_BYTES {
-        return Err(WordError::TooLarge);
-    }
-    let bytes = bytes.clone();
-    let conversions = Arc::clone(&conversions);
-    let document =
-        tauri::async_runtime::spawn_blocking(move || word::convert(&conversions, bytes, format))
-            .await
-            .map_err(|err| WordError::Failed(err.to_string()))??;
-    Ok(Response::new(document))
-}
-
-/// Stop the PDF to Word conversion running, if any; it then fails with "cancelled".
-#[tauri::command]
-fn cancel_word_conversion(conversions: State<'_, Arc<WordConversions>>) -> bool {
-    conversions.cancel()
-}
-
 /// Whether in-app updates are set up in this build (see `updater_key_is_set`).
 struct UpdaterReady(bool);
 
@@ -248,7 +217,6 @@ pub fn run() {
     let mut builder = tauri::Builder::default()
         .manage(StartupFile(Mutex::new(file_from_args())))
         .manage(Arc::new(Conversions::default()))
-        .manage(Arc::new(WordConversions::default()))
         .manage(UpdaterReady(updater_ready))
         // Native "Save as" and folder dialogs. A file or folder the user picks there is added
         // to the fs scope, so the app can write only where the user chose.
@@ -277,9 +245,7 @@ pub fn run() {
             updates_configured,
             office_apps,
             convert_office,
-            cancel_office_conversion,
-            convert_to_word,
-            cancel_word_conversion
+            cancel_office_conversion
         ])
         .run(context)
         .expect("error while running PDFoctopus");
@@ -348,7 +314,9 @@ mod tests {
         ];
         for server in ["digicert", "sectigo"] {
             let url = timestamp_server_url(server).unwrap();
-            let response = post_timestamp_request(url, &request).unwrap();
+            let response =
+                tauri::async_runtime::block_on(post_timestamp_request(url, request.to_vec()))
+                    .unwrap();
             // SEQUENCE { PKIStatusInfo { INTEGER 0 (granted) } ...
             assert_eq!(&response[..1], &[0x30], "{server}");
             assert!(response.len() > 1000, "{server}");

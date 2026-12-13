@@ -485,39 +485,22 @@ to watch WINWORD.EXE, EXCEL.EXE and POWERPNT.EXE. Afterwards, `%TEMP%` should ha
 - [ ] **Web app:** dropping a `.docx` on the web app says conversion needs the desktop app for
       now, and the browser's network tab shows no request
 
-## Phase 4: PDF to Word, beta (desktop)
+## Phase 4: PDF to Word, beta
 
-CI converts the test files on Windows only, in the `desktop` job
-(`apps/desktop/src-tauri/src/word/tests.rs`: the text is there, every picture is a PNG, the
-package is complete). On Linux the tests were run by hand, and the results opened in LibreOffice;
-no CI job runs them there. No one has opened one in Microsoft Word yet. Use a Windows 10 or 11 PC with the desktop app
-(`bun run desktop`, or an installer from the release dry run) and, if you have it, Word 2016 or
-later. Afterwards, `%TEMP%` should have no `pdfoctopus-word-*` folder left.
+The desktop app doesn't make Word documents for now (PHASES.md, Next up #32): it comes back
+with the web app's own engine, and these checks with it. The web app makes them on the
+conversion server, once it's switched on (PHASES.md, Next up #31).
 
-- [ ] **Export → Word document (beta)** on `fixtures/generated/contract-chromium.pdf`, all
-      pages: the save dialog suggests `contract-chromium.docx`; the file opens in **Word**
-      without "Word found unreadable content", and the text reads in order with its headings
-      bold. Note how close the layout is
-- [ ] The same in **LibreOffice Writer** and, if you can, Google Docs (upload it yourself)
+- [ ] **Desktop app:** Export shows "Word document (beta)" greyed out, with the note that it's
+      coming back to the desktop app and that the web app can make them for now
+- [ ] **Web app**, with the conversion server on: **Export → Word document (beta)** on
+      `fixtures/generated/contract-chromium.pdf` asks first; after **Send and convert**, the
+      save dialog suggests `contract-chromium.docx`, and the file opens in **Word** and
+      **LibreOffice Writer**, with the text in order and its headings bold
 - [ ] `fixtures/generated/invoice.pdf`: the table comes through as plain paragraphs (expected,
       the note says so); nothing is missing
-- [ ] **Pictures:** `fixtures/generated/scanned-invoice.pdf` and a PDF with photos and a logo:
-      the pictures show in Word (no red cross or "can't be displayed"), in the right places
 - [ ] **File type → OpenDocument (.odt):** saves an `.odt` that opens in LibreOffice and Word
-- [ ] **Pages:** "2-3" converts just those; "The selected pages" too
-- [ ] **Unsaved changes** (rotate a page, delete one) are in the document; the open PDF isn't
-      changed or marked as saved
-- [ ] **A password-protected PDF** (`fixtures/generated/encrypted-aes256.pdf`, password
-      `open-sesame`): once opened, it converts
-- [ ] **Stop:** on `fixtures/generated/report-500-pages.pdf` many times over (merge it with
-      itself a few times first), press Stop: "Export stopped. Nothing was saved." within a
-      second or two, no file is written, and a new export starts at once
-- [ ] **Network:** with the network off (airplane mode), it still works
-- [ ] **Memory:** a 200-page scanned PDF: Task Manager shows the app's memory going back down
-      afterwards; the document opens in Word
-- [ ] **Web app:** Export shows "Word document (beta)" greyed out with the note that it's
-      desktop-only for now; the browser's network tab shows no request when exporting other
-      formats
+- [ ] **Stop** while it's being made: "Export stopped. Nothing was saved."
 
 ## Page labels
 

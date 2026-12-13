@@ -59,13 +59,16 @@ The first release is still to come. What's in it so far, by phase (details in
   caches (only its links are cleaned); Word field codes such as `INCLUDETEXT` (Word's link and
   field options still apply); links inside embedded objects or SVG pictures; and formulas that
   fetch data, such as `WEBSERVICE` (see `docs/PRIVACY.md`). Not yet tried on a real Windows PC.
-- **PDF to Word, beta (desktop app):** Export → "Word document (beta)" saves the chosen pages
-  as a `.docx` (or an OpenDocument `.odt`) with text you can edit, made on your computer by
-  MuPDF, which is now built into the desktop app. Tables and complex layouts may come through
-  as plain text or only approximately. Pictures are kept (as PNG). It can be stopped, and
-  stops after 5 minutes. The web app shows the option greyed out: it would need a server, and
-  nothing is uploaded. Not yet tried on a real Windows PC or opened in Microsoft Word (tested
-  in CI on Windows and by hand on Linux, and opened in LibreOffice).
+- **PDF to Word, beta (web app):** Export → "Word document (beta)" saves the chosen pages
+  as a `.docx` (or an OpenDocument `.odt`) with text you can edit, made on PDFoctopus's
+  conversion server once you agree. Tables and complex layouts may come through as plain text
+  or only approximately. Pictures are kept (as PNG). The desktop app shows the option greyed
+  out for now: it made them with a second copy of the PDF engine that made the download several
+  megabytes bigger, and gets them back, made on your computer, with the app's own engine.
+- **Smaller downloads:** the desktop app is built for size and carries one copy of the PDF
+  engine and one HTTP client instead of two; the PDF engine's file is a quarter of a megabyte
+  smaller everywhere; the signature fonts and the landing page's fonts and screenshots are
+  smaller.
 - **Help and privacy:** a user guide with an FAQ (`docs/user-guide.md`) and a privacy
   statement (`docs/PRIVACY.md`) saying what stays on your device and what uses the network,
   and when. The app's footer links to both; in the desktop app, its links open in the default

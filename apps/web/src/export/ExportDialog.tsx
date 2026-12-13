@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// Export: save pages as pictures (PNG, JPEG), drawings (SVG), plain text, a web page or, in
-// the desktop app, a Word document (beta). Pictures and drawings are one file per page, in a
-// ZIP when there are several; the others are one file. Everything happens on this device.
+// Export: save pages as pictures (PNG, JPEG), drawings (SVG), plain text, a web page or, in a
+// browser, a Word document (beta). Pictures and drawings are one file per page, in a ZIP when
+// there are several; the others are one file. Everything but Word happens on this device; a
+// Word document is made on the conversion server, after asking (export/word.ts).
 
 import {
   DEFAULT_EXPORT_DPI,
@@ -17,6 +18,7 @@ import { useState } from "react";
 import { Modal } from "../ui/Dialogs";
 import {
   WORD_BROWSER_NOTE,
+  WORD_DESKTOP_NOTE,
   WORD_KINDS,
   WORD_LABEL,
   WORD_NOTE,
@@ -111,7 +113,7 @@ export function ExportDialog({
   /** While exporting: how far it has got. */
   progress?: ExportProgress;
   error?: string;
-  /** Whether Word documents can be made here (the desktop app); offered, disabled, if not. */
+  /** Whether Word documents can be made here (a browser, for now); shown, disabled, if not. */
   wordAvailable: boolean;
   /** Made on the conversion server (the browser): says so, and that it asks first. */
   wordOnServer?: boolean;
@@ -199,9 +201,8 @@ export function ExportDialog({
             <span>
               <strong>{WORD_LABEL}</strong>
               <span className="status">
-                {wordAvailable ? WORD_NOTE : null}
-                {wordAvailable && wordOnServer ? " " : null}
-                {!wordAvailable || wordOnServer ? WORD_BROWSER_NOTE : null}
+                {wordAvailable ? WORD_NOTE : WORD_DESKTOP_NOTE}
+                {wordAvailable && wordOnServer ? ` ${WORD_BROWSER_NOTE}` : null}
               </span>
             </span>
           </label>

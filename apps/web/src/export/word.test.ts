@@ -6,11 +6,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { ExportDialog, type ExportProgress } from "./ExportDialog";
 import {
-  cancelWordConversion,
   canExportWord,
   convertToWord,
   startWordConversion,
   WORD_BROWSER_NOTE,
+  WORD_DESKTOP_NOTE,
   WORD_LABEL,
   WORD_NOTE,
   WordExportError,
@@ -60,30 +60,25 @@ function wordRadio(html: string): string {
 }
 
 describe("the Word option in the export dialog", () => {
-  test("offered in the desktop app, with the beta note", () => {
-    const html = dialog(true);
-    expect(html).toContain(WORD_LABEL);
-    expect(html).toContain(WORD_NOTE.replaceAll("'", "&#x27;"));
-    expect(WORD_NOTE).toMatch(/tables and complex layouts may come through as plain text/);
-    expect(wordRadio(html)).toMatch(/type="radio"/);
-    expect(wordRadio(html)).not.toMatch(/disabled/);
-    expect(html).not.toContain(WORD_BROWSER_NOTE.replaceAll("'", "&#x27;"));
-  });
-
   test("in a browser: offered, saying it's made on the server after asking", () => {
     const html = dialog(true, undefined, true);
+    expect(html).toContain(WORD_LABEL);
+    expect(wordRadio(html)).toMatch(/type="radio"/);
     expect(wordRadio(html)).not.toMatch(/disabled/);
     expect(html).toContain(WORD_NOTE.replaceAll("'", "&#x27;"));
+    expect(WORD_NOTE).toMatch(/tables and complex layouts may come through as plain text/);
     expect(html).toContain(WORD_BROWSER_NOTE.replaceAll("'", "&#x27;"));
     expect(WORD_BROWSER_NOTE).toMatch(/asked before the pages are sent/);
+    expect(html).not.toContain(WORD_DESKTOP_NOTE.replaceAll("'", "&#x27;"));
   });
 
-  test("where it can't be made: shown, disabled, with why", () => {
+  test("in the desktop app: shown, disabled, saying it's coming back", () => {
     const html = dialog(false);
     expect(html).toContain(WORD_LABEL);
     expect(wordRadio(html)).toMatch(/disabled=""/);
-    expect(html).toContain(WORD_BROWSER_NOTE.replaceAll("'", "&#x27;"));
+    expect(html).toContain(WORD_DESKTOP_NOTE.replaceAll("'", "&#x27;"));
     expect(html).not.toContain(WORD_NOTE.replaceAll("'", "&#x27;"));
+    expect(html).not.toContain(WORD_BROWSER_NOTE.replaceAll("'", "&#x27;"));
     // The other formats stay available.
     expect(html).toContain("PNG pictures");
   });
@@ -98,12 +93,11 @@ describe("the Word option in the export dialog", () => {
     expect(stopButton(saving)).toMatch(/disabled=""/);
   });
 
-  test("the desktop app makes Word documents itself; a browser uses the server", () => {
+  test("a browser makes Word documents on the server; the desktop app doesn't, for now", () => {
     expect(canExportWord()).toBe(true);
     expect(wordOnServer()).toBe(true);
     isTauri.mockReturnValue(true);
-    expect(canExportWord()).toBe(true);
-    expect(wordOnServer()).toBe(false);
+    expect(canExportWord()).toBe(false);
   });
 });
 
@@ -142,20 +136,8 @@ describe("converting", () => {
     fetchSpy.mockRestore();
   });
 
-  test("the desktop app gets the PDF's bytes and the format, and returns the document", async () => {
-    isTauri.mockReturnValue(true);
-    invoke.mockResolvedValue(new Uint8Array([0x50, 0x4b, 3, 4]).buffer);
-    const docx = await convertToWord(pdf, "docx");
-    expect(Array.from(docx)).toEqual([0x50, 0x4b, 3, 4]);
-    expect(invoke).toHaveBeenCalledWith("convert_to_word", pdf, {
-      headers: { "x-word-format": "docx" },
-    });
-  });
-
-  test("its errors keep their code and message", async () => {
-    isTauri.mockReturnValue(true);
-    invoke.mockRejectedValue({ code: "timeout", message: "Took too long." });
-    await expect(convertToWord(pdf, "odt")).rejects.toMatchObject({
+  test("errors keep their code and message", () => {
+    expect(wordError({ code: "timeout", message: "Took too long." })).toMatchObject({
       name: "WordExportError",
       code: "timeout",
       message: "Took too long.",
@@ -166,52 +148,26 @@ describe("converting", () => {
     expect(wordError(error)).toBe(error);
   });
 
-  test("Stop cancels in the desktop app, retrying until it's there to cancel", async () => {
-    isTauri.mockReturnValue(true);
-    let finish: (value: ArrayBuffer) => void = () => {};
-    let cancels = 0;
-    invoke.mockImplementation((command: string) => {
-      if (command === "convert_to_word")
-        return new Promise<ArrayBuffer>((resolve) => {
-          finish = resolve;
-        });
-      if (command === "cancel_word_conversion") return Promise.resolve(++cancels >= 2);
-      return Promise.reject(new Error(command));
-    });
-    vi.useFakeTimers();
-    try {
-      const conversion = startWordConversion(pdf, "docx");
-      const outcome = conversion.result.catch((err: unknown) => err);
-      conversion.cancel();
-      await vi.advanceTimersByTimeAsync(500);
-      expect(cancels).toBe(2);
-      // The document that arrives after Stop is dropped.
-      finish(new Uint8Array([1]).buffer);
-      expect(await outcome).toMatchObject({ code: "cancelled" });
-    } finally {
-      vi.useRealTimers();
-    }
+  test("Stop aborts the upload, and the conversion fails as cancelled", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(
+        (_url, init) =>
+          new Promise((_resolve, reject) =>
+            init?.signal?.addEventListener("abort", () =>
+              reject(new DOMException("aborted", "AbortError")),
+            ),
+          ),
+      );
+    const conversion = startWordConversion(pdf, "docx");
+    conversion.cancel();
+    await expect(conversion.result).rejects.toMatchObject({ code: "cancelled" });
+    fetchSpy.mockRestore();
   });
 
-  test("cancelling with nothing running says so", async () => {
-    invoke.mockResolvedValue(false);
-    expect(await cancelWordConversion()).toBe(false);
-    invoke.mockRejectedValue(new Error("gone"));
-    expect(await cancelWordConversion()).toBe(false);
-  });
-
-  test("the error codes are the desktop app's", () => {
-    const rust = readFileSync(
-      new URL("../../../desktop/src-tauri/src/word/mod.rs", import.meta.url),
-      "utf8",
-    );
-    const codes = [...rust.matchAll(/WordError::\w+(?:\(_\))? => "([a-z-]+)"/g)].map(
-      ([, code]) => code,
-    );
-    expect(codes).toContain("cancelled");
-    expect(codes).toContain("busy");
-    // The format names the web app sends are the ones the desktop app and the conversion
-    // server read (crates/convert, shared by both).
+  test("the format names are the conversion server's", () => {
+    // The format names the web app sends are the ones the conversion server reads
+    // (crates/convert).
     const shared = readFileSync(
       new URL("../../../../crates/convert/src/word/mod.rs", import.meta.url),
       "utf8",
