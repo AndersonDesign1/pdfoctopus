@@ -6,7 +6,7 @@
  * without running this code, exactly as before.
  *
  * - `ConvertContainer`: the conversion servers (services/convert/server, a Rust server with
- *   LibreOffice and MuPDF), one container per Durable Object. Three of them, `convert-0` to
+ *   LibreOffice), one container per Durable Object. Three of them, `convert-0` to
  *   `convert-2`, each converting one file at a time. No internet access from inside, so a
  *   document can't fetch anything; they're reached only through this Worker.
  * - `ConvertLimits`: one Durable Object (`global`) holding the daily counts and which
@@ -98,10 +98,7 @@ function deps(env: Env): Deps {
     },
     convert(slot, job, file, signal) {
       if (!CONVERTER) throw new Error("no CONVERTER binding");
-      const path =
-        job.kind === "office"
-          ? `/office-to-pdf?type=${encodeURIComponent(job.type)}`
-          : `/pdf-to-word?format=${job.format}`;
+      const path = `/office-to-pdf?type=${encodeURIComponent(job.type)}`;
       return CONVERTER.getByName(`convert-${slot}`).fetch(
         new Request(`http://convert${path}`, {
           method: "POST",

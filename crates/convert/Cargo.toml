@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # Conversion code shared by the desktop app (apps/desktop/src-tauri) and the web app's
-# conversion server (services/convert/server), so both give the same results:
-# - `word` (the feature of the same name, on by default): PDF to Word (.docx) or OpenDocument
-#   text (.odt) with MuPDF's own writer. Only the server uses it now: the desktop app leaves it
-#   out, so it doesn't carry a second, native copy of MuPDF next to the web app's.
-# - `ooxml`: cleaning a Word, Excel or PowerPoint 2007+ file of links to other files and the
-#   network before an office program opens it.
+# conversion server (services/convert/server), so both give the same results: `ooxml`,
+# cleaning a Word, Excel or PowerPoint 2007+ file of links to other files and the network
+# before an office program opens it. (PDF to Word, with native MuPDF, used to be here too; the
+# apps now make Word documents on the device, with their own engine: packages/core/src/word.ts.)
 [package]
 name = "pdfoctopus-convert"
 version = "0.0.0"
@@ -18,21 +16,8 @@ edition = "2021"
 publish = false
 
 [dependencies]
-# Pure Rust, Deflate only (what OOXML and the Word writer's output use), with flate2's Rust
-# backend (miniz_oxide), so nothing needs a C compiler or links zlib.
+# Pure Rust, Deflate only (what OOXML uses), with flate2's Rust backend (miniz_oxide), so
+# nothing needs a C compiler or links zlib.
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 quick-xml = "0.42"
-# The Rust binding to MuPDF (AGPL-3.0, like MuPDF and PDFoctopus), which builds MuPDF from the
-# source it bundles. Only what PDF to Word needs: the DOCX/ODT writer (MuPDF's `extract`
-# library) and the 14 standard PDF fonts. No JavaScript, other input formats or system font
-# lookup. Pinned exactly: the crate bundles MuPDF itself, so an update is a new MuPDF, tried
-# with `cargo test` first (here, in the desktop app and in the server).
-mupdf = { version = "=0.8.0", optional = true, default-features = false, features = [
-  "docx-output",
-  "base14-fonts",
-] }
-
-[features]
-default = ["word"]
-word = ["dep:mupdf"]

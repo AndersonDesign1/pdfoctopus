@@ -117,8 +117,11 @@ describe("GET /api/convert/status", () => {
     const nowhere = await handleApi(new Request("https://pdfoctopus.app/api/nope"), IP, deps);
     expect(nowhere.status).toBe(404);
     expect((await error(nowhere)).reason).toBe("unsupported");
+    // PDF to Word is made on the device now: the route is gone.
+    const word = await handleApi(post("/api/convert/pdf-to-word", PDF), IP, deps);
+    expect(word.status).toBe(404);
     const getConvert = await handleApi(
-      new Request("https://pdfoctopus.app/api/convert/pdf-to-word"),
+      new Request("https://pdfoctopus.app/api/convert/office-to-pdf?type=docx"),
       IP,
       deps,
     );
@@ -129,7 +132,7 @@ describe("GET /api/convert/status", () => {
 describe("refused before anything is counted", () => {
   test("the kill switch: disabled, 503", async () => {
     const { deps, convert } = makeDeps({ enabled: false });
-    const response = await handleApi(post("/api/convert/pdf-to-word", PDF), IP, deps);
+    const response = await handleApi(post("/api/convert/office-to-pdf?type=docx", DOCX), IP, deps);
     expect(response.status).toBe(503);
     expect((await error(response)).reason).toBe("disabled");
     expect(convert).not.toHaveBeenCalled();
@@ -139,7 +142,7 @@ describe("refused before anything is counted", () => {
   test("another site's page: refused", async () => {
     const { deps } = makeDeps();
     const response = await handleApi(
-      post("/api/convert/pdf-to-word", PDF, { Origin: "https://elsewhere.example" }),
+      post("/api/convert/office-to-pdf?type=docx", DOCX, { Origin: "https://elsewhere.example" }),
       IP,
       deps,
     );
@@ -163,13 +166,9 @@ describe("refused before anything is counted", () => {
     }
   });
 
-  test("an unknown type or format: unsupported", async () => {
+  test("an unknown type: unsupported", async () => {
     const { deps } = makeDeps();
-    for (const path of [
-      "/api/convert/office-to-pdf?type=exe",
-      "/api/convert/office-to-pdf",
-      "/api/convert/pdf-to-word?format=rtf",
-    ]) {
+    for (const path of ["/api/convert/office-to-pdf?type=exe", "/api/convert/office-to-pdf"]) {
       const response = await handleApi(post(path, DOCX), IP, deps);
       expect(response.status).toBe(415);
       expect((await error(response)).reason).toBe("unsupported");
@@ -179,8 +178,6 @@ describe("refused before anything is counted", () => {
 
   test("bytes that aren't what they claim: unsupported", async () => {
     const { deps } = makeDeps();
-    const notPdf = await handleApi(post("/api/convert/pdf-to-word", DOCX), IP, deps);
-    expect((await error(notPdf)).reason).toBe("unsupported");
     const notOffice = await handleApi(post("/api/convert/office-to-pdf?type=docx", PDF), IP, deps);
     expect((await error(notOffice)).reason).toBe("unsupported");
     const empty = await handleApi(
@@ -194,9 +191,9 @@ describe("refused before anything is counted", () => {
 
   test("too large, from Content-Length, before reading", async () => {
     const { deps } = makeDeps();
-    const request = new Request("https://pdfoctopus.app/api/convert/pdf-to-word", {
+    const request = new Request("https://pdfoctopus.app/api/convert/office-to-pdf?type=docx", {
       method: "POST",
-      body: PDF,
+      body: DOCX,
       headers: { "Content-Length": String(LIMITS.maxFileBytes + 1) },
     });
     const response = await handleApi(request, IP, deps);
@@ -209,15 +206,15 @@ describe("refused before anything is counted", () => {
   test("too large, while reading, whatever Content-Length said", async () => {
     const { deps } = makeDeps();
     const big = new Uint8Array(LIMITS.maxFileBytes + 10);
-    big.set(PDF);
-    const response = await handleApi(post("/api/convert/pdf-to-word", big), IP, deps);
+    big.set(DOCX);
+    const response = await handleApi(post("/api/convert/office-to-pdf?type=docx", big), IP, deps);
     expect(response.status).toBe(413);
     expect((await error(response)).reason).toBe("too_large");
   });
 
   test("3 a minute: rate_minute, with Retry-After", async () => {
     const { deps } = makeDeps({ rateLimit: vi.fn(async () => false) });
-    const response = await handleApi(post("/api/convert/pdf-to-word", PDF), IP, deps);
+    const response = await handleApi(post("/api/convert/office-to-pdf?type=docx", DOCX), IP, deps);
     expect(response.status).toBe(429);
     expect(response.headers.get("Retry-After")).toBe("60");
     expect(await error(response)).toMatchObject({ reason: "rate_minute", retryAfterSeconds: 60 });
@@ -226,7 +223,7 @@ describe("refused before anything is counted", () => {
 
   test("the minute limiter counts the keyed hash the limits object makes, not the address", async () => {
     const { deps } = makeDeps();
-    await handleApi(post("/api/convert/pdf-to-word", PDF), IP, deps);
+    await handleApi(post("/api/convert/office-to-pdf?type=docx", DOCX), IP, deps);
     expect(deps.limits.rateKey).toHaveBeenCalledWith(IP);
     expect(deps.rateLimit).toHaveBeenCalledWith(`key-for-${IP.length}`);
   });
@@ -241,7 +238,7 @@ describe("refused before anything is counted", () => {
       reason,
       ...counts(ipLeft, globalLeft),
     });
-    const response = await handleApi(post("/api/convert/pdf-to-word", PDF), IP, deps);
+    const response = await handleApi(post("/api/convert/office-to-pdf?type=docx", DOCX), IP, deps);
     expect(response.status).toBe(429);
     expect(response.headers.get("Retry-After")).toBe("Tue, 08 Dec 2026 00:00:00 GMT");
     expect(response.headers.get(HEADERS.ipLeft)).toBe(String(ipLeft));
@@ -258,7 +255,7 @@ describe("refused before anything is counted", () => {
       retryAfterSeconds: 15,
       ...counts(17, 251),
     });
-    const response = await handleApi(post("/api/convert/pdf-to-word", PDF), IP, deps);
+    const response = await handleApi(post("/api/convert/office-to-pdf?type=docx", DOCX), IP, deps);
     expect(response.status).toBe(503);
     expect(response.headers.get("Retry-After")).toBe("15");
     expect(await error(response)).toMatchObject({ reason: "busy", retryAfterSeconds: 15 });
@@ -286,22 +283,13 @@ describe("converting", () => {
     expect(finish).toHaveBeenCalledWith("lease:1", true, IP);
   });
 
-  test("PDF to Word asks for the chosen format", async () => {
-    const { deps, convert } = makeDeps();
-    await handleApi(post("/api/convert/pdf-to-word?format=odt", PDF), IP, deps);
-    expect((convert.mock.calls[0] as unknown[] | undefined)?.[1]).toEqual({
-      kind: "word",
-      format: "odt",
-    });
-  });
-
   test("a file the converter fails on still counts, with the detail", async () => {
     const { deps, finish } = makeDeps({
       convert: vi.fn(async () =>
         Response.json({ reason: "failed", detail: "password" }, { status: 422 }),
       ),
     });
-    const response = await handleApi(post("/api/convert/pdf-to-word", PDF), IP, deps);
+    const response = await handleApi(post("/api/convert/office-to-pdf?type=docx", DOCX), IP, deps);
     expect(response.status).toBe(422);
     expect(await error(response)).toMatchObject({ reason: "failed", detail: "password" });
     expect(finish).toHaveBeenCalledWith("lease:1", true, IP);
@@ -329,7 +317,7 @@ describe("converting", () => {
     const { deps, finish } = makeDeps({
       convert: vi.fn(async () => Response.json({ reason: "timeout" }, { status: 504 })),
     });
-    const response = await handleApi(post("/api/convert/pdf-to-word", PDF), IP, deps);
+    const response = await handleApi(post("/api/convert/office-to-pdf?type=docx", DOCX), IP, deps);
     expect(response.status).toBe(504);
     expect((await error(response)).reason).toBe("timeout");
     expect(finish).toHaveBeenCalledWith("lease:1", true, IP);
@@ -340,7 +328,7 @@ describe("converting", () => {
       convert: vi.fn(() => new Promise<Response>(() => {})),
       answerTimeoutMs: 20,
     });
-    const response = await handleApi(post("/api/convert/pdf-to-word", PDF), IP, deps);
+    const response = await handleApi(post("/api/convert/office-to-pdf?type=docx", DOCX), IP, deps);
     expect(response.status).toBe(504);
     expect((await error(response)).reason).toBe("timeout");
     expect(finish).toHaveBeenCalledWith("lease:1", true, IP);
@@ -352,7 +340,7 @@ describe("converting", () => {
         throw new Error("container didn't start");
       }),
     });
-    const response = await handleApi(post("/api/convert/pdf-to-word", PDF), IP, deps);
+    const response = await handleApi(post("/api/convert/office-to-pdf?type=docx", DOCX), IP, deps);
     expect(response.status).toBe(502);
     expect(await error(response)).toMatchObject({ reason: "failed", detail: "server" });
     expect(finish).toHaveBeenCalledWith("lease:1", false, IP);
@@ -370,9 +358,9 @@ describe("converting", () => {
       answerTimeoutMs: 60_000,
     });
     const browser = new AbortController();
-    const request = new Request("https://pdfoctopus.app/api/convert/pdf-to-word", {
+    const request = new Request("https://pdfoctopus.app/api/convert/office-to-pdf?type=docx", {
       method: "POST",
-      body: PDF,
+      body: DOCX,
       signal: browser.signal,
     });
     const answered = handleApi(request, IP, deps);
@@ -389,7 +377,7 @@ describe("converting", () => {
     const { deps, finish } = makeDeps({
       convert: vi.fn(async () => Response.json({ reason: "busy" }, { status: 503 })),
     });
-    const response = await handleApi(post("/api/convert/pdf-to-word", PDF), IP, deps);
+    const response = await handleApi(post("/api/convert/office-to-pdf?type=docx", DOCX), IP, deps);
     expect(response.status).toBe(503);
     expect((await error(response)).reason).toBe("busy");
     expect(response.headers.get("Retry-After")).toBe("15");
@@ -400,7 +388,7 @@ describe("converting", () => {
     const { deps, finish } = makeDeps({
       convert: vi.fn(async () => new Response("oops", { status: 500 })),
     });
-    const response = await handleApi(post("/api/convert/pdf-to-word", PDF), IP, deps);
+    const response = await handleApi(post("/api/convert/office-to-pdf?type=docx", DOCX), IP, deps);
     expect((await error(response)).reason).toBe("failed");
     expect(finish).toHaveBeenCalledWith("lease:1", true, IP);
   });
@@ -409,7 +397,7 @@ describe("converting", () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     const { deps } = makeDeps();
     vi.mocked(deps.limits.reserve).mockRejectedValue(new Error("storage down"));
-    const response = await handleApi(post("/api/convert/pdf-to-word", PDF), IP, deps);
+    const response = await handleApi(post("/api/convert/office-to-pdf?type=docx", DOCX), IP, deps);
     expect(response.status).toBe(500);
     expect(await error(response)).toMatchObject({ reason: "failed", detail: "server" });
     // Nothing about the request in the log.

@@ -23,15 +23,8 @@ describe("what's asked for", () => {
     });
   });
 
-  test("Word or OpenDocument, docx by default", () => {
-    expect(jobFor(url("/api/convert/pdf-to-word"))).toEqual({ kind: "word", format: "docx" });
-    expect(jobFor(url("/api/convert/pdf-to-word?format=odt"))).toEqual({
-      kind: "word",
-      format: "odt",
-    });
-    expect(jobFor(url("/api/convert/pdf-to-word?format=doc"))).toMatchObject({
-      reason: "unsupported",
-    });
+  test("PDF to Word isn't a conversion any more (the apps make Word documents themselves)", () => {
+    expect(jobFor(url("/api/convert/pdf-to-word"))).toMatchObject({ reason: "unsupported" });
   });
 });
 
@@ -63,23 +56,14 @@ describe("sizes", () => {
 });
 
 describe("what the bytes look like", () => {
-  const office = { kind: "office", type: "docx" } as const;
-  const word = { kind: "word", format: "docx" } as const;
   const bytes = (...b: number[]) => new Uint8Array(b);
   const text = (s: string) => new TextEncoder().encode(s);
 
-  test("PDFs start with %PDF- within the first kilobyte", () => {
-    expect(looksRight(word, text("%PDF-1.4\n"))).toBe(true);
-    expect(looksRight(word, text(`${" ".repeat(500)}%PDF-1.4`))).toBe(true);
-    expect(looksRight(word, text(`${" ".repeat(1100)}%PDF-1.4`))).toBe(false);
-    expect(looksRight(word, text("<html>"))).toBe(false);
-  });
-
   test("Office files are a ZIP, a Compound File or RTF, whatever the extension", () => {
-    expect(looksRight(office, bytes(0x50, 0x4b, 0x03, 0x04))).toBe(true);
-    expect(looksRight(office, bytes(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1))).toBe(true);
-    expect(looksRight({ kind: "office", type: "doc" }, text("{\\rtf1\\ansi"))).toBe(true);
-    expect(looksRight(office, text("%PDF-1.4"))).toBe(false);
-    expect(looksRight(office, text("MZ"))).toBe(false);
+    expect(looksRight(bytes(0x50, 0x4b, 0x03, 0x04))).toBe(true);
+    expect(looksRight(bytes(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1))).toBe(true);
+    expect(looksRight(text("{\\rtf1\\ansi"))).toBe(true);
+    expect(looksRight(text("%PDF-1.4"))).toBe(false);
+    expect(looksRight(text("MZ"))).toBe(false);
   });
 });

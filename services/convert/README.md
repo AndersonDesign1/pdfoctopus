@@ -1,9 +1,9 @@
 # Conversion server
 
-Used only by the web app (and later as a desktop fallback) for the two jobs that can't run in
-the browser yet: **Office → PDF** (LibreOffice) and **PDF → Word** (DOCX or ODT, with the
-desktop app's own MuPDF code). Everything runs on Cloudflare, deployed with the web app from
-the repository's `wrangler.jsonc`:
+Used only by the web app (and later as a desktop fallback) for the one job that can't run in
+the browser yet: **Office → PDF** (LibreOffice). PDF → Word used to be here too; both apps now
+make Word documents on the device. Everything runs on Cloudflare, deployed with the web app
+from the repository's `wrangler.jsonc`:
 
 ```text
 browser ──/api/convert/*──▶ Worker (services/convert/worker)
@@ -54,12 +54,11 @@ compatibility flag in `wrangler.jsonc`); that conversion still counts.
 - `GET /api/convert/status`: whether conversions are on, the limits, and how many are left
   today for this address and for everyone (for the consent dialog; nothing is uploaded).
 - `POST /api/convert/office-to-pdf?type=docx` with the file as the body: the PDF.
-- `POST /api/convert/pdf-to-word?format=docx|odt` with the PDF as the body: the document.
 
 A converted file comes with `X-Conversions-Left`, `X-Conversions-Left-Global` and
 `X-Conversions-Reset`. Anything else is JSON `{ reason, message, … }`, with `reason` one of
 `too_large`, `rate_minute`, `daily_ip`, `daily_global`, `busy`, `disabled`, `timeout`,
-`failed` (with a `detail`: `password`, `corrupt`, `no_pages`, `output_too_large`,
+`failed` (with a `detail`: `password`, `corrupt`, `output_too_large`,
 `unpacks_too_large`, `server`) or `unsupported`, and `Retry-After` where waiting helps.
 
 ## Turning it on and off
@@ -86,8 +85,8 @@ curl https://pdfoctopus.app/api/convert/status
 Once it's set, convert a file for real (this counts against that day's limits):
 
 ```bash
-curl -H 'Content-Type: application/octet-stream' --data-binary @fixtures/generated/invoice.pdf \
-  -o invoice.docx 'https://pdfoctopus.app/api/convert/pdf-to-word?format=docx'
+curl -H 'Content-Type: application/octet-stream' --data-binary @letter.docx \
+  -o letter.pdf 'https://pdfoctopus.app/api/convert/office-to-pdf?type=docx'
 ```
 
 By hand, with Docker running:
@@ -105,8 +104,8 @@ The server alone (needs LibreOffice for Office files; `SOFFICE` points at it):
 
 ```bash
 cargo run --manifest-path services/convert/server/Cargo.toml
-curl --data-binary @fixtures/generated/invoice.pdf -o invoice.docx \
-  'http://localhost:8080/pdf-to-word?format=docx'
+curl --data-binary @letter.docx -o letter.pdf \
+  'http://localhost:8080/office-to-pdf?type=docx'
 ```
 
 The image:

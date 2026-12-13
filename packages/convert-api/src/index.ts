@@ -33,7 +33,6 @@ export const LOW_LEFT = 3;
 export const ROUTES = {
   status: "/api/convert/status",
   officeToPdf: "/api/convert/office-to-pdf",
-  pdfToWord: "/api/convert/pdf-to-word",
 } as const;
 
 /** Every reason the API gives for not returning a converted file. */
@@ -56,14 +55,13 @@ export function isReason(value: unknown): value is Reason {
 }
 
 /**
- * More about a `failed` answer: the file is protected with a password, couldn't be read, has
- * no pages, would unpack or convert to too much, or the conversion server had a problem of
- * its own (couldn't be reached, or failed itself: either way not counted).
+ * More about a `failed` answer: the file is protected with a password, couldn't be read,
+ * would unpack or convert to too much, or the conversion server had a problem of its own
+ * (couldn't be reached, or failed itself: either way not counted).
  */
 export type FailedDetail =
   | "password"
   | "corrupt"
-  | "no_pages"
   | "output_too_large"
   | "unpacks_too_large"
   | "server";
@@ -130,8 +128,6 @@ export const OFFICE_TYPES: readonly string[] = [
   "ppsx",
   "odp",
 ];
-
-export type WordFormat = "docx" | "odt";
 
 export function isOfficeType(ext: string): boolean {
   return OFFICE_TYPES.includes(ext);

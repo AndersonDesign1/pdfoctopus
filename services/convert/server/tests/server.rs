@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// The built server, over HTTP, converting real files: PDF to Word with MuPDF, and Office to
-// PDF with LibreOffice when it's installed (always in the container image, where CI runs
-// these; set PDFOCTOPUS_REQUIRE_SOFFICE=1 to fail instead of skipping without it). Each test
-// starts its own server with a temporary folder of its own, and checks that nothing is left
-// in it afterwards.
+// The built server, over HTTP, converting real files: Office to PDF with LibreOffice when it's
+// installed (always in the container image, where CI runs these; set
+// PDFOCTOPUS_REQUIRE_SOFFICE=1 to fail instead of skipping without it). Each test starts its
+// own server with a temporary folder of its own, and checks that nothing is left in it
+// afterwards.
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
-
-const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/generated");
 
 struct Server {
     child: Child,
@@ -154,10 +152,6 @@ fn have_soffice() -> bool {
     false
 }
 
-fn fixture(name: &str) -> Vec<u8> {
-    std::fs::read(Path::new(FIXTURES).join(name)).unwrap()
-}
-
 fn json(body: &[u8]) -> String {
     String::from_utf8_lossy(body).into_owned()
 }
@@ -210,28 +204,23 @@ fn health() {
 }
 
 #[test]
-fn pdf_to_word_and_odt() {
+fn files_that_cant_be_converted_say_why() {
+    // Both are refused before LibreOffice starts, so this runs without it too.
     let server = Server::start();
-    let pdf = fixture("invoice.pdf");
-    let (status, docx) = server.post("/pdf-to-word?format=docx", &pdf);
-    assert_eq!(status, 200, "{}", json(&docx));
-    assert!(docx.starts_with(b"PK\x03\x04"));
-    assert!(contains(&docx, b"word/document.xml"));
-    let (status, odt) = server.post("/pdf-to-word?format=odt", &pdf);
-    assert_eq!(status, 200, "{}", json(&odt));
-    assert!(contains(&odt, b"application/vnd.oasis.opendocument.text"));
-    server.assert_nothing_left();
-}
-
-#[test]
-fn pdfs_that_cant_be_converted_say_why() {
-    let server = Server::start();
-    let (status, body) = server.post("/pdf-to-word?format=docx", &fixture("encrypted-aes256.pdf"));
+    // A password-protected 2007+ file: a Compound File with an `EncryptionInfo` stream.
+    let mut protected = vec![0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+    protected.extend(vec![0; 504]);
+    protected.extend(
+        "EncryptionInfo"
+            .encode_utf16()
+            .flat_map(|unit| unit.to_le_bytes()),
+    );
+    let (status, body) = server.post("/office-to-pdf?type=docx", &protected);
     assert_eq!(
         (status, json(&body).as_str()),
         (422, r#"{"reason":"failed","detail":"password"}"#)
     );
-    let (status, body) = server.post("/pdf-to-word?format=docx", b"<html>not a PDF</html>");
+    let (status, body) = server.post("/office-to-pdf?type=docx", b"PK\x03\x04 broken");
     assert_eq!(
         (status, json(&body).as_str()),
         (422, r#"{"reason":"failed","detail":"corrupt"}"#)

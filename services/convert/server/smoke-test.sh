@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # Checks a built conversion server image (services/convert/server/Dockerfile): starts it,
-# converts a PDF to Word and ODT and an RTF and a protected PDF, and checks the answers and
-# that nothing was left in the container's temporary folder. Run from the repository root:
+# converts an RTF, sends a password-protected Office file and asks for PDF to Word (gone: the
+# apps make Word documents on the device), and checks the answers and that nothing was left
+# in the container's temporary folder. Run from the repository root:
 #
 #   services/convert/server/smoke-test.sh pdfoctopus-convert
 set -euo pipefail
@@ -33,20 +34,21 @@ check() { # name, expected status, curl arguments...
   echo "ok   $what"
 }
 
-check "PDF to Word" 200 --data-binary @fixtures/generated/invoice.pdf \
-  "http://127.0.0.1:$port/pdf-to-word?format=docx"
-head -c 4 "$out/body" | grep -q PK || { echo "FAIL PDF to Word: the body isn't a ZIP (DOCX)" >&2; exit 1; }
-check "PDF to ODT" 200 --data-binary @fixtures/generated/invoice.pdf \
-  "http://127.0.0.1:$port/pdf-to-word?format=odt"
-grep -aq 'application/vnd.oasis.opendocument.text' "$out/body" ||
-  { echo "FAIL PDF to ODT: the body has no ODF text mimetype" >&2; exit 1; }
 check "RTF to PDF" 200 --data-binary '{\rtf1\ansi Hello from PDFoctopus.\par}' \
   "http://127.0.0.1:$port/office-to-pdf?type=rtf"
 head -c 5 "$out/body" | grep -q '%PDF-' || { echo "FAIL RTF to PDF: the body isn't a PDF" >&2; exit 1; }
-check "protected PDF" 422 --data-binary @fixtures/generated/encrypted-aes256.pdf \
-  "http://127.0.0.1:$port/pdf-to-word?format=docx"
+# A password-protected 2007+ file: a Compound File with an `EncryptionInfo` stream.
+{
+  printf '\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1'
+  head -c 504 /dev/zero
+  printf 'E\0n\0c\0r\0y\0p\0t\0i\0o\0n\0I\0n\0f\0o\0'
+} >"$out/protected.docx"
+check "protected Word file" 422 --data-binary @"$out/protected.docx" \
+  "http://127.0.0.1:$port/office-to-pdf?type=docx"
 grep -q '"detail":"password"' "$out/body" ||
-  { echo "FAIL protected PDF: no password detail: $(head -c 300 "$out/body")" >&2; exit 1; }
+  { echo "FAIL protected Word file: no password detail: $(head -c 300 "$out/body")" >&2; exit 1; }
+check "PDF to Word is gone" 404 --data-binary @fixtures/generated/invoice.pdf \
+  "http://127.0.0.1:$port/pdf-to-word?format=docx"
 
 # No zombies: tini (PID 1) reaps what LibreOffice leaves behind.
 zombies="$(docker exec "$name" sh -c 'grep -l "^State:.*Z" /proc/[0-9]*/status 2>/dev/null | wc -l')"
