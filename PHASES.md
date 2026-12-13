@@ -124,7 +124,9 @@ cross-reference section (`fixUpdatePrev` in `engine.ts`). `save.test.ts` covers 
 fixture sweep now saves every file twice and checks MuPDF doesn't have to repair it.
 
 **MuPDF stays on 1.28.1 for now.** 1.28.6 (in Dependabot #11) fails those tests and destroys an
-undone annotation when saving; `.github/dependabot.yml` skips that version. The rest of #11's
+undone annotation when saving; `.github/dependabot.yml` skipped that version. MuPDF is now
+built from source (`packages/mupdf`, pinned in `build.sh`), so Dependabot no longer sees it; the
+warning moved to `packages/mupdf/README.md`. The rest of #11's
 updates (Biome, Playwright, Turbo, Wrangler, Vite, the React plugin) are in PR #14, with the
 Markdown reformat Biome 2.6.6+ needs. #11 can be closed.
 
@@ -1021,7 +1023,7 @@ on the live site (HTTP/2 and 3) prefetches go last.
   MB of page bitmaps are made), keeps at most 6 page canvases and 20 thumbnails and at most
   128 MB of live bitmaps (108 MB now; 282 MB with the old caches); opening another file leaves only its own bitmaps and canvases; and after a 120 MB
   file, the next one gets a fresh worker. A size budget fails the build when the app's script
-  (145 KB gzipped), stylesheet (8 KB), the worker's scripts (92 KB) or the .wasm (12 MB) grow
+  (145 KB gzipped), stylesheet (8 KB), the worker's scripts (92 KB) or the .wasm (7.5 MB since our own build, 12 MB before) grow
   past it, or when the engine's prefetch hints or the year-long caching of `/assets/*` go.
 - **Not covered:** loading rarely used dialogs (signing, form building, export, text editing)
   only when needed: they're about 50 KB of the app's script (15 KB gzipped), worth about 25 ms
@@ -1730,11 +1732,29 @@ engine of about 1 MB compressed. Three steps, one PR each:
      1.46 MB to 0.83 MB.
    - Not done: leaving `sw.js`, the manifest and the large icons out of the desktop app. They
      are 46 KB together, compressed in the app: not worth a separate build step.
-2. **Next: our own MuPDF WebAssembly build.** From the MuPDF source release (it has the
-   build: `platform/wasm`), PDF only (no XPS, SVG, CBZ, EPUB, MOBI or FB2), without its built-in
-   CJK fallback font (`-DTOFU_CJK`, 3.5 MB of the 10 MB file), which the worker downloads only
-   for a PDF that needs it, through MuPDF.js's font callback. Expected: about 1 MB compressed,
-   from 3.4 MB.
+2. **Our own MuPDF WebAssembly build (`packages/mupdf`).** `build.sh` builds MuPDF 1.28.1
+   from its source release (checksum pinned) with Emscripten 4.0.8, PDF only: no XPS, SVG,
+   CBZ, EPUB, MOBI, FB2, images-as-documents, Office or Markdown input, no hyphenation, OCR
+   output, brotli or JavaScript (`mujs`). The HTML engine stays (it makes PDFs from text,
+   Markdown and HTML), and so does `extract` (Word output, step 3). The CJK fallback font
+   (`-DTOFU_CJK`) is a separate file, `DroidSansFallback.ttf`, which the worker reads
+   (`packages/core/src/cjkFallback.ts`, through MuPDF.js's font callback) only when a PDF
+   needs it; the service worker keeps it once fetched (and a new version copies it over from the
+   old cache) but doesn't precache it.
+   - The build is reproducible (two clean builds are byte-identical) and its JavaScript and
+     type declarations are identical to npm's `mupdf` 1.28.1, so the app's code is unchanged.
+     The built files are committed; CI rebuilds them when `packages/mupdf` changes and fails
+     if they differ.
+   - **Sizes** (`.wasm`): 10,134,143 bytes (3.55 MB brotli) with npm's configuration, now
+     6,477,161 (6.5 MB; 2.9 MB gzipped, 2.2 MB brotli); the font is 3.6 MB (1.3 MB brotli),
+     downloaded only for CJK text without an embedded font. The hoped-for 1 MB was not
+     reachable: what's left is the PDF code (3.9 MB of code), the HTML engine (0.9 MB
+     uncompressed, measured without it) and the CJK character maps (about 1.4 MB, which
+     MuPDF has no callback to load later).
+   - Tested: `cjkFallback.test.ts` (ordinary and CJK PDFs render without reading the font;
+     a PDF naming a CJK font it doesn't embed reads it once and its text comes back, and so does
+     CJK text in a new PDF) and an end-to-end test (`offline.e2e.ts`: the font is downloaded
+     only for CJK text, cached, kept by a new version, and used offline).
 3. **Then: PDF to Word with that build** (`extract=yes`), in the desktop app again (on the
    computer) and in the web app without the conversion server.
 

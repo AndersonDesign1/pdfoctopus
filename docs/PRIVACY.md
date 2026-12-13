@@ -11,7 +11,8 @@ it on PDFoctopus's conversion server (web app only; see
 own code has no tracking, telemetry or analytics. The website is different: its host,
 Cloudflare, counts visits and keeps request logs for up to 7 days (see [Hosting](#hosting)).
 Apart from that, the only things that go over the network are the app itself being
-downloaded, the web app checking for a new version of itself, a few small requests in the
+downloaded (the font for Chinese, Japanese and Korean text only when a PDF first needs it,
+from the same place), the web app checking for a new version of itself, a few small requests in the
 desktop app that you switch on yourself, links you click, and, when you convert an Office file
 in the desktop app, a few kinds of link inside that file that PDFoctopus can't switch off yet
 (see [Office conversion](#office-conversion)).

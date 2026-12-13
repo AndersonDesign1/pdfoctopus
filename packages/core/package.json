@@ -14,7 +14,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "mupdf": "1.28.1"
+    "mupdf": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22",

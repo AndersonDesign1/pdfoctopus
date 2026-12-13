@@ -15,6 +15,7 @@ import {
   audit,
   engineReady,
   fixture,
+  openFileMenu,
   openFixture,
   pickJob,
   report,
@@ -387,4 +388,85 @@ test("missing and failing files are never cached as the HTML page", async ({ pag
   server.setFault("/", "hang");
   await page.reload();
   await engineReady(page);
+});
+
+test("the CJK fallback font is downloaded only for text that needs it, then kept for offline use", async ({
+  page,
+  context,
+}) => {
+  // Where each download of the font came from: the network or the service worker's cache.
+  const fontRequests: string[] = [];
+  context.on("requestfinished", async (request) => {
+    if (!/DroidSansFallback-[\w-]*\.ttf$/.test(request.url())) return;
+    const response = await request.response();
+    fontRequests.push(
+      `${response?.status()} ${response?.fromServiceWorker() ? "cache" : "network"}`,
+    );
+  });
+  // "Make a new PDF anyway? Your changes will be lost." Yes.
+  page.on("dialog", (dialog) => void dialog.accept());
+  await start(page, server.url);
+  await waitForServiceWorker(page);
+
+  const makeText = async (text: string) => {
+    const onStart = page.getByRole("button", { name: "Make a new PDF", exact: true });
+    if (await onStart.isVisible()) await onStart.click();
+    else {
+      await openFileMenu(page);
+      await page
+        .getByRole("menuitem", { name: "New" })
+        .or(page.getByRole("button", { name: "New", exact: true }))
+        .first()
+        .click();
+    }
+    await page.getByRole("tab", { name: "Text" }).click();
+    await page.getByRole("textbox", { name: "Text" }).fill(text);
+    await page.getByRole("button", { name: "Create" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 30_000 });
+  };
+
+  // Latin text and an ordinary PDF don't need it.
+  await openFixture(page, "generated/annotated-contract.pdf");
+  await makeText("Hello, world.");
+  expect(fontRequests).toEqual([]);
+
+  // CJK text does: the engine's worker fetches it once.
+  await makeText("你好，世界。こんにちは。안녕하세요.");
+  await expect(page.getByRole("status")).toHaveText(/^New PDF, 1 page\./);
+  // The engine's request, answered by the service worker, which fetched it from the server.
+  await expect.poll(() => [...fontRequests].sort()).toEqual(["200 cache", "200 network"]);
+  expect(
+    await page.evaluate(async () => {
+      const found = [];
+      for (const name of await caches.keys()) {
+        for (const request of await (await caches.open(name)).keys()) found.push(request.url);
+      }
+      return found.filter((url) => url.includes("DroidSansFallback")).length;
+    }),
+  ).toBe(1);
+
+  // A new version keeps it, copied from the old cache, without downloading it again.
+  const next = newDeploy();
+  cleanup.push(next.dir);
+  server.setRoot(next.dir);
+  await checkForUpdate(page);
+  await expect(page.getByText(UPDATE_NOTICE)).toBeVisible();
+  expect(
+    await page.evaluate(async (name) => {
+      const keys = await (await caches.open(name)).keys();
+      return keys.filter((request) => request.url.includes("DroidSansFallback")).length;
+    }, `pdfoctopus-${next.version}`),
+  ).toBe(1);
+  expect([...fontRequests].sort()).toEqual(["200 cache", "200 network"]);
+
+  // It was cached: offline, after a reload, the engine still finds it.
+  await context.setOffline(true);
+  await server.stop();
+  await page.reload();
+  await engineReady(page);
+  await makeText("离线也可以。");
+  await expect(page.getByRole("status")).toHaveText(/^New PDF, 1 page\./);
+  await expect
+    .poll(() => [...fontRequests].sort())
+    .toEqual(["200 cache", "200 cache", "200 network"]);
 });

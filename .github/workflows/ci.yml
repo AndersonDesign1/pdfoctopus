@@ -78,6 +78,32 @@ jobs:
       - run: docker build -f services/convert/server/Dockerfile -t pdfoctopus-convert .
       - run: services/convert/server/smoke-test.sh pdfoctopus-convert
 
+  # Our MuPDF build (packages/mupdf): when it changes, build it again from MuPDF's source and
+  # check it's exactly what's committed in packages/mupdf/built.
+  mupdf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: changed
+        run: |
+          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          if [ -z "$base" ] || ! git cat-file -e "$base" 2>/dev/null || \
+            ! git diff --quiet "$base" HEAD -- packages/mupdf; then
+            echo "build=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.changed.outputs.build == 'yes'
+        run: git clone --depth 1 --branch 4.0.8 https://github.com/emscripten-core/emsdk "$RUNNER_TEMP/emsdk"
+      - if: steps.changed.outputs.build == 'yes'
+        run: bash packages/mupdf/build.sh
+        env:
+          EMSDK: ${{ runner.temp }}/emsdk
+      - if: steps.changed.outputs.build == 'yes'
+        run: |
+          git status --porcelain packages/mupdf/built
+          test -z "$(git status --porcelain packages/mupdf/built)"
+
   # Independent check that the signed test files still validate as documented in
   # fixtures/README.md (pyhanko is a separate, well-tested PDF signature validator), and
   # that PDFs signed by this pull request's own signing code validate too.

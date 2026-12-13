@@ -26,6 +26,11 @@
 // knows to install the new version.
 const PRECACHE = /* __PRECACHE__ */ ["/"];
 
+// Files the build leaves out of PRECACHE because most people never need them (the CJK
+// fallback font). Cached when first used; a new version copies them from an earlier one's
+// cache if it had them, so they stay available offline, but never downloads them itself.
+const KEEP = /* __KEEP__ */ [];
+
 // Where the app lives: "/", or "/app/" on pdfoctopus.app (the landing page has the root). The
 // worker's scope is that folder, so every path below is taken from it.
 const BASE = new URL(self.registration.scope).pathname;
@@ -82,6 +87,13 @@ self.addEventListener("install", (event) => {
             }
             // Storage being full is not a reason to fail: the app still works online.
             await tryPut(cache, path, response);
+          }),
+        );
+        await Promise.all(
+          KEEP.map(async (path) => {
+            const existing = await caches.match(path, MATCH);
+            const type = existing?.headers.get("content-type") ?? "";
+            if (existing && !type.includes("text/html")) await tryPut(cache, path, existing);
           }),
         );
       } catch (err) {

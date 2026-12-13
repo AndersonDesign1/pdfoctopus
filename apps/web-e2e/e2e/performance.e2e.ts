@@ -264,8 +264,11 @@ const BUDGET = {
   css: 8 * 1024,
   /** The worker's scripts (MuPDF's JavaScript included), gzipped: 79 KB. */
   worker: 92 * 1024,
-  /** MuPDF's WebAssembly, uncompressed: 10.4 MB (4.8 MB gzipped). */
-  wasm: 12 * 1024 * 1024,
+  /**
+   * MuPDF's WebAssembly, uncompressed: 6.5 MB (2.9 MB gzipped), our own PDF-only build
+   * (packages/mupdf), set 2026-12-13. It was 10.4 MB from npm.
+   */
+  wasm: 7.5 * 1024 * 1024,
 };
 
 test("the first download stays within its size budget", () => {
@@ -288,7 +291,7 @@ test("the first download stays within its size budget", () => {
   const built = new Set(readdirSync(join(dist, "assets")).map((f) => `assets/${f}`));
   for (const file of hinted) expect(built.has(file), file).toBe(true);
   // The worker's own requests reuse the prefetched files only if they may be cached without
-  // asking the server again. Otherwise the browser downloads the 10 MB .wasm twice.
+  // asking the server again. Otherwise the browser downloads the 6.5 MB .wasm twice.
   const headers = readFileSync(join(dist, "_headers"), "utf8");
   expect(headers).toMatch(/^\/assets\/\*\n\s+Cache-Control: public, max-age=31536000, immutable$/m);
 
