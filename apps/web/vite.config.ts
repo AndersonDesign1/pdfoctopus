@@ -1,88 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
+// Size of MuPDF's .wasm file, so the loading bar can show real progress even when the
+// server compresses the file (and so sends no usable Content-Length).
 const requireFromCore = createRequire(new URL("../../packages/core/package.json", import.meta.url));
 const mupdfWasm = join(dirname(requireFromCore.resolve("mupdf")), "mupdf-wasm.wasm");
-
-/**
- * A .wasm file without its "name" section: the C function names, there only so a crash's
- * stack trace reads as code rather than numbers. A quarter of a megabyte nobody downloading
- * the app needs. Other custom sections (none in MuPDF's today) are kept.
- */
-function withoutNames(wasm: Uint8Array): Uint8Array {
-  const header = 8;
-  if (wasm.length < header || wasm[0] !== 0 || wasm[1] !== 0x61 || wasm[2] !== 0x73) {
-    throw new Error("not a WebAssembly file");
-  }
-  let at = header;
-  const leb = () => {
-    let value = 0;
-    let shift = 0;
-    let byte: number;
-    do {
-      byte = wasm[at++] as number;
-      value += (byte & 0x7f) * 2 ** shift;
-      shift += 7;
-    } while (byte & 0x80);
-    return value;
-  };
-  const kept: Uint8Array[] = [wasm.subarray(0, header)];
-  while (at < wasm.length) {
-    const start = at;
-    const id = wasm[at++];
-    const size = leb();
-    const end = at + size;
-    if (end > wasm.length) throw new Error("WebAssembly section runs past the end");
-    let name = "";
-    if (id === 0) {
-      const length = leb();
-      name = new TextDecoder().decode(wasm.subarray(at, at + length));
-    }
-    if (!(id === 0 && name === "name")) kept.push(wasm.subarray(start, end));
-    at = end;
-  }
-  const out = new Uint8Array(kept.reduce((sum, part) => sum + part.length, 0));
-  let offset = 0;
-  for (const part of kept) {
-    out.set(part, offset);
-    offset += part.length;
-  }
-  return out;
-}
-
-/** MuPDF's .wasm as built into dist/ by the plugin below. */
-const builtMupdfWasm = withoutNames(readFileSync(mupdfWasm));
-
-/**
- * Takes the "name" section out of MuPDF's .wasm once it's in dist/ (see withoutNames), so the
- * web app, its offline copy and the desktop app all carry the smaller file. After the build,
- * like the service worker's list, so the worker sub-build's copy is there.
- */
-function stripMupdfNames(): Plugin {
-  let outDir = "";
-  return {
-    name: "pdfoctopus:strip-mupdf-names",
-    apply: "build",
-    configResolved(config) {
-      outDir = resolve(config.root, config.build.outDir);
-    },
-    closeBundle() {
-      const assets = join(outDir, "assets");
-      const found = readdirSync(assets).filter((name) => /^mupdf-wasm-[\w-]*\.wasm$/.test(name));
-      if (found.length !== 1) {
-        throw new Error(`strip names: expected one MuPDF .wasm file, found ${found.length}`);
-      }
-      const path = join(assets, found[0] as string);
-      writeFileSync(path, withoutNames(readFileSync(path)));
-    },
-  };
-}
 
 /**
  * Writes the list of built files into dist/sw.js so the service worker can cache the whole
@@ -194,15 +122,13 @@ export default defineConfig({
   // Where the app is served from. "/" for the desktop app, development and the browser tests;
   // "/app/" on pdfoctopus.app, where the landing page has the root (scripts/build-site.ts).
   base: process.env.PDFOCTOPUS_BASE ?? "/",
-  plugins: [react(), stripMupdfNames(), serviceWorkerPrecache(), engineHints()],
+  plugins: [react(), serviceWorkerPrecache(), engineHints()],
   // Tauri expects a fixed port and must see Rust errors in the terminal.
   clearScreen: false,
   server: { port: 5173, strictPort: true },
   worker: { format: "es" },
   build: { target: "es2022" },
-  // Size of MuPDF's .wasm file as built, so the loading bar can show real progress even when
-  // the server compresses the file (and so sends no usable Content-Length).
-  define: { __MUPDF_WASM_SIZE__: JSON.stringify(builtMupdfWasm.length) },
+  define: { __MUPDF_WASM_SIZE__: JSON.stringify(statSync(mupdfWasm).size) },
   // MuPDF loads its own .wasm file at runtime; don't let Vite pre-bundle it.
   optimizeDeps: { exclude: ["mupdf"] },
 });

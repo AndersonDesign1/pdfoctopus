@@ -66,8 +66,7 @@ The first release is still to come. What's in it so far, by phase (details in
   out for now: it made them with a second copy of the PDF engine that made the download several
   megabytes bigger, and gets them back, made on your computer, with the app's own engine.
 - **Smaller downloads:** the desktop app is built for size and carries one copy of the PDF
-  engine and one HTTP client instead of two; the PDF engine's file is a quarter of a megabyte
-  smaller everywhere; the signature fonts and the landing page's fonts and screenshots are
+  engine and one HTTP client instead of two; the signature fonts and the landing page's fonts and screenshots are
   smaller.
 - **Help and privacy:** a user guide with an FAQ (`docs/user-guide.md`) and a privacy
   statement (`docs/PRIVACY.md`) saying what stays on your device and what uses the network,

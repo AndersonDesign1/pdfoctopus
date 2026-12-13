@@ -1717,10 +1717,10 @@ engine of about 1 MB compressed. Three steps, one PR each:
      embedded the same way in both by `tauri build`): `main` 29.9 MB (21.8 MB stripped), this
      PR 7.7 MB; compressed with xz, as the installer's LZMA does, 7.2 MB → 2.5 MB. `"z"` came
      out 0.7 MB smaller than `"s"`. Windows (MSVC) will differ: check the next dry run.
-   - **MuPDF's `.wasm` without its `name` section** (C function names, for readable stack
-     traces only): 275,679 bytes less, done by `vite.config.ts` after the build, so the web app,
-     its offline copy and the desktop app all get it. The loading bar's size is the stripped
-     one.
+   - Tried and dropped: taking the `name` section (C function names) out of MuPDF's `.wasm`
+     after the build (275,679 bytes less). Changing the file after Vite has named it from its
+     contents keeps the old name, so browsers that already had the full file would have kept
+     it. Our own build (step 2) leaves the names out from the start.
    - **Signature fonts as `.woff2` only**, registered with the FontFace API
      (`sign/signatureFonts.ts`) instead of the packages' stylesheets, which also built `.woff`
      copies (217 KB the service worker cached and the desktop app carried).
@@ -2135,7 +2135,7 @@ Containers behind a Worker (2026-12-07, Next up #31).
 - [ ] Command-line tool
 - [ ] macOS and Linux desktop builds
 - [ ] Our own WebAssembly build with DOCX output (removes the server for web DOCX). Moved up:
-      Next up #32, step 2
+      Next up #32, steps 2 and 3
 - [ ] Translations / non-English UI
 
 ## Open questions
