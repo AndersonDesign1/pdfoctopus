@@ -1,0 +1,19 @@
+{
+  "name": "mupdf",
+  "version": "1.28.1-pdfoctopus.1",
+  "private": true,
+  "description": "PDFoctopus's own build of MuPDF.js: PDF only, with the CJK fallback font loaded on demand.",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./built/mupdf.d.ts",
+      "default": "./built/mupdf.js"
+    },
+    "./cjk-font": {
+      "types": "./cjk-font.d.ts",
+      "default": "./cjk-font.js"
+    },
+    "./built/*": "./built/*"
+  }
+}

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// Reports download progress for MuPDF's WebAssembly file (about 10 MB).
+// Reports download progress for MuPDF's WebAssembly file (about 6.5 MB).
 //
 // MuPDF's loader fetches the .wasm itself, so we wrap `fetch` while it loads: responses for
 // .wasm files are passed through a counting stream. The response keeps its headers, so

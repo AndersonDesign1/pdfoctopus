@@ -5,6 +5,8 @@
 // pictures or style sheets elsewhere are ignored, and scripts never run.
 
 import * as mupdf from "mupdf";
+// The worker loads this module on its own (without the engine), and CJK text needs the font.
+import "./cjkFallback";
 import { escapeHtml, markdownToHtml } from "./markdown";
 
 export type PaperSize = "a4" | "letter" | "legal" | "a5" | "a3";

@@ -31,7 +31,7 @@ change. Buttons are named below as they appear in the app.
   install it as an app.
 - **On Windows:** install the desktop app (see [The desktop app](#the-desktop-app)).
 
-The first visit downloads the PDF engine (about 10 MB); after that it starts quickly.
+The first visit downloads the PDF engine (about 2 MB compressed); after that it starts quickly.
 
 ## Opening and viewing
 
@@ -319,6 +319,10 @@ Shortcuts don't work while a dialog is open; dialogs close with Escape.
   first visit has finished loading, the app tells you. Your browser may delete its offline
   copy when storage runs low (Safari also after weeks without a visit); one visit online
   brings it back.
+- **Chinese, Japanese and Korean text** that a PDF doesn't carry its own font for (and new
+  PDFs made from such text) needs a font of about 1.3 MB, which the web app downloads the
+  first time it's needed and keeps for offline use. Offline before that, those characters
+  show as empty boxes. The desktop app always has it.
 - **New versions** of the web app download in the background. When one is ready, the status
   bar says so with a **Reload now** button. Nothing reloads by itself, and Reload now waits if
   you have unsaved changes.

@@ -4,6 +4,7 @@
 // (see worker.ts) in the browser, and directly in Node for tests.
 
 import * as mupdf from "mupdf";
+import "./cjkFallback";
 import "./pdfNull";
 import {
   canComment,
