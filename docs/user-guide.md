@@ -5,7 +5,7 @@
 PDFoctopus is a free PDF tool that runs in your web browser or as a Windows app. Everything
 happens on your own device: your files are not uploaded (see [Privacy](./PRIVACY.md)). The one
 exception is in the web app, and only if you agree each time: converting a Word, Excel or
-PowerPoint file to PDF, or a PDF to Word, sends that file to PDFoctopus's conversion server.
+PowerPoint file to PDF sends that file to PDFoctopus's conversion server.
 
 PDFoctopus is still in development and hasn't had its first release yet, so some things may
 change. Buttons are named below as they appear in the app.
@@ -190,23 +190,15 @@ that help.
   applied when you save, which rebuilds the whole file.
 - **Compress** saves a smaller copy: **High quality**, **Balanced** or **Smallest**.
 - **Export** saves pages as **PNG** or **JPEG** pictures, **SVG** drawings, **plain text** or a
-  **web page (HTML)**, and, in the web app, as a **Word document (beta)**, made on
-  PDFoctopus's conversion server only if you agree (see [PDF to Word](#pdf-to-word-beta)).
+  **web page (HTML)**, or a **Word document (beta)** (see [PDF to Word](#pdf-to-word-beta)).
 - **Make a new PDF** (on the start screen): from **Blank pages**, **Pictures**, or **Text**
   (plain text, Markdown or HTML).
 
 ## PDF to Word (beta)
 
-In the **web app**, **Export → Word document (beta)** turns the chosen pages into a document you
-can edit in a word processor. The app's PDF engine can't make Word files itself, so the chosen
-pages are made on PDFoctopus's conversion server, but only if you agree: a dialog says what
-would be sent, and nothing is sent unless you press **Send and convert**. The limits are 25 MB
-and one minute (see [the privacy statement](PRIVACY.md#conversion-server-web-app)).
-
-The **desktop app** doesn't offer it for now (the option is shown greyed out). It used to make
-Word documents on your computer, with a second copy of the PDF engine that made the download
-several megabytes bigger. It's coming back, made on your computer again, once the app's own engine can
-write Word files.
+**Export → Word document (beta)** turns the chosen pages into a document you can edit in a
+word processor. It's made on your own device, in the web app and the desktop app alike, by the
+app's PDF engine, a page at a time: nothing is uploaded, and it works offline.
 
 - **File type:** **Word (.docx)**, or **OpenDocument (.odt)** for LibreOffice and other
   programs that use it. Choose the pages as for other exports; the save dialog asks where to
@@ -214,13 +206,15 @@ write Word files.
   changed. As with the other exports, a file that doesn't allow copying its content needs its
   permissions password first (**Password**).
 - **What comes through:** the text as paragraphs, with its fonts, sizes, bold and italic, and
-  the pictures (saved as PNG). Text colours aren't kept, and lines and shapes are only used to
+  the pictures (saved as PNG, at most the size of a page's text area, so a full-page scan fits
+  on an A4 or Letter page). Text colours aren't kept, and lines and shapes are only used to
   find tables (whose borders come out as thin grey lines), not copied.
 - **It's a beta: check the result.** Tables and complex layouts (columns, text boxes, forms)
   may come through as plain text or only approximately; headers, footers and page numbers
   become ordinary text. A scanned page has no text to edit, only the picture of the page (there's no
-  text recognition yet).
-- **Stop** ends it, and nothing is saved.
+  text recognition yet). A picture that can't be read is left out, and the message after the
+  export says how many.
+- **Stop** ends it after the current page, and nothing is saved.
 
 ## Converting Word, Excel and PowerPoint files
 
@@ -353,8 +347,7 @@ Shortcuts don't work while a dialog is open; dialogs close with Escape.
 **Are my files uploaded anywhere?**
 Not unless you agree to it. PDFs are opened, changed and saved on your device, in the web app
 and the desktop app. The only time a file is sent anywhere is in the web app, when you convert
-a Word, Excel or PowerPoint file to PDF or export a PDF to Word: a dialog first says what would
-be sent to PDFoctopus's conversion server, and nothing is sent unless you press **Send and
+a Word, Excel or PowerPoint file to PDF: a dialog first says what would be sent to PDFoctopus's conversion server, and nothing is sent unless you press **Send and
 convert**. See [Privacy](./PRIVACY.md) for the few things that use the network, and when.
 
 **Does PDFoctopus collect usage data?**
@@ -389,11 +382,11 @@ Word, Excel and PowerPoint to PDF: yes, in the desktop app on Windows when Micro
 installed. It uses your own Office, offline, and nothing is uploaded (see
 [Converting Word, Excel and PowerPoint files](#converting-word-excel-and-powerpoint-files)).
 In the web app: on PDFoctopus's conversion server, only if you agree. Opening a Word, Excel or
-PowerPoint file, or choosing **Export → Word document (beta)**, first shows a dialog saying what
-would be sent and what happens to it; nothing is sent unless you press **Send and convert**
-(see the [privacy statement](PRIVACY.md#conversion-server-web-app)). Up to 20 conversions a
-day, files up to 25 MB. On PCs without Office, the desktop app can't convert Office files yet.
-PDF to Word isn't in the desktop app for now (see [PDF to Word](#pdf-to-word-beta)).
+PowerPoint file first shows a dialog saying what would be sent and what happens to it; nothing
+is sent unless you press **Send and convert** (see the
+[privacy statement](PRIVACY.md#conversion-server-web-app)). Up to 20 conversions a day, files
+up to 25 MB. On PCs without Office, the desktop app can't convert Office files yet.
+PDF to Word: yes, in both, on your own device (see [PDF to Word](#pdf-to-word-beta)).
 
 **Converting says the file is damaged, or protected with a password.**
 Office couldn't open it. Try opening it in Word, Excel or PowerPoint yourself: if it opens

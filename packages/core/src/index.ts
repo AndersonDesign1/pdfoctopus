@@ -89,4 +89,5 @@ export {
 } from "./stampRules";
 export type { TextEditCheck, TextLineInfo } from "./textEdit";
 export { MAX_LINE_TEXT, MAX_PARAGRAPH_TEXT } from "./textLimits";
+export type { WordErrorCode, WordFormat } from "./word";
 export { crc32 } from "./zip";

@@ -16,8 +16,9 @@ tasks needed to finish it and the **exit criteria** that must be true before we 
 ## Next up
 
 Start here if you're picking the project up. Do these in order, and update this list in the
-same PR that changes it. Last updated: 2026-12-13, after making the downloads smaller (the
-desktop app without its second MuPDF, for now without PDF to Word).
+same PR that changes it. Last updated: 2026-12-13, after making the downloads smaller (one
+MuPDF in the desktop app, our own PDF-only build of it, and PDF to Word made on the device
+with it in both apps).
 
 ### 0. Keep `main` green (2026-11-18)
 
@@ -1755,11 +1756,48 @@ engine of about 1 MB compressed. Three steps, one PR each:
      a PDF naming a CJK font it doesn't embed reads it once and its text comes back, and so does
      CJK text in a new PDF) and an end-to-end test (`offline.e2e.ts`: the font is downloaded
      only for CJK text, cached, kept by a new version, and used offline).
-3. **Then: PDF to Word with that build** (`extract=yes`), in the desktop app again (on the
-   computer) and in the web app without the conversion server.
+3. **PDF to Word with that build**, on the device in both apps: back in the desktop app, and
+   the web app no longer sends the pages to the conversion server (no consent dialog: nothing
+   leaves the device).
+   - **Engine** (`packages/core/src/word.ts`): `WordWriter` opens a copy of the chosen pages
+     (`pagesForConversion`, as the server path did: unsaved changes in, no password) and
+     drives MuPDF's own DOCX/ODT writer (`DocumentWriter`, which our build keeps) through a
+     JavaScript device, a page per request, so **Stop** works between pages and the progress
+     says "page X of N". The device passes text and paths through, and draws every picture
+     (and image mask) into a PNG at its own size, at most 16 megapixels, as the native code
+     did: Word can't show JPEG 2000, JBIG2 or CMYK pictures, and the writer would otherwise
+     copy them as they are. A picture that can't be read is left out and counted ("2 pictures
+     couldn't be read and were left out"). Limits as before: 256 MB of pictures, then "too
+     large". Clips, shadings, groups and masks aren't passed on (the writer ignores them
+     anyway).
+   - **Differences from the native code:** MuPDF.js devices have no structure callbacks, so a
+     tagged PDF's structure (its headings and lists as marked in the file) doesn't reach the
+     writer; the writer still finds paragraphs and tables from the layout.
+   - **Package fixes** (`tidyWordPackage`, unchanged in purpose and extended): whole `w:sz`
+     sizes, the ODT `mimetype` first and stored, and now **pictures' sizes**. MuPDF's writer
+     (its `extract` library) leaves out `wp:extent` and `a:ext` for DOCX pictures, which the
+     format requires: LibreOffice showed a scan as a dot on a blank page. The PNG's resolution
+     now carries the picture's size on the PDF page, and the tidy step writes both from it;
+     in an ODT, the writer took the pixels for points (a 150 dpi scan came out twice its
+     size), and the frame gets the same size. Pictures larger than a page's text area with
+     one-inch margins (6.25 × 9 in, which fits A4 and Letter) are scaled down to fit, since
+     the writer sets no page size. Checked in LibreOffice: `scanned-invoice.pdf` is now one
+     page with the whole scan, in both formats.
+   - **Protocol:** `wordStart`, `wordPage`, `wordFinish` (the bytes are transferred) and
+     `wordStop`; the worker loads `word.ts` only when needed. `PdfClient.toWord()` loops
+     the pages and always stops a conversion it didn't finish.
+   - **Web app:** the Word export calls it in both apps; the consent dialog, the server call
+     and the greyed-out desktop option are gone. The server's `pdf-to-word` route and the
+     client's `word` job are left in place, unused, to be removed with the server's next
+     change.
+   - Tested: `word.test.ts` (the contract's text in order with whole sizes, the ODT's
+     `mimetype`, scans as PNG with their size, fitted to the page, in both formats; password
+     PDFs refused; picture limits and orientation; the package fixes) and
+     `word.e2e.ts` (Chromium: Export → Word saves a `.docx` with no request but GETs).
 
 **Still open (needs a person):** the installer size in the next release dry run, and the
-desktop app on a Windows PC (Export shows the Word option greyed out; timestamps still work).
+desktop app on a Windows PC (Export → Word works there; timestamps still work). The PDF to
+Word checks in TESTING.md (Word and LibreOffice).
 
 ## Overview
 
@@ -1981,11 +2019,11 @@ desktop app on a Windows PC (Export shows the Word option greyed out; timestamps
 
 ### PDF → Word (DOCX / ODT), labelled "beta"
 
-- [ ] Desktop: made on the computer. Built with native MuPDF via the Rust layer (2026-12-06,
-      Next up #30), then taken out to make the installer smaller (2026-12-13, Next up #32);
-      comes back with our own WebAssembly build of MuPDF
-- [x] Web: send to the conversion server with explicit opt-in consent (2026-12-07, Next up
-      #31; works once the server is switched on)
+- [x] Desktop: made on the computer. Built with native MuPDF via the Rust layer (2026-12-06,
+      Next up #30), taken out to make the installer smaller, and back with our own
+      WebAssembly build of MuPDF (2026-12-13, Next up #32)
+- [x] Web: made in the browser with the same engine, nothing uploaded (2026-12-13, Next up
+      #32; it used the conversion server, with consent, from 2026-12-07, Next up #31)
 - [x] Clear note that tables may come through as plain text (desktop and web)
 
 ### Office → PDF (Word, Excel, PowerPoint)

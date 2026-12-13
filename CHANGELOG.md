@@ -59,12 +59,11 @@ The first release is still to come. What's in it so far, by phase (details in
   caches (only its links are cleaned); Word field codes such as `INCLUDETEXT` (Word's link and
   field options still apply); links inside embedded objects or SVG pictures; and formulas that
   fetch data, such as `WEBSERVICE` (see `docs/PRIVACY.md`). Not yet tried on a real Windows PC.
-- **PDF to Word, beta (web app):** Export → "Word document (beta)" saves the chosen pages
-  as a `.docx` (or an OpenDocument `.odt`) with text you can edit, made on PDFoctopus's
-  conversion server once you agree. Tables and complex layouts may come through as plain text
-  or only approximately. Pictures are kept (as PNG). The desktop app shows the option greyed
-  out for now: it made them with a second copy of the PDF engine that made the download several
-  megabytes bigger, and gets them back, made on your computer, with the app's own engine.
+- **PDF to Word, beta:** Export → "Word document (beta)" saves the chosen pages as a `.docx`
+  (or an OpenDocument `.odt`) with text you can edit, made on your device by the app's own PDF
+  engine, in the web app and the desktop app: nothing is uploaded. Tables and complex layouts
+  may come through as plain text or only approximately. Pictures are kept (as PNG), sized to
+  fit the page.
 - **Smaller downloads:** the desktop app is built for size and carries one copy of the PDF
   engine and one HTTP client instead of two; the PDF engine is our own PDF-only build, 2.2 MB
   instead of 3.5 MB as the site serves it (brotli), with the font for Chinese, Japanese and

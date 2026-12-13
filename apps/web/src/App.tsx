@@ -75,16 +75,7 @@ import {
   whyNotNow,
 } from "./desktopUpdate";
 import { ExportDialog, type ExportProgress } from "./export/ExportDialog";
-import {
-  canExportWord,
-  startWordConversion,
-  WORD_KINDS,
-  type WordConversion,
-  WordExportError,
-  type WordFormat,
-  wordFileName,
-  wordOnServer,
-} from "./export/word";
+import { skippedPicturesNote, WORD_KINDS, type WordFormat, wordFileName } from "./export/word";
 import { FieldDrawLayer, FieldEditLayer } from "./form/BuildLayers";
 import { FIELD_KIND_NAMES, FieldDialog, type FieldProperties } from "./form/FieldDialog";
 import { FlattenDialog } from "./form/FlattenDialog";
@@ -537,10 +528,8 @@ export function App() {
     progress?: ExportProgress;
     error?: string;
   }>();
-  /** Set by Stop: the export in progress stops before its next page. */
+  /** Set by Stop: the export in progress (Word included) stops before its next page. */
   const exportStop = useRef(false);
-  /** The Word conversion running in the desktop app, if any, so Stop can cancel it. */
-  const wordConversion = useRef<WordConversion | undefined>(undefined);
   const [sidebar, setSidebar] = useState(true);
   /** The job picked in the dock: only its tools show. */
   const [job, setJob] = useState<Job>("annotate");
@@ -664,7 +653,6 @@ export function App() {
     compressedBytes.current = null;
     setExportDialog(undefined);
     exportStop.current = true;
-    wordConversion.current?.cancel();
     setSelection(EMPTY_SELECTION);
     setHistory(NO_HISTORY);
     setDirty(false);
@@ -1870,9 +1858,9 @@ export function App() {
   }
 
   /**
-   * The chosen pages as a Word (.docx) or OpenDocument (.odt) file (export/word.ts): the pages
-   * are copied into a new PDF as they are now, and that copy is sent to the conversion server
-   * once the user agrees. Not offered in the desktop app for now.
+   * The chosen pages as a Word (.docx) or OpenDocument (.odt) file (export/word.ts), made by
+   * the engine on this device a page at a time, as the pages are now. Stop works between
+   * pages, until the file is being saved.
    */
   function exportWord(format: WordFormat, pages: number[]) {
     if (!doc) return;
@@ -1882,33 +1870,7 @@ export function App() {
       setExportDialog({});
       setStatus("Export stopped. Nothing was saved.");
     };
-    void (async () => {
-      // Web app: nothing is sent unless the user agrees, for these pages.
-      if (wordOnServer()) {
-        const what =
-          pages.length === doc.info.pageCount
-            ? fileName
-            : `${countPages(pages.length)} of ${fileName}`;
-        const agreed = await askConsent({
-          what: `${what} (copied into a new PDF, as shown now)`,
-          result: format === "docx" ? "a Word document" : "an OpenDocument file",
-        });
-        if (!agreed) {
-          setStatus("Not exported. Nothing was sent.");
-          return;
-        }
-      }
-      await exportWordNow(format, pages, fileName, stopped);
-    })();
-  }
-
-  function exportWordNow(
-    format: WordFormat,
-    pages: number[],
-    fileName: string,
-    stopped: () => void,
-  ) {
-    return runTask("export to Word", async (pdf) => {
+    void runTask("export to Word", async (pdf) => {
       // Asked first, while the click still counts.
       const destination = await chooseDestination(
         wordFileName(fileName, format),
@@ -1918,33 +1880,27 @@ export function App() {
       if (!destination) return;
       setExportDialog({ progress: { done: 0, total: pages.length, word: true } });
       try {
-        const copy = await pdf.pagesForConversion(pages);
-        if (exportStop.current) return stopped();
-        const conversion = startWordConversion(copy, format);
-        wordConversion.current = conversion;
-        let bytes: Uint8Array;
-        try {
-          bytes = await conversion.result;
-        } finally {
-          wordConversion.current = undefined;
-        }
-        if (exportStop.current) return stopped();
+        const result = await pdf.toWord(pages, format, {
+          onPage: (done, total) => setExportDialog({ progress: { done, total, word: true } }),
+          shouldStop: () => exportStop.current,
+        });
+        if (!result || exportStop.current) return stopped();
         // From here on it's saved: Stop is disabled while the file is written.
         setExportDialog({
           progress: { done: pages.length, total: pages.length, word: true, saving: true },
         });
-        const outcome = await writeToDestination(destination, bytes);
+        const outcome = await writeToDestination(destination, result.bytes);
         setExportDialog(undefined);
         setStatus(
           `Exported ${countPages(pages.length)} as ${outcome.fileName ?? "a Word document"}. ` +
-            "It's a beta: check tables and complex layouts. The open file isn't changed.",
+            "It's a beta: check tables and complex layouts. The open file isn't changed." +
+            skippedPicturesNote(result.skippedImages),
         );
       } catch (err) {
         if (isFatalEngineError(err)) {
           setExportDialog(undefined);
           throw err;
         }
-        if (err instanceof WordExportError && err.code === "cancelled") return stopped();
         setExportDialog({ error: messageOf(err) });
       }
     });
@@ -4232,13 +4188,10 @@ export function App() {
           selected={selection.pages}
           progress={exportDialog.progress}
           error={exportDialog.error}
-          wordAvailable={canExportWord()}
-          wordOnServer={wordOnServer()}
           onExport={exportNow}
           onExportWord={exportWord}
           onStop={() => {
             exportStop.current = true;
-            wordConversion.current?.cancel();
           }}
           onClose={() => setExportDialog(undefined)}
         />

@@ -487,27 +487,28 @@ to watch WINWORD.EXE, EXCEL.EXE and POWERPNT.EXE. Afterwards, `%TEMP%` should ha
 
 ## Phase 4: PDF to Word, beta
 
-The desktop app doesn't make Word documents for now (PHASES.md, Next up #32): it comes back
-with the web app's own engine, and these checks with it. The web app makes them on the
-conversion server, once it's switched on (PHASES.md, Next up #31).
+Made on the device in both apps (PHASES.md, Next up #32). Do these in the web app and in the
+desktop app on Windows.
 
-- [ ] **Desktop app:** Export shows "Word document (beta)" greyed out, with the note that it's
-      coming back to the desktop app and that the web app can make them for now
-- [ ] **Web app**, with the conversion server on: **Export → Word document (beta)** on
-      `fixtures/generated/contract-chromium.pdf` asks first; after **Send and convert**, the
-      save dialog suggests `contract-chromium.docx`, and the file opens in **Word** and
-      **LibreOffice Writer**, with the text in order and its headings bold
+- [ ] **Export → Word document (beta)** on `fixtures/generated/contract-chromium.pdf`: no
+      dialog asks to send anything, and the browser's network tab shows no upload. The
+      progress says "page 1 of 2", then the save dialog suggests `contract-chromium.docx`,
+      and the file opens in **Word** and **LibreOffice Writer**, with the text in order and
+      its headings bold
+- [ ] **Offline:** with the network off (web app installed or loaded once), it still works
 - [ ] `fixtures/generated/invoice.pdf`: the table comes through as plain paragraphs (expected,
       the note says so); nothing is missing
 - [ ] **Pictures:** `fixtures/generated/scanned-invoice.pdf` and a PDF with photos and a logo:
       the pictures show in Word (no red cross or "can't be displayed"), in the right places
+      and at their size; the scan fits on one page
 - [ ] **File type → OpenDocument (.odt):** saves an `.odt` that opens in LibreOffice and Word
 - [ ] **Pages:** "2-3" converts just those; "The selected pages" too
 - [ ] **Unsaved changes** (rotate a page, delete one) are in the document; the open PDF isn't
       changed or marked as saved
 - [ ] **A password-protected PDF** (`fixtures/generated/encrypted-aes256.pdf`, password
-      `open-sesame`): once opened, it converts (the copy sent has no password)
-- [ ] **Stop** while it's being made: "Export stopped. Nothing was saved."
+      `open-sesame`): once opened, it converts (the document has no password)
+- [ ] **Stop** while it's being made (a PDF of 50 pages or more): "Export stopped. Nothing was
+      saved."
 
 ## Page labels
 
