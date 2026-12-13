@@ -190,17 +190,23 @@ that help.
   applied when you save, which rebuilds the whole file.
 - **Compress** saves a smaller copy: **High quality**, **Balanced** or **Smallest**.
 - **Export** saves pages as **PNG** or **JPEG** pictures, **SVG** drawings, **plain text** or a
-  **web page (HTML)**, and as a **Word document (beta)**: made on your computer in the desktop
-  app, and in the web app on PDFoctopus's conversion server, only if you agree (see
-  [PDF to Word](#pdf-to-word-beta)).
+  **web page (HTML)**, and, in the web app, as a **Word document (beta)**, made on
+  PDFoctopus's conversion server only if you agree (see [PDF to Word](#pdf-to-word-beta)).
 - **Make a new PDF** (on the start screen): from **Blank pages**, **Pictures**, or **Text**
   (plain text, Markdown or HTML).
 
 ## PDF to Word (beta)
 
-In the **desktop app**, **Export → Word document (beta)** turns the chosen pages into a document
-you can edit in a word processor. It's made on your computer by MuPDF, the PDF
-engine built into the app, and works offline: nothing is uploaded.
+In the **web app**, **Export → Word document (beta)** turns the chosen pages into a document you
+can edit in a word processor. The app's PDF engine can't make Word files itself, so the chosen
+pages are made on PDFoctopus's conversion server, but only if you agree: a dialog says what
+would be sent, and nothing is sent unless you press **Send and convert**. The limits are 25 MB
+and one minute (see [the privacy statement](PRIVACY.md#conversion-server-web-app)).
+
+The **desktop app** doesn't offer it for now (the option is shown greyed out). It used to make
+Word documents on your computer, with a second copy of the PDF engine that made the download
+several megabytes bigger. It's coming back, made on your computer again, once the app's own engine can
+write Word files.
 
 - **File type:** **Word (.docx)**, or **OpenDocument (.odt)** for LibreOffice and other
   programs that use it. Choose the pages as for other exports; the save dialog asks where to
@@ -214,12 +220,7 @@ engine built into the app, and works offline: nothing is uploaded.
   may come through as plain text or only approximately; headers, footers and page numbers
   become ordinary text. A scanned page has no text to edit, only the picture of the page (there's no
   text recognition yet).
-- **Stop** ends it; long documents can take a minute, and after 5 minutes it's stopped. The
-  limits are 512 MB for the PDF and for the document made.
-- **In the browser** the engine can't make Word files, so the chosen pages are made on
-  PDFoctopus's conversion server, but only if you agree: a dialog says what would be sent, and
-  nothing is sent unless you press **Send and convert**. There the limits are 25 MB and one
-  minute (see [the privacy statement](PRIVACY.md#conversion-server-web-app)).
+- **Stop** ends it, and nothing is saved.
 
 ## Converting Word, Excel and PowerPoint files
 
@@ -388,7 +389,7 @@ PowerPoint file, or choosing **Export → Word document (beta)**, first shows a 
 would be sent and what happens to it; nothing is sent unless you press **Send and convert**
 (see the [privacy statement](PRIVACY.md#conversion-server-web-app)). Up to 20 conversions a
 day, files up to 25 MB. On PCs without Office, the desktop app can't convert Office files yet.
-PDF to Word in the desktop app is made on your computer (see [PDF to Word](#pdf-to-word-beta)).
+PDF to Word isn't in the desktop app for now (see [PDF to Word](#pdf-to-word-beta)).
 
 **Converting says the file is damaged, or protected with a password.**
 Office couldn't open it. Try opening it in Word, Excel or PowerPoint yourself: if it opens

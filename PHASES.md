@@ -16,8 +16,8 @@ tasks needed to finish it and the **exit criteria** that must be true before we 
 ## Next up
 
 Start here if you're picking the project up. Do these in order, and update this list in the
-same PR that changes it. Last updated: 2026-12-07, after the conversion server and the web
-app's use of it (built, not switched on yet), and the landing page.
+same PR that changes it. Last updated: 2026-12-13, after making the downloads smaller (the
+desktop app without its second MuPDF, for now without PDF to Word).
 
 ### 0. Keep `main` green (2026-11-18)
 
@@ -1693,6 +1693,54 @@ the old app at `/` shows the landing page, not a cached copy of the app.
 **Question for the repo owner:** whether the site's content (copy, questions, the user guide
 and the changelog) should come from Graft later. For now it's in `data.ts` and the pages.
 
+### 32. Smaller downloads (2026-12-13)
+
+The download is the first thing people see, so it should be small: the plan is a Windows
+installer of about 3 to 4 MB (Acrobat Reader's offline installer is several hundred MB) and a PDF
+engine of about 1 MB compressed. Three steps, one PR each:
+
+1. **Done: the quick wins (this PR).**
+   - **The desktop app has one MuPDF, not two.** PDF to Word used native MuPDF (`mupdf-sys`,
+     #30) next to the web app's WebAssembly one. It's gone, with its commands, permissions and
+     tests (`src/word/`), so the desktop app doesn't offer PDF to Word for now: the option is
+     greyed out with a note. The web app still makes Word documents on the conversion server.
+     `crates/convert`'s `word` module is now a feature (on by default, so the server is
+     unchanged); the desktop app turns it off. 17 crates left the desktop build, `bindgen`
+     and MuPDF's MSVC build (Tesseract included) among them, so desktop CI is faster too.
+   - **One HTTP client.** Timestamp requests use `reqwest`, which the updater already brings in,
+     instead of `ureq` and its own Mozilla root certificates (`webpki-roots`). Same limits (30
+     seconds, no redirects, 256 KB answers, now read in pieces). Certificates now come from
+     the system, as for the updater. The live test against both servers passes.
+   - **Built for size:** `[profile.release]` with `opt-level = "z"`, LTO, one codegen unit and
+     symbols stripped. Panics still unwind, so a bug fails one action, not the whole app.
+     **Measured on Linux** (`cargo build --release`, the Rust side only: the web app is
+     embedded the same way in both by `tauri build`): `main` 29.9 MB (21.8 MB stripped), this
+     PR 7.7 MB; compressed with xz, as the installer's LZMA does, 7.2 MB → 2.5 MB. `"z"` came
+     out 0.7 MB smaller than `"s"`. Windows (MSVC) will differ: check the next dry run.
+   - Tried and dropped: taking the `name` section (C function names) out of MuPDF's `.wasm`
+     after the build (275,679 bytes less). Changing the file after Vite has named it from its
+     contents keeps the old name, so browsers that already had the full file would have kept
+     it. Our own build (step 2) leaves the names out from the start.
+   - **Signature fonts as `.woff2` only**, registered with the FontFace API
+     (`sign/signatureFonts.ts`) instead of the packages' stylesheets, which also built `.woff`
+     copies (217 KB the service worker cached and the desktop app carried).
+   - **Landing page:** the screenshots are WebP (568 KB → 317 KB, no visible change), the
+     unused `dark.jpg` is gone, and the three fonts are Latin `.woff2` only, declared in
+     `Base.astro` (13 `.woff2` and 5 `.woff` files before, 3 now). The built site went from
+     1.46 MB to 0.83 MB.
+   - Not done: leaving `sw.js`, the manifest and the large icons out of the desktop app. They
+     are 46 KB together, compressed in the app: not worth a separate build step.
+2. **Next: our own MuPDF WebAssembly build.** From the MuPDF source release (it has the
+   build: `platform/wasm`), PDF only (no XPS, SVG, CBZ, EPUB, MOBI or FB2), without its built-in
+   CJK fallback font (`-DTOFU_CJK`, 3.5 MB of the 10 MB file), which the worker downloads only
+   for a PDF that needs it, through MuPDF.js's font callback. Expected: about 1 MB compressed,
+   from 3.4 MB.
+3. **Then: PDF to Word with that build** (`extract=yes`), in the desktop app again (on the
+   computer) and in the web app without the conversion server.
+
+**Still open (needs a person):** the installer size in the next release dry run, and the
+desktop app on a Windows PC (Export shows the Word option greyed out; timestamps still work).
+
 ## Overview
 
 | #   | Phase                                                             | Estimate | Status         |
@@ -1913,8 +1961,9 @@ and the changelog) should come from Graft later. For now it's in `data.ts` and t
 
 ### PDF → Word (DOCX / ODT), labelled "beta"
 
-- [x] Desktop: native MuPDF via the Rust layer (2026-12-06, Next up #30); not yet opened in
-      Microsoft Word or tried on a Windows PC (TESTING.md)
+- [ ] Desktop: made on the computer. Built with native MuPDF via the Rust layer (2026-12-06,
+      Next up #30), then taken out to make the installer smaller (2026-12-13, Next up #32);
+      comes back with our own WebAssembly build of MuPDF
 - [x] Web: send to the conversion server with explicit opt-in consent (2026-12-07, Next up
       #31; works once the server is switched on)
 - [x] Clear note that tables may come through as plain text (desktop and web)
@@ -2085,7 +2134,8 @@ Containers behind a Worker (2026-12-07, Next up #31).
 - [ ] Batch processing
 - [ ] Command-line tool
 - [ ] macOS and Linux desktop builds
-- [ ] Our own WebAssembly build with DOCX output (removes the server for web DOCX)
+- [ ] Our own WebAssembly build with DOCX output (removes the server for web DOCX). Moved up:
+      Next up #32, steps 2 and 3
 - [ ] Translations / non-English UI
 
 ## Open questions

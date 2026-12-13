@@ -23,9 +23,11 @@ tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# Timestamp requests to the two public timestamp servers (src/lib.rs). Rustls with its default
-# (ring) crypto and bundled Mozilla root certificates, so nothing depends on the system.
-ureq = { version = "3", default-features = false, features = ["rustls"] }
+# Timestamp requests to the two public timestamp servers (src/lib.rs). The HTTP client the
+# updater already brings in (same features, rustls with the system's root certificates), so the
+# app carries one HTTP and TLS stack instead of two. Rustls's crypto is ring, as the updater's.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 # In-app updates, looked for and installed only when the user agrees (apps/web/src/
 # desktopUpdate.ts). Every update is checked against the public key in tauri.conf.json.
 tauri-plugin-updater = "2"
@@ -36,11 +38,10 @@ minisign-verify = "0.3"
 tauri-plugin-opener = "2"
 # Code shared with the web app's conversion server (crates/convert), so both give the same
 # results: cleaning the temporary copy of a Word, Excel or PowerPoint file of links before
-# Office opens it (`ooxml`), and PDF to Word (.docx) and OpenDocument text (.odt), fully
-# offline (`word`, with MuPDF built from source: make on Linux and macOS, MSBuild and MSVC on
-# Windows). Its dependencies (`zip`, `quick-xml`, `mupdf` =0.8.0) are explained in its
-# Cargo.toml.
-pdfoctopus-convert = { path = "../../../crates/convert" }
+# Office opens it (`ooxml`). Without its `word` feature: that builds a second, native copy of
+# MuPDF (the web app already has one), which added megabytes to the installer. PDF to Word
+# comes back to the desktop app with the web app's own engine.
+pdfoctopus-convert = { path = "../../../crates/convert", default-features = false }
 
 # Converting Word, Excel and PowerPoint files with the Microsoft Office installed on the PC,
 # through COM automation (src/office/com.rs). Microsoft's own bindings, the version Tauri and
@@ -57,13 +58,16 @@ windows = { version = "0.62", features = [
   "Win32_UI_WindowsAndMessaging",
 ] }
 
-# Reading the packages the tests make (src/office, src/word): the same `zip` as the shared
-# crate and the updater, so nothing new is built.
+# Reading the packages the tests make (src/office): the same `zip` as the shared crate and the
+# updater, so nothing new is built.
 [dev-dependencies]
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
-# MuPDF is C. Built without optimisation (cargo test, tauri dev) it's many times slower, and on
-# Windows its debug build would link Microsoft's debug C runtime next to the release one Rust
-# uses. So it's always built optimised.
-[profile.dev.package.mupdf-sys]
-opt-level = 2
+# The installer is the first thing people get, so the app is built for size. The PDF work runs
+# in the web app's engine, not in Rust, so optimising for size costs nothing anyone would
+# notice. Panics still unwind: a bug in one command fails that action, not the whole app.
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

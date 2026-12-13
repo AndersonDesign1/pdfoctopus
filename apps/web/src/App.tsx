@@ -1871,8 +1871,8 @@ export function App() {
 
   /**
    * The chosen pages as a Word (.docx) or OpenDocument (.odt) file (export/word.ts): the pages
-   * are copied into a new PDF as they are now, and that copy is converted on this computer by
-   * the desktop app, or, in the browser, sent to the conversion server once the user agrees.
+   * are copied into a new PDF as they are now, and that copy is sent to the conversion server
+   * once the user agrees. Not offered in the desktop app for now.
    */
   function exportWord(format: WordFormat, pages: number[]) {
     if (!doc) return;
