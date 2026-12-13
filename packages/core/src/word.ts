@@ -91,10 +91,6 @@ export function pictureAsPng(
   const pixmap = new mupdf.Pixmap(colorspace, [0, 0, w, h], false);
   try {
     pixmap.clear(255);
-    if (placed && placed[0] > 0 && placed[1] > 0) {
-      // Whole dots per inch, which is what MuPDF keeps: rounded rather than cut short.
-      pixmap.setResolution(Math.round((w * 72) / placed[0]), Math.round((h * 72) / placed[1]));
-    }
     const device = new mupdf.DrawDevice(mupdf.Matrix.identity, pixmap);
     try {
       // A picture fills the unit square; this stretches it over the whole pixmap, upright.
@@ -103,9 +99,35 @@ export function pictureAsPng(
     } finally {
       device.destroy();
     }
-    return pixmap.asPNG();
+    const png = pixmap.asPNG();
+    if (placed && placed[0] > 0 && placed[1] > 0) {
+      // Pixels per metre, as exactly as the PNG allows. Not with setResolution, which keeps
+      // whole dots per inch: a small picture stretched over a large area would get 0.
+      const perMetre = (pixels: number, points: number) =>
+        Math.max(1, Math.round(pixels / ((points / 72) * 0.0254)));
+      setPngResolution(png, perMetre(w, placed[0]), perMetre(h, placed[1]));
+    }
+    return png;
   } finally {
     pixmap.destroy();
+  }
+}
+
+/** Sets the resolution in a PNG's `pHYs` chunk, which MuPDF always writes, in place. */
+function setPngResolution(png: Uint8Array, ppmX: number, ppmY: number): void {
+  const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
+  for (let at = 8; at + 8 <= png.length; ) {
+    const length = view.getUint32(at);
+    const type = view.getUint32(at + 4);
+    if (type === 0x49444154) return; // IDAT: pHYs comes before it
+    if (type === 0x70485973 && length === 9 && at + 21 <= png.length) {
+      view.setUint32(at + 8, ppmX);
+      view.setUint32(at + 12, ppmY);
+      png[at + 16] = 1; // metres
+      view.setUint32(at + 17, crc32(png.subarray(at + 4, at + 17)));
+      return;
+    }
+    at += 12 + length;
   }
 }
 
@@ -171,49 +193,87 @@ function toWordDevice(target: mupdf.Device, outcome: Outcome): mupdf.Device {
     }
   };
   const grey = (colorspace: mupdf.ColorSpace | null) => colorspace?.isGray() ?? false;
+  // MuPDF.js keeps a reference to each path, text, stroke and colour space it hands a callback
+  // and leaves it for the garbage collector, which a long export outruns: each callback
+  // releases them when done. (destroy() on a colour space MuPDF keeps for good is harmless.)
+  const using = <T>(objects: { destroy(): void }[], call: () => T): T => {
+    try {
+      return call();
+    } finally {
+      for (const object of objects) object.destroy();
+    }
+  };
+  // Images it hands over without a reference of its own (MuPDF.js 1.28.1), yet the wrapper
+  // drops one when it's collected, which could free a picture the page still uses: so the
+  // wrapper is kept from dropping it, and never destroyed here.
+  const borrowed = (image: mupdf.Image): mupdf.Image => {
+    (
+      mupdf.Image as unknown as { _finalizer?: FinalizationRegistry<number> }
+    )._finalizer?.unregister(image);
+    return image;
+  };
   return new mupdf.Device({
     fillPath: (path, evenOdd, ctm, colorspace, color, alpha) =>
-      pass(() => target.fillPath(path, evenOdd, ctm, colorspace, color as mupdf.Color, alpha)),
+      using([path, colorspace], () =>
+        pass(() => target.fillPath(path, evenOdd, ctm, colorspace, color as mupdf.Color, alpha)),
+      ),
     strokePath: (path, stroke, ctm, colorspace, color, alpha) =>
-      pass(() => target.strokePath(path, stroke, ctm, colorspace, color as mupdf.Color, alpha)),
-    clipPath: () => clips.push(false),
-    clipStrokePath: () => clips.push(false),
+      using([path, stroke, colorspace], () =>
+        pass(() => target.strokePath(path, stroke, ctm, colorspace, color as mupdf.Color, alpha)),
+      ),
+    clipPath: (path) => using([path], () => clips.push(false)),
+    clipStrokePath: (path, stroke) => using([path, stroke], () => clips.push(false)),
     fillText: (text, ctm, colorspace, color, alpha) =>
-      pass(() => target.fillText(text, ctm, colorspace, color as mupdf.Color, alpha)),
+      using([text, colorspace], () =>
+        pass(() => target.fillText(text, ctm, colorspace, color as mupdf.Color, alpha)),
+      ),
     strokeText: (text, stroke, ctm, colorspace, color, alpha) =>
-      pass(() => target.strokeText(text, stroke, ctm, colorspace, color as mupdf.Color, alpha)),
-    clipText: (text, ctm) => {
-      const passed = going();
-      pass(() => target.clipText(text, ctm));
-      clips.push(passed);
-    },
-    clipStrokeText: (text, stroke, ctm) => {
-      const passed = going();
-      pass(() => target.clipStrokeText(text, stroke, ctm));
-      clips.push(passed);
-    },
-    ignoreText: (text, ctm) => pass(() => target.ignoreText(text, ctm)),
-    fillImage: (image, ctm, alpha) =>
+      using([text, stroke, colorspace], () =>
+        pass(() => target.strokeText(text, stroke, ctm, colorspace, color as mupdf.Color, alpha)),
+      ),
+    clipText: (text, ctm) =>
+      using([text], () => {
+        const passed = going();
+        pass(() => target.clipText(text, ctm));
+        clips.push(passed);
+      }),
+    clipStrokeText: (text, stroke, ctm) =>
+      using([text, stroke], () => {
+        const passed = going();
+        pass(() => target.clipStrokeText(text, stroke, ctm));
+        clips.push(passed);
+      }),
+    ignoreText: (text, ctm) => using([text], () => pass(() => target.ignoreText(text, ctm))),
+    fillImage: (image, ctm, alpha) => {
+      borrowed(image);
       picture(
         image,
         grey(image.getColorSpace()),
         (device, unit) => device.fillImage(image, unit, 1),
         ctm,
         alpha,
-      ),
-    fillImageMask: (image, ctm, colorspace, color, alpha) =>
-      picture(
-        image,
-        colorspace.isGray(),
-        (device, unit) => device.fillImageMask(image, unit, colorspace, color as mupdf.Color, 1),
-        ctm,
-        alpha,
-      ),
-    clipImageMask: () => clips.push(false),
+      );
+    },
+    fillImageMask: (image, ctm, colorspace, color, alpha) => {
+      borrowed(image);
+      using([colorspace], () =>
+        picture(
+          image,
+          colorspace.isGray(),
+          (device, unit) => device.fillImageMask(image, unit, colorspace, color as mupdf.Color, 1),
+          ctm,
+          alpha,
+        ),
+      );
+    },
+    clipImageMask: (image) => {
+      borrowed(image);
+      clips.push(false);
+    },
     popClip: () => {
       if (clips.pop() === true) pass(() => target.popClip());
     },
-    beginMask: () => clips.push(false),
+    beginMask: (_area, _luminosity, colorspace) => using([colorspace], () => clips.push(false)),
   });
 }
 
@@ -264,18 +324,23 @@ export class WordWriter {
     if (this.next >= this.pageCount) throw new Error("All the pages are written already");
     const page = this.doc.loadPage(this.next);
     try {
+      // The writer keeps its own reference to its page device; this one is released here.
       const target = this.writer.beginPage(page.getBounds());
-      const device = toWordDevice(target, this.outcome);
       try {
-        // A page MuPDF can only partly read still gives what it could read, as on screen.
+        const device = toWordDevice(target, this.outcome);
         try {
-          page.run(device, mupdf.Matrix.identity);
-        } catch {}
-        device.close();
+          // A page MuPDF can only partly read still gives what it could read, as on screen.
+          try {
+            page.run(device, mupdf.Matrix.identity);
+          } catch {}
+          device.close();
+        } finally {
+          device.destroy();
+        }
+        this.writer.endPage();
       } finally {
-        device.destroy();
+        target.destroy();
       }
-      this.writer.endPage();
     } finally {
       page.destroy();
     }

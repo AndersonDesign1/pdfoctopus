@@ -147,6 +147,10 @@ describe("the package fixes", () => {
     expect(size.ppmX / 39.37).toBeCloseTo(300, 0);
     expect(size.ppmY / 39.37).toBeCloseTo(300, 0);
     expect(pngSize(pictureAsPng(10, 10, true, () => {})).ppmX).toBe(3780); // MuPDF: 96 dpi
+    // A tiny picture stretched over a large area keeps its size: less than one dot an inch.
+    const [sw, sh] = pictureSizeOnPage(pngSize(pictureAsPng(1, 1, true, () => {}, [200, 100])));
+    expect(Math.abs(sw / 200 - 1)).toBeLessThan(0.04);
+    expect(Math.abs(sh / 100 - 1)).toBeLessThan(0.04);
     expect(() => pngSize(new Uint8Array(30))).toThrow();
     expect(pictureSizeOnPage(size)).toEqual([expect.closeTo(72, 1), expect.closeTo(36, 1)]);
     // 96 dpi when the PNG doesn't say; and too large for a page: as large as fits.
