@@ -445,7 +445,21 @@ test("the CJK fallback font is downloaded only for text that needs it, then kept
     }),
   ).toBe(1);
 
-  // It was cached: offline, a new tab's engine still finds it.
+  // A new version keeps it, copied from the old cache, without downloading it again.
+  const next = newDeploy();
+  cleanup.push(next.dir);
+  server.setRoot(next.dir);
+  await checkForUpdate(page);
+  await expect(page.getByText(UPDATE_NOTICE)).toBeVisible();
+  expect(
+    await page.evaluate(async (name) => {
+      const keys = await (await caches.open(name)).keys();
+      return keys.filter((request) => request.url.includes("DroidSansFallback")).length;
+    }, `pdfoctopus-${next.version}`),
+  ).toBe(1);
+  expect([...fontRequests].sort()).toEqual(["200 cache", "200 network"]);
+
+  // It was cached: offline, after a reload, the engine still finds it.
   await context.setOffline(true);
   await server.stop();
   await page.reload();

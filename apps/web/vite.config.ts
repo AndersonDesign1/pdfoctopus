@@ -7,6 +7,8 @@ import { dirname, join, resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
+// Size of MuPDF's .wasm file, so the loading bar can show real progress even when the
+// server compresses the file (and so sends no usable Content-Length).
 const requireFromCore = createRequire(new URL("../../packages/core/package.json", import.meta.url));
 const mupdfWasm = join(dirname(requireFromCore.resolve("mupdf")), "mupdf-wasm.wasm");
 
@@ -27,10 +29,12 @@ function serviceWorkerPrecache(): Plugin {
     },
     closeBundle() {
       // Everything but the CJK fallback font, which is read only for a PDF that needs it
-      // (packages/core/src/cjkFallback.ts), and cached then: most people never need it.
-      const assets = readdirSync(join(outDir, "assets"))
-        .filter((name) => !/^DroidSansFallback-[\w-]*\.ttf$/.test(name))
-        .map((name) => `${base}assets/${name}`);
+      // (packages/core/src/cjkFallback.ts), and cached then: most people never need it. A new
+      // version keeps it if an earlier one had cached it (KEEP in sw.js).
+      const optional = (name: string) => /^DroidSansFallback-[\w-]*\.ttf$/.test(name);
+      const names = readdirSync(join(outDir, "assets"));
+      const assets = names.filter((name) => !optional(name)).map((n) => `${base}assets/${n}`);
+      const keep = names.filter(optional).map((name) => `${base}assets/${name}`);
       // Top-level public files (e.g. the favicon). The page itself is cached as the app base.
       const skip = new Set(["index.html", "sw.js", "_headers", "assets"]);
       const publicFiles = readdirSync(outDir)
@@ -38,12 +42,14 @@ function serviceWorkerPrecache(): Plugin {
         .map((name) => `${base}${name}`);
       const swPath = join(outDir, "sw.js");
       const listMarker = '/* __PRECACHE__ */ ["/"]';
+      const keepMarker = "/* __KEEP__ */ []";
       const versionMarker = '/* __VERSION__ */ "dev"';
       let sw = readFileSync(swPath, "utf8");
-      for (const marker of [listMarker, versionMarker]) {
+      for (const marker of [listMarker, keepMarker, versionMarker]) {
         if (!sw.includes(marker)) throw new Error(`sw.js is missing the ${marker} marker`);
       }
       sw = sw.replace(listMarker, JSON.stringify([base, ...publicFiles.sort(), ...assets.sort()]));
+      sw = sw.replace(keepMarker, JSON.stringify(keep.sort()));
       // Any change to the worker or the file list gives a new version, and so a new cache.
       const version = createHash("sha256").update(sw).digest("hex").slice(0, 12);
       writeFileSync(swPath, sw.replace(versionMarker, JSON.stringify(version)));
@@ -130,8 +136,6 @@ export default defineConfig({
   server: { port: 5173, strictPort: true },
   worker: { format: "es" },
   build: { target: "es2022" },
-  // Size of MuPDF's .wasm file, so the loading bar can show real progress even when the server
-  // compresses the file (and so sends no usable Content-Length).
   define: { __MUPDF_WASM_SIZE__: JSON.stringify(statSync(mupdfWasm).size) },
   // MuPDF loads its own .wasm file at runtime; don't let Vite pre-bundle it.
   optimizeDeps: { exclude: ["mupdf"] },

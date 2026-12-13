@@ -499,7 +499,14 @@ conversion server, once it's switched on (PHASES.md, Next up #31).
       **LibreOffice Writer**, with the text in order and its headings bold
 - [ ] `fixtures/generated/invoice.pdf`: the table comes through as plain paragraphs (expected,
       the note says so); nothing is missing
+- [ ] **Pictures:** `fixtures/generated/scanned-invoice.pdf` and a PDF with photos and a logo:
+      the pictures show in Word (no red cross or "can't be displayed"), in the right places
 - [ ] **File type → OpenDocument (.odt):** saves an `.odt` that opens in LibreOffice and Word
+- [ ] **Pages:** "2-3" converts just those; "The selected pages" too
+- [ ] **Unsaved changes** (rotate a page, delete one) are in the document; the open PDF isn't
+      changed or marked as saved
+- [ ] **A password-protected PDF** (`fixtures/generated/encrypted-aes256.pdf`, password
+      `open-sesame`): once opened, it converts (the copy sent has no password)
 - [ ] **Stop** while it's being made: "Export stopped. Nothing was saved."
 
 ## Page labels

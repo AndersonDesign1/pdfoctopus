@@ -3,8 +3,9 @@
 // The three handwriting fonts for typed signatures (sign/stampImage.ts), Latin and Latin
 // Extended, as .woff2 only: every browser the app supports reads it, so the older .woff copies
 // a stylesheet import would also build (and the service worker and desktop app would carry)
-// are left out. Registered with the FontFace API, so, as with @font-face, a file is only
-// downloaded the first time a signature is typed in that font, and then kept for offline use.
+// are left out. Registered with the FontFace API, so, as with @font-face, the page loads a file
+// only the first time a signature is typed in that font. The service worker still saves all
+// six with the rest of the app (about 210 KB), so typed signatures work offline.
 
 import caveatLatin from "@fontsource/caveat/files/caveat-latin-400-normal.woff2?url";
 import caveatLatinExt from "@fontsource/caveat/files/caveat-latin-ext-400-normal.woff2?url";

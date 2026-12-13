@@ -1719,10 +1719,10 @@ engine of about 1 MB compressed. Three steps, one PR each:
      embedded the same way in both by `tauri build`): `main` 29.9 MB (21.8 MB stripped), this
      PR 7.7 MB; compressed with xz, as the installer's LZMA does, 7.2 MB → 2.5 MB. `"z"` came
      out 0.7 MB smaller than `"s"`. Windows (MSVC) will differ: check the next dry run.
-   - **MuPDF's `.wasm` without its `name` section** (C function names, for readable stack
-     traces only): 275,679 bytes less, done by `vite.config.ts` after the build, so the web app,
-     its offline copy and the desktop app all get it. The loading bar's size is the stripped
-     one.
+   - Tried and dropped: taking the `name` section (C function names) out of MuPDF's `.wasm`
+     after the build (275,679 bytes less). Changing the file after Vite has named it from its
+     contents keeps the old name, so browsers that already had the full file would have kept
+     it. Our own build (step 2) leaves the names out from the start.
    - **Signature fonts as `.woff2` only**, registered with the FontFace API
      (`sign/signatureFonts.ts`) instead of the packages' stylesheets, which also built `.woff`
      copies (217 KB the service worker cached and the desktop app carried).
@@ -1739,7 +1739,8 @@ engine of about 1 MB compressed. Three steps, one PR each:
    Markdown and HTML), and so does `extract` (Word output, step 3). The CJK fallback font
    (`-DTOFU_CJK`) is a separate file, `DroidSansFallback.ttf`, which the worker reads
    (`packages/core/src/cjkFallback.ts`, through MuPDF.js's font callback) only when a PDF
-   needs it; the service worker keeps it once fetched but doesn't precache it.
+   needs it; the service worker keeps it once fetched (and a new version copies it over from the
+   old cache) but doesn't precache it.
    - The build is reproducible (two clean builds are byte-identical) and its JavaScript and
      type declarations are identical to npm's `mupdf` 1.28.1, so the app's code is unchanged.
      The built files are committed; CI rebuilds them when `packages/mupdf` changes and fails
@@ -1751,8 +1752,9 @@ engine of about 1 MB compressed. Three steps, one PR each:
      uncompressed, measured without it) and the CJK character maps (about 1.4 MB, which
      MuPDF has no callback to load later).
    - Tested: `cjkFallback.test.ts` (ordinary and CJK PDFs render without reading the font;
-     CJK text in a new PDF reads it once and the text comes back) and an end-to-end test
-     (`offline.e2e.ts`: the font is downloaded only for CJK text, cached, and used offline).
+     a PDF naming a CJK font it doesn't embed reads it once and its text comes back, and so does
+     CJK text in a new PDF) and an end-to-end test (`offline.e2e.ts`: the font is downloaded
+     only for CJK text, cached, kept by a new version, and used offline).
 3. **Then: PDF to Word with that build** (`extract=yes`), in the desktop app again (on the
    computer) and in the web app without the conversion server.
 
@@ -2153,7 +2155,7 @@ Containers behind a Worker (2026-12-07, Next up #31).
 - [ ] Command-line tool
 - [ ] macOS and Linux desktop builds
 - [ ] Our own WebAssembly build with DOCX output (removes the server for web DOCX). Moved up:
-      Next up #32, step 2
+      Next up #32, steps 2 and 3
 - [ ] Translations / non-English UI
 
 ## Open questions
