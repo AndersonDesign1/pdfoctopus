@@ -18,6 +18,7 @@ import type {
 import { EngineCrashedError, errorFromCode, isFatalEngineError } from "./errors";
 import type { ExportOptions } from "./exportFiles";
 import type { FieldChanges, NewField } from "./formBuild";
+import type { PatternKind } from "./patterns";
 import type {
   LoadProgress,
   RequestType,
@@ -404,6 +405,11 @@ export class PdfWorkerClient {
   /** Mark text (such as every search result) for redaction, as one undoable step. */
   markForRedaction(marks: { page: number; quads: number[][] }[]) {
     return this.call<"markForRedaction">({ type: "markForRedaction", marks });
+  }
+
+  /** Find every email, phone number, IBAN, card number, date or web address in the text. */
+  findPattern(kind: PatternKind) {
+    return this.call<"findPattern">({ type: "findPattern", kind });
   }
 
   /**

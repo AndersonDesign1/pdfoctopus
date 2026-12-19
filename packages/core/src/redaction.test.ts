@@ -4,9 +4,11 @@
 // applying, the saved file mustn't contain the removed text anywhere, which also means it
 // can't be an incremental save (the original bytes would still be in it).
 
+import { inflateSync } from "node:zlib";
 import * as mupdf from "mupdf";
 import { afterEach, describe, expect, it } from "vitest";
 import { createBlankPdf, PdfEngine } from "./engine";
+import { findLeftovers } from "./redactionCheck";
 
 const opened: PdfEngine[] = [];
 afterEach(() => {
@@ -346,5 +348,227 @@ describe("redaction", () => {
     ).toThrow();
     expect(engine.info().redactionMarks).toBe(0);
     expect(engine.history().canUndo).toBe(false);
+  });
+});
+
+/** A 400 × 300 page with a text line and a picture (8 × 8 pixels, all mid-grey) at 100..180. */
+function imagePdf(): Uint8Array {
+  const pdf = new mupdf.PDFDocument();
+  try {
+    const font = pdf.addSimpleFont(new mupdf.Font("Helvetica"));
+    const fonts = pdf.newDictionary();
+    fonts.put("F1", font);
+    const pixmap = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, 8, 8], false);
+    pixmap.getPixels().fill(120);
+    const xobjects = pdf.newDictionary();
+    xobjects.put("I0", pdf.addImage(new mupdf.Image(pixmap)));
+    const resources = pdf.newDictionary();
+    resources.put("Font", fonts);
+    resources.put("XObject", xobjects);
+    const content = "BT /F1 18 Tf 40 250 Td (Photo below) Tj ET q 80 0 0 80 100 100 cm /I0 Do Q";
+    pdf.insertPage(-1, pdf.addPage([0, 0, 400, 300], 0, resources, content));
+    return pdf.saveToBuffer("").asUint8Array().slice();
+  } finally {
+    pdf.destroy();
+  }
+}
+
+/** Run the post-redaction check on one page of some bytes, with areas in points as shown. */
+function leftovers(bytes: Uint8Array, areas: [number, number, number, number][]) {
+  const doc = mupdf.Document.openDocument(bytes, "application/pdf");
+  try {
+    const page = doc.loadPage(0);
+    try {
+      return findLeftovers(page, areas);
+    } finally {
+      page.destroy();
+    }
+  } finally {
+    doc.destroy();
+  }
+}
+
+describe("redaction verification", () => {
+  it("reports what it checked", () => {
+    const engine = open(textPdf());
+    engine.addAnnotation({ kind: "redact", page: 0, rect: boxOf(engine, "Bond") });
+    const { verification } = engine.applyRedactions();
+    expect(verification.areas).toBe(1);
+    expect(verification.charactersChecked).toBeGreaterThan(10);
+  });
+
+  it("sees text, picture pixels and nothing else under an area that was not redacted", () => {
+    const bytes = imagePdf();
+    // Page space has y down: the picture covers x 100..180, y 120..200; the text is near the top.
+    const onPicture = leftovers(bytes, [[110, 130, 130, 150]]);
+    expect(onPicture.characters).toBe(0);
+    expect(onPicture.imagesChecked).toBe(1);
+    expect(onPicture.pixels).toBeGreaterThan(0);
+    const onText = leftovers(bytes, [[30, 30, 200, 60]]);
+    expect(onText.characters).toBeGreaterThan(5);
+    expect(onText.pixels).toBe(0);
+    const empty = leftovers(bytes, [[300, 250, 390, 290]]);
+    expect(empty).toEqual({ characters: 0, pixels: 0, imagesChecked: 0 });
+  });
+
+  it("removes the picture's pixels under a mark, not just covers them", () => {
+    const engine = open(imagePdf());
+    engine.addAnnotation({ kind: "redact", page: 0, rect: [100, 120, 140, 160] });
+    expect(engine.applyRedactions().verification.imagesChecked).toBe(1);
+    const saved = engine.save();
+    // Reopened from scratch, the picture still has its other pixels but none under the mark.
+    expect(leftovers(saved, [[100, 120, 140, 160]]).pixels).toBe(0);
+    const doc = mupdf.Document.openDocument(saved, "application/pdf");
+    const page = doc.loadPage(0);
+    let kept = 0;
+    page.toStructuredText("preserve-images").walk({
+      onImageBlock(_b, _t, image) {
+        const pixels = image.toPixmap().getPixels();
+        // Pixels still holding the original grey: the unmarked part of the picture.
+        for (let i = 0; i < pixels.length; i += 3) if (pixels[i] === 120) kept++;
+      },
+    });
+    doc.destroy();
+    expect(kept).toBeGreaterThan(20);
+    expect(kept).toBeLessThan(64);
+  });
+});
+
+/** Every stream of a PDF's raw bytes, inflated where it is Flate compressed, plus the file as text. */
+function everythingIn(bytes: Uint8Array): string {
+  const latin = new TextDecoder("latin1").decode(bytes);
+  const parts = [latin];
+  for (const m of latin.matchAll(/stream\r?\n/g)) {
+    const start = m.index + m[0].length;
+    const end = latin.indexOf("endstream", start);
+    if (end < 0) continue;
+    try {
+      parts.push(new TextDecoder("latin1").decode(inflateSync(bytes.subarray(start, end))));
+    } catch {
+      // Not Flate data (an image, or already plain): the file text above covers it.
+    }
+  }
+  return parts.join("\n");
+}
+
+describe("the saved file of a redaction", () => {
+  it("holds the redacted words nowhere: not found, not extracted, not in any revision or stream", () => {
+    const original = textPdf();
+    const engine = open(original.slice());
+    engine.addAnnotation({ kind: "redact", page: 0, rect: boxOf(engine, "Bond") });
+    engine.addAnnotation({ kind: "redact", page: 0, rect: boxOf(engine, "4417") });
+    engine.applyRedactions();
+    const saved = engine.save();
+
+    // Reopened from scratch.
+    const reopened = open(saved);
+    for (const word of ["Bond", "4417"]) expect(reopened.search(word).hits).toHaveLength(0);
+    expect(reopened.search("Secret agent").hits).toHaveLength(1);
+    const text = pageText(saved);
+    expect(text).not.toMatch(/Bond|4417/);
+    expect(text).toContain("Secret agent");
+
+    // Not as raw strings, inside any stream either.
+    const all = everythingIn(saved);
+    expect(all).not.toContain("Bond");
+    expect(all).not.toContain("4417");
+    expect(all).toContain("Secret agent");
+
+    // One revision only: a full rewrite, so no earlier copy of the page is in the file.
+    const raw = new TextDecoder("latin1").decode(saved);
+    expect(raw.match(/startxref/g)).toHaveLength(1);
+    expect(raw.match(/%%EOF/g)).toHaveLength(1);
+    expect(raw).not.toMatch(/\/Prev\b/);
+    expect(saved.length).not.toBe(original.length);
+  });
+
+  it("leaves no earlier revision even when the input already had several", () => {
+    // An incrementally saved file: the first revision still holds the word.
+    const base = open(textPdf());
+    base.addAnnotation({
+      kind: "rectangle",
+      page: 0,
+      rect: [300, 250, 350, 290],
+      color: [1, 0, 0],
+      width: 1,
+    });
+    const twoRevisions = base.save();
+    expect(new TextDecoder("latin1").decode(twoRevisions).match(/startxref/g)?.length).toBe(2);
+
+    const engine = open(twoRevisions);
+    engine.addAnnotation({ kind: "redact", page: 0, rect: boxOf(engine, "Bond") });
+    engine.applyRedactions();
+    const saved = engine.save();
+    const raw = new TextDecoder("latin1").decode(saved);
+    expect(raw.match(/startxref/g)).toHaveLength(1);
+    expect(everythingIn(saved)).not.toContain("Bond");
+  });
+});
+
+describe("finding patterns in a document", () => {
+  /** A one-page PDF with these lines of text, from the top. */
+  function linesPdf(lines: string[]): Uint8Array {
+    const pdf = new mupdf.PDFDocument();
+    try {
+      const font = pdf.addSimpleFont(new mupdf.Font("Helvetica"));
+      const fonts = pdf.newDictionary();
+      fonts.put("F1", font);
+      const resources = pdf.newDictionary();
+      resources.put("Font", fonts);
+      const content = lines
+        .map((l, i) => `BT /F1 12 Tf 40 ${260 - i * 24} Td (${l}) Tj ET`)
+        .join("\n");
+      pdf.insertPage(-1, pdf.addPage([0, 0, 400, 300], 0, resources, content));
+      return pdf.saveToBuffer("").asUint8Array().slice();
+    } finally {
+      pdf.destroy();
+    }
+  }
+
+  const lines = [
+    "Contact jane@example.com or +44 20 7946 0958",
+    "Card 4111 1111 1111 1111 (not 4111 1111 1111 1112)",
+    "IBAN GB82 WEST 1234 5698 7654 32 on 2024-03-15",
+    "See https://example.com/page, version 1.2.3",
+  ];
+
+  it("finds each kind, with a box over exactly the matched text", () => {
+    const engine = open(linesPdf(lines));
+    const counts = Object.fromEntries(
+      (["email", "phone", "iban", "card", "date", "url"] as const).map((k) => [
+        k,
+        engine.findPattern(k).hits.length,
+      ]),
+    );
+    expect(counts).toEqual({ email: 1, phone: 1, iban: 1, card: 1, date: 1, url: 1 });
+    // Marking the card's hit removes the card number and only that.
+    const card = engine.findPattern("card").hits;
+    engine.markForRedaction(card.map((h) => ({ page: h.page, quads: h.quads })));
+    engine.applyRedactions();
+    const text = pageText(engine.save());
+    expect(text).not.toContain("4111 1111 1111 1111");
+    expect(text).toContain("not 4111 1111 1111 1112");
+    expect(text).toContain("jane@example.com");
+  });
+
+  it("redacts every kind in one go and leaves none of it in the saved file", () => {
+    const engine = open(linesPdf(lines));
+    for (const kind of ["email", "phone", "iban", "card", "date", "url"] as const) {
+      const hits = engine.findPattern(kind).hits;
+      engine.markForRedaction(hits.map((h) => ({ page: h.page, quads: h.quads })));
+    }
+    engine.applyRedactions();
+    const saved = engine.save();
+    const all = everythingIn(saved);
+    for (const gone of ["jane@example.com", "7946", "GB82", "2024-03-15", "example.com/page"]) {
+      expect(all, gone).not.toContain(gone);
+    }
+    expect(all).toContain("1112"); // the failed-Luhn near miss was not touched
+    expect(all).toContain("1.2.3");
+  });
+
+  it("finds nothing in a document without text", () => {
+    const engine = open(createBlankPdf(2));
+    expect(engine.findPattern("email")).toEqual({ hits: [], truncated: false });
   });
 });

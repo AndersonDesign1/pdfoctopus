@@ -33,6 +33,7 @@ import type { PdfErrorCode } from "./errors";
 import type { ExportOptions } from "./exportFiles";
 import type { FieldChanges, NewField } from "./formBuild";
 import type { ParagraphEditCheck } from "./paragraphs";
+import type { PatternKind } from "./patterns";
 import type { PasswordSpec } from "./security";
 import type { SignatureInspection } from "./signatureCheck";
 import type { SignatureFieldInfo } from "./signatureField";
@@ -72,6 +73,7 @@ export type WorkerRequest =
   | { id: number; type: "listAnnotations"; page: number }
   | { id: number; type: "markForRedaction"; marks: { page: number; quads: number[][] }[] }
   | { id: number; type: "applyRedactions" }
+  | { id: number; type: "findPattern"; kind: PatternKind }
   | { id: number; type: "listFields"; page: number }
   | { id: number; type: "setFieldValue"; page: number; field: number; value: string | boolean }
   | { id: number; type: "flattenForm" }
@@ -157,6 +159,7 @@ export interface WorkerResults {
   listAnnotations: AnnotationInfo[];
   markForRedaction: EditResult;
   applyRedactions: RedactionResult;
+  findPattern: { hits: SearchHit[]; truncated: boolean };
   listFields: FormField[];
   setFieldValue: EditResult;
   flattenForm: EditResult;
