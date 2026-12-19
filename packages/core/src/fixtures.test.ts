@@ -316,16 +316,6 @@ describe("page tools on every fixture", () => {
   );
 });
 
-/**
- * Files where MuPDF's redaction leaves some of the invisible text layer under a mark (the page
- * is a scan with a hidden text layer whose letters are horizontally scaled with Tz). The
- * check after applying catches it and refuses, rather than leave a half-redacted page.
- */
-const REDACTION_LEAVES_TEXT: Record<string, string> = {
-  "third-party/internet-archive/scan-handwritten-letter-1900.pdf":
-    "hidden OCR text with Tz scaling survives MuPDF's text removal",
-};
-
 describe("redaction on every fixture", () => {
   const editable = files.filter((f) => !(f.name in EXPECTED_TO_FAIL) && !(f.name in NOT_EDITABLE));
   it.each(editable.map((f) => [f.name, f.path]))(
@@ -354,13 +344,6 @@ describe("redaction on every fixture", () => {
         } catch (err) {
           // A form field under the mark is refused on purpose (see redaction.test.ts).
           if (err instanceof Error && /covers a form field/.test(err.message)) {
-            expect(engine.info()).toMatchObject({ redactionMarks: 1, redacted: false });
-            return;
-          }
-          // Refused by the check afterwards, and fully rolled back.
-          if (name in REDACTION_LEAVES_TEXT) {
-            expect(err).toBeInstanceOf(Error);
-            expect((err as Error).message).toMatch(/could not be confirmed/);
             expect(engine.info()).toMatchObject({ redactionMarks: 1, redacted: false });
             return;
           }
@@ -427,7 +410,6 @@ describe("redaction is verified on every fixture", () => {
         } catch (err) {
           // A form field under the mark is refused on purpose (see redaction.test.ts).
           if (err instanceof Error && /covers a form field/.test(err.message)) return;
-          if (name in REDACTION_LEAVES_TEXT) return;
           throw err;
         }
         expect(engine.search(word).hits.length).toBeLessThan(before.length);

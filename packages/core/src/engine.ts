@@ -83,6 +83,7 @@ import {
 } from "./paragraphs";
 import { findPatternMatches, type PatternKind } from "./patterns";
 import { type Box, findLeftovers } from "./redactionCheck";
+import { removeTextInAreas } from "./redactText";
 import {
   ALL_PERMISSIONS,
   checkPasswordSpec,
@@ -2581,6 +2582,15 @@ export class PdfEngine {
             mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_TOUCHED,
             mupdf.PDFPage.REDACT_TEXT_REMOVE,
           );
+          // MuPDF misjudges where some text is (a scan's hidden text layer with horizontal
+          // scaling, say) and leaves letters under the box. Take out what it missed.
+          const left = removeTextInAreas(
+            pdf,
+            pdf.findPage(index),
+            loaded.getTransform() as Matrix6,
+            areasByPage.get(index) as Box[],
+          );
+          if (left?.contents) pdf.findPage(index).put("Contents", left.contents);
         } finally {
           loaded.destroy();
         }

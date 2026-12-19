@@ -4,6 +4,8 @@
 // applying, the saved file mustn't contain the removed text anywhere, which also means it
 // can't be an incremental save (the original bytes would still be in it).
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { inflateSync } from "node:zlib";
 import * as mupdf from "mupdf";
 import { afterEach, describe, expect, it } from "vitest";
@@ -502,6 +504,64 @@ describe("the saved file of a redaction", () => {
     const raw = new TextDecoder("latin1").decode(saved);
     expect(raw.match(/startxref/g)).toHaveLength(1);
     expect(everythingIn(saved)).not.toContain("Bond");
+  });
+});
+
+describe("a scan with a hidden text layer", () => {
+  // The page is a picture with invisible text (render mode 3) on top, each word stretched with
+  // Tz. MuPDF's own redaction leaves some of those letters; ours takes them out.
+  const scan = join(
+    import.meta.dirname,
+    "..",
+    "..",
+    "..",
+    "fixtures",
+    "third-party",
+    "internet-archive",
+    "scan-handwritten-letter-1900.pdf",
+  );
+
+  it("loses the redacted words from search, text and every stream, and keeps its neighbours", () => {
+    const engine = open(new Uint8Array(readFileSync(scan)));
+    for (const word of ["PRESBYTERIAN", "PITTSBURGH"]) {
+      const hits = engine.search(word).hits;
+      expect(hits).toHaveLength(1);
+      engine.markForRedaction(hits.map((h) => ({ page: h.page, quads: h.quads })));
+    }
+    const result = engine.applyRedactions();
+    expect(result.verification.areas).toBe(2);
+    const saved = engine.save();
+
+    const reopened = open(saved);
+    for (const word of ["PRESBYTERIAN", "PITTSBURGH"]) {
+      expect(reopened.search(word).hits).toHaveLength(0);
+    }
+    // The words around them are still there, and still found where they were.
+    expect(reopened.search("SHADY").hits).toHaveLength(1);
+    expect(reopened.search("CHURCH").hits).toHaveLength(1);
+    const text = pageText(saved);
+    expect(text).not.toMatch(/PRESBYTERIAN|PITTSBURGH/);
+    expect(text).toContain("SHADY");
+
+    // Not as a string in any stream, written as plain text or as hex.
+    const all = everythingIn(saved);
+    for (const word of ["PRESBYTERIAN", "PITTSBURGH"]) {
+      expect(all).not.toContain(word);
+      const hex = [...word]
+        .map((c) => c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"))
+        .join("");
+      expect(all.toUpperCase()).not.toContain(hex);
+    }
+  });
+
+  it("undoes cleanly", () => {
+    const engine = open(new Uint8Array(readFileSync(scan)));
+    const hits = engine.search("PRESBYTERIAN").hits;
+    engine.markForRedaction(hits.map((h) => ({ page: h.page, quads: h.quads })));
+    engine.applyRedactions();
+    expect(engine.search("PRESBYTERIAN").hits).toHaveLength(0);
+    engine.undo();
+    expect(engine.search("PRESBYTERIAN").hits).toHaveLength(1);
   });
 });
 
