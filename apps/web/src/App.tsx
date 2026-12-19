@@ -859,8 +859,23 @@ export function App() {
     }
     // The document being replaced is let go (the user agreed above, or it had no changes), so
     // its recovery copy (this tab's own only) goes too.
+    if (recovered) {
+      // Taken for this tab before anything is opened, so two tabs can't both restore it.
+      // It also replaces this tab's own earlier copy of the same document.
+      const store = await getRecoveryStore();
+      if ((await store?.claim(recovered, tabId).catch(() => "changed")) !== "claimed") {
+        setAlert(
+          `The recovered changes to ${recovered.fileName} were restored in another tab or changed, so nothing was restored.`,
+        );
+        void refreshRecoverable();
+        return false;
+      }
+    }
     const replaced = docRef.current?.recoveryKey;
-    const forgotten = replaced && dirtyRef.current ? recovery.current?.forget(replaced) : undefined;
+    const forgotten =
+      replaced && dirtyRef.current && replaced !== recovered?.key
+        ? recovery.current?.forget(replaced)
+        : undefined;
     if (!forgotten) recovery.current?.cancel();
     workingRef.current = true;
     setBusy(true);
@@ -922,12 +937,7 @@ export function App() {
         // copy stays until then (or until the changes are discarded).
         setDirty(true);
         setStatus(`Restored the unsaved changes to ${recovered.fileName}. Save it to keep them.`);
-        // Now this tab's: protected from here on, without waiting for an edit. If it was
-        // changed by another tab meanwhile, this tab's own copy is taken instead.
-        const store = await getRecoveryStore();
-        if ((await store?.claim(recovered, tabId).catch(() => "changed")) !== "claimed") {
-          scheduleSnapshot(opening, false);
-        }
+        // Already this tab's (claimed above): protected without waiting for an edit.
       } else if (fresh) {
         // Not saved anywhere yet: closing warns, and the first Save asks where to put it.
         setDirty(true);
@@ -1171,6 +1181,14 @@ export function App() {
     const file = new File([kept.bytes as BlobPart], record.fileName, { type: "application/pdf" });
     const opened = await openFile(file, { recovered: record });
     if (opened) setRecoverable((list) => list.filter((r) => r.id !== record.id));
+    else {
+      // Not opened. If it was claimed it is this tab's now, so other tabs won't offer it; keep
+      // it offered here (as this tab's) so Restore can be tried again.
+      const all = await store?.list().catch(() => []);
+      const mine = all?.find((r) => r.id === record.id && r.owner === tabId);
+      await refreshRecoverable();
+      if (mine) setRecoverable((list) => [mine, ...list.filter((r) => r.id !== mine.id)]);
+    }
   }
 
   async function discardRecovered(record: RecoveryRecord) {

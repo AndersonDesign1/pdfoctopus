@@ -160,9 +160,9 @@ export interface RecoveryStore {
   /** The bytes of exactly this version, as shown. Nothing is changed. */
   read(record: RecoveryRecord): Promise<ReadResult>;
   /**
-   * Restore's last step: make this exact version `owner`'s, so it is protected from now on
+   * Restore's first step: make this exact version `owner`'s, so it is protected from now on
    * (until a Save or an explicit discard). "changed" when it isn't that version any more, or
-   * its tab is open.
+   * another open tab holds it (a tab may claim again what it already holds).
    */
   claim(record: RecoveryRecord, owner: string): Promise<"claimed" | "changed">;
   /** Discard exactly this version, only while its tab is gone. */
@@ -442,7 +442,10 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
         const { index } = await readIndex();
         const entry = index.entries.find((e) => matches(e, record));
         if (!entry) return "changed" as const;
-        if ((await liveOwners()).has(entry.record.owner)) return "changed" as const;
+        // Another live tab has it; a tab may claim again what it already holds.
+        if (entry.record.owner !== owner && (await liveOwners()).has(entry.record.owner)) {
+          return "changed" as const;
+        }
         // `read` just checked the bytes; the size is enough to catch it vanishing since.
         if ((await backend.size(entry.data)) !== entry.bytes) return "changed" as const;
         // This owner's own earlier snapshot of the same document is replaced by it.

@@ -306,6 +306,29 @@ describe("recovery store", () => {
       expect(dataNames(backend)).toEqual([]);
     });
 
+    it("lets only one of two tabs restore the same offered snapshot", async () => {
+      await store.save("doc", bytes(1, 2), tabA);
+      // Both tabs were shown (and read) the same version before either restored it.
+      const [shownToMe] = await store.offers("doc");
+      const [shownToOther] = await store.offers("doc");
+      expect((await store.read(shownToMe as RecoveryRecord)).status).toBe("ok");
+      expect((await store.read(shownToOther as RecoveryRecord)).status).toBe("ok");
+      const [first, second] = await Promise.all([
+        store.claim(shownToMe as RecoveryRecord, "tab-me"),
+        store.claim(shownToOther as RecoveryRecord, "tab-other"),
+      ]);
+      expect([first, second]).toEqual(["claimed", "changed"]);
+      open = new Set(["tab-me", "tab-other"]);
+      // The winner's copy is kept whole; the loser restored nothing and removed nothing.
+      expect(await bytesOf("doc", "tab-me")).toEqual([1, 2]);
+      expect((await store.list()).map((r) => r.owner)).toEqual(["tab-me"]);
+      // The winning tab can claim it again (a retry after its open failed).
+      const [mine] = await store.list();
+      expect(await store.claim(mine as RecoveryRecord, "tab-me")).toBe("claimed");
+      expect(await store.claim(mine as RecoveryRecord, "tab-other")).toBe("changed");
+      expect(await bytesOf("doc", "tab-me")).toEqual([1, 2]);
+    });
+
     it("gives two store instances with the same clock different file names", async () => {
       const a = createRecoveryStore({ backend, now: () => 5 });
       const b = createRecoveryStore({ backend, now: () => 5 });
