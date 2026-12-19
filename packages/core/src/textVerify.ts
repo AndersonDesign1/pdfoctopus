@@ -23,16 +23,35 @@ export interface ContentPixels {
   height: number;
   /** Red, green and blue for each pixel. */
   pixels: Uint8ClampedArray;
+  /** Pixels a point: 1, less for a huge page (see MAX_PIXELS). */
+  scale: number;
+  /** Where the first pixel is, in device pixels (the page's top-left corner times `scale`). */
+  originX: number;
+  originY: number;
 }
+
+/** The most pixels a page is drawn with, for the same reason the viewer caps its renders. */
+export const MAX_PIXELS = 16_000_000;
 
 export function renderContent(page: mupdf.PDFPage): ContentPixels {
   const bounds = page.getBounds();
-  const pixmap = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, bounds, false);
+  const area = Math.max(1, (bounds[2] - bounds[0]) * (bounds[3] - bounds[1]));
+  // A page too big to draw at a pixel a point is drawn smaller, both times, so what's compared
+  // stays like for like.
+  const scale = area > MAX_PIXELS ? Math.sqrt(MAX_PIXELS / area) : 1;
+  const matrix = scale === 1 ? mupdf.Matrix.identity : mupdf.Matrix.scale(scale, scale);
+  const box: mupdf.Rect = [
+    Math.floor(bounds[0] * scale),
+    Math.floor(bounds[1] * scale),
+    Math.ceil(bounds[2] * scale),
+    Math.ceil(bounds[3] * scale),
+  ];
+  const pixmap = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, box, false);
   try {
     pixmap.clear(255);
     const device = new mupdf.DrawDevice(mupdf.Matrix.identity, pixmap);
     try {
-      page.runPageContents(device, mupdf.Matrix.identity);
+      page.runPageContents(device, matrix);
       device.close();
     } finally {
       device.destroy();
@@ -41,6 +60,9 @@ export function renderContent(page: mupdf.PDFPage): ContentPixels {
       width: pixmap.getWidth(),
       height: pixmap.getHeight(),
       pixels: new Uint8ClampedArray(pixmap.getPixels()),
+      scale,
+      originX: box[0],
+      originY: box[1],
     };
   } finally {
     pixmap.destroy();
@@ -104,27 +126,27 @@ function hasLetters(want: Map<string, number>, have: Map<string, number>): boole
 }
 
 /** Whether a glyph's box shows something: its lightest and darkest pixels differ. */
-function hasInk(pix: ContentPixels, origin: [number, number], box: Rect4): boolean {
-  const x0 = Math.max(0, Math.floor(box[0] - origin[0]));
-  const y0 = Math.max(0, Math.floor(box[1] - origin[1]));
-  const x1 = Math.min(pix.width, Math.ceil(box[2] - origin[0]));
-  const y1 = Math.min(pix.height, Math.ceil(box[3] - origin[1]));
+function hasInk(pix: ContentPixels, box: Rect4): boolean {
+  const x0 = Math.max(0, Math.floor(box[0] * pix.scale - pix.originX));
+  const y0 = Math.max(0, Math.floor(box[1] * pix.scale - pix.originY));
+  const x1 = Math.min(pix.width, Math.ceil(box[2] * pix.scale - pix.originX));
+  const y1 = Math.min(pix.height, Math.ceil(box[3] * pix.scale - pix.originY));
   if (x1 <= x0 || y1 <= y0) return true; // Off the page: the text-reading checks cover it.
-  let lo = 255;
-  let hi = 0;
+  // Each channel on its own: red text on black has no spread in the darkest channel, but the
+  // red channel has.
+  const lo = [255, 255, 255];
+  const hi = [0, 0, 0];
   for (let y = y0; y < y1; y++) {
     for (let x = x0; x < x1; x++) {
       const i = (y * pix.width + x) * 3;
-      const v = Math.min(
-        pix.pixels[i] as number,
-        pix.pixels[i + 1] as number,
-        pix.pixels[i + 2] as number,
-      );
-      if (v < lo) lo = v;
-      if (v > hi) hi = v;
+      for (let c = 0; c < 3; c++) {
+        const v = pix.pixels[i + c] as number;
+        if (v < (lo[c] as number)) lo[c] = v;
+        if (v > (hi[c] as number)) hi[c] = v;
+      }
     }
   }
-  return hi - lo >= INK;
+  return Math.max(...hi.map((h, c) => h - (lo[c] as number))) >= INK;
 }
 
 /** How many of `a` have no partner in `b`: same character, within a tenth of a point. */
@@ -177,7 +199,6 @@ export function verifyTextEdit(input: VerifyInput): string | null {
     box[2] + REGION_PADDING,
     box[3] + REGION_PADDING,
   ];
-  const origin: [number, number] = [before.bounds[0], before.bounds[1]];
   const group = new Set(input.oldLines);
 
   // The lines now on the page that weren't there before, by what they say and where.
@@ -197,12 +218,14 @@ export function verifyTextEdit(input: VerifyInput): string | null {
   // 1. Glyphs really drawn.
   const typedLetters = letterCounts(input.typed);
   const cannot = new Set<string>();
+  // Letters whose glyph the font has, but that show nothing where they were put.
+  const hidden = new Set<string>();
   for (const ch of freshChars) {
     // White text (a hidden note on a white page) leaves nothing to see however it's drawn.
     if (!visible(ch.c) || ch.c === "\uFFFD" || ch.color.every((v) => v >= 0.95)) continue;
     const letters = squash(ch.c);
     if (![...letters].every((c) => typedLetters.has(c))) continue;
-    if (!hasInk(afterPixels, origin, ch.box)) for (const c of letters) cannot.add(c);
+    if (!hasInk(afterPixels, ch.box)) for (const c of letters) hidden.add(c);
   }
   if (freshChars.some((ch) => ch.c === "\uFFFD")) {
     // A glyph the font hasn't (.notdef) reads back as U+FFFD: name the typed letters not found.
@@ -216,28 +239,34 @@ export function verifyTextEdit(input: VerifyInput): string | null {
     const named = list[0] === "some of the characters" ? list[0] : quoteList(list);
     return `${EDIT_REFUSED_PREFIX} the font can't draw ${named}.`;
   }
+  if (hidden.size > 0) {
+    // The glyphs are in the font, so it isn't the font's fault: they'd be drawn blank, or
+    // covered, or in the page's own background colour.
+    return `${EDIT_REFUSED_PREFIX} the edit wouldn't look right: ${quoteList([...hidden])} wouldn't show on the page.`;
+  }
 
-  // 2. Reads back as typed.
+  // 2. Reads back as typed, and the old words are gone (shortening "Paper Co." to "Paper" still
+  //    contains what was typed if the old line is left in place).
   const want = squash(input.typed);
-  if (want) {
-    const have = new Map<string, number>();
-    for (const ch of freshChars) for (const c of squash(ch.c)) have.set(c, (have.get(c) ?? 0) + 1);
-    const letters = hasLetters(letterCounts(input.typed), have);
-    let ok: boolean;
-    if (input.lettersOnly) {
-      ok = letters;
-    } else {
-      const text = fresh
-        .filter((l) => inside((l.bbox[0] + l.bbox[2]) / 2, (l.bbox[1] + l.bbox[3]) / 2, padded))
-        .sort((a, b) => a.bbox[3] - b.bbox[3] || a.bbox[0] - b.bbox[0])
-        .map((l) => l.text)
-        .join(" ");
-      ok = squash(text).includes(want) || (input.mayOverlap && letters);
-    }
-    if (!ok) {
-      return `${EDIT_REFUSED_PREFIX} the page wouldn't show what you typed.`;
+  const have = new Map<string, number>();
+  for (const ch of freshChars) for (const c of squash(ch.c)) have.set(c, (have.get(c) ?? 0) + 1);
+  const letters = hasLetters(letterCounts(input.typed), have);
+  const seen = squash(
+    fresh
+      .filter((l) => inside((l.bbox[0] + l.bbox[2]) / 2, (l.bbox[1] + l.bbox[3]) / 2, padded))
+      .sort((a, b) => a.bbox[3] - b.bbox[3] || a.bbox[0] - b.bbox[0])
+      .map((l) => l.text)
+      .join(" "),
+  );
+  let ok = true;
+  if (want) ok = input.lettersOnly ? letters : seen.includes(want) || (input.mayOverlap && letters);
+  if (ok && !input.lettersOnly && !input.mayOverlap) {
+    for (const i of input.oldLines) {
+      const old = squash((before.lines[i] as PageLine).text);
+      if (old && !want.includes(old) && seen.includes(old)) ok = false;
     }
   }
+  if (!ok) return `${EDIT_REFUSED_PREFIX} the page wouldn't show what you typed.`;
 
   // 3. Nothing else changed: the text read outside the region, and the pixels.
   const outside = (ch: PageChar) => !inside(ch.x, ch.y, padded) && !/\s/.test(ch.c);
@@ -251,11 +280,13 @@ export function verifyTextEdit(input: VerifyInput): string | null {
   if (changed) return other;
   const { width, height, pixels } = afterPixels;
   const old_ = input.beforePixels;
-  if (old_.width !== width || old_.height !== height) return other;
-  const x0 = box[0] - REGION_PADDING - origin[0];
-  const y0 = box[1] - REGION_PADDING - origin[1];
-  const x1 = box[2] + REGION_PADDING - origin[0];
-  const y1 = box[3] + REGION_PADDING - origin[1];
+  if (old_.width !== width || old_.height !== height || old_.scale !== afterPixels.scale)
+    return other;
+  const k = afterPixels.scale;
+  const x0 = (box[0] - REGION_PADDING) * k - afterPixels.originX;
+  const y0 = (box[1] - REGION_PADDING) * k - afterPixels.originY;
+  const x1 = (box[2] + REGION_PADDING) * k - afterPixels.originX;
+  const y1 = (box[3] + REGION_PADDING) * k - afterPixels.originY;
   let differing = 0;
   for (let y = 0; y < height; y++) {
     const rowInside = y + 1 >= y0 && y <= y1;

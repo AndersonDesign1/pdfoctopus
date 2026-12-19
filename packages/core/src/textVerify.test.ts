@@ -115,7 +115,7 @@ describe("verifying a text edit", () => {
 
   it("refuses an edit whose characters aren't drawn, and says which", () => {
     // Text drawn invisibly (render mode 3) is what a glyph the font draws blank looks like.
-    refused((pdf, index) => drawMore(pdf, index, "3 Tr", true), /the font can't draw .*N/);
+    refused((pdf, index) => drawMore(pdf, index, "3 Tr", true), /wouldn't look right.*N/);
   });
 
   it("refuses an edit that doesn't show what was typed", () => {
@@ -124,5 +124,34 @@ describe("verifying a text edit", () => {
       (pdf, index, original) => pdf.findPage(index).put("Contents", original),
       /wouldn't show what you typed/,
     );
+  });
+});
+
+describe("verifying a text edit: more cases", () => {
+  it("refuses a shortened line when the old line is left in place", () => {
+    const engine = open();
+    const line = engine.listTextLines(0).lines.find((l) => l.text === "Northwind Paper Co.");
+    if (!line) throw new Error("no line");
+    // biome-ignore lint/suspicious/noExplicitAny: the engine's open document, for reading.
+    const original = ((engine as any).requirePdf() as mupdf.PDFDocument)
+      .findPage(0)
+      .get("Contents");
+    const streams = content(engine);
+    engine.textEditTamper = (pdf, index) => pdf.findPage(index).put("Contents", original);
+    expect(() => engine.editTextLine(0, line.id, line.text, "Northwind")).toThrow(
+      /wouldn't show what you typed/,
+    );
+    // Deleting a line outright, with the old one still there, is refused the same way.
+    expect(() => engine.editTextLine(0, line.id, line.text, "")).toThrow(
+      /wouldn't show what you typed/,
+    );
+    engine.textEditTamper = undefined;
+    expect(content(engine)).toBe(streams);
+    // Shortening and deleting normally still work.
+    engine.editTextLine(0, line.id, line.text, "Northwind");
+    expect(engine.listTextLines(0).lines.some((l) => l.text === "Northwind")).toBe(true);
+    engine.undo();
+    engine.editTextLine(0, line.id, line.text, "");
+    expect(engine.listTextLines(0).lines.some((l) => l.text === "Northwind Paper Co.")).toBe(false);
   });
 });

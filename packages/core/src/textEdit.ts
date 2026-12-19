@@ -2147,5 +2147,17 @@ export function editLooksRight(
     if (!found) return false;
   }
   const wanted = squash(newText);
+  // The edited line's old words must be gone from where they were, unless the new text has
+  // them (shortening "Paper Co." to "Paper" must not leave the old line behind).
+  if (before.infos[id]?.direction !== "rtl") {
+    for (let i = 0; i < before.raw.length; i++) {
+      if (before.groupOf[i] !== id) continue;
+      const old = before.raw[i] as PageLine;
+      const was = squash(old.text);
+      if (!was || wanted.includes(was)) continue;
+      if (after.some((l) => squash(l.text).includes(was) && contains(l.bbox, old.bbox, 0.6)))
+        return false;
+    }
+  }
   return !wanted || afterTexts.some((t) => squash(t).includes(wanted));
 }
