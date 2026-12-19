@@ -3,7 +3,12 @@
 // Compress: pick how hard to try, see the size before and after, and save the smaller copy as
 // a new file. The document that's open isn't changed.
 
-import type { CompressPreset } from "@pdfoctopus/core";
+import {
+  type CompressPreset,
+  type CompressSetting,
+  MAX_ATTEMPTS,
+  type SizeBreakdown,
+} from "@pdfoctopus/core";
 import { useState } from "react";
 import { Modal } from "../ui/Dialogs";
 
@@ -32,18 +37,86 @@ export function formatSize(bytes: number): string {
 }
 
 export interface CompressOutcome {
+  /** "preset": one of the three presets was run. "target": a size was aimed for. */
+  mode: "preset" | "target";
   preset: CompressPreset;
   size: number;
   images: number;
+  /** For a target: the size aimed for, whether it was reached, and how it got there. */
+  target?: {
+    bytes: number;
+    reached: boolean;
+    over: number;
+    attempts: number;
+    setting: CompressSetting;
+  };
+}
+
+/** What to run: a preset, or a size to get under (in bytes). */
+export type CompressRequest = { preset: CompressPreset } | { target: number };
+
+/** The parts of the breakdown, in the order they're shown. */
+const PARTS: { key: keyof SizeBreakdown; label: string }[] = [
+  { key: "images", label: "Pictures" },
+  { key: "fonts", label: "Fonts" },
+  { key: "content", label: "Page content" },
+  { key: "forms", label: "Forms and comments" },
+  { key: "other", label: "Other" },
+  { key: "superseded", label: "Old saved versions" },
+  { key: "overhead", label: "File structure" },
+];
+
+/** Old saved versions are worth pointing out when they're at least this big. */
+const SUPERSEDED_HINT = 100_000;
+
+/** A short description of the picture settings a target-size copy ended up with. */
+export function describeSetting(setting: CompressSetting): string {
+  if (typeof setting === "object") return `${setting.dpi} dpi, quality ${setting.quality}`;
+  return PRESETS.find((p) => p.id === setting)?.label ?? setting;
+}
+
+/** Horizontal bars: each part's share of the file, as a width. */
+export function BreakdownBars({ breakdown }: { breakdown: SizeBreakdown }) {
+  return (
+    <div className="pdfo-breakdown">
+      <p className="status">What takes up the space ({formatSize(breakdown.total)})</p>
+      {PARTS.map(({ key, label }) => {
+        const bytes = breakdown[key] as number;
+        if (bytes <= 0) return null;
+        const percent = (bytes / breakdown.total) * 100;
+        return (
+          <div className="pdfo-breakdown-row" key={key}>
+            <span className="pdfo-breakdown-label">{label}</span>
+            <span className="pdfo-breakdown-track" aria-hidden="true">
+              <span
+                className="pdfo-breakdown-bar"
+                style={{ width: `${Math.max(percent, 0.5)}%` }}
+              />
+            </span>
+            <span className="pdfo-breakdown-value">
+              {formatSize(bytes)} ({percent < 1 ? "<1" : Math.round(percent)}%)
+            </span>
+          </div>
+        );
+      })}
+      {breakdown.superseded >= SUPERSEDED_HINT && (
+        <p className="status">
+          Old saved versions take {formatSize(breakdown.superseded)}; any compression removes them.
+        </p>
+      )}
+    </div>
+  );
 }
 
 export function CompressDialog({
   sizeNow,
   edited,
+  breakdown,
   outcome,
   error,
   busy,
   onCompress,
+  onStop,
   onSave,
   onClose,
 }: {
@@ -51,16 +124,30 @@ export function CompressDialog({
   sizeNow: number;
   /** Whether there are unsaved changes (they're in the compressed copy too). */
   edited: boolean;
+  /** Where the file's bytes go, once it's been worked out. */
+  breakdown?: SizeBreakdown;
   /** The last compressed copy, if one was made. */
   outcome?: CompressOutcome;
   error?: string;
   busy: boolean;
-  onCompress(preset: CompressPreset): void;
+  onCompress(request: CompressRequest): void;
+  /** Stop a target-size search after the compression in progress. */
+  onStop(): void;
   onSave(): void;
   onClose(): void;
 }) {
   const [preset, setPreset] = useState<CompressPreset>(outcome?.preset ?? "balanced");
-  const ready = outcome && outcome.preset === preset;
+  const [useTarget, setUseTarget] = useState(outcome?.mode === "target");
+  const [targetMb, setTargetMb] = useState(
+    outcome?.target ? String(Math.round(outcome.target.bytes / 100_000) / 10) : "10",
+  );
+  const targetBytes = Math.round(Number(targetMb) * 1_000_000);
+  const targetOk = Number.isFinite(targetBytes) && targetBytes >= 1000;
+  const ready =
+    outcome &&
+    (useTarget
+      ? outcome.mode === "target"
+      : outcome.mode === "preset" && outcome.preset === preset);
   // Rounded down, so a copy is never called "100% smaller", and not worth saving unless it
   // saves at least 1%.
   const saving = ready ? Math.floor((1 - outcome.size / sizeNow) * 100) : 0;
@@ -74,6 +161,7 @@ export function CompressDialog({
       }}
     >
       <div className="pdfo-field-form">
+        {breakdown && <BreakdownBars breakdown={breakdown} />}
         <fieldset className="pdfo-fieldset pdfo-presets">
           <legend>How small?</legend>
           {PRESETS.map((p) => (
@@ -81,9 +169,12 @@ export function CompressDialog({
               <input
                 type="radio"
                 name="pdfo-compress-preset"
-                checked={preset === p.id}
+                checked={!useTarget && preset === p.id}
                 disabled={busy}
-                onChange={() => setPreset(p.id)}
+                onChange={() => {
+                  setPreset(p.id);
+                  setUseTarget(false);
+                }}
               />
               <span>
                 <strong>{p.label}</strong>
@@ -91,17 +182,54 @@ export function CompressDialog({
               </span>
             </label>
           ))}
+          <label className="pdfo-choice pdfo-preset">
+            <input
+              type="radio"
+              name="pdfo-compress-preset"
+              checked={useTarget}
+              disabled={busy}
+              onChange={() => setUseTarget(true)}
+            />
+            <span>
+              <strong>
+                Smaller than{" "}
+                <input
+                  type="number"
+                  className="pdfo-target-input"
+                  aria-label="Target size in megabytes"
+                  min={0.1}
+                  step={0.5}
+                  value={targetMb}
+                  disabled={busy}
+                  onFocus={() => setUseTarget(true)}
+                  onChange={(e) => setTargetMb(e.target.value)}
+                />{" "}
+                MB
+              </strong>
+              <span className="status">
+                Keeps the best quality that fits, trying up to {MAX_ATTEMPTS} times.
+              </span>
+            </span>
+          </label>
         </fieldset>
         <p className="status">
           Now: <strong>{formatSize(sizeNow)}</strong>
           {edited ? " (before your unsaved changes, which the copy includes)" : ""}. The file you
           have open isn't changed: the smaller copy is saved as a new file.
         </p>
-        {ready && (
+        {ready && outcome.target && !outcome.target.reached && (
+          <p className="pdfo-compress-result" role="status">
+            Couldn't reach {formatSize(outcome.target.bytes)}. The smallest copy is{" "}
+            <strong>{formatSize(outcome.size)}</strong>, {formatSize(outcome.target.over)} over
+            {smaller ? `, and ${saving}% smaller than now` : ""}.
+          </p>
+        )}
+        {ready && !(outcome.target && !outcome.target.reached) && (
           <p className="pdfo-compress-result" role="status">
             {smaller ? (
               <>
                 Compressed: <strong>{formatSize(outcome.size)}</strong>, {saving}% smaller
+                {outcome.target ? ` (${describeSetting(outcome.target.setting)})` : ""}
                 {outcome.images > 0
                   ? ` (${outcome.images} ${outcome.images === 1 ? "picture" : "pictures"} made smaller)`
                   : ""}
@@ -111,7 +239,7 @@ export function CompressDialog({
               <>
                 This file can't be made smaller this way (the copy would be{" "}
                 {formatSize(outcome.size)}).
-                {preset !== "smallest" ? " Try Smallest." : ""}
+                {!outcome.target && preset !== "smallest" ? " Try Smallest." : ""}
               </>
             )}
           </p>
@@ -122,9 +250,21 @@ export function CompressDialog({
           </p>
         )}
         <div className="pdfo-dialog-actions">
-          <button type="button" className="button secondary" disabled={busy} onClick={onClose}>
-            {smaller ? "Close" : "Cancel"}
-          </button>
+          {busy && useTarget ? (
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => {
+                onStop();
+              }}
+            >
+              Stop
+            </button>
+          ) : (
+            <button type="button" className="button secondary" disabled={busy} onClick={onClose}>
+              {smaller ? "Close" : "Cancel"}
+            </button>
+          )}
           {smaller ? (
             <button type="button" className="button" disabled={busy} onClick={onSave}>
               Save compressed copy…
@@ -133,8 +273,8 @@ export function CompressDialog({
             <button
               type="button"
               className="button"
-              disabled={busy}
-              onClick={() => onCompress(preset)}
+              disabled={busy || (useTarget && !targetOk)}
+              onClick={() => onCompress(useTarget ? { target: targetBytes } : { preset })}
             >
               {busy ? "Compressing…" : "Compress"}
             </button>

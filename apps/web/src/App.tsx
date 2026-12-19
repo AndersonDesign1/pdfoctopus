@@ -5,7 +5,7 @@ import {
   type AnnotationInfo,
   type AnnotationSpec,
   assembleExport,
-  type CompressPreset,
+  CompressCancelled,
   type CreateSpec,
   crc32,
   type DocumentInfo,
@@ -34,6 +34,7 @@ import {
   type RotationDelta,
   type SearchHit,
   type SignatureFieldInfo,
+  type SizeBreakdown,
   type StampKind,
   type TextLineInfo,
   ZIP_TYPE,
@@ -62,7 +63,12 @@ import {
   toolById,
   WIDTHS,
 } from "./annotate/tools";
-import { CompressDialog, type CompressOutcome, formatSize } from "./compress/CompressDialog";
+import {
+  CompressDialog,
+  type CompressOutcome,
+  type CompressRequest,
+  formatSize,
+} from "./compress/CompressDialog";
 import { ConsentDialog, type ConsentRequest } from "./convertServer/ConsentDialog";
 import { CreateDialog } from "./create/CreateDialog";
 import {
@@ -516,6 +522,7 @@ export function App() {
   const [passwordDialog, setPasswordDialog] = useState<{ error?: string }>();
   /** The compress dialog, if open: the last compressed copy made, or an error. */
   const [compressDialog, setCompressDialog] = useState<{
+    breakdown?: SizeBreakdown;
     outcome?: CompressOutcome;
     error?: string;
   }>();
@@ -523,6 +530,8 @@ export function App() {
   const [createDialog, setCreateDialog] = useState<{ error?: string }>();
   /** The last compressed copy's bytes, kept out of state (they can be large). */
   const compressedBytes = useRef<Uint8Array | null>(null);
+  /** Stops a search for a target size after the compression in progress. */
+  const compressAbort = useRef<AbortController | null>(null);
   /** The export dialog, if open: how far an export has got, or the last error. */
   const [exportDialog, setExportDialog] = useState<{
     progress?: ExportProgress;
@@ -1754,6 +1763,16 @@ export function App() {
   function openCompress() {
     compressedBytes.current = null;
     setCompressDialog({});
+    // Where the bytes go: worked out in the worker, so the dialog opens at once and fills in.
+    void runTask("measure the file", async (pdf) => {
+      try {
+        const breakdown = await pdf.sizeBreakdown();
+        setCompressDialog((d) => d && { ...d, breakdown });
+      } catch (err) {
+        // The breakdown is only extra information: the dialog works without it.
+        if (isFatalEngineError(err)) throw err;
+      }
+    });
   }
 
   function closeCompress() {
@@ -1761,18 +1780,54 @@ export function App() {
     setCompressDialog(undefined);
   }
 
-  function compressNow(preset: CompressPreset) {
+  function compressNow(request: CompressRequest) {
     void runTask("compress the file", async (pdf) => {
+      const breakdown = compressDialog?.breakdown;
       try {
-        const result = await pdf.compressedCopy(preset);
+        if ("target" in request) {
+          const controller = new AbortController();
+          compressAbort.current = controller;
+          const result = await pdf.compressToTarget(request.target, { signal: controller.signal });
+          compressedBytes.current = result.bytes;
+          setCompressDialog({
+            breakdown,
+            outcome: {
+              mode: "target",
+              preset: "balanced",
+              size: result.bytes.byteLength,
+              images: result.images,
+              target: {
+                bytes: request.target,
+                reached: result.reached,
+                over: result.over,
+                attempts: result.attempts,
+                setting: result.setting,
+              },
+            },
+          });
+          return;
+        }
+        const result = await pdf.compressedCopy(request.preset);
         compressedBytes.current = result.bytes;
         setCompressDialog({
-          outcome: { preset, size: result.bytes.byteLength, images: result.images },
+          breakdown,
+          outcome: {
+            mode: "preset",
+            preset: request.preset,
+            size: result.bytes.byteLength,
+            images: result.images,
+          },
         });
       } catch (err) {
         if (isFatalEngineError(err)) throw err;
         compressedBytes.current = null;
-        setCompressDialog({ error: messageOf(err) });
+        setCompressDialog({
+          breakdown,
+          error:
+            err instanceof CompressCancelled ? "Stopped. Nothing was changed." : messageOf(err),
+        });
+      } finally {
+        compressAbort.current = null;
       }
     });
   }
@@ -4172,10 +4227,12 @@ export function App() {
         <CompressDialog
           sizeNow={doc.fileSize}
           edited={dirty}
+          breakdown={compressDialog.breakdown}
           outcome={compressDialog.outcome}
           error={compressDialog.error}
           busy={busy}
           onCompress={compressNow}
+          onStop={() => compressAbort.current?.abort()}
           onSave={saveCompressed}
           onClose={closeCompress}
         />

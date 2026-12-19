@@ -5,6 +5,8 @@
 
 import * as mupdf from "mupdf";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { CompressSetting } from "./compress";
+import { CompressCancelled, compressToTarget, MAX_ATTEMPTS } from "./compressTarget";
 import { PdfEngine } from "./engine";
 import { ALL_PERMISSIONS } from "./security";
 
@@ -38,14 +40,17 @@ function photo(width: number, height: number, gray = false): mupdf.Pixmap {
  * A one-page letter PDF showing pictures: a big photo stored losslessly, optionally a photo
  * with a soft mask, and a 1-bit picture (like a scan).
  */
-function pdfWithPictures(options: { mask?: boolean; bilevel?: boolean } = {}): Uint8Array {
+function pdfWithPictures(
+  options: { mask?: boolean; bilevel?: boolean; small?: boolean } = {},
+): Uint8Array {
   const pdf = new mupdf.PDFDocument();
   const resources = pdf.newDictionary();
   const xobjects = pdf.newDictionary();
   resources.put("XObject", xobjects);
   let content = "";
 
-  const big = pdf.addImage(new mupdf.Image(photo(2400, 3000)));
+  // "small" is a quarter of the pixels, for tests that compress many times.
+  const big = pdf.addImage(new mupdf.Image(options.small ? photo(1200, 1500) : photo(2400, 3000)));
   xobjects.put("Big", big);
   content += "q 612 0 0 792 0 0 cm /Big Do Q\n";
 
@@ -187,5 +192,117 @@ describe("compressedCopy", () => {
     const doc = mupdf.Document.openDocument(engine.compressedCopy("high").bytes, "application/pdf");
     expect(doc.needsPassword()).toBe(false);
     doc.destroy();
+  });
+});
+
+describe("compressToTarget", () => {
+  /** Runs compressions on the engine, like the worker does, and records each setting. */
+  function runner(engine: PdfEngine, tried: unknown[] = []) {
+    return async (setting: CompressSetting) => {
+      tried.push(setting);
+      return engine.compressedCopy(setting);
+    };
+  }
+
+  it("stops at the first preset that fits, the least lossy one", async () => {
+    const engine = open(pdfWithPictures());
+    const tried: unknown[] = [];
+    const balanced = engine.compressedCopy("balanced").bytes.length;
+    const result = await compressToTarget(runner(engine, tried), balanced + 1000);
+    expect(result.reached).toBe(true);
+    expect(result.setting).toBe("balanced");
+    expect(tried).toEqual(["high", "balanced"]);
+    expect(result.bytes.length).toBeLessThanOrEqual(balanced + 1000);
+  });
+
+  it("goes below 'smallest' when it has to, and lands under the target", async () => {
+    const engine = open(pdfWithPictures({ small: true }));
+    const smallest = engine.compressedCopy("smallest").bytes.length;
+    const target = Math.floor(smallest * 0.7);
+    const tried: unknown[] = [];
+    const result = await compressToTarget(runner(engine, tried), target);
+    expect(result.reached).toBe(true);
+    expect(result.over).toBe(0);
+    expect(result.bytes.length).toBeLessThanOrEqual(target);
+    expect(typeof result.setting).toBe("object");
+    expect(result.attempts).toBe(tried.length);
+    expect(result.attempts).toBeLessThanOrEqual(MAX_ATTEMPTS);
+    // A real PDF with the text still in it.
+    expect(pictures(result.bytes).text).toContain("Quarterly report");
+  });
+
+  it("returns the smallest copy and says how far over it is when nothing fits", async () => {
+    const engine = open(pdfWithPictures({ small: true }));
+    const tried: unknown[] = [];
+    const result = await compressToTarget(runner(engine, tried), 500);
+    expect(result.reached).toBe(false);
+    expect(result.over).toBe(result.bytes.length - 500);
+    expect(result.over).toBeGreaterThan(0);
+    expect(tried.length).toBeLessThanOrEqual(MAX_ATTEMPTS);
+    // It's the smallest of everything tried.
+    const sizes = tried.map((s) => engine.compressedCopy(s as CompressSetting).bytes.length);
+    expect(result.bytes.length).toBe(Math.min(...sizes));
+  });
+
+  it("gives up early when no picture can be made smaller", async () => {
+    // A file with only a 1-bit picture, which is never re-encoded.
+    const pdf = new mupdf.PDFDocument();
+    const dict = pdf.newDictionary();
+    dict.put("Type", pdf.newName("XObject"));
+    dict.put("Subtype", pdf.newName("Image"));
+    dict.put("Width", 400);
+    dict.put("Height", 400);
+    dict.put("BitsPerComponent", 1);
+    dict.put("ColorSpace", pdf.newName("DeviceGray"));
+    const resources = pdf.newDictionary();
+    const xobjects = pdf.newDictionary();
+    resources.put("XObject", xobjects);
+    xobjects.put("Scan", pdf.addStream(new Uint8Array(50 * 400).fill(0xaa), dict));
+    pdf.insertPage(
+      -1,
+      pdf.addPage([0, 0, 612, 792], 0, resources, "q 100 0 0 100 0 0 cm /Scan Do Q"),
+    );
+    const only = open(pdf.saveToBuffer("compress").asUint8Array().slice());
+    const tried: unknown[] = [];
+    const result = await compressToTarget(runner(only, tried), 10);
+    expect(result.reached).toBe(false);
+    expect(tried).toEqual(["high", "balanced", "smallest"]);
+  });
+
+  it("can be cancelled between compressions", async () => {
+    const engine = open(pdfWithPictures({ small: true }));
+    const controller = new AbortController();
+    const tried: unknown[] = [];
+    const run = runner(engine, tried);
+    await expect(
+      compressToTarget(
+        async (setting) => {
+          const made = await run(setting);
+          controller.abort(); // The user pressed Cancel during the first compression.
+          return made;
+        },
+        500,
+        { signal: controller.signal },
+      ),
+    ).rejects.toBeInstanceOf(CompressCancelled);
+    expect(tried).toHaveLength(1);
+  });
+
+  it("refuses a target that isn't a size", async () => {
+    const engine = open(pdfWithPictures({ small: true }));
+    await expect(compressToTarget(runner(engine), 0)).rejects.toThrow(/above zero/);
+  });
+
+  it("makes a copy only: the open document isn't changed", async () => {
+    const engine = open(pdfWithPictures({ small: true }));
+    await compressToTarget(runner(engine), 5000);
+    expect(engine.history().canUndo).toBe(false);
+    expect(pictures(engine.save({ incremental: false })).found[0]).toMatchObject({ w: 1200 });
+  });
+
+  it("rejects invalid custom settings", () => {
+    const engine = open(pdfWithPictures({ small: true }));
+    expect(() => engine.compressedCopy({ dpi: 5, quality: 50 })).toThrow(/Unknown preset/);
+    expect(() => engine.compressedCopy({ dpi: 100, quality: 0 })).toThrow(/Unknown preset/);
   });
 });

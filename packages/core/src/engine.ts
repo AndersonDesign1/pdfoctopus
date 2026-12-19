@@ -28,7 +28,7 @@ import {
   subtype,
   transformRect,
 } from "./annotationObjects";
-import { type CompressPreset, REBUILD_OPTIONS, shrinkImages } from "./compress";
+import { type CompressSetting, REBUILD_OPTIONS, shrinkImages, shrinksImages } from "./compress";
 import { exportPage } from "./convert";
 import { drawingProblem } from "./drawingDepth";
 import { IncrementalSaveError, PasswordRequiredError } from "./errors";
@@ -106,6 +106,7 @@ import {
   placeSignature,
   type SignatureFieldInfo,
 } from "./signatureField";
+import { type SizeBreakdown, sizeBreakdown } from "./sizeBreakdown";
 import { checkStampText, MAX_STAMP_DETAIL, MAX_STAMP_TEXT, stampName } from "./stampRules";
 import {
   analysePage,
@@ -717,9 +718,27 @@ export class PdfEngine {
     }
   }
 
-  compressedCopy(preset: CompressPreset): CompressResult {
+  /**
+   * Where the bytes of the file go, as it would be saved now (see sizeBreakdown.ts). A file
+   * that would be rewritten on saving (redactions, a password change) is measured as a
+   * rewritten, unprotected copy, which has no earlier versions.
+   */
+  sizeBreakdown(): SizeBreakdown {
     const pdf = this.requirePdf();
-    if (!["high", "balanced", "smallest"].includes(preset)) throw new Error("Unknown preset");
+    if (this.redacted || this.securityChange || !pdf.canBeSavedIncrementally()) {
+      const buffer = pdf.saveToBuffer("garbage,compress,encrypt=none");
+      try {
+        return sizeBreakdown(buffer.asUint8Array().slice());
+      } finally {
+        buffer.destroy();
+      }
+    }
+    return sizeBreakdown(this.save(), this.password ?? "");
+  }
+
+  compressedCopy(preset: CompressSetting): CompressResult {
+    const pdf = this.requirePdf();
+    shrinksImages(preset); // Only to check the setting: it throws if it isn't one.
     const security = this.securityInfo();
     if (security.encrypted && security.pending === "none") {
       throw new Error(

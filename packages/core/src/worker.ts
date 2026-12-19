@@ -235,6 +235,8 @@ async function handle(req: WorkerRequest): Promise<WorkerSuccess> {
       return success(req.id, "exportPage", engine.exportPage(req.page, req.options));
     case "compressedCopy":
       return success(req.id, "compressedCopy", engine.compressedCopy(req.preset));
+    case "sizeBreakdown":
+      return success(req.id, "sizeBreakdown", engine.sizeBreakdown());
     case "unlockPermissions":
       return success(req.id, "unlockPermissions", engine.unlockPermissions(req.password));
     case "listFieldNames":

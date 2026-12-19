@@ -2,7 +2,8 @@
 //
 // Promise-based client for the PDF worker. Use this from the UI thread.
 
-import type { CompressPreset } from "./compress";
+import type { CompressSetting } from "./compress";
+import { compressToTarget, type TargetOptions, type TargetResult } from "./compressTarget";
 import type { CreateSpec } from "./create";
 import type {
   AnnotationChange,
@@ -460,8 +461,22 @@ export class PdfWorkerClient {
   }
 
   /** A smaller copy of the document; the open document isn't changed. */
-  compressedCopy(preset: CompressPreset) {
+  compressedCopy(preset: CompressSetting) {
     return this.call<"compressedCopy">({ type: "compressedCopy", preset });
+  }
+
+  /** Where the bytes of the file go, as it would be saved now. */
+  sizeBreakdown() {
+    return this.call<"sizeBreakdown">({ type: "sizeBreakdown" });
+  }
+
+  /**
+   * The best-looking copy under `target` bytes, or the smallest copy when none fits (see
+   * compressToTarget). Each try runs in the worker on its own, so the page stays responsive,
+   * and aborting `options.signal` stops it before the next try. The open document isn't changed.
+   */
+  compressToTarget(target: number, options?: TargetOptions): Promise<TargetResult> {
+    return compressToTarget((setting) => this.compressedCopy(setting), target, options);
   }
 
   /** Unlock the file's permissions with its permissions password (null if it's wrong). */

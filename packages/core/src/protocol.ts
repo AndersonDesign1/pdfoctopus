@@ -2,7 +2,7 @@
 //
 // Messages exchanged between the UI thread and the PDF worker.
 
-import type { CompressPreset } from "./compress";
+import type { CompressSetting } from "./compress";
 import type { CreateSpec } from "./create";
 import type {
   AnnotationChange,
@@ -36,6 +36,7 @@ import type { ParagraphEditCheck } from "./paragraphs";
 import type { PasswordSpec } from "./security";
 import type { SignatureInspection } from "./signatureCheck";
 import type { SignatureFieldInfo } from "./signatureField";
+import type { SizeBreakdown } from "./sizeBreakdown";
 import type { TextEditCheck } from "./textEdit";
 import type { WordFormat } from "./word";
 
@@ -86,7 +87,8 @@ export type WorkerRequest =
   | { id: number; type: "setPassword"; spec: PasswordSpec }
   | { id: number; type: "removePassword" }
   | { id: number; type: "unlockPermissions"; password: string }
-  | { id: number; type: "compressedCopy"; preset: CompressPreset }
+  | { id: number; type: "compressedCopy"; preset: CompressSetting }
+  | { id: number; type: "sizeBreakdown" }
   | { id: number; type: "createPdf"; spec: CreateSpec }
   | { id: number; type: "exportPage"; page: number; options: ExportOptions }
   | { id: number; type: "deleteAnnotation"; page: number; annotation: number }
@@ -172,6 +174,7 @@ export interface WorkerResults {
   removePassword: EditResult;
   unlockPermissions: DocumentInfo | null;
   compressedCopy: CompressResult;
+  sizeBreakdown: SizeBreakdown;
   createPdf: Uint8Array;
   exportPage: Uint8Array;
   deleteAnnotation: EditResult;
