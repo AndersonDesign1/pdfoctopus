@@ -69,6 +69,30 @@ The first release is still to come. What's in it so far, by phase (details in
   instead of 3.5 MB as the site serves it (brotli), with the font for Chinese, Japanese and
   Korean text downloaded only when a PDF needs it; the signature fonts and the landing page's fonts and screenshots are
   smaller.
+- **Dark pages:** a view setting (moon button, More menu, Ctrl+Shift+L) that shows pages as
+  light text on dark paper, with photos and logos in their own colours. It only changes what's
+  on screen: saving and exporting are unaffected.
+- **Unsaved changes survive a crash:** after each edit the app keeps a copy of your work on
+  your device (in the browser's private storage, never uploaded). If the tab or app closes
+  before you save, it offers to restore it the next time, or when you open the same file again.
+  The copy is deleted when you save or discard your changes.
+- **Compress to a target size:** the Compress dialog shows what takes up the space in a file
+  (pictures, fonts, page content, forms, old saved versions) and can make a copy smaller than
+  a size you choose, using the least lossy setting that fits.
+- **Redaction checks itself:** after applying, every redacted page is read back; if any
+  letter, picture pixel or mark is left under a redacted area, the redaction is undone and
+  you're told. Text in the hidden text layer of scanned pages is removed too. "Redact all" can
+  mark email addresses, phone numbers, IBANs, card numbers, dates and web addresses.
+- **Text edits check themselves:** every line or paragraph edit is checked before it's kept
+  (what you typed is really drawn and reads back as typed, and nothing else on the page
+  changed); if not, the page is put back and the app says why. A line drawn in more than one
+  colour keeps each part's colour.
+- **Desktop app for Linux:** AppImage, `.deb` and `.rpm` packages for x86_64. The AppImage
+  updates itself like the Windows app. Office conversion is Windows only for now.
+- **Command line and MCP server:** `pdfoctopus` (`packages/cli`) runs the same PDF engine
+  from a terminal or for AI agents: information, text, search, render, page tools,
+  annotations, forms, redaction, compression, passwords and text edits, with JSON output.
+  Changes are written only where you say, incrementally where possible.
 - **Help and privacy:** a user guide with an FAQ (`docs/user-guide.md`) and a privacy
   statement (`docs/PRIVACY.md`) saying what stays on your device and what uses the network,
   and when. The app's footer links to both; in the desktop app, its links open in the default
