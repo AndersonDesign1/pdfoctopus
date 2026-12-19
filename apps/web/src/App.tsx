@@ -110,7 +110,7 @@ import {
   snapshotBlocker,
 } from "./recovery/recoveryController";
 import type { RecoveryRecord, RecoveryStore } from "./recovery/recoveryStore";
-import { holdTabLock, otherOpenTabs, tabId } from "./recovery/recoveryTab";
+import { holdTabLock, tabId } from "./recovery/recoveryTab";
 import {
   chooseDestination,
   chooseFolder,
@@ -420,29 +420,23 @@ export function App() {
   const recoveryStore = useRef<Promise<RecoveryStore | null> | null>(null);
   const getRecoveryStore = useCallback(() => {
     // Loaded here, on first use, rather than with the app: it isn't needed to show a page.
-    recoveryStore.current ??= Promise.all([
-      import("./recovery/recoveryBackends"),
-      import("./recovery/recoveryStore"),
-    ])
-      .then(async ([backends, stores]) => {
-        const backend = await backends.openRecoveryBackend();
-        return backend ? stores.createRecoveryStore({ backend }) : null;
-      })
+    recoveryStore.current ??= import("./recovery/recoveryOpen")
+      .then((open) => open.openRecoveryStore())
       .catch(() => null);
     return recoveryStore.current;
   }, []);
   const [recoverable, setRecoverable] = useState<RecoveryRecord[]>([]);
-  /** Re-read the kept snapshots that this tab should offer. */
+  /** True once the first look for kept snapshots has finished (for the tests to wait on). */
+  const [recoveryChecked, setRecoveryChecked] = useState(false);
+  /** Re-read the kept snapshots that this tab should offer (those of tabs that are gone). */
   const refreshRecoverable = useCallback(async () => {
     try {
       const store = await getRecoveryStore();
-      if (!store) return;
-      const open = await otherOpenTabs();
-      const records = (await store.list()).filter((r) => !open.has(r.owner));
-      setRecoverable(records);
+      if (store) setRecoverable(await store.offers());
     } catch {
       // Nothing can be read: nothing to offer.
     }
+    setRecoveryChecked(true);
   }, [getRecoveryStore]);
 
   useEffect(() => {
@@ -457,6 +451,13 @@ export function App() {
   recovery.current ??= createRecoveryController({
     store: getRecoveryStore,
     owner: tabId,
+    // A save while another task runs (applying redactions) would rewrite the file.
+    whenIdle: async () => {
+      while (workingRef.current) {
+        await currentTask.current;
+        if (workingRef.current) await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    },
     onTooLarge: (tracked) => {
       if (tooLargeTold.current.has(tracked.key)) return;
       tooLargeTold.current.add(tracked.key);
@@ -857,15 +858,18 @@ export function App() {
       return false;
     }
     // The document being replaced is let go (the user agreed above, or it had no changes), so
-    // its recovery copy goes too, unless it is being restored right now.
+    // its recovery copy (this tab's own only) goes too.
     const replaced = docRef.current?.recoveryKey;
-    if (replaced && dirtyRef.current && replaced !== recovered?.key) {
-      void recovery.current?.forget(replaced);
-      setRecoverable((list) => list.filter((r) => r.key !== replaced));
-    } else recovery.current?.cancel();
+    const forgotten = replaced && dirtyRef.current ? recovery.current?.forget(replaced) : undefined;
+    if (!forgotten) recovery.current?.cancel();
     workingRef.current = true;
     setBusy(true);
     setStatus(`Opening ${file.name}…`);
+    // Confirmed gone (or marked for deletion) before the next document is shown.
+    if ((await forgotten) === false)
+      setAlert(
+        "The recovery copy of the previous document could not be deleted yet; it will be tried again.",
+      );
     let didOpen = false;
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
@@ -918,6 +922,12 @@ export function App() {
         // copy stays until then (or until the changes are discarded).
         setDirty(true);
         setStatus(`Restored the unsaved changes to ${recovered.fileName}. Save it to keep them.`);
+        // Now this tab's: protected from here on, without waiting for an edit. If it was
+        // changed by another tab meanwhile, this tab's own copy is taken instead.
+        const store = await getRecoveryStore();
+        if ((await store?.claim(recovered, tabId).catch(() => "changed")) !== "claimed") {
+          scheduleSnapshot(opening, false);
+        }
       } else if (fresh) {
         // Not saved anywhere yet: closing warns, and the first Save asks where to put it.
         setDirty(true);
@@ -932,13 +942,14 @@ export function App() {
       }
       if (recoveryKey && !recovered && !fresh) {
         // Did an earlier session of this same file leave unsaved work behind?
-        void getRecoveryStore().then(async (store) => {
-          const kept = await store?.record(recoveryKey);
-          // Another open tab's live work isn't lost, so it isn't offered (and Discard would
-          // delete that tab's copy).
-          if (kept && (await otherOpenTabs()).has(kept.owner)) return;
-          if (kept) setRecoverable((list) => [kept, ...list.filter((r) => r.key !== kept.key)]);
-        });
+        // Only copies whose tab is gone; the newest if there are several.
+        void getRecoveryStore().then(
+          async (store) => {
+            const [kept] = (await store?.offers(recoveryKey)) ?? [];
+            if (kept) setRecoverable((list) => [kept, ...list.filter((r) => r.key !== kept.key)]);
+          },
+          () => undefined,
+        );
       }
     } catch (err) {
       reportError("open this file", err);
@@ -1071,7 +1082,7 @@ export function App() {
       );
       setDirty(false);
       // Saved: the recovery copy has done its job.
-      void recovery.current?.forget(doc.recoveryKey);
+      const forgotten = recovery.current?.forget(doc.recoveryKey);
       // Its notice would offer a copy that no longer exists.
       setRecoverable((list) => list.filter((r) => r.key !== doc.recoveryKey));
       // The engine drops the history after saving a redacted file, so it can't be undone.
@@ -1088,6 +1099,13 @@ export function App() {
               ? `${done} It has no password now (the whole file was rewritten).`
               : done,
       );
+      // The old bytes (maybe without the password or the redactions just saved) must not
+      // linger: wait until they are confirmed deleted, or marked so they are never offered.
+      if ((await forgotten) === false) {
+        setAlert(
+          "The recovery copy of this document could not be deleted yet. It will not be offered again, and is deleted as soon as possible.",
+        );
+      }
     } catch (err) {
       reportError("save this file", err);
     } finally {
@@ -1134,27 +1152,36 @@ export function App() {
     );
   }
 
-  /** Restore: open the kept copy as the working document, marked unsaved. */
+  /** Restore: open exactly the version the notice showed, as the working document, unsaved. */
   async function restoreRecovered(record: RecoveryRecord) {
     if (workingRef.current || consentOpen.current) return;
     const store = await getRecoveryStore();
-    const kept = await store?.load(record.key);
-    if (!kept) {
-      setRecoverable((list) => list.filter((r) => r.key !== record.key));
-      setAlert(`The recovered copy of ${record.fileName} was damaged, so it was discarded.`);
+    const kept = await store?.read(record).catch(() => null);
+    if (kept?.status !== "ok") {
+      setAlert(
+        kept?.status === "damaged"
+          ? `The recovered copy of ${record.fileName} was damaged, so it was discarded.`
+          : `The recovered changes to ${record.fileName} were changed or removed since they were shown, so nothing was restored.`,
+      );
+      await refreshRecoverable();
       return;
     }
     // The kept bytes are the original file with the changes added on the end, so saving them
     // (and any later edits) is still an incremental update of the original.
     const file = new File([kept.bytes as BlobPart], record.fileName, { type: "application/pdf" });
     const opened = await openFile(file, { recovered: record });
-    if (opened) setRecoverable((list) => list.filter((r) => r.key !== record.key));
+    if (opened) setRecoverable((list) => list.filter((r) => r.id !== record.id));
   }
 
   async function discardRecovered(record: RecoveryRecord) {
-    setRecoverable((list) => list.filter((r) => r.key !== record.key));
-    await (await getRecoveryStore())?.remove(record.key);
-    setStatus(`Discarded the recovered changes to ${record.fileName}.`);
+    const result = await (await getRecoveryStore())?.discard(record).catch(() => "changed");
+    // Whatever happened, show what is there now.
+    await refreshRecoverable();
+    setStatus(
+      result === "discarded"
+        ? `Discarded the recovered changes to ${record.fileName}.`
+        : "Those changes were changed or are open in another tab, so nothing was discarded.",
+    );
   }
 
   /**
@@ -3437,7 +3464,7 @@ export function App() {
   );
 
   return (
-    <div className="app">
+    <div className="app" data-recovery-checked={recoveryChecked}>
       <a className="skip-link" href={doc ? "#pdfo-document" : "#pdfo-main"}>
         {doc ? "Skip to the document" : "Skip to the main content"}
       </a>

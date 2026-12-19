@@ -129,7 +129,28 @@ async function openIndexedDb(): Promise<RecoveryBackend | null> {
   }
 }
 
-/** The best place available, or null when this device can't keep snapshots at all. */
-export async function openRecoveryBackend(): Promise<RecoveryBackend | null> {
-  return (await openOpfs()) ?? (await openIndexedDb());
+/** True when this browser already has a recovery database (so looking won't create one). */
+async function indexedDbHasCopies(): Promise<boolean> {
+  try {
+    const dbs = await indexedDB.databases?.();
+    return !!dbs?.some((d) => d.name === DB_NAME);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The places to look, best first: the file system folder, or IndexedDB where that isn't
+ * available. When the folder is used and an earlier start left a database behind, that is
+ * listed too, so a copy kept there is still offered, restored and removed. Empty when this
+ * device can't keep snapshots at all.
+ */
+export async function openRecoveryBackends(): Promise<RecoveryBackend[]> {
+  const opfs = await openOpfs();
+  if (!opfs) {
+    const idb = await openIndexedDb();
+    return idb ? [idb] : [];
+  }
+  const idb = (await indexedDbHasCopies()) ? await openIndexedDb() : null;
+  return idb ? [opfs, idb] : [opfs];
 }

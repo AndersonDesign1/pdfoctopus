@@ -40,8 +40,12 @@ export function snapshotBlocker(info: DocumentInfo): string | null {
 export interface RecoveryController {
   /** An edit was made: take a snapshot after a pause. `takeBytes` reads the document now. */
   noteEdit(doc: TrackedDocument, takeBytes: () => Promise<Uint8Array>): void;
-  /** Stop any pending snapshot and delete the document's kept one (saved, discarded, closed). */
-  forget(key: string | undefined): Promise<void>;
+  /**
+   * Stop any pending snapshot and delete this tab's kept one for the document (saved,
+   * discarded, replaced). True once the copy is confirmed gone (or marked for deletion, so it
+   * can't be offered); false if it could not be.
+   */
+  forget(key: string | undefined): Promise<boolean>;
   /** Stop any pending snapshot without deleting anything (another document took over). */
   cancel(): void;
 }
@@ -52,6 +56,12 @@ export interface RecoveryControllerOptions {
   /** Tells this tab's snapshots from another tab's. */
   owner: string;
   delay?: number;
+  /**
+   * Resolves once nothing else is using the document (another task, a save). Awaited before
+   * the bytes are read, because a save while, say, redactions are being applied rewrites the
+   * file and drops the undo history.
+   */
+  whenIdle?: () => Promise<void>;
   /** A snapshot was too big to keep. */
   onTooLarge?: (doc: TrackedDocument) => void;
 }
@@ -61,15 +71,22 @@ export function createRecoveryController(options: RecoveryControllerOptions): Re
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Bumped by every forget or cancel, so a snapshot already underway is dropped. */
   let generation = 0;
+  /** Bumped by every edit, so a snapshot that waited is dropped for the newer one. */
+  let latest = 0;
 
   async function run(
     doc: TrackedDocument,
     takeBytes: () => Promise<Uint8Array>,
     started: number,
+    token: number,
   ): Promise<void> {
     try {
       const store = await options.store();
       if (!store || started !== generation) return;
+      await options.whenIdle?.();
+      // Called off, or a newer edit has its own snapshot coming, while this one waited.
+      if (started !== generation || token !== latest) return;
+      // `takeBytes` looks at the document again now: it may be another one, or blocked.
       const bytes = await takeBytes();
       // Saved, discarded or replaced while the bytes were being read: don't bring it back.
       if (started !== generation) return;
@@ -90,16 +107,17 @@ export function createRecoveryController(options: RecoveryControllerOptions): Re
     noteEdit(doc, takeBytes) {
       clearTimeout(timer);
       const started = generation;
-      timer = setTimeout(() => void run(doc, takeBytes, started), delay);
+      const token = ++latest;
+      timer = setTimeout(() => void run(doc, takeBytes, started, token), delay);
     },
     async forget(key) {
       clearTimeout(timer);
       generation++;
-      if (!key) return;
+      if (!key) return true;
       try {
-        await (await options.store())?.remove(key);
+        return (await (await options.store())?.remove(key, options.owner)) ?? true;
       } catch {
-        // Nothing to delete, or it can't be reached: the snapshot is checked again when read.
+        return false;
       }
     },
     cancel() {

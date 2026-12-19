@@ -33,10 +33,11 @@ test("an unsaved edit is offered back after the tab is reloaded, and discarding 
   await page.getByRole("button", { name: "Discard" }).click();
   await expect(notice).toHaveCount(0);
   await expect(page.getByRole("status").first()).toHaveText(/^Discarded the recovered changes/);
-  // The notice goes at once and the delete follows in the background: let it finish.
-  await page.waitForTimeout(500);
 
   await page.reload();
   await engineReady(page);
+  // The lookup for kept copies runs in the background: wait until it has finished, so "nothing
+  // is offered" below means the copy is gone, not that nobody has looked yet.
+  await expect(page.locator("[data-recovery-checked=true]")).toHaveCount(1);
   await expect(page.getByText(/^Recovered unsaved changes/)).toHaveCount(0);
 });

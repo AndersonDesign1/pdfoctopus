@@ -26,6 +26,11 @@ export interface RecoveryBackend {
 
 /** What the notice says about a snapshot. */
 export interface RecoveryRecord {
+  /**
+   * Names this exact version of the snapshot (it changes with every write). Restore and
+   * Discard act on the version the notice showed, and do nothing if this has moved on.
+   */
+  id: string;
   /** The document's identity (see documentKey). */
   key: string;
   fileName: string;
@@ -34,12 +39,16 @@ export interface RecoveryRecord {
   /** How many edits had been made. */
   edits: number;
   pageCount: number;
-  /** Identifies the tab that wrote it, so another tab's live work isn't offered as lost. */
+  /**
+   * The tab that owns it. A snapshot is one editing session's, so two tabs with the same file
+   * open never share one; it is only offered once its tab is gone.
+   */
   owner: string;
 }
 
 interface IndexEntry {
-  record: RecoveryRecord;
+  /** `id` is not stored: it is `data`. */
+  record: Omit<RecoveryRecord, "id">;
   /** The entry holding the snapshot's bytes. */
   data: string;
   bytes: number;
@@ -54,6 +63,11 @@ interface Index {
 
 const INDEX = "index.json";
 const DATA_PREFIX = "snapshot-";
+/**
+ * A marker file `deleted-<data name>`: the copy is to be deleted but couldn't be yet. A marked
+ * entry is never offered, and is deleted by the next operation that works.
+ */
+const TOMBSTONE_PREFIX = "deleted-";
 
 export { MAX_DOCUMENTS, MAX_SNAPSHOT_BYTES };
 
@@ -100,6 +114,12 @@ export interface RecoveryStoreOptions {
    * tabs of this site; where there are none, tabs are only serialised within themselves.
    */
   exclusive?: <T>(task: () => Promise<T>) => Promise<T>;
+  /**
+   * The tabs that are open right now, this one included (see recoveryTab.ts). A snapshot whose
+   * tab is open is that tab's live work: not offered, not discarded, not evicted. Defaults to
+   * none. May throw when it can't tell: the step is then skipped rather than guessed.
+   */
+  liveOwners?: () => Promise<ReadonlySet<string>>;
 }
 
 const LOCK_NAME = "pdfoctopus-recovery";
@@ -113,21 +133,45 @@ function webLockExclusive<T>(task: () => Promise<T>): Promise<T> {
 
 export type SnapshotOutcome = "saved" | "too-large";
 
+export type ReadResult =
+  | { status: "ok"; record: RecoveryRecord; bytes: Uint8Array }
+  /** Another tab replaced or deleted it since it was shown. */
+  | { status: "changed" }
+  /** Its bytes were cut short or altered (it is deleted now). */
+  | { status: "damaged" };
+
 export interface RecoveryStore {
-  /** Keep a snapshot for a document, replacing its earlier one. */
+  /**
+   * Keep this owner's snapshot of a document, replacing that owner's earlier one (and no one
+   * else's). Beyond the limit, the oldest snapshots of tabs that are gone are dropped.
+   */
   save(
     key: string,
     bytes: Uint8Array,
     info: { fileName: string; edits: number; pageCount: number; owner: string },
   ): Promise<SnapshotOutcome>;
-  /** Snapshots that are still whole, newest first. */
+  /** Every snapshot that is still whole, newest first, whoever owns it. */
   list(): Promise<RecoveryRecord[]>;
-  /** One snapshot's note, if it is still whole. */
-  record(key: string): Promise<RecoveryRecord | null>;
-  /** The snapshot's bytes. A damaged one is deleted and gives null. */
-  load(key: string): Promise<{ record: RecoveryRecord; bytes: Uint8Array } | null>;
-  /** Delete a document's snapshot. */
-  remove(key: string): Promise<void>;
+  /**
+   * What to offer: whole snapshots whose tab is gone, the newest one per document (only for
+   * `key` when given), newest first.
+   */
+  offers(key?: string): Promise<RecoveryRecord[]>;
+  /** The bytes of exactly this version, as shown. Nothing is changed. */
+  read(record: RecoveryRecord): Promise<ReadResult>;
+  /**
+   * Restore's last step: make this exact version `owner`'s, so it is protected from now on
+   * (until a Save or an explicit discard). "changed" when it isn't that version any more, or
+   * its tab is open.
+   */
+  claim(record: RecoveryRecord, owner: string): Promise<"claimed" | "changed">;
+  /** Discard exactly this version, only while its tab is gone. */
+  discard(record: RecoveryRecord): Promise<"discarded" | "changed" | "in-use">;
+  /**
+   * Delete this owner's snapshot of a document (nobody else's). True once the copy is
+   * confirmed gone or marked for deletion, so it can't be offered again.
+   */
+  remove(key: string, owner: string): Promise<boolean>;
   /** Delete everything. */
   clear(): Promise<void>;
 }
@@ -154,13 +198,43 @@ function isIndex(value: unknown): value is Index {
   );
 }
 
+/** A name no other store instance can pick, even with the same clock. */
+function uniqueSuffix(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
+}
+
+/** Try twice: a one-off failure shouldn't leave a copy behind that was meant to go. */
+async function attempt(task: () => Promise<unknown>): Promise<boolean> {
+  for (let i = 0; i < 2; i++) {
+    try {
+      await task();
+      return true;
+    } catch {
+      // Tried again below.
+    }
+  }
+  return false;
+}
+
+type Verdict =
+  | { state: "whole"; bytes: Uint8Array }
+  /** Read fine and wrong, or definitely not there. The only case that justifies deleting. */
+  | { state: "corrupt" }
+  /** The read itself failed: says nothing about the snapshot, so it is left alone. */
+  | { state: "unreadable" };
+
 export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStore {
   const { backend } = options;
   const now = options.now ?? Date.now;
   const maxDocuments = options.maxDocuments ?? MAX_DOCUMENTS;
   const maxBytes = options.maxBytes ?? MAX_SNAPSHOT_BYTES;
   const exclusive = options.exclusive ?? webLockExclusive;
-  let counter = 0;
+  const liveOwners = options.liveOwners ?? (async () => new Set<string>());
+  /** What this instance wrote (owner+key -> data name), to delete it even if the index can't be read. */
+  const written = new Map<string, string>();
+  const slot = (key: string, owner: string) => `${owner}\0${key}`;
 
   // One change at a time, in the order asked: a delete after a write must win, and two
   // read-modify-writes of the index mustn't cross. Every tab shares the one index file, so the
@@ -176,20 +250,39 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
     return run;
   }
 
-  async function readIndex(): Promise<Index> {
-    try {
-      const raw = await backend.get(INDEX);
-      if (!raw) return { version: 1, entries: [] };
-      const parsed: unknown = JSON.parse(new TextDecoder().decode(raw));
-      if (isIndex(parsed)) return parsed;
-    } catch {
-      // Unreadable: treated as empty below, and its orphans are cleaned up on the next write.
+  /**
+   * The index, with entries marked for deletion left out. "Not there" and "damaged" give an
+   * empty one; a read that FAILS throws, so no step carries on (and deletes or overwrites)
+   * on the strength of something it couldn't read.
+   */
+  async function readIndex(): Promise<{ index: Index; marked: string[] }> {
+    const raw = await backend.get(INDEX);
+    let index: Index = { version: 1, entries: [] };
+    if (raw) {
+      try {
+        const parsed: unknown = JSON.parse(new TextDecoder().decode(raw));
+        if (isIndex(parsed)) index = parsed;
+      } catch {
+        // Bytes that read fine but aren't an index: treated as empty.
+      }
     }
-    return { version: 1, entries: [] };
+    const marked = (await backend.names()).filter((n) => n.startsWith(TOMBSTONE_PREFIX));
+    const gone = new Set(marked.map((n) => n.slice(TOMBSTONE_PREFIX.length)));
+    index.entries = index.entries.filter((e) => !gone.has(e.data));
+    return { index, marked };
   }
 
   async function writeIndex(index: Index): Promise<void> {
     await backend.put(INDEX, new TextEncoder().encode(JSON.stringify(index)));
+  }
+
+  /** Finish deletions that were marked earlier: the bytes first, then the marker. */
+  async function settleMarked(marked: string[]): Promise<void> {
+    for (const marker of marked) {
+      if (await attempt(() => backend.remove(marker.slice(TOMBSTONE_PREFIX.length)))) {
+        await attempt(() => backend.remove(marker));
+      }
+    }
   }
 
   /**
@@ -201,29 +294,52 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
     const used = new Set(index.entries.map((e) => e.data));
     for (const name of await backend.names()) {
       if (!name.startsWith(DATA_PREFIX) || used.has(name)) continue;
-      const written = Number.parseInt(name.slice(DATA_PREFIX.length).split("-")[0] ?? "", 36);
-      if (!Number.isFinite(written) || now() - written > 60_000) await backend.remove(name);
+      const made = Number.parseInt(name.slice(DATA_PREFIX.length).split("-")[0] ?? "", 36);
+      if (!Number.isFinite(made) || now() - made > 60_000) await backend.remove(name);
     }
   }
 
   const byNewest = (a: IndexEntry, b: IndexEntry) => b.record.savedAt - a.record.savedAt;
+  const toRecord = (e: IndexEntry): RecoveryRecord => ({ ...e.record, id: e.data });
+  const matches = (e: IndexEntry, r: RecoveryRecord) =>
+    e.data === r.id && e.record.key === r.key && e.record.owner === r.owner;
 
-  /** True when the entry's bytes are all there and unchanged. */
-  async function isWhole(e: IndexEntry): Promise<boolean> {
+  /** Reads the entry's bytes and checks them. */
+  async function verify(e: IndexEntry): Promise<Verdict> {
     try {
-      if ((await backend.size(e.data)) !== e.bytes) return false;
+      const size = await backend.size(e.data);
+      if (size === null || size !== e.bytes) return { state: "corrupt" };
       const bytes = await backend.get(e.data);
-      return !!bytes && bytes.length === e.bytes && (await sha256(bytes)) === e.sha256;
+      if (!bytes || bytes.length !== e.bytes || (await sha256(bytes)) !== e.sha256) {
+        return { state: "corrupt" };
+      }
+      return { state: "whole", bytes };
     } catch {
-      return false;
+      return { state: "unreadable" };
     }
   }
 
-  async function drop(index: Index, key: string): Promise<void> {
-    const gone = index.entries.filter((e) => e.record.key === key);
-    index.entries = index.entries.filter((e) => e.record.key !== key);
+  /** Delete entries that are confirmed corrupt: out of the index first, then their bytes. */
+  async function dropCorrupt(index: Index, bad: IndexEntry[]): Promise<void> {
+    if (bad.length === 0) return;
+    index.entries = index.entries.filter((e) => !bad.includes(e));
     await writeIndex(index);
-    for (const e of gone) await backend.remove(e.data);
+    for (const e of bad) await attempt(() => backend.remove(e.data));
+  }
+
+  /** The entries that are whole. Confirmed-corrupt ones are deleted; unreadable ones are skipped. */
+  async function wholeOnes(index: Index, from: IndexEntry[]): Promise<IndexEntry[]> {
+    const whole: IndexEntry[] = [];
+    const bad: IndexEntry[] = [];
+    // One at a time, so only one snapshot's bytes are in memory at once. Hashing is async
+    // (off the main thread), so the page stays responsive while this runs.
+    for (const e of from) {
+      const verdict = await verify(e);
+      if (verdict.state === "whole") whole.push(e);
+      else if (verdict.state === "corrupt") bad.push(e);
+    }
+    await dropCorrupt(index, bad);
+    return whole;
   }
 
   return {
@@ -231,25 +347,41 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
       if (bytes.length > maxBytes) return Promise.resolve("too-large");
       return serial(async () => {
         const digest = await sha256(bytes);
-        const index = await readIndex();
-        // Write the new bytes under a new name first. Only then does the index switch to
-        // them, so a crash at any point leaves either the old snapshot or the new one whole.
-        const data = `${DATA_PREFIX}${now().toString(36)}-${(counter++).toString(36)}-${key.slice(0, 12)}.pdf`;
+        const { index, marked } = await readIndex();
+        // Written under a new, unique name first. Only then does the index switch to it, so
+        // a crash at any point leaves either the old snapshot or the new one whole.
+        const data = `${DATA_PREFIX}${now().toString(36)}-${uniqueSuffix()}.pdf`;
         await backend.put(data, bytes);
-        const previous = index.entries.filter((e) => e.record.key === key);
-        const kept = index.entries.filter((e) => e.record.key !== key);
-        const entry: IndexEntry = {
+        const own = (e: IndexEntry) => e.record.key === key && e.record.owner === info.owner;
+        const previous = index.entries.filter(own);
+        const kept = index.entries.filter((e) => !own(e));
+        kept.push({
           record: { key, savedAt: now(), ...info },
           data,
           bytes: bytes.length,
           sha256: digest,
-        };
-        kept.push(entry);
+        });
         kept.sort(byNewest);
-        const evicted = kept.splice(maxDocuments);
+        // Over the limit: the oldest of the tabs that are gone go first. Work of an open tab
+        // is never evicted (if it can't be told who is open, nothing is).
+        const evicted: IndexEntry[] = [];
+        try {
+          const live = new Set(await liveOwners());
+          live.add(info.owner);
+          for (let i = kept.length - 1; i >= 0 && kept.length > maxDocuments; i--) {
+            const e = kept[i] as IndexEntry;
+            if (live.has(e.record.owner)) continue;
+            kept.splice(i, 1);
+            evicted.push(e);
+          }
+        } catch {
+          // Can't tell who is open: keep everything for now.
+        }
         index.entries = kept;
         await writeIndex(index);
-        for (const old of [...previous, ...evicted]) await backend.remove(old.data);
+        written.set(slot(key, info.owner), data);
+        for (const old of [...previous, ...evicted]) await attempt(() => backend.remove(old.data));
+        await settleMarked(marked);
         await sweep(index);
         return "saved" as const;
       });
@@ -257,56 +389,123 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
 
     list() {
       return serial(async () => {
-        const index = await readIndex();
-        const whole: IndexEntry[] = [];
-        const damaged: IndexEntry[] = [];
-        // One at a time, so only one snapshot's bytes are in memory at once. Hashing is async
-        // (off the main thread), so the page stays responsive while this runs.
-        for (const e of index.entries) {
-          if (await isWhole(e)) whole.push(e);
-          else damaged.push(e);
-        }
-        if (damaged.length > 0) {
-          // Cut short or changed: not offered, and not kept.
-          index.entries = whole;
-          await writeIndex(index);
-          for (const e of damaged) await backend.remove(e.data);
-        }
-        return [...whole].sort(byNewest).map((e) => e.record);
+        const { index, marked } = await readIndex();
+        const whole = await wholeOnes(index, index.entries);
+        await settleMarked(marked);
+        return [...whole].sort(byNewest).map(toRecord);
       });
     },
 
-    record(key) {
+    offers(key) {
       return serial(async () => {
-        const index = await readIndex();
-        const entry = index.entries.find((e) => e.record.key === key);
-        if (!entry) return null;
-        if (await isWhole(entry)) return entry.record;
-        await drop(index, key);
-        return null;
-      });
-    },
-
-    load(key) {
-      return serial(async () => {
-        const index = await readIndex();
-        const entry = index.entries.find((e) => e.record.key === key);
-        if (!entry) return null;
-        const bytes = await backend.get(entry.data);
-        if (bytes && bytes.length === entry.bytes && (await sha256(bytes)) === entry.sha256) {
-          return { record: entry.record, bytes };
+        const { index } = await readIndex();
+        const live = await liveOwners();
+        const candidates = index.entries.filter(
+          (e) => !live.has(e.record.owner) && (key === undefined || e.record.key === key),
+        );
+        const groups = new Map<string, IndexEntry[]>();
+        for (const e of [...candidates].sort(byNewest)) {
+          groups.set(e.record.key, [...(groups.get(e.record.key) ?? []), e]);
         }
-        // Cut short or changed: never offered, and not kept.
-        await drop(index, key);
-        return null;
+        // The newest of each document. One found damaged is deleted and the next newest takes
+        // its place; one that can't be read is skipped, and so is the document this time.
+        const offered: IndexEntry[] = [];
+        for (const group of groups.values()) {
+          for (const e of group) {
+            const verdict = await verify(e);
+            if (verdict.state === "whole") offered.push(e);
+            if (verdict.state === "corrupt") await dropCorrupt(index, [e]);
+            if (verdict.state !== "corrupt") break;
+          }
+        }
+        return offered.sort(byNewest).map(toRecord);
       });
     },
 
-    remove(key) {
+    read(record) {
       return serial(async () => {
-        const index = await readIndex();
-        if (index.entries.some((e) => e.record.key === key)) await drop(index, key);
-        await sweep(index);
+        const { index } = await readIndex();
+        const entry = index.entries.find((e) => matches(e, record));
+        if (!entry) return { status: "changed" } as const;
+        const verdict = await verify(entry);
+        if (verdict.state === "whole") {
+          return { status: "ok", record: toRecord(entry), bytes: verdict.bytes } as const;
+        }
+        if (verdict.state === "unreadable") throw new Error("The recovery copy can't be read.");
+        await dropCorrupt(index, [entry]);
+        return { status: "damaged" } as const;
+      });
+    },
+
+    claim(record, owner) {
+      return serial(async () => {
+        const { index } = await readIndex();
+        const entry = index.entries.find((e) => matches(e, record));
+        if (!entry) return "changed" as const;
+        if ((await liveOwners()).has(entry.record.owner)) return "changed" as const;
+        // `read` just checked the bytes; the size is enough to catch it vanishing since.
+        if ((await backend.size(entry.data)) !== entry.bytes) return "changed" as const;
+        // This owner's own earlier snapshot of the same document is replaced by it.
+        const replaced = index.entries.filter(
+          (e) => e !== entry && e.record.key === record.key && e.record.owner === owner,
+        );
+        index.entries = index.entries.filter((e) => !replaced.includes(e));
+        entry.record.owner = owner;
+        await writeIndex(index);
+        written.set(slot(record.key, owner), entry.data);
+        for (const old of replaced) await attempt(() => backend.remove(old.data));
+        return "claimed" as const;
+      });
+    },
+
+    discard(record) {
+      return serial(async () => {
+        const { index } = await readIndex();
+        const entry = index.entries.find((e) => matches(e, record));
+        if (!entry) return "changed" as const;
+        if ((await liveOwners()).has(entry.record.owner)) return "in-use" as const;
+        index.entries = index.entries.filter((e) => e !== entry);
+        await writeIndex(index);
+        if (!(await attempt(() => backend.remove(entry.data)))) {
+          await attempt(() => backend.put(TOMBSTONE_PREFIX + entry.data, new Uint8Array(0)));
+        }
+        return "discarded" as const;
+      });
+    },
+
+    remove(key, owner) {
+      return serial(async () => {
+        let index: Index | undefined;
+        let marked: string[] = [];
+        try {
+          ({ index, marked } = await readIndex());
+        } catch {
+          // Can't read the index: what this instance wrote itself can still be deleted below.
+        }
+        const mine = new Set<string>();
+        for (const e of index?.entries ?? []) {
+          if (e.record.key === key && e.record.owner === owner) mine.add(e.data);
+        }
+        const remembered = written.get(slot(key, owner));
+        if (remembered) mine.add(remembered);
+        let gone = true;
+        // The bytes go first: with them gone the copy can't be offered, whatever happens to
+        // the index. If they can't be deleted, a marker says so (and is kept until they are).
+        for (const data of mine) {
+          if (await attempt(() => backend.remove(data))) continue;
+          if (!(await attempt(() => backend.put(TOMBSTONE_PREFIX + data, new Uint8Array(0))))) {
+            gone = false;
+          }
+        }
+        if (index) {
+          index.entries = index.entries.filter((e) => !mine.has(e.data));
+          if (await attempt(() => writeIndex(index as Index))) {
+            await settleMarked(marked);
+            await sweep(index);
+          }
+        } else if (mine.size === 0) gone = false;
+        if (gone) written.delete(slot(key, owner));
+        return gone;
       });
     },
 
@@ -316,7 +515,61 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
         for (const name of await backend.names()) {
           if (name !== INDEX) await backend.remove(name);
         }
+        written.clear();
       });
+    },
+  };
+}
+
+/**
+ * One store over several (the primary, and any older place a copy may still be in, such as
+ * IndexedDB after the browser began offering the file system). New snapshots go to the first.
+ */
+export function combineStores(stores: RecoveryStore[]): RecoveryStore {
+  const [primary, ...others] = stores as [RecoveryStore, ...RecoveryStore[]];
+  if (others.length === 0) return primary;
+  /** The first store that knows the version answers; "changed" only if none does. */
+  async function firstKnown<T extends { status?: string } | string>(
+    ask: (s: RecoveryStore) => Promise<T>,
+    unknown: T,
+  ): Promise<T> {
+    for (const s of stores) {
+      const r = await ask(s);
+      if (r !== "changed" && (r as { status?: string }).status !== "changed") return r;
+    }
+    return unknown;
+  }
+  const newestFirst = (a: RecoveryRecord, b: RecoveryRecord) => b.savedAt - a.savedAt;
+  return {
+    async save(key, bytes, info) {
+      const outcome = await primary.save(key, bytes, info);
+      // A copy of this tab's in an older place is superseded.
+      if (outcome === "saved") {
+        await Promise.all(others.map((s) => s.remove(key, info.owner).catch(() => false)));
+      }
+      return outcome;
+    },
+    async list() {
+      const all = await Promise.all(stores.map((s) => s.list().catch(() => [])));
+      return all.flat().sort(newestFirst);
+    },
+    async offers(key) {
+      const all = await Promise.all(
+        stores.map((s, i) => s.offers(key).catch((err) => (i === 0 ? Promise.reject(err) : []))),
+      );
+      const newest = new Map<string, RecoveryRecord>();
+      for (const r of all.flat().sort(newestFirst)) if (!newest.has(r.key)) newest.set(r.key, r);
+      return [...newest.values()];
+    },
+    read: (record) => firstKnown((s) => s.read(record), { status: "changed" } as ReadResult),
+    claim: (record, owner) => firstKnown((s) => s.claim(record, owner), "changed" as const),
+    discard: (record) => firstKnown((s) => s.discard(record), "changed" as const),
+    async remove(key, owner) {
+      const all = await Promise.all(stores.map((s) => s.remove(key, owner).catch(() => false)));
+      return all.every(Boolean);
+    },
+    async clear() {
+      await Promise.all(stores.map((s) => s.clear()));
     },
   };
 }

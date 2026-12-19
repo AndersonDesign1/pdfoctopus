@@ -3,9 +3,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRecoveryController, snapshotBlocker } from "./recoveryController";
 import {
+  combineStores,
   createRecoveryStore,
   documentKey,
   type RecoveryBackend,
+  type RecoveryRecord,
   type RecoveryStore,
 } from "./recoveryStore";
 
@@ -13,25 +15,38 @@ import {
 function fakeBackend() {
   const files = new Map<string, Uint8Array>();
   let failing: RegExp | undefined;
+  let failingGet: RegExp | undefined;
+  let failingRemove: RegExp | undefined;
   const backend: RecoveryBackend & {
     files: Map<string, Uint8Array>;
     failPut: (name: RegExp | undefined) => void;
+    failGet: (name: RegExp | undefined) => void;
+    failRemove: (name: RegExp | undefined) => void;
   } = {
     files,
     failPut(name) {
       failing = name;
+    },
+    failGet(name) {
+      failingGet = name;
+    },
+    failRemove(name) {
+      failingRemove = name;
     },
     async put(name, bytes) {
       if (failing?.test(name)) throw new Error("disk full");
       files.set(name, bytes.slice());
     },
     async get(name) {
+      if (failingGet?.test(name)) throw new Error("I/O error");
       return files.get(name)?.slice() ?? null;
     },
     async size(name) {
+      if (failingGet?.test(name)) throw new Error("I/O error");
       return files.get(name)?.length ?? null;
     },
     async remove(name) {
+      if (failingRemove?.test(name)) throw new Error("I/O error");
       files.delete(name);
     },
     async names() {
@@ -76,31 +91,42 @@ describe("recovery store", () => {
   let backend: ReturnType<typeof fakeBackend>;
   let store: RecoveryStore;
   let clock: number;
+  /** The tabs that are open right now. */
+  let open: Set<string>;
+  const make = (b = backend) =>
+    createRecoveryStore({ backend: b, now: () => clock++, liveOwners: async () => open });
   beforeEach(() => {
     backend = fakeBackend();
     clock = 1_000_000;
-    store = createRecoveryStore({ backend, now: () => clock++ });
+    open = new Set();
+    store = make();
   });
+  /** The bytes of a tab's snapshot of a document, as Restore would read them. */
+  async function bytesOf(key: string, owner = "tab-1") {
+    const record = (await store.list()).find((r) => r.key === key && r.owner === owner);
+    if (!record) return null;
+    const read = await store.read(record);
+    return read.status === "ok" ? [...read.bytes] : null;
+  }
 
   it("gives back what was kept, with its note", async () => {
     expect(await store.save("k1", bytes(1, 2, 3), info())).toBe("saved");
-    const loaded = await store.load("k1");
-    expect([...(loaded?.bytes ?? [])]).toEqual([1, 2, 3]);
-    expect(loaded?.record).toMatchObject({ key: "k1", fileName: "a.pdf", edits: 2, pageCount: 3 });
-    expect((await store.list()).map((r) => r.key)).toEqual(["k1"]);
+    const [record] = await store.list();
+    expect(record).toMatchObject({ key: "k1", fileName: "a.pdf", edits: 2, pageCount: 3 });
+    const read = await store.read(record as RecoveryRecord);
+    expect(read.status === "ok" && [...read.bytes]).toEqual([1, 2, 3]);
   });
 
   it("replaces a document's earlier snapshot and leaves no old bytes behind", async () => {
     await store.save("k1", bytes(1), info());
     await store.save("k1", bytes(2, 2), info());
-    expect([...((await store.load("k1"))?.bytes ?? [])]).toEqual([2, 2]);
+    expect(await bytesOf("k1")).toEqual([2, 2]);
     expect(dataNames(backend)).toHaveLength(1);
   });
 
   it("offers nothing for a document it holds no snapshot for (identity mismatch)", async () => {
     await store.save("k1", bytes(1), info());
-    expect(await store.load("someone-else")).toBeNull();
-    expect(await store.record("someone-else")).toBeNull();
+    expect(await store.offers("someone-else")).toEqual([]);
   });
 
   it("deletes a corrupt snapshot instead of offering it", async () => {
@@ -108,7 +134,7 @@ describe("recovery store", () => {
     const [name] = dataNames(backend);
     // Same length, one byte changed: only the hash can tell.
     backend.files.set(name as string, bytes(1, 2, 3, 5));
-    expect(await store.load("k1")).toBeNull();
+    expect(await store.offers("k1")).toEqual([]);
     expect(await store.list()).toEqual([]);
     expect(dataNames(backend)).toEqual([]);
   });
@@ -118,33 +144,22 @@ describe("recovery store", () => {
     const [name] = dataNames(backend);
     backend.files.set(name as string, bytes(1, 2));
     expect(await store.list()).toEqual([]);
-    expect(await store.load("k1")).toBeNull();
   });
 
   it("checks the bytes' hash before listing, not just their length", async () => {
     await store.save("k1", bytes(1, 2, 3, 4), info());
+    const damaged = dataNames(backend)[0] as string;
     await store.save("k2", bytes(5, 6), info("b.pdf"));
-    const names = dataNames(backend);
-    const damaged = names.find((n) => n.endsWith("-k1.pdf")) as string;
     backend.files.set(damaged, bytes(1, 2, 3, 9));
     expect((await store.list()).map((r) => r.key)).toEqual(["k2"]);
     // Gone from the store for good, bytes included.
     expect(backend.files.has(damaged)).toBe(false);
-    expect(await store.load("k1")).toBeNull();
-  });
-
-  it("doesn't give out a note for a snapshot whose bytes changed", async () => {
-    await store.save("k1", bytes(1, 2, 3, 4), info());
-    backend.files.set(dataNames(backend)[0] as string, bytes(4, 3, 2, 1));
-    expect(await store.record("k1")).toBeNull();
-    expect(dataNames(backend)).toEqual([]);
   });
 
   it("ignores a damaged index", async () => {
     await store.save("k1", bytes(1), info());
     backend.files.set("index.json", new TextEncoder().encode("{not json"));
     expect(await store.list()).toEqual([]);
-    expect(await store.load("k1")).toBeNull();
   });
 
   it("keeps the earlier snapshot when writing the new one fails part-way", async () => {
@@ -152,33 +167,48 @@ describe("recovery store", () => {
     backend.failPut(/^snapshot-/);
     await expect(store.save("k1", bytes(9, 9), info())).rejects.toThrow();
     backend.failPut(undefined);
-    expect([...((await store.load("k1"))?.bytes ?? [])]).toEqual([1]);
+    expect(await bytesOf("k1")).toEqual([1]);
     backend.failPut(/^index/);
     await expect(store.save("k1", bytes(7, 7, 7), info())).rejects.toThrow();
     backend.failPut(undefined);
     // The index never switched to the new bytes, so the old snapshot is still the whole one.
-    expect([...((await store.load("k1"))?.bytes ?? [])]).toEqual([1]);
+    expect(await bytesOf("k1")).toEqual([1]);
   });
 
   it("cleans up bytes a crash left without an index entry, once they are old", async () => {
-    backend.files.set("snapshot-0-0-orphan.pdf", bytes(1));
+    backend.files.set("snapshot-0-orphan.pdf", bytes(1));
     await store.save("k1", bytes(1), info());
     expect(dataNames(backend)).toHaveLength(1);
-    expect(backend.files.has("snapshot-0-0-orphan.pdf")).toBe(false);
+    expect(backend.files.has("snapshot-0-orphan.pdf")).toBe(false);
   });
 
   it("leaves very recent unlisted bytes alone (another tab may be mid-write)", async () => {
-    const recent = `snapshot-${clock.toString(36)}-0-other.pdf`;
+    const recent = `snapshot-${clock.toString(36)}-other.pdf`;
     backend.files.set(recent, bytes(1));
     await store.save("k1", bytes(1), info());
     expect(backend.files.has(recent)).toBe(true);
   });
 
-  it("keeps only the most recent documents", async () => {
-    for (let i = 1; i <= 7; i++) await store.save(`k${i}`, bytes(i), info(`${i}.pdf`));
+  // Changed from the shared-slot version: those snapshots all had one owner, which is now an
+  // open tab and so is never evicted. Each belongs to a tab that is gone here.
+  it("keeps only the most recent documents, dropping the oldest of tabs that are gone", async () => {
+    for (let i = 1; i <= 7; i++) {
+      await store.save(`k${i}`, bytes(i), { ...info(`${i}.pdf`), owner: `gone-${i}` });
+    }
     const keys = (await store.list()).map((r) => r.key);
     expect(keys).toEqual(["k7", "k6", "k5", "k4", "k3"]);
     expect(dataNames(backend)).toHaveLength(5);
+  });
+
+  it("never evicts the snapshot of a tab that is still open", async () => {
+    open = new Set(["live-1"]);
+    await store.save("k1", bytes(1), { ...info(), owner: "live-1" });
+    for (let i = 2; i <= 8; i++) {
+      await store.save(`k${i}`, bytes(i), { ...info(), owner: `gone-${i}` });
+    }
+    const keys = (await store.list()).map((r) => r.key);
+    expect(keys).toContain("k1");
+    expect(keys).toHaveLength(5);
   });
 
   it("skips a snapshot over the size limit", async () => {
@@ -188,14 +218,195 @@ describe("recovery store", () => {
     expect(backend.files.size).toBe(0);
   });
 
-  it("removes one snapshot, or all", async () => {
+  it("removes one owner's snapshot, or all", async () => {
     await store.save("k1", bytes(1), info());
     await store.save("k2", bytes(2), info());
-    await store.remove("k1");
+    expect(await store.remove("k1", "tab-1")).toBe(true);
     expect((await store.list()).map((r) => r.key)).toEqual(["k2"]);
     await store.clear();
     expect(await store.list()).toEqual([]);
     expect(dataNames(backend)).toEqual([]);
+  });
+
+  describe("one snapshot per editing session", () => {
+    const tabA = { ...info(), owner: "tab-a" };
+    const tabB = { ...info(), owner: "tab-b" };
+
+    it("keeps two tabs' snapshots of the same PDF apart", async () => {
+      await store.save("doc", bytes(1), tabA);
+      await store.save("doc", bytes(2, 2), tabB);
+      expect(await bytesOf("doc", "tab-a")).toEqual([1]);
+      expect(await bytesOf("doc", "tab-b")).toEqual([2, 2]);
+      expect(dataNames(backend)).toHaveLength(2);
+      await store.save("doc", bytes(3), tabB);
+      expect(await bytesOf("doc", "tab-a")).toEqual([1]);
+    });
+
+    it("lets tab B save or discard without touching tab A's snapshot", async () => {
+      open = new Set(["tab-a", "tab-b"]);
+      await store.save("doc", bytes(1), tabA);
+      await store.save("doc", bytes(2), tabB);
+      expect(await store.remove("doc", "tab-b")).toBe(true);
+      expect(await bytesOf("doc", "tab-a")).toEqual([1]);
+      expect(await bytesOf("doc", "tab-b")).toBeNull();
+    });
+
+    it("doesn't offer or discard a snapshot whose tab is open", async () => {
+      open = new Set(["tab-a"]);
+      await store.save("doc", bytes(1), tabA);
+      expect(await store.offers("doc")).toEqual([]);
+      expect(await store.offers()).toEqual([]);
+      const [record] = await store.list();
+      expect(await store.discard(record as RecoveryRecord)).toBe("in-use");
+      expect(await bytesOf("doc", "tab-a")).toEqual([1]);
+      // Once the tab is gone it is offered, and can be discarded.
+      open = new Set();
+      expect((await store.offers("doc")).map((r) => r.owner)).toEqual(["tab-a"]);
+      expect(await store.discard(record as RecoveryRecord)).toBe("discarded");
+      expect(await store.list()).toEqual([]);
+      expect(dataNames(backend)).toEqual([]);
+    });
+
+    it("offers only the newest of several dead tabs' snapshots of one document", async () => {
+      await store.save("doc", bytes(1), tabA);
+      await store.save("doc", bytes(2), tabB);
+      await store.save("other", bytes(3), { ...info("o.pdf"), owner: "tab-c" });
+      const offered = await store.offers("doc");
+      expect(offered.map((r) => r.owner)).toEqual(["tab-b"]);
+      expect((await store.offers()).map((r) => r.key).sort()).toEqual(["doc", "other"]);
+    });
+
+    it("does nothing when the version shown has changed or vanished", async () => {
+      await store.save("doc", bytes(1), tabA);
+      const [shown] = await store.offers("doc");
+      // The tab's snapshot is replaced (a newer one under the same owner) after it was shown.
+      await store.save("doc", bytes(9, 9), tabA);
+      expect((await store.read(shown as RecoveryRecord)).status).toBe("changed");
+      expect(await store.claim(shown as RecoveryRecord, "tab-me")).toBe("changed");
+      expect(await store.discard(shown as RecoveryRecord)).toBe("changed");
+      // The newer snapshot is untouched and still belongs to its tab.
+      expect(await bytesOf("doc", "tab-a")).toEqual([9, 9]);
+      await store.remove("doc", "tab-a");
+      expect((await store.read(shown as RecoveryRecord)).status).toBe("changed");
+    });
+
+    it("moves a restored snapshot to the restoring tab, which then protects it", async () => {
+      await store.save("doc", bytes(1, 2), tabA);
+      const [shown] = await store.offers("doc");
+      expect(await store.claim(shown as RecoveryRecord, "tab-me")).toBe("claimed");
+      open = new Set(["tab-me"]);
+      expect(await bytesOf("doc", "tab-me")).toEqual([1, 2]);
+      expect(await bytesOf("doc", "tab-a")).toBeNull();
+      // It is the restoring tab's live work now: not offered again, and not discardable.
+      expect(await store.offers("doc")).toEqual([]);
+      const [mine] = await store.list();
+      expect(await store.discard(mine as RecoveryRecord)).toBe("in-use");
+      // Saving removes it.
+      expect(await store.remove("doc", "tab-me")).toBe(true);
+      expect(dataNames(backend)).toEqual([]);
+    });
+
+    it("gives two store instances with the same clock different file names", async () => {
+      const a = createRecoveryStore({ backend, now: () => 5 });
+      const b = createRecoveryStore({ backend, now: () => 5 });
+      await a.save("doc", bytes(1), tabA);
+      await b.save("doc", bytes(2), tabB);
+      expect(new Set(dataNames(backend)).size).toBe(2);
+      expect((await a.list()).length).toBe(2);
+    });
+  });
+
+  describe("a read that fails is not corruption", () => {
+    it("leaves everything alone when the index can't be read", async () => {
+      await store.save("k1", bytes(1), info());
+      const before = new Map(backend.files);
+      backend.failGet(/^index/);
+      await expect(store.list()).rejects.toThrow();
+      await expect(store.offers()).rejects.toThrow();
+      await expect(store.save("k2", bytes(2), info("b.pdf"))).rejects.toThrow();
+      backend.failGet(undefined);
+      // Index untouched, and the earlier snapshot's bytes too (the new one's only written
+      // after the index read succeeds, so there is none).
+      expect(backend.files.get("index.json")).toEqual(before.get("index.json"));
+      expect(await bytesOf("k1")).toEqual([1]);
+      expect(dataNames(backend)).toHaveLength(1);
+    });
+
+    it("neither offers nor deletes a snapshot whose bytes can't be read", async () => {
+      await store.save("k1", bytes(1, 2), info());
+      backend.failGet(/^snapshot-/);
+      expect(await store.list()).toEqual([]);
+      expect(await store.offers("k1")).toEqual([]);
+      backend.failGet(undefined);
+      expect(await bytesOf("k1")).toEqual([1, 2]);
+    });
+
+    it("reports read as failed (not damaged) and keeps the snapshot", async () => {
+      await store.save("k1", bytes(1, 2), info());
+      const [record] = await store.list();
+      backend.failGet(/^snapshot-/);
+      await expect(store.read(record as RecoveryRecord)).rejects.toThrow();
+      backend.failGet(undefined);
+      expect((await store.read(record as RecoveryRecord)).status).toBe("ok");
+    });
+  });
+
+  describe("removing a copy for good", () => {
+    it("deletes the bytes first, so they are gone even if the index can't be written", async () => {
+      await store.save("k1", bytes(1), info());
+      backend.failPut(/^index/);
+      expect(await store.remove("k1", "tab-1")).toBe(true);
+      backend.failPut(undefined);
+      expect(dataNames(backend)).toEqual([]);
+      expect(await store.list()).toEqual([]);
+    });
+
+    it("retries once, then marks a copy it can't delete, which is never offered again", async () => {
+      await store.save("k1", bytes(1), info());
+      backend.failRemove(/^snapshot-/);
+      expect(await store.remove("k1", "tab-1")).toBe(true);
+      expect(await store.list()).toEqual([]);
+      expect(await store.offers("k1")).toEqual([]);
+      expect(dataNames(backend)).toHaveLength(1);
+      // The next operation that works finishes the job.
+      backend.failRemove(undefined);
+      expect(await store.list()).toEqual([]);
+      expect(dataNames(backend)).toEqual([]);
+      expect([...backend.files.keys()].filter((n) => n.startsWith("deleted-"))).toEqual([]);
+    });
+
+    it("says so when it can neither delete nor mark", async () => {
+      await store.save("k1", bytes(1), info());
+      backend.failRemove(/^snapshot-/);
+      backend.failPut(/^deleted-/);
+      expect(await store.remove("k1", "tab-1")).toBe(false);
+    });
+
+    it("still deletes what it wrote when the index can't be read", async () => {
+      await store.save("k1", bytes(1), info());
+      backend.failGet(/^index/);
+      expect(await store.remove("k1", "tab-1")).toBe(true);
+      backend.failGet(undefined);
+      expect(await store.list()).toEqual([]);
+    });
+  });
+
+  describe("two places for copies", () => {
+    it("offers, restores and removes a copy kept in the older place too", async () => {
+      const old = fakeBackend();
+      const oldStore = make(old);
+      await oldStore.save("doc", bytes(4, 5), { ...info(), owner: "gone" });
+      const both = combineStores([store, oldStore]);
+      const [shown] = await both.offers("doc");
+      expect(shown?.owner).toBe("gone");
+      const read = await both.read(shown as RecoveryRecord);
+      expect(read.status === "ok" && [...read.bytes]).toEqual([4, 5]);
+      expect(await both.claim(shown as RecoveryRecord, "tab-me")).toBe("claimed");
+      // This tab's next snapshot goes to the first place and supersedes the old one.
+      await both.save("doc", bytes(6), { ...info(), owner: "tab-me" });
+      expect(await oldStore.list()).toEqual([]);
+      expect(dataNames(backend)).toHaveLength(1);
+    });
   });
 });
 
@@ -297,6 +508,42 @@ describe("recovery controller", () => {
     release(bytes(1));
     await vi.advanceTimersByTimeAsync(0);
     expect(await store.list()).toEqual([]);
+  });
+
+  it("waits for the app's current task before reading the bytes", async () => {
+    let busy = true;
+    const take = vi.fn(async () => bytes(1));
+    const c = createRecoveryController({
+      store: async () => store,
+      owner: "tab-1",
+      whenIdle: async () => {
+        while (busy) await new Promise((r) => setTimeout(r, 100));
+      },
+    });
+    c.noteEdit(doc, take);
+    await flush();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(take).not.toHaveBeenCalled();
+    busy = false;
+    await vi.advanceTimersByTimeAsync(200);
+    expect(take).toHaveBeenCalledTimes(1);
+    expect(await store.list()).toHaveLength(1);
+  });
+
+  it("doesn't read bytes for a snapshot called off while it waited for the task", async () => {
+    let release: () => void = () => {};
+    const take = vi.fn(async () => bytes(1));
+    const c = createRecoveryController({
+      store: async () => store,
+      owner: "tab-1",
+      whenIdle: () => new Promise<void>((r) => (release = r)),
+    });
+    c.noteEdit(doc, take);
+    await flush();
+    c.cancel();
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(take).not.toHaveBeenCalled();
   });
 
   it("cancels a snapshot that hasn't started", async () => {

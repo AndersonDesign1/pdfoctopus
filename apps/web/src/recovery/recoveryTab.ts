@@ -20,19 +20,18 @@ export function holdTabLock(): void {
   void navigator.locks.request(lockName(tabId), () => new Promise<never>(() => {}));
 }
 
-/** The tabs (other than this one) that are still open. */
-export async function otherOpenTabs(): Promise<Set<string>> {
-  const open = new Set<string>();
+/**
+ * The tabs that are open right now, this one included. Throws when the browser can't say, so
+ * nothing is offered, discarded or evicted on a guess. Where there are no Web Locks, only this
+ * tab is known (such a browser can't tell tabs apart).
+ */
+export async function openTabs(): Promise<Set<string>> {
+  const open = new Set<string>([tabId]);
   if (typeof navigator === "undefined" || !navigator.locks) return open;
-  try {
-    const { held } = await navigator.locks.query();
-    for (const lock of held ?? []) {
-      const prefix = "pdfoctopus-tab-";
-      if (lock.name?.startsWith(prefix)) open.add(lock.name.slice(prefix.length));
-    }
-  } catch {
-    // Can't tell: offer everything.
+  const { held } = await navigator.locks.query();
+  const prefix = "pdfoctopus-tab-";
+  for (const lock of held ?? []) {
+    if (lock.name?.startsWith(prefix)) open.add(lock.name.slice(prefix.length));
   }
-  open.delete(tabId);
   return open;
 }
