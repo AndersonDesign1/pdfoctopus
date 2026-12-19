@@ -142,12 +142,6 @@ const SUBPIXEL = 64;
 
 /** Lines verified on each page. */
 const PER_PAGE = 4;
-/**
- * Lines that the checks do refuse: the form's "MM DD YYYY" hints are grey, in the middle of a
- * black line, and an edit gives them the colour of the line's first glyph, and the result reads as not drawn.
- */
-const KNOWN_HIDDEN = /irs-form-1040\.pdf: (Deceased|Spouse) MM/;
-
 const EXPECTED =
   /can't be written|would be hidden|its end would be hidden|bottom of the page|shaped area/;
 
@@ -320,13 +314,12 @@ describe("text editing on every fixture", () => {
   // every file get one edit each, so a check that wrongly refuses an ordinary edit shows up.
   // All of them were tried once (2512 edits, 9 minutes); this is the quick version: PER_PAGE
   // lines on each page, spread from top to bottom. Refusals by the planning (a character the
-  // font lacks, text too long) are expected; a refusal by the verification is not, except for
-  // grey text drawn in a different colour from the start of its line (see KNOWN_HIDDEN).
+  // font lacks, text too long) are expected; a refusal by the verification is not (even the grey
+  // "MM DD YYYY" hints in the middle of a black line, which keep their own colour).
   it("verifies an edit on lines spread over every fixture page", () => {
     const start = performance.now();
     let edits = 0;
     let planned = 0;
-    const caught: string[] = [];
     for (const path of allFixtures(fixtures)) {
       const name = path.slice(fixtures.length + 1);
       const engine = new PdfEngine();
@@ -362,11 +355,8 @@ describe("text editing on every fixture", () => {
             } catch (err) {
               const message = (err as Error).message;
               if (message.startsWith(EDIT_REFUSED_PREFIX)) {
-                expect(KNOWN_HIDDEN.test(`${name}: ${line.text}`), `${name}: ${message}`).toBe(
-                  true,
-                );
-                caught.push(line.text);
-                continue;
+                // A refusal by the verification is a bug: nothing here is expected to be refused.
+                throw new Error(`${name}: "${line.text}": ${message}`);
               }
               if (!EXPECTED.test(message)) throw err;
               planned++;

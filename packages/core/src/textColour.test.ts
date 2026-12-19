@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 /** A page of the given size with Helvetica as F1 and the given content. */
-export function makePdf(content: string, size = 400): Uint8Array {
+function makePdf(content: string, size = 400): Uint8Array {
   const pdf = new mupdf.PDFDocument();
   try {
     const helv = pdf.newDictionary();
@@ -33,7 +33,7 @@ export function makePdf(content: string, size = 400): Uint8Array {
   }
 }
 
-export function open(bytes: Uint8Array): PdfEngine {
+function open(bytes: Uint8Array): PdfEngine {
   const engine = new PdfEngine();
   opened.push(engine);
   engine.open(bytes);
@@ -62,4 +62,92 @@ describe("verifying edits of coloured text and big pages", () => {
     engine.undo();
     expect(engine.listTextLines(0).lines.some((l) => l.text === "Big page")).toBe(true);
   }, 60_000);
+});
+
+/** Each pixel column of the page as black ink "k", grey ink "g" (about 0.8), or empty ".". */
+function inkColumns(engine: PdfEngine): string {
+  const { width, height, pixels } = engine.renderPage(0, 1);
+  const n = pixels.length / (width * height);
+  const darkest: number[] = [];
+  for (let x = 0; x < width; x++) {
+    let d = 255;
+    for (let y = 0; y < height; y++) d = Math.min(d, pixels[(y * width + x) * n] as number);
+    darkest.push(d);
+  }
+  // A black glyph's soft edges are grey too, so a grey column must not sit next to a black one.
+  return darkest
+    .map((d, x) => {
+      if (d < 30) return "k";
+      const near = (darkest[x - 1] ?? 255) < 30 || (darkest[x + 1] ?? 255) < 30;
+      return d >= 185 && d <= 220 && !near ? "g" : ".";
+    })
+    .join("");
+}
+const count = (s: string, c: string) => [...s].filter((x) => x === c).length;
+
+describe("a line drawn in two colours", () => {
+  const page = "BT /F1 24 Tf 40 300 Td 0 g (Hello ) Tj 0.8 g (World) Tj ET";
+  function edit(to: string) {
+    const engine = open(makePdf(page));
+    const before = inkColumns(engine);
+    const line = engine.listTextLines(0).lines.find((l) => l.text === "Hello World");
+    if (!line) throw new Error("no line");
+    engine.editTextLine(0, line.id, line.text, to);
+    // A shorter black part leaves a gap before the grey part, which MuPDF may list apart.
+    const read = engine
+      .listTextLines(0)
+      .lines.map((l) => l.text)
+      .join("")
+      .replace(/\s/g, "");
+    expect(read).toBe(to.replace(/\s/g, ""));
+    return { before, after: inkColumns(engine), engine };
+  }
+  // Black columns, then grey ones, never a black one after a grey one.
+  const ordered = (s: string) => !/g.*k/.test(s.replace(/\./g, ""));
+
+  it("keeps the grey part grey when the black part grows", () => {
+    const { before, after } = edit("Howdy there World");
+    expect(ordered(after)).toBe(true);
+    expect(Math.abs(count(after, "g") - count(before, "g"))).toBeLessThanOrEqual(2);
+    expect(count(after, "k")).toBeGreaterThan(count(before, "k"));
+  });
+
+  it("keeps the grey part grey when the black part shrinks", () => {
+    const { before, after } = edit("Hi World");
+    expect(ordered(after)).toBe(true);
+    expect(Math.abs(count(after, "g") - count(before, "g"))).toBeLessThanOrEqual(2);
+    expect(count(after, "k")).toBeLessThan(count(before, "k"));
+  });
+
+  it("keeps the black part black when the grey part changes", () => {
+    for (const to of ["Hello Earth", "Hello Wonderful", "Hello Wo"]) {
+      const { before, after } = edit(to);
+      expect(ordered(after), to).toBe(true);
+      expect(count(after, "g"), to).toBeGreaterThan(0);
+      expect(Math.abs(count(after, "k") - count(before, "k")), to).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it("gives text added at the end the colour of the glyph before it, and undoes cleanly", () => {
+    const { before, after, engine } = edit("Hello World!!");
+    expect(ordered(after)).toBe(true);
+    expect(count(after, "g")).toBeGreaterThan(count(before, "g"));
+    engine.undo();
+    expect(inkColumns(engine)).toBe(before);
+  });
+});
+
+describe("a coloured line with a shape drawn over where its end would go", () => {
+  it("edits the part before the shape and leaves the hint under it alone", () => {
+    // Like the form hints: a label, then a white box, then grey text on the box.
+    const page =
+      "0 g BT /F1 12 Tf 40 300 Td (Label) Tj ET 1 1 1 rg 80 290 100 30 re f " +
+      "0.8 g BT /F1 12 Tf 85 300 Td (hint) Tj ET";
+    const engine = open(makePdf(page));
+    const line = engine.listTextLines(0).lines.find((l) => l.text.startsWith("Label"));
+    const text = line?.text ?? "";
+    if (!line) throw new Error("no line");
+    engine.editTextLine(0, line.id, text, text.replace("Label", "Lab"));
+    expect(engine.listTextLines(0).lines.some((l) => l.text.includes("hint"))).toBe(true);
+  });
 });
