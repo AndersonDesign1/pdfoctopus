@@ -240,6 +240,49 @@ function classify(pdf: mupdf.PDFDocument): Map<number, Bucket> {
 // Earlier saved versions.
 
 /**
+ * The `N G obj ... endobj` objects in a stretch of file text, with their sizes. The scan only
+ * moves forward: it resumes after each object it reads, and jumps over stream data (using
+ * /Length when it's right, else to the next `endstream`), so "1 0 obj" text inside a picture
+ * or an attached file isn't taken for an object, and the work stays linear in the file size.
+ */
+function* scanObjects(part: string): Generator<{ number: number; size: number }> {
+  const header = /(?:^|[\r\n])(\d+)[ \t]+\d+[ \t]+obj\b/g;
+  // Where the next "stream" and "endobj" are at or after the current position; each is only
+  // searched for again once the scan has moved past it, so no stretch is searched twice.
+  let streamAt = -2;
+  let endAt = -2;
+  for (let m = header.exec(part); m; m = header.exec(part)) {
+    const start = m.index + m[0].indexOf(m[1] as string);
+    const bodyAt = m.index + m[0].length;
+    if (streamAt !== -1 && streamAt < bodyAt) streamAt = part.indexOf("stream", bodyAt);
+    if (endAt !== -1 && endAt < bodyAt) endAt = part.indexOf("endobj", bodyAt);
+    let stop = endAt;
+    if (streamAt >= 0 && (endAt < 0 || streamAt < endAt)) {
+      // A stream object: its data may hold anything, "endobj" included.
+      let data = streamAt + 6;
+      if (part[data] === "\r") data++;
+      if (part[data] === "\n") data++;
+      const length = /\/Length\s+(\d+)(?!\s+\d+\s+R)/.exec(part.slice(bodyAt, streamAt));
+      let after = -1;
+      if (length) {
+        const claimed = data + Number(length[1]);
+        if (/^\s*endstream/.test(part.slice(claimed, claimed + 20))) after = claimed;
+      }
+      if (after < 0) {
+        const found = part.indexOf("endstream", data);
+        if (found < 0) return;
+        after = found;
+      }
+      stop = part.indexOf("endobj", after);
+      endAt = stop;
+    }
+    if (stop < 0) return;
+    yield { number: Number(m[1]), size: stop + 6 - start };
+    header.lastIndex = stop + 6;
+  }
+}
+
+/**
  * The updates appended to the file, and the bytes of objects in earlier versions that a later
  * one replaced or deleted. A version ends with `startxref N %%EOF`, where N is where its
  * cross-reference section starts; text like that inside a picture or an attached file is
@@ -268,13 +311,9 @@ function revisions(bytes: Uint8Array, gone: Set<number>): { updates: number; sup
   for (const [index, end] of ends.entries()) {
     const objects = new Map<number, number>();
     const part = text.slice(from, end);
-    for (const m of part.matchAll(/(?:^|[\r\n])(\d+)[ \t]+\d+[ \t]+obj\b/g)) {
-      const start = m.index + m[0].indexOf(m[1] as string);
-      const stop = part.indexOf("endobj", start);
-      if (stop < 0) continue;
-      const number = Number(m[1]);
-      objects.set(number, (objects.get(number) ?? 0) + (stop + 6 - start));
-      latest.set(number, index);
+    for (const found of scanObjects(part)) {
+      objects.set(found.number, (objects.get(found.number) ?? 0) + found.size);
+      latest.set(found.number, index);
     }
     versions.push(objects);
     from = end;

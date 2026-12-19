@@ -7,7 +7,7 @@
 import type { CompressSetting, CustomCompress } from "./compress";
 
 /**
- * Most compressions tried for one target: up to 3 presets, 1 check of the smallest setting
+ * Most compressions tried for one target: up to 3 presets, 1 check of the lowest setting
  * there is, and 4 steps of a binary search over 16 settings between them (log2 16 = 4).
  * Each one rebuilds the file, so this keeps a large file to a bounded time.
  */
@@ -95,11 +95,11 @@ export async function compressToTarget(
   for (const preset of ["high", "balanced", "smallest"] as const) {
     last = await tryIt(preset);
     if (last.reached) return final(last);
-    // Not even "smallest" could make a picture smaller, so lowering the quality further can't help either.
-    if (preset === "smallest" && last.images === 0) return final(seen.smallest ?? last);
   }
 
-  // The lowest step first: if even that doesn't fit, nothing will.
+  // The lowest step first: if even that doesn't fit, nothing will. This is tried even when
+  // "smallest" shrank no pictures: its pixel limit is far higher than the lowest step's, so a
+  // picture it left alone can still shrink here.
   const lowest = await tryIt(LADDER[LADDER.length - 1] as CustomCompress);
   if (!lowest.reached) return final(seen.smallest ?? lowest);
 

@@ -266,7 +266,30 @@ describe("compressToTarget", () => {
     const tried: unknown[] = [];
     const result = await compressToTarget(runner(only, tried), 10);
     expect(result.reached).toBe(false);
-    expect(tried).toEqual(["high", "balanced", "smallest"]);
+    // The lowest step is still tried once (it can shrink pictures "smallest" leaves alone),
+    // and when it makes no difference either, the search stops there.
+    expect(tried).toHaveLength(4);
+    expect(tried.slice(0, 3)).toEqual(["high", "balanced", "smallest"]);
+  });
+
+  it("reaches a target only the lowest settings can, when 'smallest' shrinks nothing", async () => {
+    // A 1000 px JPEG on a letter page: under "smallest"'s 1320 px limit, so it's left alone
+    // there, but over the 396 px limit of the lowest step.
+    const pdf = new mupdf.PDFDocument();
+    const resources = pdf.newDictionary();
+    const xobjects = pdf.newDictionary();
+    resources.put("XObject", xobjects);
+    xobjects.put("Mid", pdf.addImage(new mupdf.Image(photo(1000, 1000).asJPEG(95).slice())));
+    pdf.insertPage(
+      -1,
+      pdf.addPage([0, 0, 612, 792], 0, resources, "q 612 0 0 792 0 0 cm /Mid Do Q"),
+    );
+    const engine = open(pdf.saveToBuffer("compress").asUint8Array().slice());
+    expect(engine.compressedCopy("smallest").images).toBe(0);
+    const lowest = engine.compressedCopy({ dpi: 36, quality: 25 }).bytes.length;
+    const result = await compressToTarget(runner(engine), lowest + 100);
+    expect(result.reached).toBe(true);
+    expect(result.bytes.length).toBeLessThanOrEqual(lowest + 100);
   });
 
   it("can be cancelled between compressions", async () => {

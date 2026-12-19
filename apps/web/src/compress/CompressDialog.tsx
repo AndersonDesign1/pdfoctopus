@@ -55,6 +55,17 @@ export interface CompressOutcome {
 /** What to run: a preset, or a size to get under (in bytes). */
 export type CompressRequest = { preset: CompressPreset } | { target: number };
 
+/**
+ * Whether a copy was made for what's chosen now: the same preset, or the same target size.
+ * Otherwise Save would write a copy that isn't the one the dialog describes.
+ */
+export function outcomeMatches(outcome: CompressOutcome, choice: CompressRequest): boolean {
+  if ("target" in choice) {
+    return outcome.mode === "target" && outcome.target?.bytes === choice.target;
+  }
+  return outcome.mode === "preset" && outcome.preset === choice.preset;
+}
+
 /** The parts of the breakdown, in the order they're shown. */
 const PARTS: { key: keyof SizeBreakdown; label: string }[] = [
   { key: "images", label: "Pictures" },
@@ -139,15 +150,13 @@ export function CompressDialog({
   const [preset, setPreset] = useState<CompressPreset>(outcome?.preset ?? "balanced");
   const [useTarget, setUseTarget] = useState(outcome?.mode === "target");
   const [targetMb, setTargetMb] = useState(
-    outcome?.target ? String(Math.round(outcome.target.bytes / 100_000) / 10) : "10",
+    // Exact, so that reopening the dialog still matches the size the copy was made for.
+    outcome?.target ? String(outcome.target.bytes / 1_000_000) : "10",
   );
   const targetBytes = Math.round(Number(targetMb) * 1_000_000);
   const targetOk = Number.isFinite(targetBytes) && targetBytes >= 1000;
   const ready =
-    outcome &&
-    (useTarget
-      ? outcome.mode === "target"
-      : outcome.mode === "preset" && outcome.preset === preset);
+    outcome && outcomeMatches(outcome, useTarget ? { target: targetBytes } : { preset });
   // Rounded down, so a copy is never called "100% smaller", and not worth saving unless it
   // saves at least 1%.
   const saving = ready ? Math.floor((1 - outcome.size / sizeNow) * 100) : 0;

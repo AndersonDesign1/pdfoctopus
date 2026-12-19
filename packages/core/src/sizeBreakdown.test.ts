@@ -125,6 +125,35 @@ describe("sizeBreakdown", () => {
     expect(b.images).toBeGreaterThan(200_000);
   });
 
+  it("skips object-like text inside streams, and stays fast on a file full of it", () => {
+    // A 4.5 MB uncompressed stream that is nothing but "1 0 obj" lines (as an attached text file
+    // might be), in a file that has an update. Taking each for an object and searching on for
+    // its "endobj" would be quadratic.
+    const pdf = new mupdf.PDFDocument();
+    const junk = new TextEncoder().encode("\n1 0 obj\n".repeat(500_000));
+    const dict = pdf.newDictionary();
+    dict.put("Type", pdf.newName("EmbeddedFile"));
+    const stream = pdf.addStream(junk, dict);
+    const page = pdf.addPage([0, 0, 612, 792], 0, pdf.newDictionary(), "");
+    page.put("Junk", stream);
+    pdf.insertPage(-1, page);
+    const first = pdf.saveToBuffer("").asUint8Array().slice();
+    const again = open(first);
+    again.rotatePages([0], 90);
+    const updated = again.save();
+    expect(updated.length).toBeGreaterThan(4_000_000);
+
+    const started = performance.now();
+    const b = sizeBreakdown(updated);
+    expect(performance.now() - started).toBeLessThan(3000);
+    expect(sumOf(b)).toBe(b.total);
+    expect(b.updates).toBe(1);
+    // Only the page dictionary was replaced; the stream's lines aren't objects.
+    expect(b.superseded).toBeGreaterThan(0);
+    expect(b.superseded).toBeLessThan(2000);
+    expect(b.other).toBeGreaterThan(4_000_000);
+  });
+
   it("counts the old picture when a picture was replaced by an update", () => {
     const base = sample();
     const doc = mupdf.Document.openDocument(base, "application/pdf");
