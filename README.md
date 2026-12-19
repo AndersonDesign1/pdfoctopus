@@ -53,6 +53,8 @@ dependable tool that respects their documents and their privacy.
   forms, keyboard shortcuts, offline use and the desktop app.
 - [Privacy](./docs/PRIVACY.md): what stays on your device, and the few things that use the
   network, and when.
+- [Command line and MCP server](./packages/cli/README.md): run PDFoctopus's engine from a
+  terminal, a script or an AI agent, all on your own computer.
 
 ## Contributing
 
