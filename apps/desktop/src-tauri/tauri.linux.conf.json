@@ -3,11 +3,16 @@
   "bundle": {
     "targets": ["appimage", "deb", "rpm"],
     "linux": {
-      "appimage": { "bundleMediaFramework": false },
-      "deb": {
-        "section": "graphics"
+      "appimage": {
+        "bundleMediaFramework": false
       },
-      "rpm": {}
+      "deb": {
+        "section": "graphics",
+        "desktopTemplate": "pdfoctopus.desktop"
+      },
+      "rpm": {
+        "desktopTemplate": "pdfoctopus.desktop"
+      }
     }
   }
 }
