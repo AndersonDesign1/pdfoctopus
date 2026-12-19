@@ -1017,7 +1017,10 @@ export class PdfEngine {
     const text = page.toStructuredText("preserve-images");
     try {
       text.walk({
-        onImageBlock(bbox) {
+        onImageBlock(bbox, _transform, image) {
+          // The walker hands over a kept reference to the image; free it now
+          // rather than leaving it to the garbage collector.
+          image.destroy();
           boxes.push({
             x0: bbox[0] - originX,
             y0: bbox[1] - originY,
