@@ -282,7 +282,7 @@ with the Microsoft Office installed on your PC. It works offline: nothing is upl
 
 ## Dark pages
 
-The moon button above the pages (or **More**, or Ctrl+Shift+L) shows pages as light text on dark paper, with pictures in their own colours. It only changes how pages look on your screen, never the file, and it's remembered on this device.
+The moon button above the pages (or **More**, or Ctrl+Shift+L) shows pages as light text on dark paper, with pictures in their own colours. A picture that covers most of the page (over 80%, as a scan does) is darkened along with the page. It only changes how pages look on your screen, never the file, and it's remembered on this device.
 
 ## Keyboard shortcuts
 

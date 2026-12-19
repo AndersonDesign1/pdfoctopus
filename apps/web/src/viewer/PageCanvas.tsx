@@ -47,6 +47,8 @@ export function PageCanvas({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // The look (light or dark) the pixels on the canvas were drawn in.
+  const drawnDark = useRef(dark);
 
   // A page scrolled away frees its pixels now, rather than whenever its canvas is collected
   // (scrolling through a long file makes thousands of them).
@@ -63,6 +65,12 @@ export function PageCanvas({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    // Pixels of the other look must not linger under the new one (they would stay for good if
+    // the render fails). A zoom change keeps the look, so its stretched placeholder stays.
+    if (drawnDark.current !== dark) {
+      canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+      drawnDark.current = dark;
+    }
     const exact = renderer.cached(kind, index, renderScale, dark);
     if (exact) {
       draw(canvas, exact);

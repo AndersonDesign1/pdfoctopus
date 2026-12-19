@@ -73,9 +73,14 @@ describe("which pictures keep their colours", () => {
   });
 });
 
-function picturePdf(fit: "picture" | "paper"): Uint8Array {
-  const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, 120, 120], false);
+function picturePdf(fit: "picture" | "paper", alpha = false): Uint8Array {
+  const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, 120, 120], alpha);
   pix.clear(0);
+  if (alpha) {
+    // clear() leaves the alpha opaque: make every pixel see-through.
+    const px = pix.getPixels();
+    for (let i = 3; i < px.length; i += 4) px[i] = 0;
+  }
   const bytes = pix.asPNG().slice();
   pix.destroy();
   return createPdf({
@@ -108,6 +113,18 @@ describe("dark pages in the engine", () => {
     expect(at(Math.round((box!.x0 + box!.x1) / 2), Math.round((box!.y0 + box!.y1) / 2))).toEqual([
       0, 0, 0,
     ]);
+    engine.close();
+  });
+
+  it("darkens a picture with transparency along with the page, as it does a logo", () => {
+    const engine = new PdfEngine();
+    // Fully transparent: the paper shows through, so it has to go dark too.
+    engine.open(picturePdf("paper", true));
+    expect(engine.pageImageBoxes(0)).toEqual([]);
+    const dark = engine.renderPage(0, 1, true);
+    const [x, y] = [Math.floor(dark.width / 2), Math.floor(dark.height / 2)];
+    const at = (y * dark.width + x) * 4;
+    expect(Array.from(dark.pixels.slice(at, at + 3))).toEqual([...DARK_PAGE_BG]);
     engine.close();
   });
 

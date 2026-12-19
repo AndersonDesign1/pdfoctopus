@@ -1018,9 +1018,22 @@ export class PdfEngine {
     try {
       text.walk({
         onImageBlock(bbox, _transform, image) {
-          // The walker hands over a kept reference to the image; free it now
-          // rather than leaving it to the garbage collector.
-          image.destroy();
+          // A picture with see-through parts (a soft mask or a mask) would keep the paper and
+          // text behind it light, so it is darkened with the page like a logo or line art.
+          // Look before freeing: the walker hands over a kept reference to the image, and
+          // it is freed now rather than left to the garbage collector.
+          let transparent = false;
+          try {
+            const mask = image.getMask();
+            if (mask) {
+              transparent = true;
+              mask.destroy();
+            }
+            if (image.getImageMask()) transparent = true;
+          } finally {
+            image.destroy();
+          }
+          if (transparent) return;
           boxes.push({
             x0: bbox[0] - originX,
             y0: bbox[1] - originY,
