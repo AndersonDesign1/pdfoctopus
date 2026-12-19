@@ -1,10 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PdfEngine } from "@pdfoctopus/core/engine";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { type Io, run } from "./cli";
+import { fieldView } from "./editOps";
+import { replaceFile } from "./session";
 
 const fixtures = join(import.meta.dirname, "..", "..", "..", "fixtures");
 const invoice = join(fixtures, "generated", "invoice.pdf");
@@ -265,5 +277,189 @@ describe("writing", () => {
       out("stale.pdf"),
     ]);
     expect(stale.code).toBe(2);
+  });
+});
+
+describe("review fixes", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("annotate takes --rect for shapes and text boxes", async () => {
+    for (const [kind, extra] of [
+      ["rectangle", []],
+      ["ellipse", []],
+      ["text", ["--text", "Hi"]],
+    ] as const) {
+      const dest = out(`shape-${kind}.pdf`);
+      const r = await cli([
+        "annotate",
+        kind,
+        invoice,
+        "--page",
+        "1",
+        "--rect",
+        "50,50,200,120",
+        ...extra,
+        "-o",
+        dest,
+        "--json",
+      ]);
+      expect(r.code, r.stdout).toBe(0);
+      expect(r.json().added).toBe(1);
+    }
+    const twice = await cli([
+      "annotate",
+      "rectangle",
+      invoice,
+      "--page",
+      "1",
+      "--rect",
+      "1,1,2,2",
+      "--rect",
+      "3,3,4,4",
+      "-o",
+      out("twice.pdf"),
+    ]);
+    expect(twice.code).toBe(1);
+  });
+
+  it("merge passes --password-file to the appended files", async () => {
+    const pw = out("merge-pw.txt");
+    writeFileSync(pw, "open-sesame\n");
+    const dest = out("merged-enc.pdf");
+    const r = await cli([
+      "pages",
+      "merge",
+      encrypted,
+      encrypted,
+      "--password-file",
+      pw,
+      "-o",
+      dest,
+      "--json",
+    ]);
+    expect(r.code, r.stdout).toBe(0);
+    expect(r.json().merged).toBe(2);
+  });
+
+  it("render --dry-run writes nothing, and never overwrites the input", async () => {
+    const png = out("dry.png");
+    const r = await cli(["render", invoice, "--scale", "0.5", "-o", png, "--dry-run", "--json"]);
+    expect(r.json()).toMatchObject({ dry_run: true, written: false });
+    expect(existsSync(png)).toBe(false);
+
+    const copy = out("render-src.pdf");
+    writeFileSync(copy, bytes(invoice));
+    const before = bytes(copy);
+    expect((await cli(["render", copy, "-o", copy, "--force"])).code).toBe(1);
+    const link = out("render-link.pdf");
+    symlinkSync(copy, link);
+    expect((await cli(["render", copy, "-o", link, "--force"])).code).toBe(1);
+    expect(bytes(copy)).toEqual(before);
+  });
+
+  it("redact --search keeps going when the engine caps the matches", async () => {
+    const original = PdfEngine.prototype.search;
+    // Pretend the engine can only hand back one match at a time.
+    vi.spyOn(PdfEngine.prototype, "search").mockImplementation(function (
+      this: PdfEngine,
+      q: string,
+    ) {
+      const { hits } = original.call(this, q);
+      return { hits: hits.slice(0, 1), truncated: hits.length > 1 };
+    });
+    const dest = out("capped.pdf");
+    const r = await cli(["redact", invoice, "--search", "Northwind", "-o", dest, "--json"]);
+    expect(r.code, r.stdout).toBe(0);
+    expect(r.json()).toMatchObject({ search_matches: 3, text_gone: true, remaining_matches: 0 });
+    vi.restoreAllMocks();
+    expect((await cli(["search", dest, "Northwind", "--json"])).json().count).toBe(0);
+  });
+
+  it("redact refuses to report success while matches remain", async () => {
+    const original = PdfEngine.prototype.search;
+    let calls = 0;
+    // The first search is cut short without saying so; the check on the saved file is honest.
+    vi.spyOn(PdfEngine.prototype, "search").mockImplementation(function (
+      this: PdfEngine,
+      q: string,
+    ) {
+      const real = original.call(this, q);
+      calls++;
+      return calls === 1 ? { hits: real.hits.slice(0, 1), truncated: false } : real;
+    });
+    const dest = out("remaining.pdf");
+    const r = await cli(["redact", invoice, "--search", "Northwind", "-o", dest]);
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain("still readable");
+    expect(existsSync(dest)).toBe(false);
+  });
+
+  it("split checks every output name first and leaves nothing behind", async () => {
+    const folder = out("split-clash");
+    await cli(["pages", "merge", invoice, invoice, "-o", out("two.pdf")]);
+    const two = out("two.pdf");
+    // Make the folder with only the second name taken.
+    const mk = await cli([
+      "pages",
+      "split",
+      two,
+      "--every",
+      "1",
+      "-o",
+      out("split-names"),
+      "--json",
+    ]);
+    const names = mk.json().files.map((f: { path: string }) => f.path.split("/").pop());
+    expect(names).toHaveLength(2);
+    mkdirSync(folder);
+    writeFileSync(join(folder, names[1]), "keep me");
+    const r = await cli(["pages", "split", two, "--every", "1", "-o", folder]);
+    expect(r.code).toBe(1);
+    expect(readdirSync(folder)).toEqual([names[1]]);
+    expect(readFileSync(join(folder, names[1]), "utf8")).toBe("keep me");
+  });
+
+  it("an in-place write uses its own temp name and removes only that", () => {
+    const target = out("stale.pdf");
+    writeFileSync(target, bytes(invoice));
+    const stale = `${target}.pdfoctopus-${process.pid}.tmp`;
+    writeFileSync(stale, "someone else's");
+    replaceFile(target, bytes(invoice));
+    expect(readFileSync(stale, "utf8")).toBe("someone else's");
+    // A failed write (the target is a folder) cleans up its own temp file, not the stale one.
+    const folder = out("not-a-file");
+    mkdirSync(folder);
+    const staleToo = `${folder}.pdfoctopus-${process.pid}.tmp`;
+    writeFileSync(staleToo, "still here");
+    expect(() => replaceFile(folder, bytes(invoice))).toThrow();
+    expect(readFileSync(staleToo, "utf8")).toBe("still here");
+    expect(readdirSync(dir).filter((n) => n.startsWith("not-a-file.pdfoctopus-"))).toEqual([
+      `not-a-file.pdfoctopus-${process.pid}.tmp`,
+    ]);
+  });
+
+  it("form list says which checkbox or radio button is on", async () => {
+    const list = (await cli(["form", "list", w9, "--json"])).json();
+    const box = list.fields.find((f: { kind: string }) => f.kind === "checkbox");
+    expect(box.checked).toBe(false);
+    const dest = out("checked.pdf");
+    await cli(["form", "fill", w9, `${box.name}=true`, "-o", dest]);
+    const after = (await cli(["form", "list", dest, "--json"])).json();
+    expect(after.fields.find((f: { name: string }) => f.name === box.name).checked).toBe(true);
+    const radio = (checked: boolean) =>
+      fieldView(0, {
+        id: 1,
+        name: "colour",
+        label: "colour",
+        kind: "radio",
+        rect: [0, 0, 1, 1],
+        value: "red",
+        checked,
+        options: [],
+        readOnly: false,
+        required: false,
+      } as never);
+    expect(radio(true)).toMatchObject({ value: "red", checked: true });
+    expect(radio(false)).toMatchObject({ value: "red", checked: false });
   });
 });

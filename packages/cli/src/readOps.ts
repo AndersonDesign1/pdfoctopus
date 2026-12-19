@@ -97,6 +97,8 @@ export interface RenderParams extends FileParams {
   scale?: number;
   output?: string;
   force?: boolean;
+  /** Draw the page but write nothing. */
+  dry_run?: boolean;
 }
 
 /** Biggest picture made, so a huge page at a high scale can't use all the memory. */
@@ -107,6 +109,10 @@ export function render(ctx: Ctx, p: RenderParams) {
   if (!(scale >= 0.1 && scale <= 8)) throw usageError("--scale must be between 0.1 and 8");
   // Checked before the work, so a refused output doesn't cost a render.
   const target = p.output ? ctx.confine.forWrite(p.output) : null;
+  // Never write picture bytes over the PDF being read.
+  if (target && target === ctx.confine.existing(p.file)) {
+    throw usageError("--output is the input file. Pick another name for the picture");
+  }
   return withPdf(ctx, p.file, p, ({ engine, info: doc }) => {
     const index = onePage(p.page, doc.pageCount, "--page");
     const size = doc.pages[index] as { width: number; height: number };
@@ -114,7 +120,8 @@ export function render(ctx: Ctx, p: RenderParams) {
       throw usageError("That picture would be too big. Use a smaller --scale");
     }
     const png = engine.renderPagePng(index, scale);
-    if (target) writeNew(target, png, p.force);
+    const written = !!target && !p.dry_run;
+    if (target && written) writeNew(target, png, p.force);
     return {
       result: {
         schema: "pdfoctopus.render/1",
@@ -125,6 +132,8 @@ export function render(ctx: Ctx, p: RenderParams) {
         width: Math.round(size.width * scale),
         height: Math.round(size.height * scale),
         output: target,
+        dry_run: !!p.dry_run,
+        written,
         bytes: png.byteLength,
       },
       png,

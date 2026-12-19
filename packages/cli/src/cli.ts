@@ -99,6 +99,7 @@ async function dispatch(argv: readonly string[], io: Io): Promise<Result | null>
         scale: num(args, "scale"),
         output: out.output,
         force: out.force,
+        dry_run: out.dry_run,
         ...pw,
       });
       return result;
@@ -129,7 +130,7 @@ async function dispatch(argv: readonly string[], io: Io): Promise<Result | null>
         search: str(args, "search"),
         from: str(args, "from"),
         to: str(args, "to"),
-        rect: str(args, "rect"),
+        rect: single(args, "rect"),
         at: str(args, "at"),
         text: str(args, "text"),
         color: str(args, "color"),
@@ -206,6 +207,13 @@ async function dispatch(argv: readonly string[], io: Io): Promise<Result | null>
     default:
       throw usageError(`Unknown command "${command}". Run pdfoctopus --help`);
   }
+}
+
+/** A flag the parser keeps as a list, where the command wants exactly one. */
+function single(args: Parsed, name: string): string | undefined {
+  const all = args.repeated.get(name) ?? [];
+  if (all.length > 1) throw usageError(`--${name} can be given only once here`);
+  return all[0];
 }
 
 /** Every `--root` in the arguments (the parser only keeps the last). */

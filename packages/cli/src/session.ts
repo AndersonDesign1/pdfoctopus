@@ -3,6 +3,7 @@
 // What every command shares: opening a file (with its password), and saving the result to the
 // right place without ever overwriting something by accident.
 
+import { randomBytes } from "node:crypto";
 import { chmodSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { IncrementalSaveError } from "@pdfoctopus/core";
 import { type DocumentInfo, PdfEngine } from "@pdfoctopus/core/engine";
@@ -140,16 +141,22 @@ export function writeNew(path: string, bytes: Uint8Array, force: boolean | undef
 
 /** Replace a file's contents without ever leaving it half-written. */
 export function replaceFile(path: string, bytes: Uint8Array): void {
-  const temp = `${path}.pdfoctopus-${process.pid}.tmp`;
+  // A name nobody else is using, so a leftover file can't be mistaken for ours.
+  const temp = `${path}.pdfoctopus-${process.pid}-${randomBytes(6).toString("hex")}.tmp`;
+  let created = false;
   try {
     const mode = statSync(path).mode & 0o777;
     writeFileSync(temp, bytes, { flag: "wx", mode });
+    created = true;
     chmodSync(temp, mode);
     renameSync(temp, path);
   } catch (err) {
-    try {
-      unlinkSync(temp);
-    } catch {}
+    // Remove the temp file only if this call made it.
+    if (created) {
+      try {
+        unlinkSync(temp);
+      } catch {}
+    }
     throw fileError(`Can't write ${path}: ${(err as Error).message}`);
   }
 }

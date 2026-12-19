@@ -5,7 +5,7 @@
 // Saving is incremental (the original bytes stay as they were, with the changes appended)
 // except where the engine has to rebuild the file: redaction, compression, and passwords.
 
-import { mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { type CompressPreset, describePages, PasswordRequiredError } from "@pdfoctopus/core";
 import {
@@ -15,7 +15,7 @@ import {
   PdfEngine,
   type RotationDelta,
 } from "@pdfoctopus/core/engine";
-import { passwordError, usageError } from "./errors";
+import { fileError, passwordError, usageError } from "./errors";
 import { onePage, pageGroups, selectPages } from "./pages";
 import {
   type Ctx,
@@ -140,7 +140,8 @@ export function pages(ctx: Ctx, p: PagesParams) {
 
 function merge(ctx: Ctx, engine: PdfEngine, p: PagesParams) {
   if (!p.more?.length) throw usageError("merge needs at least two files");
-  const password = p.password ?? undefined;
+  // Same password as the main file, whether it came inline or from --password-file.
+  const password = readPassword(ctx, p) ?? undefined;
   const sources = p.more.map((file) => ({ bytes: readSource(ctx, file), password }));
   try {
     const result = engine.insertPdfs(engine.pageCount, sources);
@@ -195,8 +196,28 @@ function extractOrSplit(ctx: Ctx, schema: string, p: PagesParams) {
       return { ...f, bytes };
     });
     if (!p.dry_run) {
-      mkdirSync(out, { recursive: true });
-      for (const f of outputs) writeNew(f.path, f.bytes, p.force);
+      // Check every name first, so one clash doesn't leave half the files behind.
+      if (!p.force) {
+        const clash = outputs.find((f) => existsSync(f.path));
+        if (clash) {
+          throw usageError(
+            `${clash.path} already exists. Use --force to replace it, or pick another folder`,
+          );
+        }
+      }
+      const created: string[] = [];
+      try {
+        mkdirSync(out, { recursive: true });
+        for (const f of outputs) {
+          // Only a file this call made new is ours to remove if a later write fails.
+          const isNew = !existsSync(f.path);
+          writeNew(f.path, f.bytes, p.force);
+          if (isNew) created.push(f.path);
+        }
+      } catch (err) {
+        for (const path of created) rmSync(path, { force: true });
+        throw err;
+      }
     }
     return {
       ...base,
@@ -332,12 +353,14 @@ export interface FormParams extends Edit {
   flatten?: boolean;
 }
 
-const fieldView = (page: number, f: FormField) => ({
+export const fieldView = (page: number, f: FormField) => ({
   page: page + 1,
   name: f.name,
   label: f.label,
   kind: f.kind,
   value: f.kind === "checkbox" ? f.checked : f.value,
+  // Radio buttons share a name, one entry per button: this says which one is selected.
+  ...(f.kind === "checkbox" || f.kind === "radio" ? { checked: f.checked } : {}),
   options: f.options.length ? f.options : undefined,
   read_only: f.readOnly,
   required: f.required,
@@ -409,6 +432,9 @@ export interface RedactParams extends Edit {
   search?: string;
 }
 
+/** Most search-and-redact rounds before giving up (each handles up to 5000 matches). */
+const MAX_REDACT_ROUNDS = 100;
+
 export function redact(ctx: Ctx, p: RedactParams) {
   if (!p.rects?.length && !p.search) throw usageError("Give --rect and/or --search");
   return editPdf(ctx, "pdfoctopus.redact/1", p.file, p, ({ engine, info }) => {
@@ -422,22 +448,43 @@ export function redact(ctx: Ctx, p: RedactParams) {
       });
     }
     let matches = 0;
+    let marked = 0;
+    let pagesChanged = 0;
+    let annotationsRemoved = 0;
+    const apply = () => {
+      marked += engine.info().redactionMarks;
+      const applied = engine.applyRedactions();
+      pagesChanged += applied.pages;
+      annotationsRemoved += applied.annotationsRemoved;
+    };
     if (p.search) {
-      const { hits } = engine.search(p.search);
-      matches = hits.length;
-      if (hits.length) engine.markForRedaction(hits);
+      // The engine returns at most MAX_SEARCH_HITS matches at once, so keep going until a
+      // fresh search finds nothing. A cap on rounds stops a match that won't go away.
+      for (let round = 0; ; round++) {
+        const { hits, truncated } = engine.search(p.search);
+        if (hits.length === 0) break;
+        if (round >= MAX_REDACT_ROUNDS) {
+          throw fileError(
+            `"${p.search}" still has matches after ${MAX_REDACT_ROUNDS} rounds of redaction. Nothing was written`,
+          );
+        }
+        matches += hits.length;
+        engine.markForRedaction(hits);
+        apply();
+        if (!truncated) break;
+      }
     }
-    const marked = engine.info().redactionMarks;
+    // Area marks (and any left over) are applied too.
+    if (engine.info().redactionMarks > 0) apply();
     if (marked === 0) throw usageError(`Nothing to redact: "${p.search}" wasn't found`);
-    const applied = engine.applyRedactions();
     // The file is rebuilt in full. Read it back as anyone opening the saved file would.
     const saved = engine.save({ incremental: false });
     return {
       result: {
         marks: marked,
         search_matches: matches,
-        pages_changed: applied.pages,
-        annotations_removed: applied.annotationsRemoved,
+        pages_changed: pagesChanged,
+        annotations_removed: annotationsRemoved,
         ...checkRedacted(ctx, saved, before, p),
       },
       bytes: saved,
@@ -469,6 +516,12 @@ function checkRedacted(ctx: Ctx, saved: Uint8Array, before: string[] | null, p: 
     const was = chars(before);
     const now = chars(after);
     const remaining = p.search ? engine.search(p.search).hits.length : null;
+    // Never report success while the text is still readable.
+    if (remaining) {
+      throw fileError(
+        `${remaining} match(es) of "${p.search}" are still readable after redaction. Nothing was written`,
+      );
+    }
     return {
       characters_before: was,
       characters_after: now,
