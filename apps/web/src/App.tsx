@@ -863,10 +863,18 @@ export function App() {
       // A snapshot of the current document still being written would replace the claimed copy
       // (same document, same tab) once it lands: stop it and let it finish first.
       await recovery.current?.cancel();
+      // From here no edit can start (they wait for workingRef), and a snapshot noted while the
+      // cancel above waited is called off too: any that runs now waits for workingRef and is
+      // then dropped. Not awaited, since such a snapshot is waiting on this very flag.
+      workingRef.current = true;
+      setBusy(true);
+      void recovery.current?.cancel();
       // Taken for this tab before anything is opened, so two tabs can't both restore it.
       // It also replaces this tab's own earlier copy of the same document.
       const store = await getRecoveryStore();
       if ((await store?.claim(recovered, tabId).catch(() => "changed")) !== "claimed") {
+        workingRef.current = false;
+        setBusy(false);
         setAlert(
           `The recovered changes to ${recovered.fileName} were restored in another tab or changed, so nothing was restored.`,
         );

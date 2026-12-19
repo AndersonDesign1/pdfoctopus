@@ -568,6 +568,36 @@ describe("recovery controller", () => {
     expect(kept.status === "ok" && [...kept.bytes]).toEqual([7]);
   });
 
+  it("drops a snapshot noted during Restore's cancel once the app is busy and cancels again", async () => {
+    await store.save("k1", bytes(7), { fileName: "a.pdf", edits: 4, pageCount: 3, owner: "tab-0" });
+    let busy = false;
+    const take = vi.fn(async () => bytes(1));
+    const c = createRecoveryController({
+      store: async () => store,
+      owner: "tab-1",
+      whenIdle: async () => {
+        while (busy) await new Promise((r) => setTimeout(r, 100));
+      },
+    });
+    // Restore: cancel, then an edit slips in before the app marks itself busy.
+    const cancelling = c.cancel();
+    c.noteEdit(doc, take);
+    await cancelling;
+    busy = true;
+    // Not awaited: the snapshot above will be waiting on `busy`.
+    void c.cancel();
+    const dead = (await store.list()).find((r) => r.owner === "tab-0");
+    expect(await store.claim(dead as RecoveryRecord, "tab-1")).toBe("claimed");
+    await vi.advanceTimersByTimeAsync(3000);
+    busy = false;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(take).not.toHaveBeenCalled();
+    const [mine, ...rest] = await store.list();
+    expect(rest).toEqual([]);
+    const kept = await store.read(mine as RecoveryRecord);
+    expect(kept.status === "ok" && [...kept.bytes]).toEqual([7]);
+  });
+
   it("waits for the app's current task before reading the bytes", async () => {
     let busy = true;
     const take = vi.fn(async () => bytes(1));
