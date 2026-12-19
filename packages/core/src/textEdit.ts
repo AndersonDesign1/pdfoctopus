@@ -191,6 +191,27 @@ export function toFrame(rotation: number, x: number, y: number): [number, number
   }
 }
 
+/** A point in a line's frame back in page space (the reverse of toFrame). */
+function fromFrame(rotation: number, x: number, y: number): [number, number] {
+  switch (rotation) {
+    case 90:
+      return [-y, x];
+    case 180:
+      return [-x, -y];
+    case 270:
+      return [y, -x];
+    default:
+      return [x, y];
+  }
+}
+
+/** A box in a line's frame back in page space. */
+export function rectFromFrame(rotation: number, r: Rect4): Rect4 {
+  const [ax, ay] = fromFrame(rotation, r[0], r[1]);
+  const [bx, by] = fromFrame(rotation, r[2], r[3]);
+  return [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)];
+}
+
 export function rectToFrame(rotation: number, r: Rect4): Rect4 {
   const [ax, ay] = toFrame(rotation, r[0], r[1]);
   const [bx, by] = toFrame(rotation, r[2], r[3]);
@@ -223,6 +244,10 @@ export interface PageChar {
   x: number;
   y: number;
   line: number;
+  /** The box MuPDF gives it (page space), for checking it was really drawn. */
+  box: Rect4;
+  /** Its colour, as red, green and blue from 0 to 1. */
+  color: [number, number, number];
 }
 
 export interface PageLine {
@@ -279,7 +304,7 @@ function readLines(stext: mupdf.StructuredText): PageLine[] {
         rtl: false,
       };
     },
-    onChar(c, origin, font, size, _quad, color, bidi) {
+    onChar(c, origin, font, size, quad, color, bidi) {
       const l = line as PageLine | null;
       if (!l || ++count > MAX_GLYPHS) return;
       if (l.chars.length === 0) {
@@ -295,7 +320,16 @@ function readLines(stext: mupdf.StructuredText): PageLine[] {
       }
       if (bidi % 2 === 1) l.rtl = true;
       l.text += c;
-      l.chars.push({ c, x: origin[0], y: origin[1], line: lines.length });
+      const xs = [quad[0], quad[2], quad[4], quad[6]] as number[];
+      const ys = [quad[1], quad[3], quad[5], quad[7]] as number[];
+      l.chars.push({
+        c,
+        x: origin[0],
+        y: origin[1],
+        line: lines.length,
+        box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+        color: rgb(color),
+      });
     },
     endLine() {
       const l = line as PageLine | null;
@@ -1399,6 +1433,8 @@ export interface EditPlan {
   edits: EditMap;
   /** A standard font to add to the page's resources, under this name. */
   addFont: { name: string; font: StandardFont } | null;
+  /** Where the new text goes (page space): the old text's box and the new text's, together. */
+  region: Rect4;
 }
 
 /** Check new text for a line: one line, no control characters, not too long. */
@@ -1501,10 +1537,17 @@ export function planLineEdit(analysis: PageAnalysis, id: number, newText: string
   const fontName = fonts.fallback ? freeFontName(analysis, fonts.fallback) : null;
   const edits: EditMap = new Map();
   lineReplacements(setup, encoded, fontName, edits);
+  // The old text's box and where the new text will be, along the line (right to left text is
+  // kept at its right end).
+  const along: [number, number] = setup.rtl
+    ? [Math.min(lineBox[0], setup.end - width), Math.max(lineBox[2], setup.end)]
+    : [Math.min(lineBox[0], start), Math.max(lineBox[2], start + width)];
+  const region = rectFromFrame(rotation, [along[0], lineBox[1], along[1], lineBox[3]]);
   return {
     check,
     edits: finishEdits(edits, [setup]),
     addFont: fonts.fallback && fontName ? { name: fontName, font: fonts.fallback } : null,
+    region,
   };
 }
 

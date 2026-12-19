@@ -10,6 +10,7 @@ import {
   crc32,
   type DocumentInfo,
   describePages,
+  EDIT_REFUSED_PREFIX,
   type EditResult,
   EngineCrashedError,
   EngineLoadError,
@@ -741,6 +742,10 @@ export function App() {
       startEngine();
     } else if (err instanceof EngineLoadError) {
       setAlert(engineLoadMessage());
+    } else if (messageOf(err).startsWith(EDIT_REFUSED_PREFIX)) {
+      // The engine checked the edit and put the page back: its message already says what
+      // happened, in full, so it's shown as it is.
+      setAlert(messageOf(err));
     } else {
       setAlert(`Could not ${action}: ${messageOf(err)}`);
     }

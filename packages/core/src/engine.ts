@@ -115,11 +115,13 @@ import {
   type MadeEdit,
   makeEdit,
   type PageAnalysis,
+  type PageLine,
   planLineEdit,
   type TextEditCheck,
   type TextLineInfo,
 } from "./textEdit";
 import { stampAppearance } from "./textStamp";
+import { type ContentPixels, renderContent, type VerifyInput, verifyTextEdit } from "./textVerify";
 
 /** A rendered page as raw, non-premultiplied RGBA pixels (ready for `ImageData`). */
 export interface RenderedPage {
@@ -560,6 +562,8 @@ export class PdfEngine {
   private textCache = new Map<number, mupdf.StructuredText>();
   /** Text lines of recently listed pages, for editing them; dropped whenever the document changes. */
   private lineCache = new Map<number, PageAnalysis>();
+  /** Tests only: called after a text edit is on the page, to simulate an edit gone wrong. */
+  textEditTamper?: (pdf: mupdf.PDFDocument, index: number) => void;
   /**
    * Pages checked for drawings nested too deeply for MuPDF to draw safely (drawingDepth.ts):
    * page index → why it can't be drawn, or null. Dropped whenever the document changes.
@@ -2714,11 +2718,19 @@ export class PdfEngine {
     const result = this.applyTextEdit(
       index,
       made,
-      (page) =>
+      {
+        before: analysis,
+        oldLines: [id],
+        region: plan.region,
+        typed: text,
+        lettersOnly: rtl || (analysis.infos[id]?.rotation ?? 0) !== 0,
+        mayOverlap: false,
+      },
+      (lines) =>
         editLooksRight(
           analysis,
           id,
-          contentLines(page),
+          lines,
           text,
           rtl ? analysePage(pdf, index).infos.map((l) => l.text) : undefined,
         ),
@@ -2759,11 +2771,21 @@ export class PdfEngine {
     const plan = planParagraphEdit(analysis, id, text);
     if (text === expected) return { ...this.editResult(), check: plan.check };
     const made = makeEdit(pdf, index, analysis, plan);
+    const para = paragraphsOf(analysis)[id] as ReturnType<typeof paragraphsOf>[number];
     const result = this.applyTextEdit(
       index,
       made,
-      (page) =>
-        paragraphEditLooksRight(analysis, id, plan, drawnGlyphs(pdf, index), contentLines(page)),
+      {
+        before: analysis,
+        oldLines: para.info.lines,
+        region: plan.region,
+        typed: text,
+        lettersOnly:
+          para.info.direction === "rtl" ||
+          (analysis.infos[para.info.lines[0] as number]?.rotation ?? 0) !== 0,
+        mayOverlap: plan.check.overflow,
+      },
+      (lines) => paragraphEditLooksRight(analysis, id, plan, drawnGlyphs(pdf, index), lines),
       "This paragraph couldn't be changed without affecting other text, so it was left as it was.",
     );
     return { ...result, check: plan.check };
@@ -2776,7 +2798,8 @@ export class PdfEngine {
   private applyTextEdit(
     index: number,
     made: MadeEdit,
-    looksRight: (page: mupdf.PDFPage) => boolean,
+    verify: Omit<VerifyInput, "beforePixels" | "afterPixels" | "afterLines">,
+    looksRight: (lines: PageLine[]) => boolean,
     refusal: string,
   ): EditResult {
     const pdf = this.requirePdf();
@@ -2794,13 +2817,31 @@ export class PdfEngine {
         else page.put("Resources", oldResources);
       }
     };
-    // Make the change and check it before keeping it: everything else must be where it was.
+    // The page as it is, to compare with the page as edited.
+    const seen = pdf.loadPage(index);
+    let beforePixels: ContentPixels;
+    try {
+      beforePixels = renderContent(seen);
+    } finally {
+      seen.destroy();
+    }
+    // Make the change and check it before keeping it: what was typed must be drawn and read
+    // back as typed, and everything else must be where it was.
     apply();
+    this.textEditTamper?.(pdf, index);
     let right = false;
+    let reason: string | null = null;
     try {
       const loaded = pdf.loadPage(index);
       try {
-        right = looksRight(loaded);
+        const afterLines = contentLines(loaded);
+        reason = verifyTextEdit({
+          ...verify,
+          beforePixels,
+          afterPixels: renderContent(loaded),
+          afterLines,
+        });
+        right = reason === null && looksRight(afterLines);
       } finally {
         loaded.destroy();
       }
@@ -2810,7 +2851,7 @@ export class PdfEngine {
         for (const object of made.created) pdf.deleteObject(object);
       }
     }
-    if (!right) throw new Error(refusal);
+    if (!right) throw new Error(reason ?? refusal);
     let applied = true;
     return this.run({
       label: "Edit text",
