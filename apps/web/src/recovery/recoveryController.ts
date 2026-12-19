@@ -46,8 +46,12 @@ export interface RecoveryController {
    * can't be offered); false if it could not be.
    */
   forget(key: string | undefined): Promise<boolean>;
-  /** Stop any pending snapshot without deleting anything (another document took over). */
-  cancel(): void;
+  /**
+   * Stop any pending snapshot without deleting anything (another document took over).
+   * Resolves once a snapshot already being written has finished, so nothing this controller
+   * started can still land in the store afterwards.
+   */
+  cancel(): Promise<void>;
 }
 
 export interface RecoveryControllerOptions {
@@ -73,6 +77,8 @@ export function createRecoveryController(options: RecoveryControllerOptions): Re
   let generation = 0;
   /** Bumped by every edit, so a snapshot that waited is dropped for the newer one. */
   let latest = 0;
+  /** Snapshots that have started running (past the timer), until they finish. */
+  const running = new Set<Promise<void>>();
 
   async function run(
     doc: TrackedDocument,
@@ -108,7 +114,10 @@ export function createRecoveryController(options: RecoveryControllerOptions): Re
       clearTimeout(timer);
       const started = generation;
       const token = ++latest;
-      timer = setTimeout(() => void run(doc, takeBytes, started, token), delay);
+      timer = setTimeout(() => {
+        const job = run(doc, takeBytes, started, token).finally(() => running.delete(job));
+        running.add(job);
+      }, delay);
     },
     async forget(key) {
       clearTimeout(timer);
@@ -120,9 +129,10 @@ export function createRecoveryController(options: RecoveryControllerOptions): Re
         return false;
       }
     },
-    cancel() {
+    async cancel() {
       clearTimeout(timer);
       generation++;
+      await Promise.all(running);
     },
   };
 }

@@ -533,6 +533,41 @@ describe("recovery controller", () => {
     expect(await store.list()).toEqual([]);
   });
 
+  it("lets a snapshot being written finish before cancel resolves, so a claim after it is kept", async () => {
+    // A dead tab's copy of the same document, about to be restored here.
+    await store.save("k1", bytes(7), { fileName: "a.pdf", edits: 4, pageCount: 3, owner: "tab-0" });
+    let open: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    const slow: RecoveryStore = {
+      ...store,
+      save: async (...args) => {
+        await gate;
+        return store.save(...args);
+      },
+    };
+    const c = createRecoveryController({ store: async () => slow, owner: "tab-1" });
+    c.noteEdit(doc, async () => bytes(1));
+    await flush();
+    // This tab's snapshot is being written when Restore begins.
+    let cancelled = false;
+    const cancelling = c.cancel().then(() => {
+      cancelled = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cancelled).toBe(false);
+    open();
+    await cancelling;
+    const dead = (await store.list()).find((r) => r.owner === "tab-0");
+    expect(await store.claim(dead as RecoveryRecord, "tab-1")).toBe("claimed");
+    await vi.advanceTimersByTimeAsync(2000);
+    // Nothing landed after the claim: the restored version is this tab's only copy.
+    const [mine, ...rest] = await store.list();
+    expect(rest).toEqual([]);
+    expect(mine?.owner).toBe("tab-1");
+    const kept = await store.read(mine as RecoveryRecord);
+    expect(kept.status === "ok" && [...kept.bytes]).toEqual([7]);
+  });
+
   it("waits for the app's current task before reading the bytes", async () => {
     let busy = true;
     const take = vi.fn(async () => bytes(1));

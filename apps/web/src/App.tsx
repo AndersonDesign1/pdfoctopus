@@ -753,7 +753,7 @@ export function App() {
       // (A crash during an action is then also reported by that action, more specifically.)
       onFatalError: (err) => {
         if (client.current !== pdf) return;
-        recovery.current?.cancel();
+        void recovery.current?.cancel();
         replaceDoc(undefined);
         // What was kept before the engine stopped is offered again.
         void refreshRecoverable();
@@ -860,6 +860,9 @@ export function App() {
     // The document being replaced is let go (the user agreed above, or it had no changes), so
     // its recovery copy (this tab's own only) goes too.
     if (recovered) {
+      // A snapshot of the current document still being written would replace the claimed copy
+      // (same document, same tab) once it lands: stop it and let it finish first.
+      await recovery.current?.cancel();
       // Taken for this tab before anything is opened, so two tabs can't both restore it.
       // It also replaces this tab's own earlier copy of the same document.
       const store = await getRecoveryStore();
@@ -876,7 +879,7 @@ export function App() {
       replaced && dirtyRef.current && replaced !== recovered?.key
         ? recovery.current?.forget(replaced)
         : undefined;
-    if (!forgotten) recovery.current?.cancel();
+    if (!forgotten) void recovery.current?.cancel();
     workingRef.current = true;
     setBusy(true);
     setStatus(`Opening ${file.name}…`);
@@ -1136,7 +1139,7 @@ export function App() {
     if (snapshotBlocker(current.info) !== null) {
       // An earlier edit's snapshot may still be waiting; it would now save a document that
       // can only be saved by a full rewrite (and drop its undo history). Call it off.
-      recovery.current?.cancel();
+      void recovery.current?.cancel();
       return;
     }
     if (countsAsEdit) editCount.current++;
