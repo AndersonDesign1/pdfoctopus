@@ -103,6 +103,20 @@ export interface RecoveryStoreOptions {
   now?: () => number;
   maxDocuments?: number;
   maxBytes?: number;
+  /**
+   * Runs a task with every other tab's tasks held off. Defaults to a Web Lock shared by all
+   * tabs of this site; where there are none, tabs are only serialised within themselves.
+   */
+  exclusive?: <T>(task: () => Promise<T>) => Promise<T>;
+}
+
+const LOCK_NAME = "pdfoctopus-recovery";
+
+/** The default cross-tab lock: one holder at a time across all tabs, or none if unsupported. */
+function webLockExclusive<T>(task: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+  if (!locks) return task();
+  return locks.request(LOCK_NAME, task);
 }
 
 export type SnapshotOutcome = "saved" | "too-large";
@@ -153,14 +167,19 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
   const now = options.now ?? Date.now;
   const maxDocuments = options.maxDocuments ?? MAX_DOCUMENTS;
   const maxBytes = options.maxBytes ?? MAX_SNAPSHOT_BYTES;
+  const exclusive = options.exclusive ?? webLockExclusive;
   let counter = 0;
 
   // One change at a time, in the order asked: a delete after a write must win, and two
-  // read-modify-writes of the index mustn't cross. (Tabs are told apart by the backend: each
-  // entry has a name of its own, and the index is replaced whole.)
+  // read-modify-writes of the index mustn't cross. Every tab shares the one index file, so the
+  // whole read, write and cleanup also holds a lock across tabs; otherwise two tabs could each
+  // read the index, add their own entry and overwrite the other's.
   let queue: Promise<unknown> = Promise.resolve();
   function serial<T>(task: () => Promise<T>): Promise<T> {
-    const run = queue.then(task, task);
+    const run = queue.then(
+      () => exclusive(task),
+      () => exclusive(task),
+    );
     queue = run.catch(() => undefined);
     return run;
   }
@@ -196,6 +215,17 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
   }
 
   const byNewest = (a: IndexEntry, b: IndexEntry) => b.record.savedAt - a.record.savedAt;
+
+  /** True when the entry's bytes are all there and unchanged. */
+  async function isWhole(e: IndexEntry): Promise<boolean> {
+    try {
+      if ((await backend.size(e.data)) !== e.bytes) return false;
+      const bytes = await backend.get(e.data);
+      return !!bytes && bytes.length === e.bytes && (await sha256(bytes)) === e.sha256;
+    } catch {
+      return false;
+    }
+  }
 
   async function drop(index: Index, key: string): Promise<void> {
     const gone = index.entries.filter((e) => e.record.key === key);
@@ -237,15 +267,32 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
       return serial(async () => {
         const index = await readIndex();
         const whole: IndexEntry[] = [];
+        const damaged: IndexEntry[] = [];
+        // One at a time, so only one snapshot's bytes are in memory at once. Hashing is async
+        // (off the main thread), so the page stays responsive while this runs.
         for (const e of index.entries) {
-          if ((await backend.size(e.data)) === e.bytes) whole.push(e);
+          if (await isWhole(e)) whole.push(e);
+          else damaged.push(e);
         }
-        return whole.sort(byNewest).map((e) => e.record);
+        if (damaged.length > 0) {
+          // Cut short or changed: not offered, and not kept.
+          index.entries = whole;
+          await writeIndex(index);
+          for (const e of damaged) await backend.remove(e.data);
+        }
+        return [...whole].sort(byNewest).map((e) => e.record);
       });
     },
 
-    async record(key) {
-      return (await this.list()).find((r) => r.key === key) ?? null;
+    record(key) {
+      return serial(async () => {
+        const index = await readIndex();
+        const entry = index.entries.find((e) => e.record.key === key);
+        if (!entry) return null;
+        if (await isWhole(entry)) return entry.record;
+        await drop(index, key);
+        return null;
+      });
     },
 
     load(key) {

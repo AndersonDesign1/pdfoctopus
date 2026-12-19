@@ -895,14 +895,16 @@ export function App() {
         return false;
       }
       editCount.current = recovered?.edits ?? 0;
-      replaceDoc({
+      const opening: OpenDocument = {
         id: nextDocId++,
         fileName: file.name,
         fileSize: file.size,
         info,
         renderer: new PageRenderer(pdf),
         recoveryKey,
-      });
+      };
+      replaceDoc(opening);
+      docRef.current = opening;
       didOpen = true;
       setZoom({ mode: "fit-width", scale: 1 });
       void refreshSignatures();
@@ -918,6 +920,8 @@ export function App() {
           `${convertedFrom ?? "New PDF"}, ${countPages(info.pageCount)}. ` +
             "It isn't saved yet: Save it to keep it.",
         );
+        // Unsaved from the start, so it gets its first recovery copy without waiting for an edit.
+        scheduleSnapshot(opening, false);
       } else {
         setStatus(formNotice(info.form));
       }
@@ -925,6 +929,9 @@ export function App() {
         // Did an earlier session of this same file leave unsaved work behind?
         void getRecoveryStore().then(async (store) => {
           const kept = await store?.record(recoveryKey);
+          // Another open tab's live work isn't lost, so it isn't offered (and Discard would
+          // delete that tab's copy).
+          if (kept && (await otherOpenTabs()).has(kept.owner)) return;
           if (kept) setRecoverable((list) => [kept, ...list.filter((r) => r.key !== kept.key)]);
         });
       }
@@ -1060,6 +1067,8 @@ export function App() {
       setDirty(false);
       // Saved: the recovery copy has done its job.
       void recovery.current?.forget(doc.recoveryKey);
+      // Its notice would offer a copy that no longer exists.
+      setRecoverable((list) => list.filter((r) => r.key !== doc.recoveryKey));
       // The engine drops the history after saving a redacted file, so it can't be undone.
       if (rewritten) setHistory(NO_HISTORY);
       const name = outcome.fileName ?? doc.fileName;
@@ -1088,10 +1097,16 @@ export function App() {
    * Keep a local copy of the unsaved work after a pause, in the background, so a crash or a
    * closed tab doesn't lose it. Nothing is written to the user's file, nothing is sent anywhere.
    */
-  function scheduleSnapshot(current: OpenDocument) {
+  function scheduleSnapshot(current: OpenDocument, countsAsEdit = true) {
     const key = current.recoveryKey;
-    if (!key || snapshotBlocker(current.info) !== null) return;
-    editCount.current++;
+    if (!key) return;
+    if (snapshotBlocker(current.info) !== null) {
+      // An earlier edit's snapshot may still be waiting; it would now save a document that
+      // can only be saved by a full rewrite (and drop its undo history). Call it off.
+      recovery.current?.cancel();
+      return;
+    }
+    if (countsAsEdit) editCount.current++;
     const id = current.id;
     recovery.current?.noteEdit(
       {
@@ -1104,6 +1119,9 @@ export function App() {
         const pdf = client.current;
         // Not getClient(): that would start a new engine if this one had crashed.
         if (!pdf || pdf.crashed || docRef.current?.id !== id) throw new Error("document changed");
+        // The state now, not when this was scheduled: redacting or a password change since
+        // then makes the save a rewrite.
+        if (snapshotBlocker(docRef.current.info) !== null) throw new Error("document blocked");
         const bytes = await pdf.save(true);
         if (docRef.current?.id !== id) throw new Error("document changed");
         return bytes;

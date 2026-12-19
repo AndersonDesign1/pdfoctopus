@@ -121,6 +121,25 @@ describe("recovery store", () => {
     expect(await store.load("k1")).toBeNull();
   });
 
+  it("checks the bytes' hash before listing, not just their length", async () => {
+    await store.save("k1", bytes(1, 2, 3, 4), info());
+    await store.save("k2", bytes(5, 6), info("b.pdf"));
+    const names = dataNames(backend);
+    const damaged = names.find((n) => n.endsWith("-k1.pdf")) as string;
+    backend.files.set(damaged, bytes(1, 2, 3, 9));
+    expect((await store.list()).map((r) => r.key)).toEqual(["k2"]);
+    // Gone from the store for good, bytes included.
+    expect(backend.files.has(damaged)).toBe(false);
+    expect(await store.load("k1")).toBeNull();
+  });
+
+  it("doesn't give out a note for a snapshot whose bytes changed", async () => {
+    await store.save("k1", bytes(1, 2, 3, 4), info());
+    backend.files.set(dataNames(backend)[0] as string, bytes(4, 3, 2, 1));
+    expect(await store.record("k1")).toBeNull();
+    expect(dataNames(backend)).toEqual([]);
+  });
+
   it("ignores a damaged index", async () => {
     await store.save("k1", bytes(1), info());
     backend.files.set("index.json", new TextEncoder().encode("{not json"));
@@ -177,6 +196,53 @@ describe("recovery store", () => {
     await store.clear();
     expect(await store.list()).toEqual([]);
     expect(dataNames(backend)).toEqual([]);
+  });
+});
+
+describe("two tabs sharing one backend", () => {
+  /** A backend that lets other work run between steps, as two real tabs would. */
+  function slow(backend: RecoveryBackend): RecoveryBackend {
+    const tick = () => new Promise<void>((r) => setTimeout(r, 1));
+    return {
+      put: async (n, b) => (await tick(), backend.put(n, b)),
+      get: async (n) => (await tick(), backend.get(n)),
+      size: (n) => backend.size(n),
+      remove: async (n) => (await tick(), backend.remove(n)),
+      names: async () => (await tick(), backend.names()),
+    };
+  }
+  /** A lock like navigator.locks: one holder at a time, across both stores. */
+  function sharedLock() {
+    let tail: Promise<unknown> = Promise.resolve();
+    return <T>(task: () => Promise<T>): Promise<T> => {
+      const run = tail.then(task, task);
+      tail = run.catch(() => undefined);
+      return run;
+    };
+  }
+
+  it("loses nothing when both save at once, with the cross-tab lock", async () => {
+    const shared = fakeBackend();
+    const exclusive = sharedLock();
+    const a = createRecoveryStore({ backend: slow(shared), exclusive });
+    const b = createRecoveryStore({ backend: slow(shared), exclusive });
+    await Promise.all([
+      a.save("k1", bytes(1), info("a.pdf")),
+      b.save("k2", bytes(2), info("b.pdf")),
+    ]);
+    expect((await a.list()).map((r) => r.key).sort()).toEqual(["k1", "k2"]);
+  });
+
+  it("would lose one without it (so the lock is what protects the index)", async () => {
+    const shared = fakeBackend();
+    const direct = <T>(task: () => Promise<T>) => task();
+    const a = createRecoveryStore({ backend: slow(shared), exclusive: direct });
+    const b = createRecoveryStore({ backend: slow(shared), exclusive: direct });
+    await Promise.all([
+      a.save("k1", bytes(1), info("a.pdf")),
+      b.save("k2", bytes(2), info("b.pdf")),
+    ]);
+    expect((await a.list()).length).toBeLessThan(2);
   });
 });
 
@@ -240,6 +306,18 @@ describe("recovery controller", () => {
     await c.forget("k1");
     await flush();
     expect(take).not.toHaveBeenCalled();
+  });
+
+  it("cancels a waiting snapshot when asked, keeping what is already stored", async () => {
+    const c = controller();
+    c.noteEdit(doc, async () => bytes(1));
+    await flush();
+    const take = vi.fn(async () => bytes(2));
+    c.noteEdit({ ...doc, edits: 2 }, take);
+    c.cancel();
+    await flush();
+    expect(take).not.toHaveBeenCalled();
+    expect((await store.list())[0]?.edits).toBe(1);
   });
 
   it("carries on when the bytes can't be read", async () => {
