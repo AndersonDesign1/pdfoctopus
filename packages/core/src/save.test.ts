@@ -87,6 +87,26 @@ describe("saving more than once", () => {
     }
   });
 
+  // Crash recovery reopens a snapshot (the original plus its update) as the working document.
+  it.each(files)("saves a reopened snapshot of %s as an update of the original", (_n, load) => {
+    const original = load();
+    const first = open(original.slice());
+    first.rotatePages([0], 90);
+    const snapshot = first.save();
+
+    const restored = open(snapshot.slice());
+    const last = restored.pageCount - 1;
+    restored.rotatePages([last], 180);
+    const saved = restored.save();
+
+    expect(saved.subarray(0, original.length)).toEqual(original);
+    expect(saved.subarray(0, snapshot.length)).toEqual(snapshot);
+    const expected = Array.from({ length: restored.pageCount }, () => 0);
+    expected[0] = 90;
+    expected[last] = (expected[last] as number) + 180;
+    expect(inspect(saved)).toEqual({ repaired: false, rotations: expected });
+  });
+
   it("keeps annotations through repeated saves", () => {
     const engine = open(createBlankPdf(1));
     engine.addAnnotation({

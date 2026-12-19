@@ -33,9 +33,16 @@ in the desktop app, a few kinds of link inside that file that PDFoctopus can't s
   - desktop app only: your answer to "Look for updates when PDFoctopus starts?";
   - whether you turned off the "Need a hand?" card.
 
-  There is no list of recent files, and no copy of any PDF is kept. Clearing the site's data
+  There is no list of recent files. Clearing the site's data
   in your browser removes all of this. Uninstalling the desktop app keeps it unless you tick
   **Delete the application data**.
+
+- **Recovery copies of unsaved work.** While you have unsaved changes, the app keeps a copy of
+  the document (your file plus your edits) in your browser's private storage on this device, so
+  a crash or a closed tab doesn't lose them. It is never sent anywhere and never written to your
+  own file. It is deleted when you save, discard the changes or open another file; only the five
+  most recent documents are kept, and password-protected files are not kept at all. To clear it
+  yourself, choose **Discard** on the recovery notice or clear the site's data in your browser.
 
 - **The web app's offline copy.** After your first visit the browser keeps a copy of the app's
   own files (not your PDFs) so it works offline. Clearing the site's data removes it.

@@ -102,6 +102,21 @@ import {
 } from "./office/convert";
 import { engineLoadMessage, isOffline, loadSigning } from "./offline";
 import { ReleaseNotes } from "./ReleaseNotes";
+import { RecoveryNotice } from "./recovery/RecoveryNotice";
+import { openRecoveryBackend } from "./recovery/recoveryBackends";
+import {
+  createRecoveryController,
+  type RecoveryController,
+  snapshotBlocker,
+} from "./recovery/recoveryController";
+import {
+  createRecoveryStore,
+  documentKey,
+  MAX_SNAPSHOT_BYTES,
+  type RecoveryRecord,
+  type RecoveryStore,
+} from "./recovery/recoveryStore";
+import { holdTabLock, otherOpenTabs, tabId } from "./recovery/recoveryTab";
 import {
   chooseDestination,
   chooseFolder,
@@ -180,6 +195,8 @@ interface OpenDocument {
   renderer: PageRenderer;
   /** Where the file was last saved, so "Save" can write there again without asking. */
   saveTarget?: SaveTarget;
+  /** Names this document's crash-recovery snapshot (see recovery/recoveryStore.ts). */
+  recoveryKey?: string;
 }
 
 /** Open dialogs for the page tools. */
@@ -404,6 +421,49 @@ export function App() {
   const [history, setHistory] = useState<HistoryState>(NO_HISTORY);
   /** True when there are edits that haven't been saved. */
   const [dirty, setDirty] = useState(false);
+  // ---- Crash recovery: a local copy of unsaved work (recovery/). ----
+  /** The place snapshots are kept, opened on first use; null where there isn't one. */
+  const recoveryStore = useRef<Promise<RecoveryStore | null> | null>(null);
+  const getRecoveryStore = useCallback(() => {
+    recoveryStore.current ??= openRecoveryBackend().then((backend) =>
+      backend ? createRecoveryStore({ backend }) : null,
+    );
+    return recoveryStore.current;
+  }, []);
+  const [recoverable, setRecoverable] = useState<RecoveryRecord[]>([]);
+  /** Re-read the kept snapshots that this tab should offer. */
+  const refreshRecoverable = useCallback(async () => {
+    try {
+      const store = await getRecoveryStore();
+      if (!store) return;
+      const open = await otherOpenTabs();
+      const records = (await store.list()).filter((r) => !open.has(r.owner));
+      setRecoverable(records);
+    } catch {
+      // Nothing can be read: nothing to offer.
+    }
+  }, [getRecoveryStore]);
+
+  useEffect(() => {
+    holdTabLock();
+    void refreshRecoverable();
+  }, [refreshRecoverable]);
+
+  /** The edits made to the open document since it was opened (for the snapshot's note). */
+  const editCount = useRef(0);
+  const tooLargeTold = useRef(new Set<string>());
+  const recovery = useRef<RecoveryController | null>(null);
+  recovery.current ??= createRecoveryController({
+    store: getRecoveryStore,
+    owner: tabId,
+    onTooLarge: (tracked) => {
+      if (tooLargeTold.current.has(tracked.key)) return;
+      tooLargeTold.current.add(tracked.key);
+      setStatus(
+        `${tracked.fileName} is too big to keep a recovery copy of (over ${MAX_SNAPSHOT_BYTES / 1024 / 1024} MiB), so unsaved changes would be lost if the app closes. Save often.`,
+      );
+    },
+  });
   /** The latest `dirty`, for callbacks from older renders (a drop, the desktop startup file). */
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
@@ -691,7 +751,10 @@ export function App() {
       // (A crash during an action is then also reported by that action, more specifically.)
       onFatalError: (err) => {
         if (client.current !== pdf) return;
+        recovery.current?.cancel();
         replaceDoc(undefined);
+        // What was kept before the engine stopped is offered again.
+        void refreshRecoverable();
         if (err instanceof EngineCrashedError) {
           setAlert("The PDF engine stopped unexpectedly. Please open the file again.");
         }
@@ -709,7 +772,7 @@ export function App() {
       (err) => client.current === pdf && setEngine({ status: "failed", message: messageOf(err) }),
     );
     return pdf;
-  }, [replaceDoc, setAlert]);
+  }, [replaceDoc, setAlert, refreshRecoverable]);
 
   useEffect(() => {
     startEngine();
@@ -758,20 +821,27 @@ export function App() {
       fresh = false,
       confirmed = false,
       convertedFrom,
-    }: { fresh?: boolean; confirmed?: boolean; convertedFrom?: string } = {},
-  ) {
+      recovered,
+    }: {
+      fresh?: boolean;
+      confirmed?: boolean;
+      convertedFrom?: string;
+      /** Recovered work being restored: opened as unsaved, under its original identity. */
+      recovered?: RecoveryRecord;
+    } = {},
+  ): Promise<boolean> {
     // A ref, not the `busy` state: callbacks holding an older render's openFile (the
     // desktop startup file, a drop) would otherwise see a stale `busy` and run in parallel
     // with another open or a save. Nor while the consent dialog asks about another file.
-    if (workingRef.current || consentOpen.current) return;
+    if (workingRef.current || consentOpen.current) return false;
     const route = routeFile(file.name, file.type);
     if (route.kind === "refuse") {
       setStatus(route.message);
-      return;
+      return false;
     }
     if (route.kind === "convert") {
       await convertAndOpen(file, route.app, confirmed);
-      return;
+      return false;
     }
     // Opening replaces the document and its undo history: never drop unsaved edits silently
     // (an answer still being typed in a form field counts).
@@ -783,13 +853,29 @@ export function App() {
           `Open ${file.name} anyway? Your changes will be lost.`,
       )
     ) {
-      return;
+      return false;
     }
+    // The document being replaced is let go (the user agreed above, or it had no changes), so
+    // its recovery copy goes too, unless it is being restored right now.
+    const replaced = docRef.current?.recoveryKey;
+    if (replaced && dirtyRef.current && replaced !== recovered?.key) {
+      void recovery.current?.forget(replaced);
+      setRecoverable((list) => list.filter((r) => r.key !== replaced));
+    } else recovery.current?.cancel();
     workingRef.current = true;
     setBusy(true);
     setStatus(`Opening ${file.name}…`);
+    let didOpen = false;
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
+      // Who this document is, for its recovery copy (a restored one keeps the original's).
+      // Worked out first: opening hands the bytes to the worker, leaving none here.
+      const recoveryKey =
+        recovered?.key ??
+        (await documentKey(
+          { name: file.name, size: file.size, lastModified: file.lastModified },
+          bytes,
+        ).catch(() => undefined));
       // Opening replaces the worker's document, so the previous one is gone from here on
       // even if this file fails. Stop showing it, so nothing acts on the wrong document.
       replaceDoc(undefined);
@@ -803,21 +889,29 @@ export function App() {
         : opened;
       setPasswordPrompt(undefined);
       // On "failed" the error has already been reported: keep that message.
-      if (info === "failed") return;
+      if (info === "failed") return false;
       if (!info) {
         setStatus("");
-        return;
+        return false;
       }
+      editCount.current = recovered?.edits ?? 0;
       replaceDoc({
         id: nextDocId++,
         fileName: file.name,
         fileSize: file.size,
         info,
         renderer: new PageRenderer(pdf),
+        recoveryKey,
       });
+      didOpen = true;
       setZoom({ mode: "fit-width", scale: 1 });
       void refreshSignatures();
-      if (fresh) {
+      if (recovered) {
+        // Unsaved, like any edited document: the first Save asks where to put it. The kept
+        // copy stays until then (or until the changes are discarded).
+        setDirty(true);
+        setStatus(`Restored the unsaved changes to ${recovered.fileName}. Save it to keep them.`);
+      } else if (fresh) {
         // Not saved anywhere yet: closing warns, and the first Save asks where to put it.
         setDirty(true);
         setStatus(
@@ -827,12 +921,20 @@ export function App() {
       } else {
         setStatus(formNotice(info.form));
       }
+      if (recoveryKey && !recovered && !fresh) {
+        // Did an earlier session of this same file leave unsaved work behind?
+        void getRecoveryStore().then(async (store) => {
+          const kept = await store?.record(recoveryKey);
+          if (kept) setRecoverable((list) => [kept, ...list.filter((r) => r.key !== kept.key)]);
+        });
+      }
     } catch (err) {
       reportError("open this file", err);
     } finally {
       workingRef.current = false;
       setBusy(false);
     }
+    return didOpen;
   }
 
   /**
@@ -956,6 +1058,8 @@ export function App() {
           : prev,
       );
       setDirty(false);
+      // Saved: the recovery copy has done its job.
+      void recovery.current?.forget(doc.recoveryKey);
       // The engine drops the history after saving a redacted file, so it can't be undone.
       if (rewritten) setHistory(NO_HISTORY);
       const name = outcome.fileName ?? doc.fileName;
@@ -979,6 +1083,56 @@ export function App() {
   }
 
   // ---- Page tools ----
+
+  /**
+   * Keep a local copy of the unsaved work after a pause, in the background, so a crash or a
+   * closed tab doesn't lose it. Nothing is written to the user's file, nothing is sent anywhere.
+   */
+  function scheduleSnapshot(current: OpenDocument) {
+    const key = current.recoveryKey;
+    if (!key || snapshotBlocker(current.info) !== null) return;
+    editCount.current++;
+    const id = current.id;
+    recovery.current?.noteEdit(
+      {
+        key,
+        fileName: current.fileName,
+        pageCount: current.info.pageCount,
+        edits: editCount.current,
+      },
+      async () => {
+        const pdf = client.current;
+        // Not getClient(): that would start a new engine if this one had crashed.
+        if (!pdf || pdf.crashed || docRef.current?.id !== id) throw new Error("document changed");
+        const bytes = await pdf.save(true);
+        if (docRef.current?.id !== id) throw new Error("document changed");
+        return bytes;
+      },
+    );
+  }
+
+  /** Restore: open the kept copy as the working document, marked unsaved. */
+  async function restoreRecovered(record: RecoveryRecord) {
+    if (workingRef.current || consentOpen.current) return;
+    const store = await getRecoveryStore();
+    const kept = await store?.load(record.key);
+    if (!kept) {
+      setRecoverable((list) => list.filter((r) => r.key !== record.key));
+      setAlert(`The recovered copy of ${record.fileName} was damaged, so it was discarded.`);
+      return;
+    }
+    // The kept bytes are the original file with the changes added on the end, so saving them
+    // (and any later edits) is still an incremental update of the original.
+    const file = new File([kept.bytes as BlobPart], record.fileName, { type: "application/pdf" });
+    const opened = await openFile(file, { recovered: record });
+    if (opened) setRecoverable((list) => list.filter((r) => r.key !== record.key));
+  }
+
+  async function discardRecovered(record: RecoveryRecord) {
+    setRecoverable((list) => list.filter((r) => r.key !== record.key));
+    await (await getRecoveryStore())?.remove(record.key);
+    setStatus(`Discarded the recovered changes to ${record.fileName}.`);
+  }
 
   /**
    * Show the edited document. The renderer is replaced, because its cached bitmaps show the
@@ -1006,6 +1160,7 @@ export function App() {
     setDoc(next);
     setHistory(result.history);
     setDirty(true);
+    scheduleSnapshot(next);
     // Search results point at the old pages.
     searchGeneration.current++;
     setSearching(false);
@@ -3521,7 +3676,11 @@ export function App() {
       {/* Always there, even when empty, so screen readers notice when a message appears. */}
       <div
         className={
-          engine.status !== "ready" || status || updateReady || updateMessage(desktopUpdate)
+          engine.status !== "ready" ||
+          status ||
+          updateReady ||
+          recoverable.length > 0 ||
+          updateMessage(desktopUpdate)
             ? "notices"
             : "notices empty"
         }
@@ -3557,6 +3716,13 @@ export function App() {
             {announcement}
           </p>
         </div>
+        {recoverable[0] && (
+          <RecoveryNotice
+            record={recoverable[0]}
+            onRestore={() => void restoreRecovered(recoverable[0] as RecoveryRecord)}
+            onDiscard={() => void discardRecovered(recoverable[0] as RecoveryRecord)}
+          />
+        )}
         {/* A polite live region of its own (always in the page, like the status line), so the
             update is announced without interrupting, and doesn't replace other messages. */}
         <div className="update-notice">
