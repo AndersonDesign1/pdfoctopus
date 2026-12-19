@@ -414,6 +414,8 @@ test("the CJK fallback font is downloaded only for text that needs it, then kept
     // The start screen can still be on its way out when this runs: try again until the dialog
     // is up, whichever way in is there at the time.
     await expect(async () => {
+      // An earlier try may have opened it after its own wait ran out.
+      if (await textTab.isVisible()) return;
       if (await onStart.isVisible()) await onStart.click({ timeout: 2_000 });
       else {
         await openFileMenu(page);
