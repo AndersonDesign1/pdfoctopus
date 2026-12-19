@@ -63,12 +63,8 @@ import {
   toolById,
   WIDTHS,
 } from "./annotate/tools";
-import {
-  CompressDialog,
-  type CompressOutcome,
-  type CompressRequest,
-  formatSize,
-} from "./compress/CompressDialog";
+import type { CompressOutcome, CompressRequest } from "./compress/CompressDialog";
+import { formatSize } from "./compress/formatSize";
 import { ConsentDialog, type ConsentRequest } from "./convertServer/ConsentDialog";
 import { CreateDialog } from "./create/CreateDialog";
 import {
@@ -217,6 +213,10 @@ interface PendingStamp {
 /** The first-run tour, with its styles, loaded only when it opens. */
 const Tour = lazy(() => import("./ui/Tour").then((m) => ({ default: m.Tour })));
 const StuckHelp = lazy(() => import("./ui/StuckHelp").then((m) => ({ default: m.StuckHelp })));
+// Compress is opened rarely, and its dialog (size breakdown, target size) isn't small.
+const CompressDialog = lazy(() =>
+  import("./compress/CompressDialog").then((m) => ({ default: m.CompressDialog })),
+);
 /** Shortcuts read ⌘K on a Mac and Ctrl K elsewhere. */
 const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -4224,18 +4224,20 @@ export function App() {
         />
       )}
       {compressDialog && doc && (
-        <CompressDialog
-          sizeNow={doc.fileSize}
-          edited={dirty}
-          breakdown={compressDialog.breakdown}
-          outcome={compressDialog.outcome}
-          error={compressDialog.error}
-          busy={busy}
-          onCompress={compressNow}
-          onStop={() => compressAbort.current?.abort()}
-          onSave={saveCompressed}
-          onClose={closeCompress}
-        />
+        <Suspense fallback={null}>
+          <CompressDialog
+            sizeNow={doc.fileSize}
+            edited={dirty}
+            breakdown={compressDialog.breakdown}
+            outcome={compressDialog.outcome}
+            error={compressDialog.error}
+            busy={busy}
+            onCompress={compressNow}
+            onStop={() => compressAbort.current?.abort()}
+            onSave={saveCompressed}
+            onClose={closeCompress}
+          />
+        </Suspense>
       )}
       {exportDialog && doc && (
         <ExportDialog

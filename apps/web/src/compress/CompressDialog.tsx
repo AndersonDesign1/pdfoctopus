@@ -11,6 +11,9 @@ import {
 } from "@pdfoctopus/core";
 import { useState } from "react";
 import { Modal } from "../ui/Dialogs";
+import { formatSize } from "./formatSize";
+
+export { formatSize };
 
 const PRESETS: { id: CompressPreset; label: string; detail: string }[] = [
   {
@@ -29,12 +32,6 @@ const PRESETS: { id: CompressPreset; label: string; detail: string }[] = [
     detail: "Pictures are scaled to 120 dpi and compressed more. Good for email and screens.",
   },
 ];
-
-/** "1.4 MB", "820 KB". */
-export function formatSize(bytes: number): string {
-  if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(1)} MB`;
-  return `${Math.max(1, Math.round(bytes / 1000))} KB`;
-}
 
 export interface CompressOutcome {
   /** "preset": one of the three presets was run. "target": a size was aimed for. */
