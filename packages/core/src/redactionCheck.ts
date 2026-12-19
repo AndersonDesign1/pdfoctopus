@@ -38,8 +38,8 @@ function touches(box: readonly number[], areas: readonly Box[]): boolean {
 /**
  * Check a page that has been redacted. `areas` are the redacted areas in page space.
  * MuPDF blanks picture pixels under an area to the colour space's white (no ink), and the black
- * box is drawn over that; a pixel counts as blanked when every colour sample is at an extreme
- * (all 0 or all 255) or it's fully transparent. An untouched photo pixel is almost never that.
+ * box is drawn over that; a pixel counts as blanked when every colour sample is that blank value
+ * (see unblankedPixels) or it's fully transparent.
  */
 export function findLeftovers(page: mupdf.Page, areas: readonly Box[]): Leftovers {
   const found: Leftovers = { characters: 0, pixels: 0, imagesChecked: 0 };
@@ -69,9 +69,17 @@ function unblankedPixels(image: mupdf.Image, t: mupdf.Matrix, areas: readonly Bo
   try {
     const w = pixmap.getWidth();
     const h = pixmap.getHeight();
-    const colours = pixmap.getNumberOfComponents();
-    const stride = colours + pixmap.getAlpha();
-    const alphaAt = pixmap.getAlpha() ? colours : -1;
+    // The component count already includes alpha, which comes last in each pixel.
+    const n = pixmap.getNumberOfComponents();
+    const alpha = pixmap.getAlpha();
+    const colours = n - alpha;
+    const alphaAt = alpha ? colours : -1;
+    const rowBytes = pixmap.getStride();
+    // What redaction writes for "no ink": white for additive colour spaces (grey, RGB), zero
+    // for the ink-based ones (CMYK and spot colours). Black in a grey or RGB picture is a real
+    // pixel, so an untouched black-and-white scan doesn't count as blanked.
+    const space = pixmap.getColorSpace();
+    const blank = space?.isSubtractive() ? 0 : 255;
     const samples = pixmap.getPixels();
     const [a, b, c, d, e, f] = t;
     let count = 0;
@@ -102,15 +110,14 @@ function unblankedPixels(image: mupdf.Image, t: mupdf.Matrix, areas: readonly Bo
           const u = (i + 0.5) / w;
           const v = (j + 0.5) / h;
           if (!inside(area, a * u + c * v + e, b * u + d * v + f)) continue;
-          const at = (j * w + i) * stride;
+          const at = j * rowBytes + i * n;
           if (alphaAt >= 0 && samples[at + alphaAt] === 0) continue;
-          let low = true;
-          let high = true;
           for (let k = 0; k < colours; k++) {
-            if (samples[at + k] !== 0) low = false;
-            if (samples[at + k] !== 255) high = false;
+            if (samples[at + k] !== blank) {
+              count++;
+              break;
+            }
           }
-          if (!low && !high) count++;
         }
       }
     }

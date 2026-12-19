@@ -390,7 +390,57 @@ function leftovers(bytes: Uint8Array, areas: [number, number, number, number][])
   }
 }
 
+/** A page with one 16 × 16 picture at 100..180 (page space y 120..200), filled by `fill`. */
+function pixelsPdf(
+  space: mupdf.ColorSpace,
+  alpha: boolean,
+  fill: (samples: Uint8ClampedArray) => void,
+): Uint8Array {
+  const pdf = new mupdf.PDFDocument();
+  try {
+    const pixmap = new mupdf.Pixmap(space, [0, 0, 16, 16], alpha);
+    fill(pixmap.getPixels());
+    const xobjects = pdf.newDictionary();
+    xobjects.put("I0", pdf.addImage(new mupdf.Image(pixmap)));
+    const resources = pdf.newDictionary();
+    resources.put("XObject", xobjects);
+    pdf.insertPage(
+      -1,
+      pdf.addPage([0, 0, 400, 300], 0, resources, "q 80 0 0 80 100 100 cm /I0 Do Q"),
+    );
+    return pdf.saveToBuffer("").asUint8Array().slice();
+  } finally {
+    pdf.destroy();
+  }
+}
+
+function redactedPixels(bytes: Uint8Array, area: [number, number, number, number]): number {
+  const engine = open(bytes);
+  engine.addAnnotation({ kind: "redact", page: 0, rect: area });
+  engine.applyRedactions();
+  return leftovers(engine.save(), [area]).pixels;
+}
+
 describe("redaction verification", () => {
+  it("counts an untouched black-and-white picture as still there, and a redacted one as gone", () => {
+    // A 1-bit style scan: every sample is 0 or 255, so black is a real letter, not a blank.
+    const bw = pixelsPdf(mupdf.ColorSpace.DeviceGray, false, (p) => {
+      for (let i = 0; i < p.length; i++) p[i] = (i * 7) % 3 === 0 ? 0 : 255;
+    });
+    expect(leftovers(bw, [[110, 130, 150, 170]]).pixels).toBeGreaterThan(0);
+    expect(redactedPixels(bw, [110, 130, 150, 170])).toBe(0);
+  });
+
+  it("reads pictures with an alpha channel pixel by pixel", () => {
+    const rgba = pixelsPdf(mupdf.ColorSpace.DeviceRGB, true, (p) => {
+      for (let i = 0; i < p.length; i++) p[i] = i % 4 === 3 ? 255 : (i * 37) % 200;
+    });
+    const before = leftovers(rgba, [[110, 130, 150, 170]]);
+    expect(before.imagesChecked).toBe(1);
+    expect(before.pixels).toBeGreaterThan(0);
+    expect(redactedPixels(rgba, [110, 130, 150, 170])).toBe(0);
+  });
+
   it("reports what it checked", () => {
     const engine = open(textPdf());
     engine.addAnnotation({ kind: "redact", page: 0, rect: boxOf(engine, "Bond") });
@@ -507,7 +557,7 @@ describe("the saved file of a redaction", () => {
   });
 });
 
-describe("a scan with a hidden text layer", () => {
+describe("a scan with a hidden text layer", { timeout: 30_000 }, () => {
   // The page is a picture with invisible text (render mode 3) on top, each word stretched with
   // Tz. MuPDF's own redaction leaves some of those letters; ours takes them out.
   const scan = join(

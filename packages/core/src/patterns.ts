@@ -198,7 +198,7 @@ function findEmails(text: string): PatternMatch[] {
 
 // A run that starts with "+", "(" or a digit, and mixes digits with spaces, dots, dashes and
 // brackets. Whether it's really a phone number is decided below.
-const PHONE = /(?<![\w+(.-])(?:\+|\()?\d[\d\s().-]{4,20}\d(?![\w-])/g;
+const PHONE = /(?<![\w+(.-])(?:\+|\()?\d[\d \t().-]{4,20}\d(?![\w-])/g;
 
 function findPhones(text: string): PatternMatch[] {
   const out: PatternMatch[] = [];

@@ -50,6 +50,13 @@ describe("phone", () => {
       "555-1234",
     ]);
   });
+  it("finds numbers on consecutive lines separately", () => {
+    expect(found("phone", "555-1234\n555-9876")).toEqual(["555-1234", "555-9876"]);
+    expect(found("phone", "Tel 555-123-4567\r\n555-987-6543\n")).toEqual([
+      "555-123-4567",
+      "555-987-6543",
+    ]);
+  });
   it("leaves ids, years, versions, addresses and dates alone", () => {
     for (const text of [
       "Order 1234567890 shipped",
