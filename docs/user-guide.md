@@ -2,7 +2,7 @@
 
 # PDFoctopus user guide
 
-PDFoctopus is a free PDF tool that runs in your web browser or as a Windows app. Everything
+PDFoctopus is a free PDF tool that runs in your web browser or as a desktop app for Windows and Linux. Everything
 happens on your own device: your files are not uploaded (see [Privacy](./PRIVACY.md)). The one
 exception is in the web app, and only if you agree each time: converting a Word, Excel or
 PowerPoint file to PDF sends that file to PDFoctopus's conversion server.
@@ -39,7 +39,7 @@ The first visit downloads the PDF engine (about 2 MB compressed); after that it 
   onto the window. In the
   desktop app you can also use "Open with → PDFoctopus" on a PDF in File Explorer.
 - **Open a Word, Excel or PowerPoint file (desktop app on Windows, with Microsoft Office
-  installed):** open it the same way, and it's converted to PDF first. See
+  installed; not on Linux yet):** open it the same way, and it's converted to PDF first. See
   [Converting Word, Excel and PowerPoint files](#converting-word-excel-and-powerpoint-files).
 - **Password-protected files** ask for their password when opened.
 - **Move around:** scroll, type a page number, or use the previous / next page buttons in the
@@ -325,7 +325,7 @@ Shortcuts don't work while a dialog is open; dialogs close with Escape.
 
 ## The desktop app
 
-- **Installing:** the Windows installer installs for your user account only, with no admin
+- **Installing on Windows:** the installer installs for your user account only, with no admin
   rights needed, adds a Start menu entry and offers PDFoctopus in "Open with" for PDFs. It
   doesn't register itself for Word, Excel or PowerPoint files (pick it with "Open with →
   Choose another app" to convert one). It
@@ -339,6 +339,18 @@ Shortcuts don't work while a dialog is open; dialogs close with Escape.
   new version, nothing is downloaded until you click **Download and install**, and it won't
   install while you have unsaved changes. Updates appear only in builds where the project's
   update signing is set up.
+- **Installing on Linux (64-bit x86):** download one file from the Releases page.
+  - **AppImage:** `chmod +x PDFoctopus_*_amd64.AppImage`, then run it (double-click, or
+    `./PDFoctopus_*_amd64.AppImage`). It needs nothing installed, and it's the one that can
+    update itself.
+  - **.deb** (Debian, Ubuntu, Mint): `sudo apt install ./PDFoctopus_*_amd64.deb`. It adds a menu
+    entry and PDFoctopus in "Open with" for PDF files. A .rpm for Fedora and openSUSE is there
+    too (`sudo dnf install ./PDFoctopus-*.rpm`).
+  - It uses your system's WebKitGTK 4.1 (the .deb and .rpm install it for you). Builds are made
+    on Ubuntu 22.04, so Linux versions from about 2022 onwards work.
+  - Converting Word, Excel and PowerPoint files isn't on Linux yet: opening one says so. (Using
+    a locally installed LibreOffice for it is planned.)
+  - A .deb or .rpm doesn't update itself: install the newer file the same way.
 - **Uninstalling** (Windows Settings → Apps) leaves your PDFs alone. Saved signatures and
   settings are kept unless you tick **Delete the application data**.
 
@@ -385,7 +397,7 @@ In the web app: on PDFoctopus's conversion server, only if you agree. Opening a 
 PowerPoint file first shows a dialog saying what would be sent and what happens to it; nothing
 is sent unless you press **Send and convert** (see the
 [privacy statement](PRIVACY.md#conversion-server-web-app)). Up to 20 conversions a day, files
-up to 25 MB. On PCs without Office, the desktop app can't convert Office files yet.
+up to 25 MB. On PCs without Office, and on Linux, the desktop app can't convert Office files yet.
 PDF to Word: yes, in both, on your own device (see [PDF to Word](#pdf-to-word-beta)).
 
 **Converting says the file is damaged, or protected with a password.**
@@ -393,7 +405,7 @@ Office couldn't open it. Try opening it in Word, Excel or PowerPoint yourself: i
 there, save a copy (without a password) and convert that copy.
 
 **Is there a Mac or Linux app?**
-Not yet: the desktop app is Windows only for now. The web app works on any recent browser.
+There's a Linux desktop app (AppImage, .deb and .rpm; see [The desktop app](#the-desktop-app)). There's no Mac app yet. The web app works on any recent browser.
 
 **It says I'm offline and the PDF engine hasn't been saved.**
 The first visit needs the internet to download the engine. Connect once and reload; after

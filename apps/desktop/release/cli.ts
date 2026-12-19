@@ -3,7 +3,7 @@
 // Run by .github/workflows/release.yml (from the repository root), with Bun:
 //   bun apps/desktop/release/cli.ts version [tag]      prints "version=1.2.3"
 //   bun apps/desktop/release/cli.ts notes <version> [--dry-run]
-//   bun apps/desktop/release/cli.ts manifest <version> <tag> <notes file> <.sig file>
+//   bun apps/desktop/release/cli.ts manifest <version> <tag> <notes file> <.sig file> [<AppImage .sig file>]
 // Errors go to stderr as a GitHub Actions error annotation, with exit code 1.
 
 import { readFileSync } from "node:fs";
@@ -40,7 +40,7 @@ function main(args: string[]): string {
       return `${releaseNotes(read("CHANGELOG.md"), version, flag === "--dry-run")}\n`;
     }
     case "manifest": {
-      const [version, tag, notesFile, sigFile] = rest;
+      const [version, tag, notesFile, sigFile, linuxSigFile] = rest;
       if (!version || !tag || !notesFile || !sigFile) {
         throw new Error("manifest: <version> <tag> <notes file> <.sig file>");
       }
@@ -49,6 +49,7 @@ function main(args: string[]): string {
         tag,
         notes: read(notesFile).trim(),
         signature: read(sigFile),
+        linuxSignature: linuxSigFile ? read(linuxSigFile) : undefined,
         pubDate: new Date().toISOString(),
         repository: process.env.GITHUB_REPOSITORY ?? "AndersonDesign1/pdfoctopus",
       });

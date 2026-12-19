@@ -72,6 +72,11 @@ export function installerName(version: string): string {
   return `PDFoctopus_${version}_x64-setup.exe`;
 }
 
+/** The Linux AppImage's file name, as Tauri's AppImage bundler names it. */
+export function appImageName(version: string): string {
+  return `PDFoctopus_${version}_amd64.AppImage`;
+}
+
 export interface ManifestInput {
   version: string;
   notes: string;
@@ -82,6 +87,11 @@ export interface ManifestInput {
   tag: string;
   /** The installer's updater signature: the whole .sig file Tauri writes. */
   signature: string;
+  /**
+   * The AppImage's updater signature (its .sig file), if a Linux build was made. Left out, the
+   * manifest has no Linux entry and Linux copies aren't offered this version.
+   */
+  linuxSignature?: string;
 }
 
 /**
@@ -99,12 +109,29 @@ export function updateManifest(input: ManifestInput): string {
     `https://github.com/${input.repository}/releases/download/` +
     `${encodeURIComponent(input.tag)}/${installerName(input.version)}`;
   const target = { signature, url };
+  const release = `https://github.com/${input.repository}/releases/download/${encodeURIComponent(input.tag)}`;
+  const linuxSignature = input.linuxSignature?.trim();
+  if (input.linuxSignature !== undefined && !linuxSignature) {
+    throw new Error("The AppImage's updater signature is empty.");
+  }
+  // Only the AppImage can update itself. A .deb or .rpm copy looks up its own bundle type
+  // ("linux-x86_64-deb") and then plain "linux-x86_64"; neither is here on purpose, so those
+  // copies aren't offered an AppImage to install over a package. They update with the package
+  // manager or by installing the new file.
+  const linux = linuxSignature
+    ? {
+        "linux-x86_64-appimage": {
+          signature: linuxSignature,
+          url: `${release}/${appImageName(input.version)}`,
+        },
+      }
+    : {};
   return `${JSON.stringify(
     {
       version: input.version,
       notes: input.notes,
       pub_date: input.pubDate,
-      platforms: { "windows-x86_64-nsis": target, "windows-x86_64": target },
+      platforms: { "windows-x86_64-nsis": target, "windows-x86_64": target, ...linux },
     },
     null,
     2,

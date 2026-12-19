@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import {
+  appImageName,
   changelogSection,
   installerName,
   isReleaseVersion,
@@ -117,9 +118,27 @@ describe("latest.json", () => {
     });
   });
 
+  test("adds the AppImage for Linux, and only that", () => {
+    const manifest = JSON.parse(updateManifest({ ...input, linuxSignature: "bGludXg=\n" }));
+    expect(manifest.platforms["linux-x86_64-appimage"]).toEqual({
+      signature: "bGludXg=",
+      url: "https://github.com/AndersonDesign1/pdfoctopus/releases/download/v1.2.0/PDFoctopus_1.2.0_amd64.AppImage",
+    });
+    expect(Object.keys(manifest.platforms)).toEqual([
+      "windows-x86_64-nsis",
+      "windows-x86_64",
+      "linux-x86_64-appimage",
+    ]);
+    expect(() => updateManifest({ ...input, linuxSignature: " " })).toThrow(/empty/);
+  });
+
   test("refuses an empty signature or a version that isn't a release", () => {
     expect(() => updateManifest({ ...input, signature: " \n" })).toThrow(/empty/);
     expect(() => updateManifest({ ...input, version: "1.2.0-beta" })).toThrow();
+  });
+
+  test("names the AppImage as Tauri does", () => {
+    expect(appImageName("1.2.0")).toBe("PDFoctopus_1.2.0_amd64.AppImage");
   });
 
   test("names the installer as Tauri does", () => {
