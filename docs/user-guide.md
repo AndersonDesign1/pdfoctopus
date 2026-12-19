@@ -20,6 +20,7 @@ change. Buttons are named below as they appear in the app.
 - [Forms](#forms)
 - [Password, compress, export and new PDFs](#password-compress-export-and-new-pdfs)
 - [PDF to Word (beta)](#pdf-to-word-beta)
+- [Dark pages](#dark-pages)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Working offline](#working-offline)
 - [The desktop app](#the-desktop-app)
@@ -279,6 +280,10 @@ with the Microsoft Office installed on your PC. It works offline: nothing is upl
   dialog says what would be sent, and nothing is sent unless you press **Send and convert**.
   The PDF opens as a new, unsaved document.
 
+## Dark pages
+
+The moon button above the pages (or **More**, or Ctrl+Shift+L) shows pages as light text on dark paper, with pictures in their own colours. It only changes how pages look on your screen, never the file, and it's remembered on this device.
+
 ## Keyboard shortcuts
 
 On a Mac, use Cmd instead of Ctrl.
@@ -292,6 +297,7 @@ On a Mac, use Cmd instead of Ctrl.
 | Ctrl+Y or Ctrl+Shift+Z              | Redo                                                                    |
 | Ctrl+F                              | Find in document                                                        |
 | Ctrl+K (⌘K on a Mac)                | Find an action                                                          |
+| Ctrl+Shift+L                        | Dark pages on or off                                                    |
 | Enter / Shift+Enter (in Find)       | Next / previous match                                                   |
 | Ctrl++ / Ctrl+− / Ctrl+0            | Zoom in / out / fit width                                               |
 | Home / End                          | First / last page                                                       |

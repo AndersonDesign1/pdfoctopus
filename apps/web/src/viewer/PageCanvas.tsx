@@ -13,6 +13,8 @@ export interface PageCanvasProps {
   height: number;
   /** Resolution to render at (MuPDF scale: 1 = 72 dpi). */
   renderScale: number;
+  /** The dark pages look (display only). */
+  dark?: boolean;
   className?: string;
   label: string;
 }
@@ -38,6 +40,7 @@ export function PageCanvas({
   width,
   height,
   renderScale,
+  dark = false,
   className,
   label,
 }: PageCanvasProps) {
@@ -60,17 +63,17 @@ export function PageCanvas({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const exact = renderer.cached(kind, index, renderScale);
+    const exact = renderer.cached(kind, index, renderScale, dark);
     if (exact) {
       draw(canvas, exact);
       return;
     }
-    const placeholder = renderer.placeholder(kind, index, renderScale);
+    const placeholder = renderer.placeholder(kind, index, renderScale, dark);
     if (placeholder) draw(canvas, placeholder);
 
     let current = true;
     setFailed(false);
-    renderer.render(kind, index, renderScale).then(
+    renderer.render(kind, index, renderScale, dark).then(
       (bitmap) => {
         if (current) draw(canvas, bitmap);
       },
@@ -83,7 +86,7 @@ export function PageCanvas({
     return () => {
       current = false;
     };
-  }, [renderer, kind, index, renderScale, attempt]);
+  }, [renderer, kind, index, renderScale, dark, attempt]);
 
   return (
     <>

@@ -149,6 +149,7 @@ import {
   PropertiesDialog,
   SplitDialog,
 } from "./ui/Dialogs";
+import { useDarkPages } from "./ui/darkPages";
 import { formatRanges } from "./ui/format";
 import { Icon, type IconName, Octopus } from "./ui/icons";
 import { useStuck } from "./ui/stuck";
@@ -613,6 +614,7 @@ export function App() {
   }
   const officeConversion = useRef<OfficeConversion | null>(null);
   const [theme, setTheme] = useTheme();
+  const [darkPages, setDarkPages] = useDarkPages();
 
   const [zoom, setZoom] = useState<Zoom>({ mode: "fit-width", scale: 1 });
   const [scale, setScale] = useState(1);
@@ -2422,6 +2424,9 @@ export function App() {
         if (pending) {
           if (!busy) cancelPending();
         } else if (!drafting) undoOrRedo(key === "y" || e.shiftKey ? "redo" : "undo");
+      } else if (mod && e.shiftKey && key === "l") {
+        e.preventDefault();
+        toggleDarkPages();
       } else if (mod && e.key.toLowerCase() === "f") {
         e.preventDefault();
         openFind();
@@ -2605,6 +2610,11 @@ export function App() {
     requestAnimationFrame(() =>
       document.querySelector<HTMLElement>('.view-pill [data-tour="search"]')?.focus(),
     );
+  }
+
+  function toggleDarkPages() {
+    setDarkPages(!darkPages);
+    setStatus(darkPages ? "Dark pages off." : "Dark pages on.");
   }
 
   function cycleTheme() {
@@ -2925,6 +2935,15 @@ export function App() {
     );
     add("tour", "Show the tour", "Help", () => setTouring(true), { keywords: "tutorial help" });
   }
+  add(
+    "dark-pages",
+    darkPages ? "Turn dark pages off" : "Turn dark pages on",
+    "View",
+    toggleDarkPages,
+    {
+      keywords: "dark night light text paper invert reading",
+    },
+  );
   add("theme", "Change the theme", "View", cycleTheme, { keywords: "dark light mode" });
 
   const jobIndex = JOBS.findIndex(([id]) => id === job);
@@ -3449,6 +3468,16 @@ export function App() {
                         <button
                           type="button"
                           className="tool"
+                          onClick={() => fromMenu(toggleDarkPages)}
+                          aria-pressed={darkPages}
+                          aria-keyshortcuts="Control+Shift+L Meta+Shift+L"
+                          title="Light text on dark paper. Only changes how pages look here"
+                        >
+                          Dark pages
+                        </button>
+                        <button
+                          type="button"
+                          className="tool"
                           onClick={() => fromMenu(cycleTheme)}
                           title="Switch between light, dark and your system's setting"
                         >
@@ -3661,6 +3690,7 @@ export function App() {
                 pages={doc.info.pages}
                 labels={doc.info.labels}
                 renderer={doc.renderer}
+                dark={darkPages}
                 current={page}
                 selected={selection.pages}
                 onClickPage={onThumbClick}
@@ -3768,6 +3798,17 @@ export function App() {
                   aria-keyshortcuts="Control++"
                 >
                   <Icon name="plus" />
+                </button>
+                <button
+                  type="button"
+                  className="tool icon wide-only"
+                  onClick={toggleDarkPages}
+                  aria-label="Dark pages"
+                  aria-pressed={darkPages}
+                  title="Dark pages: light text on dark paper (Ctrl+Shift+L)"
+                  aria-keyshortcuts="Control+Shift+L Meta+Shift+L"
+                >
+                  <Icon name="moon" />
                 </button>
                 <span className="divider" />
                 {findOpen ? (
@@ -3888,6 +3929,7 @@ export function App() {
                 pages={doc.info.pages}
                 labels={doc.info.labels}
                 renderer={doc.renderer}
+                dark={darkPages}
                 zoom={zoom}
                 onZoomChange={setZoom}
                 onScaleChange={setScale}

@@ -16,6 +16,8 @@ export interface RenderJob {
   key: string;
   index: number;
   scale: number;
+  /** Shown with the dark pages look (display only). */
+  dark?: boolean;
   /** Lower runs first. Jobs with the same priority run in the order requested. */
   priority: number;
 }
@@ -35,7 +37,7 @@ export class RenderQueue<T> {
   private pumpScheduled = false;
 
   constructor(
-    private readonly run: (index: number, scale: number) => Promise<T>,
+    private readonly run: (index: number, scale: number, dark: boolean) => Promise<T>,
     private readonly maxInFlight = 1,
   ) {}
 
@@ -113,7 +115,7 @@ export class RenderQueue<T> {
       if (!entry) return;
       this.queued.delete(entry.job.key);
       this.running.set(entry.job.key, entry);
-      this.run(entry.job.index, entry.job.scale)
+      this.run(entry.job.index, entry.job.scale, entry.job.dark === true)
         .then(
           (value) => entry.resolve(value),
           (reason) => entry.reject(reason),

@@ -233,9 +233,9 @@ export class PdfWorkerClient {
     return this.call<"authenticate">({ type: "authenticate", password });
   }
 
-  /** Render a page to RGBA pixels. `scale` 1 = 72 dpi. */
-  renderPage(index: number, scale?: number) {
-    return this.call<"render">({ type: "render", index, scale });
+  /** Render a page to RGBA pixels. `scale` 1 = 72 dpi. `dark` is the display-only dark look. */
+  renderPage(index: number, scale?: number, dark?: boolean) {
+    return this.call<"render">({ type: "render", index, scale, dark });
   }
 
   /** Find text (ignoring case and accents) on every page. */

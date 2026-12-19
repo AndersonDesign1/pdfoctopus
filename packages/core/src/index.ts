@@ -3,6 +3,14 @@
 export { PdfWorkerClient, type PdfWorkerClientOptions } from "./client";
 export type { CompressPreset } from "./compress";
 export type { CreateSpec, PaperSize, PictureLayout, PictureSpec, TextKind } from "./create";
+export {
+  DARK_PAGE_BG,
+  DARK_PAGE_FG,
+  darkenPixels,
+  type PageBox,
+  photoBoxes,
+  SCAN_COVERAGE,
+} from "./darkPages";
 export type {
   AnnotationChange,
   AnnotationInfo,

@@ -150,7 +150,7 @@ async function handle(req: WorkerRequest): Promise<WorkerSuccess> {
     case "authenticate":
       return success(req.id, "authenticate", engine.authenticate(req.password));
     case "render":
-      return success(req.id, "render", engine.renderPage(req.index, req.scale));
+      return success(req.id, "render", engine.renderPage(req.index, req.scale, req.dark));
     case "search":
       return success(req.id, "search", engine.search(req.query));
     case "save":
