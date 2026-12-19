@@ -102,20 +102,14 @@ import {
 } from "./office/convert";
 import { engineLoadMessage, isOffline, loadSigning } from "./offline";
 import { ReleaseNotes } from "./ReleaseNotes";
+import { MAX_SNAPSHOT_BYTES } from "./recovery/limits";
 import { RecoveryNotice } from "./recovery/RecoveryNotice";
-import { openRecoveryBackend } from "./recovery/recoveryBackends";
 import {
   createRecoveryController,
   type RecoveryController,
   snapshotBlocker,
 } from "./recovery/recoveryController";
-import {
-  createRecoveryStore,
-  documentKey,
-  MAX_SNAPSHOT_BYTES,
-  type RecoveryRecord,
-  type RecoveryStore,
-} from "./recovery/recoveryStore";
+import type { RecoveryRecord, RecoveryStore } from "./recovery/recoveryStore";
 import { holdTabLock, otherOpenTabs, tabId } from "./recovery/recoveryTab";
 import {
   chooseDestination,
@@ -425,9 +419,16 @@ export function App() {
   /** The place snapshots are kept, opened on first use; null where there isn't one. */
   const recoveryStore = useRef<Promise<RecoveryStore | null> | null>(null);
   const getRecoveryStore = useCallback(() => {
-    recoveryStore.current ??= openRecoveryBackend().then((backend) =>
-      backend ? createRecoveryStore({ backend }) : null,
-    );
+    // Loaded here, on first use, rather than with the app: it isn't needed to show a page.
+    recoveryStore.current ??= Promise.all([
+      import("./recovery/recoveryBackends"),
+      import("./recovery/recoveryStore"),
+    ])
+      .then(async ([backends, stores]) => {
+        const backend = await backends.openRecoveryBackend();
+        return backend ? stores.createRecoveryStore({ backend }) : null;
+      })
+      .catch(() => null);
     return recoveryStore.current;
   }, []);
   const [recoverable, setRecoverable] = useState<RecoveryRecord[]>([]);
@@ -872,10 +873,14 @@ export function App() {
       // Worked out first: opening hands the bytes to the worker, leaving none here.
       const recoveryKey =
         recovered?.key ??
-        (await documentKey(
-          { name: file.name, size: file.size, lastModified: file.lastModified },
-          bytes,
-        ).catch(() => undefined));
+        (await import("./recovery/recoveryStore")
+          .then(({ documentKey }) =>
+            documentKey(
+              { name: file.name, size: file.size, lastModified: file.lastModified },
+              bytes,
+            ),
+          )
+          .catch(() => undefined));
       // Opening replaces the worker's document, so the previous one is gone from here on
       // even if this file fails. Stop showing it, so nothing acts on the wrong document.
       replaceDoc(undefined);

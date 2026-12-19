@@ -8,6 +8,8 @@
 // A snapshot is the document's incremental save: the original file's bytes with the changes
 // appended. It is never written to the user's own file, and never sent anywhere.
 
+import { MAX_DOCUMENTS, MAX_SNAPSHOT_BYTES } from "./limits";
+
 /** Where the bytes go. Names are plain file-like strings chosen by the store. */
 export interface RecoveryBackend {
   /** Write (or replace) one entry. Must not leave a half-written entry if it fails. */
@@ -53,17 +55,7 @@ interface Index {
 const INDEX = "index.json";
 const DATA_PREFIX = "snapshot-";
 
-/**
- * How many documents keep a snapshot. The oldest is dropped beyond this, so the store can't
- * grow without end.
- */
-export const MAX_DOCUMENTS = 5;
-
-/**
- * The largest snapshot kept: 256 MiB. A bigger document isn't snapshotted at all (writing that
- * much after every edit would slow the device more than it helps), and the app says so.
- */
-export const MAX_SNAPSHOT_BYTES = 256 * 1024 * 1024;
+export { MAX_DOCUMENTS, MAX_SNAPSHOT_BYTES };
 
 /** How much of the start and end of the file goes into its identity: 64 KiB each. */
 const SAMPLE = 64 * 1024;
