@@ -234,7 +234,17 @@ async function handle(req: WorkerRequest): Promise<WorkerSuccess> {
     case "exportPage":
       return success(req.id, "exportPage", engine.exportPage(req.page, req.options));
     case "compressedCopy":
-      return success(req.id, "compressedCopy", engine.compressedCopy(req.preset));
+      return success(req.id, "compressedCopy", engine.compressedCopy(req.preset, req.generation));
+    case "documentGeneration":
+      return success(req.id, "documentGeneration", engine.documentGeneration);
+    case "sizeSource":
+      return success(req.id, "sizeSource", engine.sizeSource());
+    case "sizeBreakdown": {
+      // Needs no open document: bytes sent by a client that is only measuring (see
+      // PdfWorkerClient.sizeBreakdown), in a worker made for it.
+      const { sizeBreakdown } = await import("./sizeBreakdown");
+      return success(req.id, "sizeBreakdown", sizeBreakdown(req.bytes, req.password));
+    }
     case "unlockPermissions":
       return success(req.id, "unlockPermissions", engine.unlockPermissions(req.password));
     case "listFieldNames":
