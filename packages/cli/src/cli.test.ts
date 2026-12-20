@@ -20,13 +20,14 @@ import { type Io, run } from "./cli";
 import { createConfiner } from "./confine";
 import { fieldView } from "./editOps";
 import { human } from "./format";
-import { openPdf, replaceFile, writeNew } from "./session";
+import { openPdf, replaceFile, writeAll, writeNew } from "./session";
 
 // Lets a test make the next write or chown fail, to see what is left behind.
 type Write = typeof import("node:fs").writeFileSync;
 const hooks = vi.hoisted(() => ({
   write: null as null | ((real: Write, ...args: Parameters<Write>) => void),
   chown: null as null | (() => void),
+  link: null as null | ((path: string) => void),
 }));
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs")>();
@@ -36,6 +37,10 @@ vi.mock("node:fs", async (importOriginal) => {
       hooks.write ? hooks.write(actual.writeFileSync, ...a) : actual.writeFileSync(...a),
     fchownSync: (...a: Parameters<typeof actual.fchownSync>) =>
       hooks.chown ? hooks.chown() : actual.fchownSync(...a),
+    linkSync: (...a: Parameters<typeof actual.linkSync>) => {
+      hooks.link?.(String(a[1]));
+      return actual.linkSync(...a);
+    },
   };
 });
 
@@ -544,6 +549,70 @@ describe("second review fixes", () => {
     expect(err.json().schema).toBe("pdfoctopus.error/1");
     const plain = await cli(["info", encrypted, "--", "--json"]);
     expect(plain.stdout).toBe("");
+  });
+
+  it("an option's value is never read as --json, even when the arguments don't parse", async () => {
+    const eaten = await cli(["info", invoice, "--password-file", "--json", "-x"]);
+    expect(eaten.code).toBe(1);
+    expect(eaten.stdout).toBe("");
+    expect(eaten.stderr).toContain("Unknown option -x");
+    const after = await cli(["info", invoice, "--password-file", "--", "--json", "-x"]);
+    expect(after.code).toBe(1);
+    expect(after.json().schema).toBe("pdfoctopus.error/1");
+  });
+
+  it("a file made while others are written is neither replaced nor removed", () => {
+    const folder = out("publish-race");
+    mkdirSync(folder);
+    const [a, b] = [join(folder, "a.pdf"), join(folder, "b.pdf")];
+    const bytes = new TextEncoder().encode("mine");
+    // Someone makes b.pdf after the existence check, and swaps a.pdf for their own file.
+    hooks.link = (path) => {
+      if (path !== b) return;
+      writeFileSync(b, "theirs");
+      rmSync(a);
+      writeFileSync(a, "theirs too");
+    };
+    try {
+      expect(() =>
+        writeAll(
+          [
+            { path: a, bytes },
+            { path: b, bytes },
+          ],
+          false,
+        ),
+      ).toThrow("already exists");
+    } finally {
+      hooks.link = null;
+    }
+    expect(readFileSync(b, "utf8")).toBe("theirs");
+    expect(readFileSync(a, "utf8")).toBe("theirs too");
+    expect(readdirSync(folder).sort()).toEqual(["a.pdf", "b.pdf"]);
+  });
+
+  it("a failed group write removes only the files it made", () => {
+    const folder = out("publish-undo");
+    mkdirSync(folder);
+    const [a, b] = [join(folder, "a.pdf"), join(folder, "b.pdf")];
+    hooks.link = (path) => {
+      if (path === b) writeFileSync(b, "theirs");
+    };
+    try {
+      expect(() =>
+        writeAll(
+          [
+            { path: a, bytes: new Uint8Array([1]) },
+            { path: b, bytes: new Uint8Array([2]) },
+          ],
+          false,
+        ),
+      ).toThrow("already exists");
+    } finally {
+      hooks.link = null;
+    }
+    expect(existsSync(a)).toBe(false);
+    expect(readdirSync(folder)).toEqual(["b.pdf"]);
   });
 
   it("a form field called __proto__ is kept", async () => {

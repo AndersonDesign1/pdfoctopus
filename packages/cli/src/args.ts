@@ -134,8 +134,28 @@ export function wantsJson(argv: readonly string[]): boolean {
   try {
     return bool(parseArgs(argv), "json");
   } catch {
-    // The arguments don't parse; errors are still wanted as JSON if "--json" came before any "--".
-    const end = argv.indexOf("--");
-    return (end < 0 ? argv : argv.slice(0, end)).includes("--json");
+    // The arguments don't parse, but errors are still wanted as JSON when "--json" is an
+    // option. Walk them the way parseArgs does, skipping what it would reject, so an option's
+    // value (even "--" or "--json") is never read as an option, and "--" ends the options.
+    let json = false;
+    for (let i = 0; i < argv.length; i++) {
+      const arg = argv[i] as string;
+      if (arg === "--") break;
+      if (!arg.startsWith("-") || arg === "-") continue;
+      if (arg === "-o") {
+        i++;
+        continue;
+      }
+      if (!arg.startsWith("--")) continue;
+      const body = arg.slice(2);
+      const eq = body.indexOf("=");
+      const name = eq >= 0 ? body.slice(0, eq) : body;
+      if (BOOLEAN.has(name)) {
+        if (name === "json" && eq < 0) json = true;
+        continue;
+      }
+      if (eq < 0) i++;
+    }
+    return json;
   }
 }

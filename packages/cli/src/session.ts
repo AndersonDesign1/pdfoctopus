@@ -10,6 +10,7 @@ import {
   fchmodSync,
   fchownSync,
   fstatSync,
+  linkSync,
   openSync,
   readFileSync,
   renameSync,
@@ -328,18 +329,57 @@ export function writeAll(files: { path: string; bytes: Uint8Array }[], force: bo
     cleanup();
     throw err;
   }
-  // The moves are the only step left. If one fails, undo the ones that made new files.
-  const moved: Staged[] = [];
+  // Publishing is the only step left. A new name is published with a hard link, which fails
+  // instead of replacing a file that appeared since the check above; only with --force is an
+  // existing file replaced. If a step fails, undo only the names this call created, and only
+  // while they still hold the file it wrote.
+  const created: { path: string; dev: number; ino: number }[] = [];
   try {
     for (const s of staged) {
-      const existed = !!statSync(s.path, { throwIfNoEntry: false });
-      renameSync(s.temp, s.path);
-      if (!existed) moved.push(s);
+      const mine = statSync(s.temp);
+      if (publishNew(s.temp, s.path)) {
+        // The staged name stays until the end: while it holds the file, its inode number
+        // can't be reused by someone else's file, so the check in the undo below is sound.
+        created.push({ path: s.path, dev: mine.dev, ino: mine.ino });
+      } else if (force) {
+        renameSync(s.temp, s.path);
+      } else {
+        throw usageError(
+          `${s.path} already exists. Use --force to replace it, or pick another name`,
+        );
+      }
     }
   } catch (err) {
     cleanup();
-    for (const s of moved) removeQuietly(s.path);
-    throw fileError(`Can't write the files: ${(err as Error).message}`);
+    for (const c of created) {
+      const now = statSync(c.path, { throwIfNoEntry: false });
+      if (now && now.dev === c.dev && now.ino === c.ino) removeQuietly(c.path);
+    }
+    throw err instanceof CliError
+      ? err
+      : fileError(`Can't write the files: ${(err as Error).message}`);
+  }
+  cleanup();
+}
+
+/**
+ * Give the staged file `temp` the name `path` only if nothing has that name. True when it
+ * did, false when the name is taken. File systems without hard links fall back to a check
+ * then a rename, which leaves a small window.
+ */
+function publishNew(temp: string, path: string): boolean {
+  try {
+    linkSync(temp, path);
+    return true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "EEXIST") return false;
+    if (code !== "EPERM" && code !== "ENOTSUP" && code !== "EOPNOTSUPP" && code !== "ENOSYS") {
+      throw err;
+    }
+    if (statSync(path, { throwIfNoEntry: false })) return false;
+    renameSync(temp, path);
+    return true;
   }
 }
 
