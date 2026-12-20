@@ -344,8 +344,10 @@ Shortcuts don't work while a dialog is open; dialogs close with Escape.
     `./PDFoctopus_*_amd64.AppImage`). It needs nothing installed, and it's the one that can
     update itself.
   - **.deb** (Debian, Ubuntu, Mint): `sudo apt install ./PDFoctopus_*_amd64.deb`. It adds a menu
-    entry and PDFoctopus in "Open with" for PDF files. A .rpm for Fedora and openSUSE is there
-    too (`sudo dnf install ./PDFoctopus-*.rpm`).
+    entry and PDFoctopus in "Open with" for PDF files. A .rpm is there too. On Fedora:
+    `sudo dnf install ./PDFoctopus-*.rpm`. On openSUSE:
+    `sudo zypper install --allow-unsigned-rpm ./PDFoctopus-*.rpm` (the .rpm isn't GPG-signed,
+    so zypper refuses it without that flag).
   - It uses your system's WebKitGTK 4.1 (the .deb and .rpm install it for you). Builds are made
     on Ubuntu 22.04, so Linux versions from about 2022 onwards work.
   - Converting Word, Excel and PowerPoint files isn't on Linux yet: opening one says so. (Using
