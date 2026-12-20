@@ -2238,6 +2238,23 @@ export function encode(
   }
 }
 
+/**
+ * Where the glyphs are that an edit of the lines in `lines` redraws (page space): those of the
+ * lines drawn by an operator the plan rewrites. The new text goes where they were.
+ */
+export function rewrittenGlyphs(
+  analysis: PageAnalysis,
+  plan: Pick<EditPlan, "edits">,
+  lines: number[],
+): { x: number; y: number }[] {
+  const mine = new Set(lines);
+  return analysis.glyphs
+    .filter(
+      (g) => mine.has(g.line) && plan.edits.get(g.op.stream)?.some((e) => e.start === g.op.start),
+    )
+    .map((g) => ({ x: g.x, y: g.y }));
+}
+
 let hideNewText = false;
 
 /**

@@ -61,6 +61,26 @@ function hideRewrittenText(pdf: mupdf.PDFDocument, index: number) {
   }
 }
 
+/**
+ * Draw only the first glyph of the text the edit wrote (a hex-string TJ) in render mode 3, by
+ * splitting the TJ in two, so the other letters of the edit show.
+ */
+function hideFirstRewrittenGlyph(pdf: mupdf.PDFDocument, index: number) {
+  const contents = pdf.findPage(index).get("Contents");
+  const parts = contents.isArray()
+    ? Array.from({ length: contents.length }, (_, i) => contents.get(i))
+    : [contents];
+  for (const part of parts) {
+    const text = part.readStream().asString();
+    part.writeStream(
+      text.replace(
+        /\[<([0-9A-Fa-f]{2})([0-9A-Fa-f]+)>\]\s*TJ/g,
+        (_, first, rest) => `3 Tr [<${first}>] TJ 0 Tr [<${rest}>] TJ`,
+      ),
+    );
+  }
+}
+
 /** Make the edit fail the check, and prove nothing was kept. */
 function refused(
   tamper: (pdf: mupdf.PDFDocument, index: number, original: mupdf.PDFObject) => void,
@@ -274,10 +294,26 @@ describe("verifying a text edit: glyphs on a busy background", () => {
     const line = lineOf(engine, "Hello");
     const streams = content(engine);
     // Only the rewritten text is hidden, and every new letter sits where old ones were, so
-    // nothing outside the old text changes: the new letter's own ink is what must be missing.
+    // nothing outside the old text changes: the new letters' own ink is what must be missing,
+    // the a and also the letters rewritten in place.
     engine.textEditTamper = (pdf, index) => hideRewrittenText(pdf, index);
     expect(() => engine.editTextLine(0, line.id, line.text, "Hallo")).toThrow(
-      /“a” wouldn't show on the page/,
+      /“a”.*wouldn't show on the page/,
+    );
+    engine.textEditTamper = undefined;
+    expect(content(engine)).toBe(streams);
+    expect(engine.history().canUndo).toBe(false);
+  });
+
+  it("refuses a rewritten letter drawn invisibly where the same letter was, beside a visible one", () => {
+    const engine = openPage(page);
+    const line = lineOf(engine, "Hello");
+    const streams = content(engine);
+    // Hello to Hallo: the H is rewritten in place (same letter, same position) and hidden,
+    // the new a is drawn. Only the H's own ink is missing.
+    engine.textEditTamper = (pdf, index) => hideFirstRewrittenGlyph(pdf, index);
+    expect(() => engine.editTextLine(0, line.id, line.text, "Hallo")).toThrow(
+      /“H” wouldn't show on the page/,
     );
     engine.textEditTamper = undefined;
     expect(content(engine)).toBe(streams);

@@ -117,6 +117,7 @@ import {
   type PageAnalysis,
   type PageLine,
   planLineEdit,
+  rewrittenGlyphs,
   type TextEditCheck,
   type TextLineInfo,
   withHiddenNewText,
@@ -2723,6 +2724,7 @@ export class PdfEngine {
         before: analysis,
         oldLines: [id],
         region: plan.region,
+        rewritten: rewrittenGlyphs(analysis, plan, [id]),
         typed: text,
         lettersOnly: rtl || (analysis.infos[id]?.rotation ?? 0) !== 0,
         mayOverlap: false,
@@ -2782,6 +2784,7 @@ export class PdfEngine {
         before: analysis,
         oldLines: para.info.lines,
         region: plan.region,
+        rewritten: rewrittenGlyphs(analysis, plan, para.info.lines),
         typed: text,
         lettersOnly:
           para.info.direction === "rtl" ||

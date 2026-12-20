@@ -108,6 +108,8 @@ export interface VerifyInput {
   /** The new text may run over what's below it, so what's read there can be mixed up. */
   mayOverlap: boolean;
   beforePixels: ContentPixels;
+  /** Where the glyphs are that the edit redraws (see rewrittenGlyphs). */
+  rewritten: { x: number; y: number }[];
   /** The page with the edit made but the new text drawn invisibly. */
   hiddenPixels: ContentPixels;
   afterPixels: ContentPixels;
@@ -232,12 +234,15 @@ export function verifyTextEdit(input: VerifyInput): string | null {
   const cannot = new Set<string>();
   // Letters whose glyph the font has, but that show nothing where they were put.
   const hidden = new Set<string>();
-  // Characters that were already there, in the same place, may not have been redrawn (an op the
-  // edit left alone): they're judged as they stand. New ones must show ink of their own.
+  // A character is new, or redrawn by the edit where an old one was (the same letter in the
+  // same place): either must show ink of their own. Others are in operators the edit left
+  // alone, drawn the same either way, and are judged as they stand.
   const redrawn = partnerless(
     freshChars,
     before.raw.flatMap((l) => l.chars),
   );
+  const wasRewritten = (ch: PageChar) =>
+    input.rewritten.some((g) => Math.abs(g.x - ch.x) < 0.5 && Math.abs(g.y - ch.y) < 0.5);
   for (const ch of freshChars) {
     // White text (a hidden note on a white page) leaves nothing to see however it's drawn.
     if (!visible(ch.c) || ch.c === "\uFFFD" || ch.color.every((v) => v >= 0.95)) continue;
@@ -246,7 +251,7 @@ export function verifyTextEdit(input: VerifyInput): string | null {
     // A box with no width (the second letter of a ligature) has no ink of its own to find.
     const flat = (ch.box[2] - ch.box[0]) * (ch.box[3] - ch.box[1]) < 1;
     const shows =
-      flat || !redrawn.has(ch)
+      flat || !(redrawn.has(ch) || wasRewritten(ch))
         ? hasInk(afterPixels, ch.box)
         : drawsInk(input.hiddenPixels, afterPixels, ch.box);
     if (!shows) for (const c of letters) hidden.add(c);
