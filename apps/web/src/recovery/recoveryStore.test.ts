@@ -568,34 +568,74 @@ describe("recovery controller", () => {
     expect(kept.status === "ok" && [...kept.bytes]).toEqual([7]);
   });
 
-  it("drops a snapshot noted during Restore's cancel once the app is busy and cancels again", async () => {
+  /** The app's busy flag and its wait, as App wires them. */
+  function busyApp() {
+    const app = { busy: false };
+    const untilIdle = async () => {
+      while (app.busy) await new Promise((r) => setTimeout(r, 100));
+    };
+    return { app, untilIdle };
+  }
+
+  it("keeps a claimed copy when an edit running as Restore began finishes during the claim", async () => {
     await store.save("k1", bytes(7), { fileName: "a.pdf", edits: 4, pageCount: 3, owner: "tab-0" });
-    let busy = false;
+    const { app, untilIdle } = busyApp();
     const take = vi.fn(async () => bytes(1));
     const c = createRecoveryController({
       store: async () => store,
       owner: "tab-1",
-      whenIdle: async () => {
-        while (busy) await new Promise((r) => setTimeout(r, 100));
-      },
+      whenIdle: untilIdle,
     });
-    // Restore: cancel, then an edit slips in before the app marks itself busy.
-    const cancelling = c.cancel();
+    // An edit is running when Restore starts.
+    app.busy = true;
+    // Restore: wait for it, then take the busy flag in the same step, then cancel.
+    const restoring = (async () => {
+      await untilIdle();
+      app.busy = true;
+      await c.cancel();
+      const dead = (await store.list()).find((r) => r.owner === "tab-0");
+      return store.claim(dead as RecoveryRecord, "tab-1");
+    })();
+    await vi.advanceTimersByTimeAsync(300);
+    // The edit finishes and notes its snapshot just before Restore takes the flag.
     c.noteEdit(doc, take);
-    await cancelling;
-    busy = true;
-    // Not awaited: the snapshot above will be waiting on `busy`.
-    void c.cancel();
-    const dead = (await store.list()).find((r) => r.owner === "tab-0");
-    expect(await store.claim(dead as RecoveryRecord, "tab-1")).toBe("claimed");
+    app.busy = false;
+    await vi.advanceTimersByTimeAsync(300);
+    expect(await restoring).toBe("claimed");
+    // Opening takes a while; the snapshot's timer fires meanwhile and waits for the flag.
     await vi.advanceTimersByTimeAsync(3000);
-    busy = false;
+    app.busy = false;
     await vi.advanceTimersByTimeAsync(3000);
     expect(take).not.toHaveBeenCalled();
     const [mine, ...rest] = await store.list();
     expect(rest).toEqual([]);
+    expect(mine?.owner).toBe("tab-1");
     const kept = await store.read(mine as RecoveryRecord);
     expect(kept.status === "ok" && [...kept.bytes]).toEqual([7]);
+  });
+
+  it("doesn't wait, in cancel, for a snapshot that is waiting for the app to be idle", async () => {
+    const { app, untilIdle } = busyApp();
+    const take = vi.fn(async () => bytes(1));
+    const c = createRecoveryController({
+      store: async () => store,
+      owner: "tab-1",
+      whenIdle: untilIdle,
+    });
+    c.noteEdit(doc, take);
+    app.busy = true;
+    await flush();
+    // The snapshot is waiting on the flag the caller holds: cancel must not wait for it.
+    let cancelled = false;
+    void c.cancel().then(() => {
+      cancelled = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cancelled).toBe(true);
+    app.busy = false;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(take).not.toHaveBeenCalled();
+    expect(await store.list()).toEqual([]);
   });
 
   it("waits for the app's current task before reading the bytes", async () => {

@@ -448,16 +448,18 @@ export function App() {
   const editCount = useRef(0);
   const tooLargeTold = useRef(new Set<string>());
   const recovery = useRef<RecoveryController | null>(null);
+  /** Resolves once no task, save or open is running. */
+  async function untilIdle() {
+    while (workingRef.current) {
+      await currentTask.current;
+      if (workingRef.current) await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
   recovery.current ??= createRecoveryController({
     store: getRecoveryStore,
     owner: tabId,
     // A save while another task runs (applying redactions) would rewrite the file.
-    whenIdle: async () => {
-      while (workingRef.current) {
-        await currentTask.current;
-        if (workingRef.current) await new Promise((resolve) => setTimeout(resolve, 100));
-      }
-    },
+    whenIdle: () => untilIdle(),
     onTooLarge: (tracked) => {
       if (tooLargeTold.current.has(tracked.key)) return;
       tooLargeTold.current.add(tracked.key);
@@ -860,15 +862,15 @@ export function App() {
     // The document being replaced is let go (the user agreed above, or it had no changes), so
     // its recovery copy (this tab's own only) goes too.
     if (recovered) {
-      // A snapshot of the current document still being written would replace the claimed copy
-      // (same document, same tab) once it lands: stop it and let it finish first.
-      await recovery.current?.cancel();
-      // From here no edit can start (they wait for workingRef), and a snapshot noted while the
-      // cancel above waited is called off too: any that runs now waits for workingRef and is
-      // then dropped. Not awaited, since such a snapshot is waiting on this very flag.
+      // An edit that started meanwhile finishes first (and notes its snapshot). Then, in the
+      // same step, this takes the busy flag: from here no edit can start until Restore is done.
+      await untilIdle();
       workingRef.current = true;
       setBusy(true);
-      void recovery.current?.cancel();
+      // A snapshot of the current document already being written would replace the claimed
+      // copy (same document, same tab) once it lands: it finishes first. Any other snapshot is
+      // called off (one waiting for the busy flag is dropped when it wakes, not waited for).
+      await recovery.current?.cancel();
       // Taken for this tab before anything is opened, so two tabs can't both restore it.
       // It also replaces this tab's own earlier copy of the same document.
       const store = await getRecoveryStore();

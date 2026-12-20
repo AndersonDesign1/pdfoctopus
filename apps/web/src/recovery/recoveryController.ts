@@ -48,8 +48,10 @@ export interface RecoveryController {
   forget(key: string | undefined): Promise<boolean>;
   /**
    * Stop any pending snapshot without deleting anything (another document took over).
-   * Resolves once a snapshot already being written has finished, so nothing this controller
-   * started can still land in the store afterwards.
+   * Resolves once a snapshot already past `whenIdle` (reading bytes or being written) has
+   * finished, so nothing this controller started can still land in the store afterwards.
+   * Snapshots still waiting in `whenIdle` are not waited for (they are dropped when they wake),
+   * so this never waits on the caller's own busy flag.
    */
   cancel(): Promise<void>;
 }
@@ -77,8 +79,27 @@ export function createRecoveryController(options: RecoveryControllerOptions): Re
   let generation = 0;
   /** Bumped by every edit, so a snapshot that waited is dropped for the newer one. */
   let latest = 0;
-  /** Snapshots that have started running (past the timer), until they finish. */
-  const running = new Set<Promise<void>>();
+  /** Snapshots past `whenIdle` (reading the bytes or writing them), until they finish. */
+  const writing = new Set<Promise<void>>();
+
+  async function write(
+    store: RecoveryStore,
+    doc: TrackedDocument,
+    takeBytes: () => Promise<Uint8Array>,
+    started: number,
+  ): Promise<void> {
+    // `takeBytes` looks at the document again now: it may be another one, or blocked.
+    const bytes = await takeBytes();
+    // Saved, discarded or replaced while the bytes were being read: don't bring it back.
+    if (started !== generation) return;
+    const outcome: SnapshotOutcome = await store.save(doc.key, bytes, {
+      fileName: doc.fileName,
+      edits: doc.edits,
+      pageCount: doc.pageCount,
+      owner: options.owner,
+    });
+    if (outcome === "too-large") options.onTooLarge?.(doc);
+  }
 
   async function run(
     doc: TrackedDocument,
@@ -92,17 +113,15 @@ export function createRecoveryController(options: RecoveryControllerOptions): Re
       await options.whenIdle?.();
       // Called off, or a newer edit has its own snapshot coming, while this one waited.
       if (started !== generation || token !== latest) return;
-      // `takeBytes` looks at the document again now: it may be another one, or blocked.
-      const bytes = await takeBytes();
-      // Saved, discarded or replaced while the bytes were being read: don't bring it back.
-      if (started !== generation) return;
-      const outcome: SnapshotOutcome = await store.save(doc.key, bytes, {
-        fileName: doc.fileName,
-        edits: doc.edits,
-        pageCount: doc.pageCount,
-        owner: options.owner,
-      });
-      if (outcome === "too-large") options.onTooLarge?.(doc);
+      // Registered in the same step as the check above, so a cancel either drops this
+      // snapshot or waits for it: never neither.
+      const job = write(store, doc, takeBytes, started);
+      writing.add(job);
+      try {
+        await job;
+      } finally {
+        writing.delete(job);
+      }
     } catch {
       // No snapshot this time (a full disk, a file that can't be saved incrementally, a
       // busy engine). The next edit tries again, and the app carries on as before.
@@ -114,10 +133,7 @@ export function createRecoveryController(options: RecoveryControllerOptions): Re
       clearTimeout(timer);
       const started = generation;
       const token = ++latest;
-      timer = setTimeout(() => {
-        const job = run(doc, takeBytes, started, token).finally(() => running.delete(job));
-        running.add(job);
-      }, delay);
+      timer = setTimeout(() => void run(doc, takeBytes, started, token), delay);
     },
     async forget(key) {
       clearTimeout(timer);
@@ -132,7 +148,7 @@ export function createRecoveryController(options: RecoveryControllerOptions): Re
     async cancel() {
       clearTimeout(timer);
       generation++;
-      await Promise.all(running);
+      await Promise.all(writing);
     },
   };
 }
