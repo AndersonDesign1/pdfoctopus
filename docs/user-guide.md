@@ -352,7 +352,8 @@ Shortcuts don't work while a dialog is open; dialogs close with Escape.
     on Ubuntu 22.04, so Linux versions from about 2022 onwards work.
   - Converting Word, Excel and PowerPoint files isn't on Linux yet: opening one says so. (Using
     a locally installed LibreOffice for it is planned.)
-  - A .deb or .rpm doesn't update itself: install the newer file the same way.
+  - A .deb or .rpm doesn't update itself, and the app doesn't offer update checks there:
+    install the newer file the same way.
 - **Uninstalling** (Windows Settings → Apps) leaves your PDFs alone. Saved signatures and
   settings are kept unless you tick **Delete the application data**.
 
