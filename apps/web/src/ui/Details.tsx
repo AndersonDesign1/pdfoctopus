@@ -43,7 +43,14 @@ export function Details({
   const [draft, setDraft] = useState(words);
   // What's been changed here and not yet saved: an undo elsewhere doesn't overwrite it, and a
   // change made while the last one is still being saved goes in as soon as that's done.
-  const [opacityMoved, setOpacityMoved] = useState(false);
+  // Refs, not state: a key pressed just as a save finishes must be seen by the code that runs
+  // then, which would otherwise have the values from before it and send the older opacity.
+  const opacityMoved = useRef(false);
+  const opacityNow = useRef(percent);
+  const showOpacity = (value: number) => {
+    opacityNow.current = value;
+    setOpacity(value);
+  };
   const [typed, setTyped] = useState(false);
   const [saveWaiting, setSaveWaiting] = useState(false);
   const [closeWaiting, setCloseWaiting] = useState(false);
@@ -54,8 +61,10 @@ export function Details({
 
   // The annotation as it is now (a new selection, or an undo), unless it's being changed here.
   useEffect(() => {
-    if (!opacityMoved && !opacitySent.current) setOpacity(percent);
-  }, [percent, opacityMoved]);
+    if (opacityMoved.current || opacitySent.current) return;
+    opacityNow.current = percent;
+    setOpacity(percent);
+  }, [percent]);
   // Text or a comment sent from here that's still being saved, held for the same reason.
   const wordsSent = useRef(false);
   useEffect(() => {
@@ -69,21 +78,27 @@ export function Details({
       ?.focus();
   }, []);
 
+  // A change sent from here counts as being saved before `busy` says so: the app drops an edit
+  // asked for while another is still going in, so a quick second key would otherwise be lost.
+  const saving = () => busy || opacitySent.current || wordsSent.current;
+
   // The controls stay enabled while a change is saved, so they keep the keyboard focus.
   const commitOpacity = () => {
-    if (busy || !opacityMoved) return;
-    setOpacityMoved(false);
-    if (opacity === percent) return;
+    if (saving() || !opacityMoved.current) return;
+    opacityMoved.current = false;
+    const value = opacityNow.current;
+    if (value === percent) return;
     opacitySent.current = true;
-    onEdit({ opacity: opacity / 100 });
+    onEdit({ opacity: value / 100 });
   };
   // Not while what was typed is being saved: the annotation shows the old words until then.
   const changed = !wordsSent.current && draft.trim() !== words.trim();
-  const save = () => {
-    if (draft.trim() === words.trim()) return;
-    if (busy) {
+  /** Sends what was typed, or keeps it waiting for the save in progress (then false). */
+  const save = (): boolean => {
+    if (draft.trim() === words.trim()) return true;
+    if (saving()) {
       setSaveWaiting(true);
-      return;
+      return false;
     }
     setTyped(false);
     setSaveWaiting(false);
@@ -91,6 +106,7 @@ export function Details({
     onEdit(annotation.canEditText ? { text: draft } : { comment: draft });
     // The Save button goes once saved: keep the focus in the panel.
     wordsRef.current?.focus();
+    return true;
   };
   // A change made while the last one was being saved, once that's done.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when a save finishes
@@ -99,24 +115,26 @@ export function Details({
     // Saved, or not: either way the annotation shows what it has now.
     if (opacitySent.current) {
       opacitySent.current = false;
-      if (!opacityMoved) setOpacity(percent);
+      if (!opacityMoved.current) showOpacity(percent);
     }
     if (wordsSent.current) {
       wordsSent.current = false;
       if (!typed) setDraft(words);
     }
-    if (opacityMoved) commitOpacity();
-    if (saveWaiting) save();
-    if (closeWaiting) onClose();
+    if (opacityMoved.current) commitOpacity();
+    // The opacity just sent makes what was typed wait once more: closing now would drop it,
+    // so the panel stays until that's gone in too.
+    const stillWaiting = saveWaiting && !save();
+    if (closeWaiting && !stillWaiting) onClose();
   }, [busy]);
 
   /** Close, but not before a change asked for here has gone in. */
   const close = () => {
-    if (busy && (opacityMoved || saveWaiting)) {
+    if (saving() && (opacityMoved.current || saveWaiting)) {
       setCloseWaiting(true);
       return;
     }
-    if (opacityMoved) commitOpacity();
+    if (opacityMoved.current) commitOpacity();
     onClose();
   };
   const wordsLabel = annotation.canEditText ? "Text" : "Comment";
@@ -191,8 +209,8 @@ export function Details({
             value={Math.max(10, opacity)}
             aria-valuetext={`${opacity}%`}
             onChange={(e) => {
-              setOpacity(Number(e.target.value));
-              setOpacityMoved(true);
+              showOpacity(Number(e.target.value));
+              opacityMoved.current = true;
             }}
             onPointerUp={commitOpacity}
             onKeyUp={commitOpacity}
