@@ -106,7 +106,6 @@ import {
   placeSignature,
   type SignatureFieldInfo,
 } from "./signatureField";
-import { type SizeBreakdown, sizeBreakdown } from "./sizeBreakdown";
 import { checkStampText, MAX_STAMP_DETAIL, MAX_STAMP_TEXT, stampName } from "./stampRules";
 import {
   analysePage,
@@ -568,6 +567,8 @@ export class PdfEngine {
   private drawable = new Map<number, string | null>();
   /** Whether the page tree was checked (pageTree.ts) since the file was opened. */
   private pageTreeChecked = false;
+  /** See `documentGeneration`. */
+  private generation = 0;
 
   /**
    * Open a PDF. If it needs a password, nothing else can be read until `authenticate`
@@ -719,25 +720,40 @@ export class PdfEngine {
   }
 
   /**
-   * Where the bytes of the file go, as it would be saved now (see sizeBreakdown.ts). A file
-   * that would be rewritten on saving (redactions, a password change) is measured as a
-   * rewritten, unprotected copy, which has no earlier versions.
+   * The file as it would be saved now, for working out where its bytes go (sizeBreakdown.ts),
+   * with the password to open it. A file that would be rewritten on saving (redactions, a
+   * password change) comes as a rewritten, unprotected copy, which has no earlier versions.
+   * Only the bytes are made here; the analysis runs elsewhere (see PdfWorkerClient.sizeBreakdown),
+   * so a failure in it can't take this document down.
    */
-  sizeBreakdown(): SizeBreakdown {
+  sizeSource(): { bytes: Uint8Array; password: string } {
     const pdf = this.requirePdf();
     if (this.redacted || this.securityChange || !pdf.canBeSavedIncrementally()) {
       const buffer = pdf.saveToBuffer("garbage,compress,encrypt=none");
       try {
-        return sizeBreakdown(buffer.asUint8Array().slice());
+        return { bytes: buffer.asUint8Array().slice(), password: "" };
       } finally {
         buffer.destroy();
       }
     }
-    return sizeBreakdown(this.save(), this.password ?? "");
+    return { bytes: this.save(), password: this.password ?? "" };
   }
 
-  compressedCopy(preset: CompressSetting): CompressResult {
+  /** Changes each time a document is opened or closed (see `compressedCopy`). */
+  get documentGeneration(): number {
+    return this.generation;
+  }
+
+  /**
+   * A smaller copy. A search for a target size makes several copies one request at a time;
+   * it passes the `generation` it started on, so a different document opened in between is
+   * refused rather than compressed.
+   */
+  compressedCopy(preset: CompressSetting, generation?: number): CompressResult {
     const pdf = this.requirePdf();
+    if (generation !== undefined && generation !== this.generation) {
+      throw new Error("The document changed while it was being compressed");
+    }
     shrinksImages(preset); // Only to check the setting: it throws if it isn't one.
     const security = this.securityInfo();
     if (security.encrypted && security.pending === "none") {
@@ -1125,6 +1141,7 @@ export class PdfEngine {
   }
 
   close(): void {
+    this.generation++;
     this.clearTextCache();
     this.doc?.destroy();
     this.doc = null;

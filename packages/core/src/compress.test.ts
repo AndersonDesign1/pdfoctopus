@@ -329,3 +329,26 @@ describe("compressToTarget", () => {
     expect(() => engine.compressedCopy({ dpi: 100, quality: 0 })).toThrow(/Unknown preset/);
   });
 });
+
+describe("a search for a target size and the document it started on", () => {
+  it("refuses a try once another document has been opened", () => {
+    const engine = open(pdfWithPictures());
+    const started = engine.documentGeneration;
+    expect(engine.compressedCopy("high", started).bytes.length).toBeGreaterThan(0);
+    engine.open(pdfWithPictures());
+    expect(engine.documentGeneration).not.toBe(started);
+    expect(() => engine.compressedCopy("high", started)).toThrow(/document changed/);
+    // Without a generation, or with the current one, it works as before.
+    expect(engine.compressedCopy("high").bytes.length).toBeGreaterThan(0);
+    expect(engine.compressedCopy("high", engine.documentGeneration).bytes.length).toBeGreaterThan(
+      0,
+    );
+  });
+
+  it("changes when the document is closed", () => {
+    const engine = open(pdfWithPictures());
+    const started = engine.documentGeneration;
+    engine.close();
+    expect(engine.documentGeneration).not.toBe(started);
+  });
+});

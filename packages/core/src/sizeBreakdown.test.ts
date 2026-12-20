@@ -8,7 +8,7 @@ import { join } from "node:path";
 import * as mupdf from "mupdf";
 import { afterEach, describe, expect, it } from "vitest";
 import { PdfEngine } from "./engine";
-import { type SizeBreakdown, sizeBreakdown } from "./sizeBreakdown";
+import { type SizeBreakdown, scanObjects, sizeBreakdown } from "./sizeBreakdown";
 
 const opened: PdfEngine[] = [];
 afterEach(() => {
@@ -19,6 +19,12 @@ function open(bytes: Uint8Array): PdfEngine {
   opened.push(engine);
   engine.open(bytes);
   return engine;
+}
+
+/** What the app does: the engine makes the bytes, and something else measures them. */
+function measure(engine: PdfEngine): SizeBreakdown {
+  const { bytes, password } = engine.sizeSource();
+  return sizeBreakdown(bytes, password);
 }
 
 const fixtures = join(import.meta.dirname, "..", "..", "..", "fixtures");
@@ -102,7 +108,7 @@ describe("sizeBreakdown", () => {
       color: [1, 0, 0],
       width: 2,
     });
-    const b = engine.sizeBreakdown();
+    const b = measure(engine);
     expect(sumOf(b)).toBe(b.total);
     expect(b.forms).toBeGreaterThan(0);
     expect(b.updates).toBe(1);
@@ -175,7 +181,48 @@ describe("sizeBreakdown", () => {
   it("the engine's breakdown matches the file as it would be saved", () => {
     const engine = open(sample());
     engine.rotatePages([0], 90);
-    const b = engine.sizeBreakdown();
+    const b = measure(engine);
     expect(b.total).toBe(engine.save().length);
+  });
+
+  it("counts what an object points to, not the reference to it", () => {
+    // An array held by a reference: "N 0 R" is 5 bytes, the array's text several thousand.
+    const pdf = new mupdf.PDFDocument();
+    const list = pdf.newArray();
+    for (let i = 0; i < 2000; i++) list.push(pdf.newInteger(1000 + i));
+    pdf.addObject(list);
+    pdf.insertPage(-1, pdf.addPage([0, 0, 612, 792], 0, pdf.newDictionary(), ""));
+    const b = sizeBreakdown(pdf.saveToBuffer("").asUint8Array().slice());
+    expect(sumOf(b)).toBe(b.total);
+    expect(b.other).toBeGreaterThan(8000);
+  });
+
+  it("sees an update after a linearized file's first-page section", () => {
+    const original = new Uint8Array(
+      readFileSync(join(fixtures, "public-domain/irs-form-1040.pdf")),
+    );
+    expect(new TextDecoder("latin1").decode(original.slice(0, 1024))).toContain("/Linearized");
+    const b = sizeBreakdown(original);
+    expect(sumOf(b)).toBe(b.total);
+    expect(b.updates).toBe(1);
+    expect(b.superseded).toBeGreaterThan(0);
+  });
+});
+
+describe("scanObjects", () => {
+  const sizes = (text: string) => [...scanObjects(text)].map((o) => [o.number, o.size]);
+
+  it("doesn't take stream or endobj inside a string for the real thing", () => {
+    const a = "1 0 obj\n<< /Title (upstream) /Note (an \\) endobj (nested) one) >>\nendobj\n";
+    const b = "2 0 obj\n<< /Length 3 >>\nstream\nabc\nendstream\nendobj\n";
+    expect(sizes(a + b)).toEqual([
+      [1, a.length - 1],
+      [2, b.length - 1],
+    ]);
+  });
+
+  it("ignores the words in comments and names", () => {
+    const a = "1 0 obj\n<< /Kind /stream /Other /endobj >> % stream endobj\nendobj\n";
+    expect(sizes(a)).toEqual([[1, a.length - 1]]);
   });
 });

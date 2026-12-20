@@ -87,8 +87,10 @@ export type WorkerRequest =
   | { id: number; type: "setPassword"; spec: PasswordSpec }
   | { id: number; type: "removePassword" }
   | { id: number; type: "unlockPermissions"; password: string }
-  | { id: number; type: "compressedCopy"; preset: CompressSetting }
-  | { id: number; type: "sizeBreakdown" }
+  | { id: number; type: "compressedCopy"; preset: CompressSetting; generation?: number }
+  | { id: number; type: "documentGeneration" }
+  | { id: number; type: "sizeSource" }
+  | { id: number; type: "sizeBreakdown"; bytes: Uint8Array; password: string }
   | { id: number; type: "createPdf"; spec: CreateSpec }
   | { id: number; type: "exportPage"; page: number; options: ExportOptions }
   | { id: number; type: "deleteAnnotation"; page: number; annotation: number }
@@ -174,6 +176,8 @@ export interface WorkerResults {
   removePassword: EditResult;
   unlockPermissions: DocumentInfo | null;
   compressedCopy: CompressResult;
+  documentGeneration: number;
+  sizeSource: { bytes: Uint8Array; password: string };
   sizeBreakdown: SizeBreakdown;
   createPdf: Uint8Array;
   exportPage: Uint8Array;

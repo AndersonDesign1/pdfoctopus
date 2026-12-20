@@ -63,6 +63,20 @@ export function outcomeMatches(outcome: CompressOutcome, choice: CompressRequest
   return outcome.mode === "preset" && outcome.preset === choice.preset;
 }
 
+/** How much smaller the copy is than the file now, in whole percent (rounded down, so never 100). */
+export function savingPercent(outcome: CompressOutcome, sizeNow: number): number {
+  return Math.floor((1 - outcome.size / sizeNow) * 100);
+}
+
+/**
+ * Whether the copy is worth saving: it saves at least 1%, or it's under the target size that was
+ * asked for (that is what was wanted, however little it saves) and smaller than now.
+ */
+export function worthSaving(outcome: CompressOutcome, sizeNow: number): boolean {
+  if (savingPercent(outcome, sizeNow) >= 1) return true;
+  return outcome.target?.reached === true && outcome.size < sizeNow;
+}
+
 /** The parts of the breakdown, in the order they're shown. */
 const PARTS: { key: keyof SizeBreakdown; label: string }[] = [
   { key: "images", label: "Pictures" },
@@ -125,6 +139,7 @@ export function CompressDialog({
   busy,
   onCompress,
   onStop,
+  searching,
   onSave,
   onClose,
 }: {
@@ -141,6 +156,8 @@ export function CompressDialog({
   onCompress(request: CompressRequest): void;
   /** Stop a target-size search after the compression in progress. */
   onStop(): void;
+  /** Whether a target-size search is running (busy for another reason, such as saving, isn't). */
+  searching: boolean;
   onSave(): void;
   onClose(): void;
 }) {
@@ -154,10 +171,8 @@ export function CompressDialog({
   const targetOk = Number.isFinite(targetBytes) && targetBytes >= 1000;
   const ready =
     outcome && outcomeMatches(outcome, useTarget ? { target: targetBytes } : { preset });
-  // Rounded down, so a copy is never called "100% smaller", and not worth saving unless it
-  // saves at least 1%.
-  const saving = ready ? Math.floor((1 - outcome.size / sizeNow) * 100) : 0;
-  const smaller = ready && saving >= 1;
+  const saving = ready ? savingPercent(outcome, sizeNow) : 0;
+  const smaller = ready && worthSaving(outcome, sizeNow);
 
   return (
     <Modal
@@ -227,14 +242,15 @@ export function CompressDialog({
           <p className="pdfo-compress-result" role="status">
             Couldn't reach {formatSize(outcome.target.bytes)}. The smallest copy is{" "}
             <strong>{formatSize(outcome.size)}</strong>, {formatSize(outcome.target.over)} over
-            {smaller ? `, and ${saving}% smaller than now` : ""}.
+            {saving >= 1 ? `, and ${saving}% smaller than now` : ""}.
           </p>
         )}
         {ready && !(outcome.target && !outcome.target.reached) && (
           <p className="pdfo-compress-result" role="status">
             {smaller ? (
               <>
-                Compressed: <strong>{formatSize(outcome.size)}</strong>, {saving}% smaller
+                Compressed: <strong>{formatSize(outcome.size)}</strong>,{" "}
+                {saving >= 1 ? `${saving}% smaller` : "a little smaller"}
                 {outcome.target ? ` (${describeSetting(outcome.target.setting)})` : ""}
                 {outcome.images > 0
                   ? ` (${outcome.images} ${outcome.images === 1 ? "picture" : "pictures"} made smaller)`
@@ -256,7 +272,7 @@ export function CompressDialog({
           </p>
         )}
         <div className="pdfo-dialog-actions">
-          {busy && useTarget ? (
+          {searching ? (
             <button
               type="button"
               className="button secondary"

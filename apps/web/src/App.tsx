@@ -153,6 +153,7 @@ import {
 } from "./ui/Dialogs";
 import { formatRanges } from "./ui/format";
 import { Icon, type IconName, Octopus } from "./ui/icons";
+import { LazyBoundary } from "./ui/LazyBoundary";
 import { useStuck } from "./ui/stuck";
 import { tabKey } from "./ui/Tabs";
 import { Tips } from "./ui/Tips";
@@ -214,9 +215,10 @@ interface PendingStamp {
 const Tour = lazy(() => import("./ui/Tour").then((m) => ({ default: m.Tour })));
 const StuckHelp = lazy(() => import("./ui/StuckHelp").then((m) => ({ default: m.StuckHelp })));
 // Compress is opened rarely, and its dialog (size breakdown, target size) isn't small.
-const CompressDialog = lazy(() =>
-  import("./compress/CompressDialog").then((m) => ({ default: m.CompressDialog })),
-);
+const loadCompressDialog = () =>
+  import("./compress/CompressDialog").then((m) => ({ default: m.CompressDialog }));
+// A lazy component remembers a failed load for good; after one, a fresh one lets Compress retry.
+let CompressDialog = lazy(loadCompressDialog);
 /** Shortcuts read ⌘K on a Mac and Ctrl K elsewhere. */
 const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -532,6 +534,8 @@ export function App() {
   const compressedBytes = useRef<Uint8Array | null>(null);
   /** Stops a search for a target size after the compression in progress. */
   const compressAbort = useRef<AbortController | null>(null);
+  /** Whether a target-size search is running (the Stop button is only for that). */
+  const [compressSearching, setCompressSearching] = useState(false);
   /** The export dialog, if open: how far an export has got, or the last error. */
   const [exportDialog, setExportDialog] = useState<{
     progress?: ExportProgress;
@@ -1787,6 +1791,7 @@ export function App() {
         if ("target" in request) {
           const controller = new AbortController();
           compressAbort.current = controller;
+          setCompressSearching(true);
           const result = await pdf.compressToTarget(request.target, { signal: controller.signal });
           compressedBytes.current = result.bytes;
           setCompressDialog({
@@ -1828,6 +1833,7 @@ export function App() {
         });
       } finally {
         compressAbort.current = null;
+        setCompressSearching(false);
       }
     });
   }
@@ -4150,26 +4156,35 @@ export function App() {
         )}
         {doc && dock}
         {stuck && doc && (
-          <Suspense fallback={null}>
-            <StuckHelp
-              job={job}
-              onFind={() => {
-                notStuck();
-                setCommandsOpen(true);
-              }}
-              onTour={() => {
-                notStuck();
-                setTouring(true);
-              }}
-              onClose={notStuck}
-            />
-          </Suspense>
+          <LazyBoundary onError={notStuck}>
+            <Suspense fallback={null}>
+              <StuckHelp
+                job={job}
+                onFind={() => {
+                  notStuck();
+                  setCommandsOpen(true);
+                }}
+                onTour={() => {
+                  notStuck();
+                  setTouring(true);
+                }}
+                onClose={notStuck}
+              />
+            </Suspense>
+          </LazyBoundary>
         )}
       </main>
       {touring && doc && (
-        <Suspense fallback={null}>
-          <Tour onClose={() => setTouring(false)} />
-        </Suspense>
+        <LazyBoundary
+          onError={() => {
+            setTouring(false);
+            setAlert("Could not load the tour. Check your connection and try again.");
+          }}
+        >
+          <Suspense fallback={null}>
+            <Tour onClose={() => setTouring(false)} />
+          </Suspense>
+        </LazyBoundary>
       )}
       {commandsOpen && <Commands commands={commands} onClose={() => setCommandsOpen(false)} />}
       <Tips />
@@ -4224,20 +4239,32 @@ export function App() {
         />
       )}
       {compressDialog && doc && (
-        <Suspense fallback={null}>
-          <CompressDialog
-            sizeNow={doc.fileSize}
-            edited={dirty}
-            breakdown={compressDialog.breakdown}
-            outcome={compressDialog.outcome}
-            error={compressDialog.error}
-            busy={busy}
-            onCompress={compressNow}
-            onStop={() => compressAbort.current?.abort()}
-            onSave={saveCompressed}
-            onClose={closeCompress}
-          />
-        </Suspense>
+        <LazyBoundary
+          onError={(err) => {
+            CompressDialog = lazy(loadCompressDialog);
+            closeCompress();
+            setAlert(
+              `Could not open Compress: ${messageOf(err)}. Check your connection and try again. ` +
+                "Your document is unchanged.",
+            );
+          }}
+        >
+          <Suspense fallback={null}>
+            <CompressDialog
+              sizeNow={doc.fileSize}
+              edited={dirty}
+              breakdown={compressDialog.breakdown}
+              outcome={compressDialog.outcome}
+              error={compressDialog.error}
+              busy={busy}
+              onCompress={compressNow}
+              onStop={() => compressAbort.current?.abort()}
+              searching={compressSearching}
+              onSave={saveCompressed}
+              onClose={closeCompress}
+            />
+          </Suspense>
+        </LazyBoundary>
       )}
       {exportDialog && doc && (
         <ExportDialog

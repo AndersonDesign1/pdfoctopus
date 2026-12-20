@@ -76,8 +76,10 @@ function measure(bytes: Uint8Array, pdf: mupdf.PDFDocument): SizeBreakdown {
       continue;
     }
     const bucket = kinds.get(i) ?? "other";
+    // The reference prints as "N 0 R": the size of an object is that of what it points to.
+    const body = real(object);
     if (!object.isStream()) {
-      text[bucket] += object.toString(true).length;
+      text[bucket] += body.toString(true).length;
       counts[bucket]++;
       continue;
     }
@@ -89,7 +91,7 @@ function measure(bytes: Uint8Array, pdf: mupdf.PDFDocument): SizeBreakdown {
     if (name === "ObjStm") objectStreamBytes += length;
     // A cross-reference stream is bookkeeping: left to overhead.
     else if (name !== "XRef") {
-      sums[bucket] += length + object.toString(true).length + OBJECT_WRAPPER + STREAM_WRAPPER;
+      sums[bucket] += length + body.toString(true).length + OBJECT_WRAPPER + STREAM_WRAPPER;
     }
   }
 
@@ -239,30 +241,71 @@ function classify(pdf: mupdf.PDFDocument): Map<number, Bucket> {
 // ---------------------------------------------------------------------------------------
 // Earlier saved versions.
 
+const SPACE_OR_DELIMITER = /[\0\t\n\f\r ()<>[\]{}/%]/;
+
+/** Where a literal string that starts at `at` ends: parentheses nest, and `\` escapes one. */
+function endOfString(part: string, at: number): number {
+  let depth = 0;
+  for (let i = at; i < part.length; i++) {
+    const c = part[i];
+    if (c === "\\") i++;
+    else if (c === "(") depth++;
+    else if (c === ")" && --depth === 0) return i + 1;
+  }
+  return part.length;
+}
+
+/**
+ * The first `stream` or `endobj` at or after `from` that is a PDF token: not inside a literal
+ * string (so `/Title (upstream)` doesn't count), a name or a comment, and not part of a longer
+ * word such as `endstream`. Linear in the text it passes over.
+ */
+function nextKeyword(part: string, from: number): { word: "stream" | "endobj"; at: number } | null {
+  for (let i = from; i < part.length; i++) {
+    const c = part[i];
+    if (c === "(") {
+      i = endOfString(part, i) - 1;
+    } else if (c === "%") {
+      while (i + 1 < part.length && part[i + 1] !== "\n" && part[i + 1] !== "\r") i++;
+    } else if (c === "/") {
+      while (i + 1 < part.length && !SPACE_OR_DELIMITER.test(part[i + 1] as string)) i++;
+    } else if (c === "s" || c === "e") {
+      const word = c === "s" ? "stream" : "endobj";
+      const after = part[i + 6];
+      if (
+        part.startsWith(word, i) &&
+        (i === from || SPACE_OR_DELIMITER.test(part[i - 1] as string)) &&
+        (after === undefined || SPACE_OR_DELIMITER.test(after))
+      ) {
+        return { word, at: i };
+      }
+    }
+  }
+  return null;
+}
+
 /**
  * The `N G obj ... endobj` objects in a stretch of file text, with their sizes. The scan only
  * moves forward: it resumes after each object it reads, and jumps over stream data (using
  * /Length when it's right, else to the next `endstream`), so "1 0 obj" text inside a picture
  * or an attached file isn't taken for an object, and the work stays linear in the file size.
+ * The `stream` and `endobj` that end an object's text are found as PDF tokens, so the same
+ * words inside a string or a comment don't count.
  */
-function* scanObjects(part: string): Generator<{ number: number; size: number }> {
+export function* scanObjects(part: string): Generator<{ number: number; size: number }> {
   const header = /(?:^|[\r\n])(\d+)[ \t]+\d+[ \t]+obj\b/g;
-  // Where the next "stream" and "endobj" are at or after the current position; each is only
-  // searched for again once the scan has moved past it, so no stretch is searched twice.
-  let streamAt = -2;
-  let endAt = -2;
   for (let m = header.exec(part); m; m = header.exec(part)) {
     const start = m.index + m[0].indexOf(m[1] as string);
     const bodyAt = m.index + m[0].length;
-    if (streamAt !== -1 && streamAt < bodyAt) streamAt = part.indexOf("stream", bodyAt);
-    if (endAt !== -1 && endAt < bodyAt) endAt = part.indexOf("endobj", bodyAt);
-    let stop = endAt;
-    if (streamAt >= 0 && (endAt < 0 || streamAt < endAt)) {
+    const keyword = nextKeyword(part, bodyAt);
+    if (!keyword) return;
+    let stop = keyword.at;
+    if (keyword.word === "stream") {
       // A stream object: its data may hold anything, "endobj" included.
-      let data = streamAt + 6;
+      let data = keyword.at + 6;
       if (part[data] === "\r") data++;
       if (part[data] === "\n") data++;
-      const length = /\/Length\s+(\d+)(?!\s+\d+\s+R)/.exec(part.slice(bodyAt, streamAt));
+      const length = /\/Length\s+(\d+)(?!\s+\d+\s+R)/.exec(part.slice(bodyAt, keyword.at));
       let after = -1;
       if (length) {
         const claimed = data + Number(length[1]);
@@ -273,10 +316,10 @@ function* scanObjects(part: string): Generator<{ number: number; size: number }>
         if (found < 0) return;
         after = found;
       }
-      stop = part.indexOf("endobj", after);
-      endAt = stop;
+      const end = nextKeyword(part, after + 9);
+      if (!end) return;
+      stop = end.at;
     }
-    if (stop < 0) return;
     yield { number: Number(m[1]), size: stop + 6 - start };
     header.lastIndex = stop + 6;
   }
@@ -299,9 +342,8 @@ function revisions(bytes: Uint8Array, gone: Set<number>): { updates: number; sup
       ends.push(m.index + m[0].length);
     }
   }
-  // A linearized file has a second, earlier cross-reference section for its first page: that
-  // is one version, not two.
-  if (ends.length >= 2 && text.slice(0, 1024).includes("/Linearized")) ends.shift();
+  // A linearized file also has a cross-reference section for its first page at the start. Its
+  // `startxref 0` is skipped above, so it adds no version; a real update after it still counts.
   const updates = Math.max(0, ends.length - 1);
   if (updates === 0) return { updates, superseded: 0 };
 
