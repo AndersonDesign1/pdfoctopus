@@ -51,7 +51,7 @@ export type WorkerRequest =
   | { id: number; type: "init" }
   | { id: number; type: "open"; bytes: Uint8Array }
   | { id: number; type: "authenticate"; password: string }
-  | { id: number; type: "render"; index: number; scale?: number }
+  | { id: number; type: "render"; index: number; scale?: number; dark?: boolean }
   | { id: number; type: "search"; query: string }
   | { id: number; type: "save"; incremental?: boolean }
   | { id: number; type: "rotatePages"; pages: number[]; degrees: RotationDelta }

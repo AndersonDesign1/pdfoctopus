@@ -30,6 +30,7 @@ import {
 } from "./annotationObjects";
 import { type CompressSetting, REBUILD_OPTIONS, shrinkImages, shrinksImages } from "./compress";
 import { exportPage } from "./convert";
+import { darkenPixels, type PageBox, photoBoxes } from "./darkPages";
 import { drawingProblem } from "./drawingDepth";
 import { IncrementalSaveError, PasswordRequiredError } from "./errors";
 import type { ExportOptions } from "./exportFiles";
@@ -1017,8 +1018,12 @@ export class PdfEngine {
     return this.requireDoc().countPages();
   }
 
-  /** Render a page (0-based) to RGBA pixels on white. `scale` 1 = 72 dpi. */
-  renderPage(index: number, scale = 1.5): RenderedPage {
+  /**
+   * Render a page (0-based) to RGBA pixels on white. `scale` 1 = 72 dpi. With `dark` the pixels
+   * are turned to light-on-dark for reading (see darkPages.ts); that is display only, and
+   * saving, printing and exports never pass it.
+   */
+  renderPage(index: number, scale = 1.5, dark = false): RenderedPage {
     const doc = this.requireDoc();
     this.checkDrawable(index);
     const page = doc.loadPage(index);
@@ -1032,10 +1037,66 @@ export class PdfEngine {
       try {
         const width = pixmap.getWidth();
         const height = pixmap.getHeight();
-        return { width, height, pixels: rgbToRgba(pixmap.getPixels(), width, height, pixmap) };
+        const pixels = rgbToRgba(pixmap.getPixels(), width, height, pixmap);
+        if (dark) {
+          const [x0, y0, x1, y1] = page.getBounds();
+          const keep = photoBoxes(this.imageBoxes(page, x0, y0), x1 - x0, y1 - y0);
+          darkenPixels(pixels, width, height, scale, keep);
+        }
+        return { width, height, pixels };
       } finally {
         pixmap.destroy();
       }
+    } finally {
+      page.destroy();
+    }
+  }
+
+  /** Where pictures are placed on a page, in points from its top-left corner. */
+  private imageBoxes(page: mupdf.PDFPage | mupdf.Page, originX: number, originY: number) {
+    const boxes: PageBox[] = [];
+    const text = page.toStructuredText("preserve-images");
+    try {
+      text.walk({
+        onImageBlock(bbox, _transform, image) {
+          // A picture with see-through parts (a soft mask or a mask) would keep the paper and
+          // text behind it light, so it is darkened with the page like a logo or line art.
+          // Look before freeing: the walker hands over a kept reference to the image, and
+          // it is freed now rather than left to the garbage collector.
+          let transparent = false;
+          try {
+            const mask = image.getMask();
+            if (mask) {
+              transparent = true;
+              mask.destroy();
+            }
+            if (image.getImageMask()) transparent = true;
+          } finally {
+            image.destroy();
+          }
+          if (transparent) return;
+          boxes.push({
+            x0: bbox[0] - originX,
+            y0: bbox[1] - originY,
+            x1: bbox[2] - originX,
+            y1: bbox[3] - originY,
+          });
+        },
+      });
+    } finally {
+      text.destroy();
+    }
+    return boxes;
+  }
+
+  /** The placements of every picture on a page (0-based), in points. For tests and display. */
+  pageImageBoxes(index: number): PageBox[] {
+    const doc = this.requireDoc();
+    this.checkDrawable(index);
+    const page = doc.loadPage(index);
+    try {
+      const [x0, y0] = page.getBounds();
+      return this.imageBoxes(page, x0, y0);
     } finally {
       page.destroy();
     }

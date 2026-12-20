@@ -101,16 +101,19 @@ export class BitmapCache {
 
 export class PageRenderer {
   private readonly queue: RenderQueue<ImageBitmap>;
-  private readonly caches: Record<RenderKind, BitmapCache> = {
-    page: new BitmapCache(CACHE_BYTES.page),
-    thumb: new BitmapCache(CACHE_BYTES.thumb),
-  };
+  /**
+   * Bitmaps of the normal look and of dark pages are kept apart. Only the look on screen is
+   * kept: when it changes, the other one's bitmaps are freed (so memory doesn't double) and its
+   * queued renders dropped, and only the pages in view render again.
+   */
+  private caches: Record<RenderKind, BitmapCache> = PageRenderer.newCaches();
+  private dark = false;
 
   private disposed = false;
 
   constructor(private readonly client: PdfWorkerClient) {
-    this.queue = new RenderQueue(async (index, scale) => {
-      const page = await this.client.renderPage(index, scale);
+    this.queue = new RenderQueue(async (index, scale, dark) => {
+      const page = await this.client.renderPage(index, scale, dark);
       const image = new ImageData(
         page.pixels as Uint8ClampedArray<ArrayBuffer>,
         page.width,
@@ -120,17 +123,38 @@ export class PageRenderer {
     });
   }
 
+  private static newCaches(): Record<RenderKind, BitmapCache> {
+    return { page: new BitmapCache(CACHE_BYTES.page), thumb: new BitmapCache(CACHE_BYTES.thumb) };
+  }
+
+  /** Switch to (or stay on) a look; the other look's cache and queued renders are dropped. */
+  private switchLook(dark: boolean): void {
+    if (dark === this.dark) return;
+    this.dark = dark;
+    this.caches.page.clear();
+    this.caches.thumb.clear();
+    this.caches = PageRenderer.newCaches();
+    this.queue.retain((job) => (job.dark === true) === dark);
+  }
+
   private static key(index: number, scale: number): string {
     return `${index}@${scale}`;
   }
 
   /** A bitmap at exactly this scale, if one is cached. */
-  cached(kind: RenderKind, index: number, scale: number): ImageBitmap | undefined {
+  cached(kind: RenderKind, index: number, scale: number, dark = false): ImageBitmap | undefined {
+    this.switchLook(dark);
     return this.caches[kind].get(PageRenderer.key(index, scale))?.bitmap;
   }
 
   /** The cached bitmap closest to this scale, to show (stretched) while the exact one renders. */
-  placeholder(kind: RenderKind, index: number, scale: number): ImageBitmap | undefined {
+  placeholder(
+    kind: RenderKind,
+    index: number,
+    scale: number,
+    dark = false,
+  ): ImageBitmap | undefined {
+    this.switchLook(dark);
     return (
       this.caches[kind].closest(index, scale)?.bitmap ??
       // A thumbnail is better than a blank page while a big render is in progress.
@@ -139,18 +163,21 @@ export class PageRenderer {
   }
 
   /** Render (or reuse) the page at this scale. Rejects with RenderCancelledError if dropped. */
-  async render(kind: RenderKind, index: number, scale: number): Promise<ImageBitmap> {
+  async render(kind: RenderKind, index: number, scale: number, dark = false): Promise<ImageBitmap> {
+    this.switchLook(dark);
     const key = PageRenderer.key(index, scale);
     const hit = this.caches[kind].get(key);
     if (hit) return hit.bitmap;
     const bitmap = await this.queue.request({
-      key: `${kind}:${key}`,
+      key: `${kind}:${dark ? "dark:" : ""}${key}`,
       index,
       scale,
+      dark,
       priority: PRIORITY[kind],
     });
-    // A render that was already running when the document closed: don't keep it.
-    if (this.disposed) {
+    // A render that was already running when the document closed, or when the look changed
+    // under it: don't keep it.
+    if (this.disposed || dark !== this.dark) {
       bitmap.close();
       throw new RenderCancelledError();
     }

@@ -337,6 +337,34 @@ test("quick arrow keys on the opacity slider each count", async ({ page }) => {
   await expect(opacity).toBeFocused();
 });
 
+test("Dark pages: toggle from the button and the keyboard, remembered, display only", async ({
+  page,
+}) => {
+  await start(page);
+  await openFixture(page, "generated/invoice.pdf");
+  const canvas = page.getByRole("img", { name: /^Page 1 of/ });
+  const corner = () =>
+    canvas.evaluate((el) => {
+      const c = el as HTMLCanvasElement;
+      return Array.from(c.getContext("2d")?.getImageData(2, 2, 1, 1).data ?? []).slice(0, 3);
+    });
+  await expect.poll(async () => (await corner())[0]).toBe(255);
+
+  // The button is a toggle button that Tab can reach and Enter can press.
+  const toggle = page.getByRole("button", { name: "Dark pages", exact: true }).first();
+  await tabTo(page, toggle, 120);
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => (await corner())[0]).toBeLessThan(60);
+  expect(await page.evaluate(() => localStorage.getItem("pdfoctopus.dark-pages"))).toBe("on");
+
+  // The shortcut turns it off again.
+  await page.keyboard.press("Control+Shift+L");
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(async () => (await corner())[0]).toBe(255);
+});
+
 test("a comment saved while the opacity is going in isn't lost when the panel is closed", async ({
   page,
 }) => {
