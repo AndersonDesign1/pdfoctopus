@@ -11,6 +11,7 @@ import {
   fchownSync,
   fstatSync,
   linkSync,
+  lstatSync,
   openSync,
   readFileSync,
   renameSync,
@@ -396,7 +397,8 @@ function unpublish(c: { path: string; dev: number; ino: number }) {
   } catch {
     return; // The name is gone already, or can't be moved: leave it.
   }
-  const moved = statSync(aside, { throwIfNoEntry: false });
+  // lstat: a symlink put in its place is someone else's entry even if it points at our file.
+  const moved = lstatSync(aside, { throwIfNoEntry: false });
   if (moved && moved.dev === c.dev && moved.ino === c.ino) {
     removeQuietly(aside);
     return;

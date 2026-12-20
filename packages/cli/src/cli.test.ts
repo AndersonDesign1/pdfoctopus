@@ -615,6 +615,38 @@ describe("second review fixes", () => {
     expect(readdirSync(folder)).toEqual(["b.pdf"]);
   });
 
+  it("a symlink swapped in for a published file isn't removed by the undo", () => {
+    const folder = out("publish-symlink");
+    mkdirSync(folder);
+    const [a, b, keep] = ["a.pdf", "b.pdf", "keep.pdf"].map((n) => join(folder, n)) as [
+      string,
+      string,
+      string,
+    ];
+    // Someone keeps our a.pdf under another name and puts a symlink to it in its place.
+    hooks.link = (path) => {
+      if (path !== b) return;
+      linkSync(a, keep);
+      rmSync(a);
+      symlinkSync(keep, a);
+      writeFileSync(b, "theirs");
+    };
+    try {
+      expect(() =>
+        writeAll(
+          [
+            { path: a, bytes: new Uint8Array([1]) },
+            { path: b, bytes: new Uint8Array([2]) },
+          ],
+          false,
+        ),
+      ).toThrow("already exists");
+    } finally {
+      hooks.link = null;
+    }
+    expect(readdirSync(folder).sort()).toEqual(["a.pdf", "b.pdf", "keep.pdf"]);
+  });
+
   it("without hard links, new files are refused unless --force", () => {
     const folder = out("publish-nolink");
     mkdirSync(folder);
