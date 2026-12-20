@@ -76,6 +76,16 @@ The first visit downloads the PDF engine (about 2 MB compressed); after that it 
   changes, and the app warns you before you close the tab or open another file.
 - In the desktop app and in Chrome or Edge, you pick where the file goes, and later saves go
   back to the same file. Other browsers download a copy instead.
+- **Recovering unsaved changes.** While you have unsaved changes, the app keeps a recovery copy
+  in your browser's private storage on this device (never sent anywhere, never written to your
+  file). Each tab keeps its own copy, so two tabs with the same file don't overwrite each
+  other. After a crash or a closed tab, the next start offers it: **Restore** opens it as an
+  unsaved document (and protects it until you save), **Discard** deletes it. Saving deletes
+  the copy of the tab you saved in, and so does opening another file in place of a document
+  with unsaved changes; copies that were offered and not restored stay until you choose
+  **Discard**, the browser evicts them, or you clear the site's data. Not kept: password-protected
+  files and files over 256 MiB. While a redaction has been applied or a password change is
+  pending, the copy stops being updated (an earlier copy may remain, without those changes).
 - **Your original stays intact.** Changes are added to the end of the original file rather
   than rebuilding it, so the layout doesn't shift and existing digital signatures stay
   checkable. A few things have to rebuild the whole file: applying redactions, adding or

@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 export { PdfWorkerClient, type PdfWorkerClientOptions } from "./client";
-export type { CompressPreset } from "./compress";
+export type { CompressPreset, CompressSetting, CustomCompress } from "./compress";
+export {
+  CompressCancelled,
+  MAX_ATTEMPTS,
+  type TargetOptions,
+  type TargetResult,
+} from "./compressTarget";
 export type { CreateSpec, PaperSize, PictureLayout, PictureSpec, TextKind } from "./create";
 export type {
   AnnotationChange,
@@ -77,6 +83,7 @@ export {
 } from "./signature";
 export type { ChangeLevel, SignatureInspection, SignatureReport } from "./signatureCheck";
 export type { SignatureFieldInfo } from "./signatureField";
+export type { SizeBreakdown } from "./sizeBreakdown";
 export {
   BORDER as STAMP_BORDER,
   cleanStampText,
@@ -88,6 +95,6 @@ export {
   stampName,
 } from "./stampRules";
 export type { TextEditCheck, TextLineInfo } from "./textEdit";
-export { MAX_LINE_TEXT, MAX_PARAGRAPH_TEXT } from "./textLimits";
+export { EDIT_REFUSED_PREFIX, MAX_LINE_TEXT, MAX_PARAGRAPH_TEXT } from "./textLimits";
 export type { WordErrorCode, WordFormat } from "./word";
 export { crc32 } from "./zip";
