@@ -21,7 +21,8 @@
     "e2e": "bun run --cwd apps/web-e2e e2e",
     "fuzz": "bun packages/core/src/fuzz/cli.ts",
     "prepare": "bun .githooks/install.mjs",
-    "deploy": "bun run build && wrangler deploy"
+    "deploy": "bun run build && wrangler deploy",
+    "cli": "bun packages/cli/src/main.ts"
   },
   "overrides": {
     "@peculiar/utils": "4.1.0"
