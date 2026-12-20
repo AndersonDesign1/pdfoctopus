@@ -337,24 +337,27 @@ export function writeAll(files: { path: string; bytes: Uint8Array }[], force: bo
   try {
     for (const s of staged) {
       const mine = statSync(s.temp);
-      if (publishNew(s.temp, s.path)) {
+      const linked = linkNew(s.temp, s.path);
+      if (linked === "linked") {
         // The staged name stays until the end: while it holds the file, its inode number
         // can't be reused by someone else's file, so the check in the undo below is sound.
         created.push({ path: s.path, dev: mine.dev, ino: mine.ino });
       } else if (force) {
         renameSync(s.temp, s.path);
-      } else {
+      } else if (linked === "exists") {
         throw usageError(
           `${s.path} already exists. Use --force to replace it, or pick another name`,
+        );
+      } else {
+        throw fileError(
+          `Can't create ${s.path} without risking replacing a file made at the same moment: this folder doesn't support hard links. Use --force to allow replacing, or write to another folder`,
         );
       }
     }
   } catch (err) {
+    // Undo before the staged copies go, so their inode numbers are still in use.
+    for (const c of created) unpublish(c);
     cleanup();
-    for (const c of created) {
-      const now = statSync(c.path, { throwIfNoEntry: false });
-      if (now && now.dev === c.dev && now.ino === c.ino) removeQuietly(c.path);
-    }
     throw err instanceof CliError
       ? err
       : fileError(`Can't write the files: ${(err as Error).message}`);
@@ -363,23 +366,46 @@ export function writeAll(files: { path: string; bytes: Uint8Array }[], force: bo
 }
 
 /**
- * Give the staged file `temp` the name `path` only if nothing has that name. True when it
- * did, false when the name is taken. File systems without hard links fall back to a check
- * then a rename, which leaves a small window.
+ * Give the staged file `temp` the name `path` only if nothing has that name, with a hard
+ * link, which never replaces a file. "unsupported" when the file system has no hard links.
  */
-function publishNew(temp: string, path: string): boolean {
+function linkNew(temp: string, path: string): "linked" | "exists" | "unsupported" {
   try {
     linkSync(temp, path);
-    return true;
+    return "linked";
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
-    if (code === "EEXIST") return false;
-    if (code !== "EPERM" && code !== "ENOTSUP" && code !== "EOPNOTSUPP" && code !== "ENOSYS") {
-      throw err;
+    if (code === "EEXIST") return "exists";
+    if (code === "EPERM" || code === "ENOTSUP" || code === "EOPNOTSUPP" || code === "ENOSYS") {
+      return "unsupported";
     }
-    if (statSync(path, { throwIfNoEntry: false })) return false;
-    renameSync(temp, path);
-    return true;
+    throw err;
+  }
+}
+
+/**
+ * Take back a name this call created, without ever removing someone else's file: move the
+ * name aside in one step (a rename moves exactly what is there), then look at what moved.
+ * Ours is deleted; anything else is put back with a link, which can't replace a file, and
+ * if even that name is taken now, it is left under the side name.
+ */
+function unpublish(c: { path: string; dev: number; ino: number }) {
+  const aside = tempNameFor(c.path);
+  try {
+    renameSync(c.path, aside);
+  } catch {
+    return; // The name is gone already, or can't be moved: leave it.
+  }
+  const moved = statSync(aside, { throwIfNoEntry: false });
+  if (moved && moved.dev === c.dev && moved.ino === c.ino) {
+    removeQuietly(aside);
+    return;
+  }
+  try {
+    linkSync(aside, c.path);
+    removeQuietly(aside);
+  } catch {
+    // Leave it at the side name rather than risk replacing a newer file.
   }
 }
 

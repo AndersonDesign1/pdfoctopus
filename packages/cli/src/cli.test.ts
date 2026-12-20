@@ -615,6 +615,23 @@ describe("second review fixes", () => {
     expect(readdirSync(folder)).toEqual(["b.pdf"]);
   });
 
+  it("without hard links, new files are refused unless --force", () => {
+    const folder = out("publish-nolink");
+    mkdirSync(folder);
+    const file = { path: join(folder, "a.pdf"), bytes: new Uint8Array([1]) };
+    hooks.link = () => {
+      throw Object.assign(new Error("not supported"), { code: "EPERM" });
+    };
+    try {
+      expect(() => writeAll([file], false)).toThrow("doesn't support hard links");
+      expect(readdirSync(folder)).toEqual([]);
+      writeAll([file], true);
+    } finally {
+      hooks.link = null;
+    }
+    expect(readdirSync(folder)).toEqual(["a.pdf"]);
+  });
+
   it("a form field called __proto__ is kept", async () => {
     const r = await cli(["form", "fill", w9, "__proto__=Jane", "-o", out("proto.pdf")]);
     expect(r.code).toBe(1);
