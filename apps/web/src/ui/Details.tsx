@@ -93,11 +93,12 @@ export function Details({
   };
   // Not while what was typed is being saved: the annotation shows the old words until then.
   const changed = !wordsSent.current && draft.trim() !== words.trim();
-  const save = () => {
-    if (draft.trim() === words.trim()) return;
+  /** Sends what was typed, or keeps it waiting for the save in progress (then false). */
+  const save = (): boolean => {
+    if (draft.trim() === words.trim()) return true;
     if (saving()) {
       setSaveWaiting(true);
-      return;
+      return false;
     }
     setTyped(false);
     setSaveWaiting(false);
@@ -105,6 +106,7 @@ export function Details({
     onEdit(annotation.canEditText ? { text: draft } : { comment: draft });
     // The Save button goes once saved: keep the focus in the panel.
     wordsRef.current?.focus();
+    return true;
   };
   // A change made while the last one was being saved, once that's done.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when a save finishes
@@ -120,8 +122,10 @@ export function Details({
       if (!typed) setDraft(words);
     }
     if (opacityMoved.current) commitOpacity();
-    if (saveWaiting) save();
-    if (closeWaiting) onClose();
+    // The opacity just sent makes what was typed wait once more: closing now would drop it,
+    // so the panel stays until that's gone in too.
+    const stillWaiting = saveWaiting && !save();
+    if (closeWaiting && !stillWaiting) onClose();
   }, [busy]);
 
   /** Close, but not before a change asked for here has gone in. */
