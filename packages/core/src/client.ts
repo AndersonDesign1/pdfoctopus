@@ -2,7 +2,8 @@
 //
 // Promise-based client for the PDF worker. Use this from the UI thread.
 
-import type { CompressPreset } from "./compress";
+import type { CompressSetting } from "./compress";
+import { compressToTarget, type TargetOptions, type TargetResult } from "./compressTarget";
 import type { CreateSpec } from "./create";
 import type {
   AnnotationChange,
@@ -18,6 +19,7 @@ import type {
 import { EngineCrashedError, errorFromCode, isFatalEngineError } from "./errors";
 import type { ExportOptions } from "./exportFiles";
 import type { FieldChanges, NewField } from "./formBuild";
+import type { PatternKind } from "./patterns";
 import type {
   LoadProgress,
   RequestType,
@@ -27,6 +29,7 @@ import type {
   WorkerResults,
 } from "./protocol";
 import type { PasswordSpec } from "./security";
+import type { SizeBreakdown } from "./sizeBreakdown";
 import type { WordFormat } from "./word";
 
 type Pending = { resolve: (value: unknown) => void; reject: (reason: Error) => void };
@@ -233,9 +236,9 @@ export class PdfWorkerClient {
     return this.call<"authenticate">({ type: "authenticate", password });
   }
 
-  /** Render a page to RGBA pixels. `scale` 1 = 72 dpi. */
-  renderPage(index: number, scale?: number) {
-    return this.call<"render">({ type: "render", index, scale });
+  /** Render a page to RGBA pixels. `scale` 1 = 72 dpi. `dark` is the display-only dark look. */
+  renderPage(index: number, scale?: number, dark?: boolean) {
+    return this.call<"render">({ type: "render", index, scale, dark });
   }
 
   /** Find text (ignoring case and accents) on every page. */
@@ -406,6 +409,11 @@ export class PdfWorkerClient {
     return this.call<"markForRedaction">({ type: "markForRedaction", marks });
   }
 
+  /** Find every email, phone number, IBAN, card number, date or web address in the text. */
+  findPattern(kind: PatternKind) {
+    return this.call<"findPattern">({ type: "findPattern", kind });
+  }
+
   /**
    * Apply every redaction mark: what's under them is removed for good, and every later save
    * rewrites the whole file. One undoable step until saved.
@@ -460,8 +468,43 @@ export class PdfWorkerClient {
   }
 
   /** A smaller copy of the document; the open document isn't changed. */
-  compressedCopy(preset: CompressPreset) {
-    return this.call<"compressedCopy">({ type: "compressedCopy", preset });
+  compressedCopy(preset: CompressSetting, generation?: number) {
+    return this.call<"compressedCopy">({ type: "compressedCopy", preset, generation });
+  }
+
+  /**
+   * Where the bytes of the file go, as it would be saved now. This worker, which holds the
+   * unsaved edits, only produces the bytes (as a save does); they're measured in a second
+   * worker that is thrown away afterwards. If measuring traps or hangs, only that worker is
+   * lost, and this rejects with an ordinary error: the open document is untouched.
+   */
+  async sizeBreakdown(): Promise<SizeBreakdown> {
+    const { bytes, password } = await this.call<"sizeSource">({ type: "sizeSource" });
+    const scratch = new PdfWorkerClient({ stallTimeoutMs: this.stallTimeoutMs });
+    try {
+      return await scratch.call<"sizeBreakdown">({ type: "sizeBreakdown", bytes, password }, [
+        bytes.buffer as ArrayBuffer,
+      ]);
+    } catch (err) {
+      // Not passed on as it is: a crash in the throwaway worker isn't a crash of this one.
+      throw new Error(
+        `Couldn't work out where the space goes: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    } finally {
+      scratch.terminate();
+    }
+  }
+
+  /**
+   * The best-looking copy under `target` bytes, or the smallest copy when none fits (see
+   * compressToTarget). Each try runs in the worker on its own, so the page stays responsive,
+   * and aborting `options.signal` stops it before the next try. The open document isn't changed.
+   */
+  async compressToTarget(target: number, options?: TargetOptions): Promise<TargetResult> {
+    // Each try is a request of its own. They're tied to the document open now: if another is
+    // opened meanwhile, the next try is refused instead of compressing that one.
+    const generation = await this.call<"documentGeneration">({ type: "documentGeneration" });
+    return compressToTarget((setting) => this.compressedCopy(setting, generation), target, options);
   }
 
   /** Unlock the file's permissions with its permissions password (null if it's wrong). */

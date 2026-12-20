@@ -58,6 +58,8 @@ export interface ViewerProps {
   pages: PageSize[];
   labels: (string | null)[];
   renderer: PageRenderer;
+  /** Dark pages: light text on dark paper, pictures in their own colours. Display only. */
+  dark?: boolean;
   zoom: Zoom;
   /** Pinch and Ctrl+wheel zoom: always reported as a custom scale. */
   onZoomChange(zoom: Zoom): void;
@@ -105,6 +107,7 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
     pages,
     labels,
     renderer,
+    dark = false,
     zoom,
     onZoomChange,
     onScaleChange,
@@ -415,7 +418,7 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
       // biome-ignore lint/a11y/noStaticElementInteractions: as above
       <div
         key={i}
-        className={onPageClick ? "pdfo-page placing" : "pdfo-page"}
+        className={`pdfo-page${onPageClick ? " placing" : ""}${dark ? " dark" : ""}`}
         style={{ top: layout.tops[i], left: (contentWidth - width) / 2, width, height }}
         onClick={
           onPageClick
@@ -434,6 +437,7 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
         <PageCanvas
           renderer={renderer}
           kind="page"
+          dark={dark}
           index={i}
           width={width}
           height={height}

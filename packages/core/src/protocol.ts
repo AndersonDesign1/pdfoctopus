@@ -2,7 +2,7 @@
 //
 // Messages exchanged between the UI thread and the PDF worker.
 
-import type { CompressPreset } from "./compress";
+import type { CompressSetting } from "./compress";
 import type { CreateSpec } from "./create";
 import type {
   AnnotationChange,
@@ -33,9 +33,11 @@ import type { PdfErrorCode } from "./errors";
 import type { ExportOptions } from "./exportFiles";
 import type { FieldChanges, NewField } from "./formBuild";
 import type { ParagraphEditCheck } from "./paragraphs";
+import type { PatternKind } from "./patterns";
 import type { PasswordSpec } from "./security";
 import type { SignatureInspection } from "./signatureCheck";
 import type { SignatureFieldInfo } from "./signatureField";
+import type { SizeBreakdown } from "./sizeBreakdown";
 import type { TextEditCheck } from "./textEdit";
 import type { WordFormat } from "./word";
 
@@ -50,7 +52,7 @@ export type WorkerRequest =
   | { id: number; type: "init" }
   | { id: number; type: "open"; bytes: Uint8Array }
   | { id: number; type: "authenticate"; password: string }
-  | { id: number; type: "render"; index: number; scale?: number }
+  | { id: number; type: "render"; index: number; scale?: number; dark?: boolean }
   | { id: number; type: "search"; query: string }
   | { id: number; type: "save"; incremental?: boolean }
   | { id: number; type: "rotatePages"; pages: number[]; degrees: RotationDelta }
@@ -72,6 +74,7 @@ export type WorkerRequest =
   | { id: number; type: "listAnnotations"; page: number }
   | { id: number; type: "markForRedaction"; marks: { page: number; quads: number[][] }[] }
   | { id: number; type: "applyRedactions" }
+  | { id: number; type: "findPattern"; kind: PatternKind }
   | { id: number; type: "listFields"; page: number }
   | { id: number; type: "setFieldValue"; page: number; field: number; value: string | boolean }
   | { id: number; type: "flattenForm" }
@@ -86,7 +89,10 @@ export type WorkerRequest =
   | { id: number; type: "setPassword"; spec: PasswordSpec }
   | { id: number; type: "removePassword" }
   | { id: number; type: "unlockPermissions"; password: string }
-  | { id: number; type: "compressedCopy"; preset: CompressPreset }
+  | { id: number; type: "compressedCopy"; preset: CompressSetting; generation?: number }
+  | { id: number; type: "documentGeneration" }
+  | { id: number; type: "sizeSource" }
+  | { id: number; type: "sizeBreakdown"; bytes: Uint8Array; password: string }
   | { id: number; type: "createPdf"; spec: CreateSpec }
   | { id: number; type: "exportPage"; page: number; options: ExportOptions }
   | { id: number; type: "deleteAnnotation"; page: number; annotation: number }
@@ -157,6 +163,7 @@ export interface WorkerResults {
   listAnnotations: AnnotationInfo[];
   markForRedaction: EditResult;
   applyRedactions: RedactionResult;
+  findPattern: { hits: SearchHit[]; truncated: boolean; skippedPages: number[] };
   listFields: FormField[];
   setFieldValue: EditResult;
   flattenForm: EditResult;
@@ -172,6 +179,9 @@ export interface WorkerResults {
   removePassword: EditResult;
   unlockPermissions: DocumentInfo | null;
   compressedCopy: CompressResult;
+  documentGeneration: number;
+  sizeSource: { bytes: Uint8Array; password: string };
+  sizeBreakdown: SizeBreakdown;
   createPdf: Uint8Array;
   exportPage: Uint8Array;
   deleteAnnotation: EditResult;

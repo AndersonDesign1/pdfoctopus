@@ -15,6 +15,8 @@ import { join } from "node:path";
 import * as mupdf from "mupdf";
 import { describe, expect, it } from "vitest";
 import { PdfEngine, type RenderedPage } from "./engine";
+import type { TextLineInfo } from "./textEdit";
+import { EDIT_REFUSED_PREFIX } from "./textLimits";
 
 const fixtures = join(import.meta.dirname, "..", "..", "..", "fixtures");
 
@@ -138,6 +140,8 @@ const same = (a: RenderedPage, b: RenderedPage) =>
 /** Refusals that are expected for some text (and leave the page as it was). */
 const SUBPIXEL = 64;
 
+/** Lines verified on each page. */
+const PER_PAGE = 4;
 const EXPECTED =
   /can't be written|would be hidden|its end would be hidden|bottom of the page|shaped area/;
 
@@ -304,4 +308,69 @@ describe("text editing on every fixture", () => {
       ).toBe(true);
     }
   }, 240_000);
+
+  // The engine checks every edit before keeping it (textVerify.ts): what was typed is drawn
+  // and reads back, and nothing else on the page changed. Here lines of the first two pages of
+  // every file get one edit each, so a check that wrongly refuses an ordinary edit shows up.
+  // All of them were tried once (2512 edits, 9 minutes); this is the quick version: PER_PAGE
+  // lines on each page, spread from top to bottom. Refusals by the planning (a character the
+  // font lacks, text too long) are expected; a refusal by the verification is not (even the grey
+  // "MM DD YYYY" hints in the middle of a black line, which keep their own colour).
+  it("verifies an edit on lines spread over every fixture page", () => {
+    const start = performance.now();
+    let edits = 0;
+    let planned = 0;
+    for (const path of allFixtures(fixtures)) {
+      const name = path.slice(fixtures.length + 1);
+      const engine = new PdfEngine();
+      try {
+        try {
+          const opened = engine.open(new Uint8Array(readFileSync(path)));
+          if (
+            opened.needsPassword &&
+            !engine.authenticate(passwords[path.split("/").pop() as string] ?? "")
+          ) {
+            continue;
+          }
+        } catch {
+          continue;
+        }
+        for (let page = 0; page < Math.min(engine.pageCount, 2); page++) {
+          let lines: TextLineInfo[];
+          try {
+            lines = engine.listTextLines(page).lines.filter((l) => l.editable);
+          } catch {
+            continue;
+          }
+          const usable = lines.filter((l) => l.text.trim().length >= 2);
+          const chosen = usable.filter(
+            (_, i) => i % Math.max(1, Math.floor(usable.length / PER_PAGE)) === 0,
+          );
+          for (const line of chosen.slice(0, PER_PAGE + 1)) {
+            const text = line.text.trim();
+            try {
+              engine.editTextLine(page, line.id, line.text, text.slice(0, -1));
+              edits++;
+              engine.undo();
+            } catch (err) {
+              const message = (err as Error).message;
+              if (message.startsWith(EDIT_REFUSED_PREFIX)) {
+                // A refusal by the verification is a bug: nothing here is expected to be refused.
+                throw new Error(`${name}: "${line.text}": ${message}`);
+              }
+              if (!EXPECTED.test(message)) throw err;
+              planned++;
+            }
+          }
+          expect(engine.history().canUndo, name).toBe(false);
+        }
+      } finally {
+        engine.close();
+      }
+    }
+    console.log(
+      `Verified ${edits} line edits (${planned} refused by planning) in ${Math.round(performance.now() - start)} ms.`,
+    );
+    expect(edits).toBeGreaterThan(200);
+  }, 600_000);
 });

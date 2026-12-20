@@ -336,3 +336,71 @@ test("quick arrow keys on the opacity slider each count", async ({ page }) => {
   await expect(opacity).toHaveValue("85");
   await expect(opacity).toBeFocused();
 });
+
+test("a comment saved while the opacity is going in isn't lost when the panel is closed", async ({
+  page,
+}) => {
+  await start(page);
+  await openFixture(page, "generated/invoice.pdf");
+  await rectangleDetails(page);
+  const panel = page.getByRole("region", { name: "Rectangle" });
+  await expect(panel.getByRole("slider", { name: "Opacity" })).toBeVisible();
+
+  // All in one go, before the first change can be saved: move the slider (sent), type a
+  // comment and press Ctrl+Enter (waits for that save), move the slider again (waits too),
+  // then Escape (closes once those have gone in).
+  await panel.evaluate((section) => {
+    const slider = section.querySelector<HTMLInputElement>('input[type="range"]');
+    const words = section.querySelector<HTMLTextAreaElement>("textarea");
+    if (!slider || !words) throw new Error("No slider or comment box");
+    const setValue = (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+      const proto = Object.getPrototypeOf(el) as object;
+      Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    const key = (el: Element, type: string, init: KeyboardEventInit) =>
+      el.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }));
+    setValue(slider, "95");
+    key(slider, "keyup", { key: "ArrowLeft" });
+    setValue(words, "Late note");
+    key(words, "keydown", { key: "Enter", ctrlKey: true });
+    setValue(slider, "90");
+    key(slider, "keyup", { key: "ArrowLeft" });
+    key(slider, "keydown", { key: "Escape" });
+  });
+
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveText(/^Saved the comment on the rectangle/);
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  const reopened = page.getByRole("region", { name: "Rectangle" });
+  await expect(reopened.getByRole("textbox", { name: "Comment" })).toHaveValue("Late note");
+  await expect(reopened.getByRole("slider", { name: "Opacity" })).toHaveValue("90");
+});
+
+test("Dark pages: toggle from the button and the keyboard, remembered, display only", async ({
+  page,
+}) => {
+  await start(page);
+  await openFixture(page, "generated/invoice.pdf");
+  const canvas = page.getByRole("img", { name: /^Page 1 of/ });
+  const corner = () =>
+    canvas.evaluate((el) => {
+      const c = el as HTMLCanvasElement;
+      return Array.from(c.getContext("2d")?.getImageData(2, 2, 1, 1).data ?? []).slice(0, 3);
+    });
+  await expect.poll(async () => (await corner())[0]).toBe(255);
+
+  // The button is a toggle button that Tab can reach and Enter can press.
+  const toggle = page.getByRole("button", { name: "Dark pages", exact: true }).first();
+  await tabTo(page, toggle, 120);
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => (await corner())[0]).toBeLessThan(60);
+  expect(await page.evaluate(() => localStorage.getItem("pdfoctopus.dark-pages"))).toBe("on");
+
+  // The shortcut turns it off again.
+  await page.keyboard.press("Control+Shift+L");
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(async () => (await corner())[0]).toBe(255);
+});
