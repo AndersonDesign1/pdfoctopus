@@ -137,6 +137,55 @@ describe("a line drawn in two colours", () => {
   });
 });
 
+describe("where the new text takes its colour from", () => {
+  const page = "BT /F1 24 Tf 40 300 Td 0 g (Hello ) Tj 0.8 g (World) Tj ET";
+  const ordered = (s: string) => !/g.*k/.test(s.replace(/\./g, ""));
+
+  it("gives words typed before a grey word the colour of the black text before them", () => {
+    const engine = open(makePdf(page));
+    const before = inkColumns(engine);
+    const line = engine.listTextLines(0).lines.find((l) => l.text === "Hello World");
+    if (!line) throw new Error("no line");
+    engine.editTextLine(0, line.id, line.text, "Hello dear World");
+    const after = inkColumns(engine);
+    expect(ordered(after)).toBe(true);
+    expect(Math.abs(count(after, "g") - count(before, "g"))).toBeLessThanOrEqual(2);
+    expect(count(after, "k")).toBeGreaterThan(count(before, "k"));
+  });
+
+  it("keeps the device colour space for sc after g, so the grey isn't written in RGB", () => {
+    // The grey is set with sc after g. Written again after the blue (rg), it needs its own space.
+    const engine = open(
+      makePdf("BT /F1 24 Tf 40 300 Td 0 0 1 rg (Hello ) Tj 0 g 0.8 sc (World) Tj ET"),
+    );
+    const line = engine.listTextLines(0).lines.find((l) => l.text === "Hello World");
+    if (!line) throw new Error("no line");
+    engine.editTextLine(0, line.id, line.text, "Howdy there World");
+    // biome-ignore lint/suspicious/noExplicitAny: the engine's open document, for reading.
+    const pdf = (engine as any).requirePdf() as mupdf.PDFDocument;
+    const contents = pdf.findPage(0).get("Contents");
+    const streams = contents.isArray()
+      ? Array.from({ length: contents.length }, (_, i) => contents.get(i))
+      : [contents];
+    const text = streams.map((st) => st.readStream().asString()).join("\n");
+    expect(text).toMatch(/\/DeviceGray cs 0\.8 sc/);
+  });
+});
+
+describe("the width of a line edited at its end", () => {
+  it("measures the whole new line, not just the part that changed", () => {
+    const engine = open(makePdf("BT /F1 24 Tf 40 300 Td 0 g (Hello ) Tj 0.8 g (World) Tj ET", 400));
+    const line = engine.listTextLines(0).lines.find((l) => l.text === "Hello World");
+    if (!line) throw new Error("no line");
+    const check = engine.checkTextEdit(0, line.id, line.text, "Hello Worlds");
+    const lineWidth = (line.rect[2] as number) - (line.rect[0] as number);
+    expect(check.width).toBeGreaterThan(lineWidth);
+    // And the room is measured from the line's start too, so they compare.
+    expect(check.room).toBeGreaterThan(check.width);
+    expect(check.room).toBeLessThan(400 - 40);
+  });
+});
+
 describe("a coloured line with a shape drawn over where its end would go", () => {
   it("edits the part before the shape and leaves the hint under it alone", () => {
     // Like the form hints: a label, then a white box, then grey text on the box.

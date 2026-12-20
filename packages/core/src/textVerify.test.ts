@@ -6,8 +6,8 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type * as mupdf from "mupdf";
-import { afterEach, describe, expect, it } from "vitest";
+import * as mupdf from "mupdf";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PdfEngine } from "./engine";
 import { EDIT_REFUSED_PREFIX } from "./textLimits";
 
@@ -153,5 +153,150 @@ describe("verifying a text edit: more cases", () => {
     engine.undo();
     engine.editTextLine(0, line.id, line.text, "");
     expect(engine.listTextLines(0).lines.some((l) => l.text === "Northwind Paper Co.")).toBe(false);
+  });
+});
+
+describe("verifying a text edit: a check that throws", () => {
+  /** An open engine, its line, and a count of the objects deleted when an edit is dropped. */
+  function setup() {
+    const engine = open();
+    const line = engine.listTextLines(0).lines.find((l) => l.text === "Northwind Paper Co.");
+    if (!line) throw new Error("no line");
+    // biome-ignore lint/suspicious/noExplicitAny: the engine's open document, for reading.
+    const pdf = (engine as any).requirePdf() as mupdf.PDFDocument;
+    const deleted = vi.spyOn(pdf, "deleteObject");
+    return { engine, line, pdf, deleted, streams: content(engine) };
+  }
+
+  it("puts the page back and deletes what it made when the test hook throws", () => {
+    const { engine, line, deleted, streams } = setup();
+    engine.textEditTamper = () => {
+      throw new Error("hook failed");
+    };
+    expect(() => engine.editTextLine(0, line.id, line.text, "Northwind Paper Ltd.")).toThrow(
+      /hook failed/,
+    );
+    engine.textEditTamper = undefined;
+    expect(content(engine)).toBe(streams);
+    expect(deleted).toHaveBeenCalled();
+    expect(engine.history().canUndo).toBe(false);
+  });
+
+  it("deletes what it made when the page can't be rendered before the edit", () => {
+    const { engine, line, pdf, deleted, streams } = setup();
+    const load = pdf.loadPage.bind(pdf);
+    let failed = false;
+    pdf.loadPage = (index: number) => {
+      if (!failed) {
+        failed = true;
+        throw new Error("render failed");
+      }
+      return load(index);
+    };
+    expect(() => engine.editTextLine(0, line.id, line.text, "Northwind Paper Ltd.")).toThrow(
+      /render failed/,
+    );
+    expect(deleted).toHaveBeenCalled();
+    expect(content(engine)).toBe(streams);
+    expect(engine.history().canUndo).toBe(false);
+  });
+});
+
+/** A 400 pt page with Helvetica as F1 and the given content. */
+function makePage(content: string): Uint8Array {
+  const pdf = new mupdf.PDFDocument();
+  try {
+    const helv = pdf.newDictionary();
+    helv.put("Type", pdf.newName("Font"));
+    helv.put("Subtype", pdf.newName("Type1"));
+    helv.put("BaseFont", pdf.newName("Helvetica"));
+    helv.put("Encoding", pdf.newName("WinAnsiEncoding"));
+    const fonts = pdf.newDictionary();
+    fonts.put("F1", helv);
+    const resources = pdf.newDictionary();
+    resources.put("Font", fonts);
+    pdf.insertPage(-1, pdf.addPage([0, 0, 400, 400], 0, resources, content));
+    return pdf.saveToBuffer("").asUint8Array().slice();
+  } finally {
+    pdf.destroy();
+  }
+}
+
+function openPage(content: string): PdfEngine {
+  const engine = new PdfEngine();
+  opened.push(engine);
+  engine.open(makePage(content));
+  return engine;
+}
+
+function lineOf(engine: PdfEngine, text: string) {
+  const line = engine.listTextLines(0).lines.find((l) => l.text === text);
+  if (!line) throw new Error(`no line ${text}`);
+  return line;
+}
+
+describe("verifying a text edit: glyphs on a busy background", () => {
+  // Black and white squares of 8 pt under the text, which is red.
+  const squares = Array.from({ length: 50 * 50 }, (_, k) => [k % 50, Math.floor(k / 50)])
+    .filter(([x, y]) => ((x as number) + (y as number)) % 2 === 0)
+    .map(([x, y]) => `${(x as number) * 8} ${(y as number) * 8} 8 8 re`)
+    .join(" ");
+  const page = `0 g ${squares} f 1 0 0 rg BT /F1 24 Tf 40 300 Td (Hello) Tj ET`;
+
+  it("refuses added text drawn invisibly, though the background varies under it", () => {
+    const engine = openPage(page);
+    const line = lineOf(engine, "Hello");
+    const streams = content(engine);
+    // The new letters are in the font and in place, but nothing is drawn for them.
+    engine.textEditTamper = (pdf, index) => drawMore(pdf, index, "3 Tr", true);
+    expect(() => engine.editTextLine(0, line.id, line.text, "Hello there")).toThrow(
+      /wouldn't look right/,
+    );
+    engine.textEditTamper = undefined;
+    expect(content(engine)).toBe(streams);
+    expect(engine.history().canUndo).toBe(false);
+  });
+
+  it("keeps the same edit when the new letters are drawn", () => {
+    const engine = openPage(page);
+    const line = lineOf(engine, "Hello");
+    engine.editTextLine(0, line.id, line.text, "Hello there");
+    expect(engine.listTextLines(0).lines.some((l) => l.text === "Hello there")).toBe(true);
+  });
+});
+
+describe("verifying a text edit: exactly what was typed", () => {
+  const page = "0 g BT /F1 24 Tf 40 300 Td (Hello world) Tj ET";
+  // "Hi" is 22.66 pt wide at 24 pt: an "x" right after it reads as "Hix".
+  const extra = "0 g BT /F1 24 Tf 62.7 300 Td (x) Tj ET";
+
+  it("refuses an edit that reads back as the text typed plus more", () => {
+    const engine = openPage(page);
+    const line = lineOf(engine, "Hello world");
+    const streams = content(engine);
+    engine.textEditTamper = (pdf, index) => drawMore(pdf, index, extra);
+    expect(() => engine.editTextLine(0, line.id, line.text, "Hi")).toThrow(
+      /wouldn't show what you typed/,
+    );
+    engine.textEditTamper = undefined;
+    expect(content(engine)).toBe(streams);
+    expect(engine.history().canUndo).toBe(false);
+    // Without the extra letter, "Hi" is kept.
+    engine.editTextLine(0, line.id, line.text, "Hi");
+    expect(engine.listTextLines(0).lines.some((l) => l.text === "Hi")).toBe(true);
+  });
+
+  it("keeps an edit beside a hint the page lists in the same line or apart from it", () => {
+    // A label, then grey text further along the row: split into pieces or joined, the label
+    // is read as typed and the hint is left out of the comparison.
+    for (const gap of [60, 14]) {
+      const engine = openPage(
+        `0 g BT /F1 12 Tf 40 300 Td (Label) Tj ET 0.5 g BT /F1 12 Tf ${40 + gap + 24} 300 Td (hint) Tj ET`,
+      );
+      const line = engine.listTextLines(0).lines.find((l) => l.text.startsWith("Label"));
+      if (!line) throw new Error("no line");
+      engine.editTextLine(0, line.id, line.text, line.text.replace("Label", "Lab"));
+      expect(engine.listTextLines(0).lines.some((l) => l.text.includes("hint"))).toBe(true);
+    }
   });
 });

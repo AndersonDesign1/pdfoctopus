@@ -2817,21 +2817,23 @@ export class PdfEngine {
         else page.put("Resources", oldResources);
       }
     };
-    // The page as it is, to compare with the page as edited.
-    const seen = pdf.loadPage(index);
-    let beforePixels: ContentPixels;
-    try {
-      beforePixels = renderContent(seen);
-    } finally {
-      seen.destroy();
-    }
-    // Make the change and check it before keeping it: what was typed must be drawn and read
-    // back as typed, and everything else must be where it was.
-    apply();
-    this.textEditTamper?.(pdf, index);
+    // Everything from here on is guarded: whatever throws (the baseline render, the edit itself,
+    // the checks), the page is put back and the objects made for the edit are deleted.
     let right = false;
     let reason: string | null = null;
     try {
+      // The page as it is, to compare with the page as edited.
+      const seen = pdf.loadPage(index);
+      let beforePixels: ContentPixels;
+      try {
+        beforePixels = renderContent(seen);
+      } finally {
+        seen.destroy();
+      }
+      // Make the change and check it before keeping it: what was typed must be drawn and read
+      // back as typed, and everything else must be where it was.
+      apply();
+      this.textEditTamper?.(pdf, index);
       const loaded = pdf.loadPage(index);
       try {
         const afterLines = contentLines(loaded);

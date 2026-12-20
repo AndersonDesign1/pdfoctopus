@@ -112,6 +112,13 @@ const MAX_MARKS = 50_000;
 
 const IDENTITY: Matrix6 = [1, 0, 0, 1, 0, 0];
 
+/** The colour space each device colour operator selects (and a later sc/scn then uses). */
+const DEVICE_SPACE: Record<string, string> = {
+  g: "/DeviceGray cs",
+  rg: "/DeviceRGB cs",
+  k: "/DeviceCMYK cs",
+};
+
 export function mul(a: Matrix6, b: Matrix6): Matrix6 {
   return [
     a[0] * b[0] + a[1] * b[2],
@@ -727,17 +734,18 @@ class Walk {
       case "Tr":
         s.tr = nums(op, 1)[0] as number;
         break;
+      // These set the device colour space too, which a later sc/scn then uses.
       case "g":
       case "rg":
       case "k":
         s.fill = this.colour(op, "");
-        s.fillCs = "";
+        s.fillCs = DEVICE_SPACE[op.op] as string;
         break;
       case "G":
       case "RG":
       case "K":
         s.stroke = this.colour(op, "");
-        s.strokeCs = "";
+        s.strokeCs = DEVICE_SPACE[op.op.toLowerCase()] as string;
         break;
       case "cs":
         s.fillCs = this.colour(op, "") ?? "";
@@ -1638,9 +1646,13 @@ function lineColours(
   ) {
     s++;
   }
-  // The changed part goes to whoever drew the first character it replaces (or, when it only
-  // adds, the character before it, or after it at the start).
-  const middle = (old[p] ?? old[p - 1] ?? old[old.length - 1]) as { op: ShowOp };
+  // The changed part goes to whoever drew the first character it replaces. When it only adds,
+  // it takes the paint of the character before it (so text typed before a grey word isn't
+  // grey), or of the one after it at the very start of the line.
+  const replaces = p + s < was.length;
+  const middle = (replaces || p === 0 ? (old[p] ?? old[old.length - 1]) : old[p - 1]) as {
+    op: ShowOp;
+  };
   const owners = drawn.map((_, j) => {
     if (j < p) return (old[j] as { op: ShowOp }).op;
     if (j >= drawn.length - s) return (old[was.length - (drawn.length - j)] as { op: ShowOp }).op;
@@ -1686,8 +1698,9 @@ function planLayered(
   const edits: EditMap = new Map();
   let fallback: StandardFont | null = null;
   const missing: string[] = [];
-  let width = 0;
-  let room = 0;
+  // Where each op's text ends once edited, along the line: the unchanged ops count too, so the
+  // width is that of the whole new line.
+  const ends: number[] = [];
   let tooWide = false;
   let reach = lineBox[2];
   let usesOwn = false;
@@ -1698,7 +1711,15 @@ function planLayered(
       .filter((e) => e.op === op)
       .map((e) => e.c)
       .join("");
-    if (mine === was) continue;
+    if (mine === was) {
+      const [from, to] = setup.ranges.get(op) as [number, number];
+      let kept = 0;
+      for (let i = from; i <= to; i++) kept += (op.items[i] as Item).tx;
+      const trm = op.trm as Matrix6;
+      const unit = Math.hypot(trm[0], trm[1]) / (op.fs * op.th);
+      ends.push(along(op) + Math.abs(kept * unit));
+      continue;
+    }
     const range = setup.ranges.get(op) as [number, number];
     const startItem = op.items[range[0]] as Item & { glyph: Glyph };
     const trm = op.trm as Matrix6;
@@ -1731,8 +1752,7 @@ function planLayered(
     const space = last ? Math.max(0, limit - sub.start - 1) : oldWide + 0.5;
     if (wide > space && wide > oldWide + 0.5) tooWide = true;
     checkClips(sub, wide, oldWide);
-    width += wide;
-    room += space;
+    ends.push(sub.start + wide);
     reach = Math.max(reach, sub.start + wide);
     subs.push(sub);
     work.push({ sub, encoded });
@@ -1742,6 +1762,9 @@ function planLayered(
   for (const { sub, encoded } of work) lineReplacements(sub, encoded, fontName, edits);
   const first = (work[0] as { sub: LineSetup }).sub;
   const keys = new Set(setup.ops.map((op) => `${op.fontResource}@${op.fs}`));
+  // The whole new line, from where it starts, and the room it has from the same place.
+  const width = Math.max(...ends) - setup.start;
+  const room = Math.max(0, limit - setup.start - 1);
   const check: TextEditCheck = {
     font: readableFontName(usesOwn || !fallback ? first.font.baseFont : fallback),
     fallback: fallback ? readableFontName(fallback) : null,
@@ -2424,6 +2447,68 @@ function latin1Bytes(s: string): Uint8Array {
 }
 
 /**
+ * The characters of `a` with no partner in `b`: the same character, within a tenth of a point
+ * (or `within`, up to a point; a cell grid keeps it quick).
+ */
+export function partnerless(a: PageChar[], b: PageChar[], within = 0.1): Set<PageChar> {
+  const cell = (v: number) => Math.floor(v);
+  const grid = new Map<string, PageChar[]>();
+  for (const ch of b) {
+    const key = `${cell(ch.x)}:${cell(ch.y)}`;
+    const list = grid.get(key);
+    if (list) list.push(ch);
+    else grid.set(key, [ch]);
+  }
+  const used = new Set<PageChar>();
+  const missing = new Set<PageChar>();
+  for (const ch of a) {
+    let found = false;
+    for (let dx = -1; dx <= 1 && !found; dx++) {
+      for (let dy = -1; dy <= 1 && !found; dy++) {
+        for (const h of grid.get(`${cell(ch.x) + dx}:${cell(ch.y) + dy}`) ?? []) {
+          if (used.has(h) || h.c !== ch.c) continue;
+          if (Math.abs(h.x - ch.x) > within || Math.abs(h.y - ch.y) > within) continue;
+          used.add(h);
+          found = true;
+          break;
+        }
+      }
+    }
+    if (!found) missing.add(ch);
+  }
+  return missing;
+}
+
+/**
+ * The text of `lines` (in the order given) that isn't text which was already on the page and
+ * is still where it was: what an edit of the lines in `group` put there, without spaces. Text
+ * beside the edited line that MuPDF now lists in the same line is left out.
+ */
+export function replacementReadback(
+  before: PageAnalysis,
+  group: ReadonlySet<number>,
+  lines: PageLine[],
+): string {
+  const kept = before.raw
+    .filter((_, i) => !group.has(before.groupOf[i] as number))
+    .flatMap((l) => l.chars);
+  const added = partnerless(
+    lines.flatMap((l) => l.chars),
+    kept,
+  );
+  return lines
+    .map((l) =>
+      l.chars
+        .filter((ch) => added.has(ch))
+        .map((ch) => ch.c)
+        .join(""),
+    )
+    .join(" ")
+    .normalize("NFKC")
+    .replace(/\s+/g, "");
+}
+
+/**
  * After an edit: every other line must still be there, where it was (it may have joined the
  * edited line), and the new text must be on the page.
  */
@@ -2433,8 +2518,9 @@ export function editLooksRight(
   after: PageLine[],
   newText: string,
   /** The lines' text in reading order, when that isn't MuPDF's (right-to-left text). */
-  afterTexts: string[] = after.map((l) => l.text),
+  givenTexts?: string[],
 ): boolean {
+  const afterTexts = givenTexts ?? after.map((l) => l.text);
   const squash = (s: string) => s.replace(/\s+/g, "");
   for (let i = 0; i < before.raw.length; i++) {
     if (before.groupOf[i] === id) continue;
@@ -2459,16 +2545,21 @@ export function editLooksRight(
         return false;
     }
   }
-  if (!wanted || afterTexts.some((t) => squash(t).includes(wanted))) return true;
-  // Pieces of the line that now sit further apart can be listed as lines of their own (a label
-  // and its hint, once the label is shorter): the new text is then across those, in order.
+  if (!wanted) return true;
+  // Text read right to left or turned can't be isolated in reading order: it only has to be
+  // somewhere in the lines.
+  const loose = givenTexts !== undefined;
+  const turned = (before.infos[id]?.rotation ?? 0) !== 0;
+  if ((loose || turned) && afterTexts.some((t) => squash(t).includes(wanted))) return true;
   const rows = before.raw.filter((_, i) => before.groupOf[i] === id).map((l) => l.bbox);
   const top = Math.min(...rows.map((r) => r[1]));
   const bottom = Math.max(...rows.map((r) => r[3]));
+  // The lines of the edited row that weren't there as they were (the slashes between hints).
+  // Pieces of the line that now sit further apart can be listed as lines of their own (a label
+  // and its hint, once the label is shorter): the new text is then across those, in order.
   const near = after
     .map((l, i) => ({ l, t: afterTexts[i] as string }))
     .filter(({ l }) => (l.bbox[1] + l.bbox[3]) / 2 >= top && (l.bbox[1] + l.bbox[3]) / 2 <= bottom)
-    // Not the lines that are there as they were (the slashes between the hints).
     .filter(
       ({ l }) =>
         !before.raw.some(
@@ -2479,5 +2570,10 @@ export function editLooksRight(
         ),
     )
     .sort((a, b) => a.l.bbox[0] - b.l.bbox[0]);
-  return squash(near.map((n) => n.t).join(" ")).includes(wanted);
+  if (loose || turned) return squash(near.map((n) => n.t).join(" ")).includes(wanted);
+  // Exactly what was typed, once the text already beside it is taken out: "Hix" is not "Hi".
+  const ordered = near
+    .map((n) => n.l)
+    .sort((a, b) => a.bbox[3] - b.bbox[3] || a.bbox[0] - b.bbox[0]);
+  return replacementReadback(before, new Set([id]), ordered) === wanted.normalize("NFKC");
 }

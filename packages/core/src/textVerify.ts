@@ -14,7 +14,15 @@
 // never touches. That keeps the comparison to one cheap render each way.
 
 import * as mupdf from "mupdf";
-import { type PageAnalysis, type PageChar, type PageLine, quoteList, type Rect4 } from "./textEdit";
+import {
+  type PageAnalysis,
+  type PageChar,
+  type PageLine,
+  partnerless,
+  quoteList,
+  type Rect4,
+  replacementReadback,
+} from "./textEdit";
 import { EDIT_REFUSED_PREFIX } from "./textLimits";
 
 /** The page's content (no annotations) drawn on white at one pixel a point. */
@@ -125,19 +133,27 @@ function hasLetters(want: Map<string, number>, have: Map<string, number>): boole
   return true;
 }
 
-/** Whether a glyph's box shows something: its lightest and darkest pixels differ. */
-function hasInk(pix: ContentPixels, box: Rect4): boolean {
+/** The pixels of a box (page space), clipped to the render, or null if none are on it. */
+function pixelBox(pix: ContentPixels, box: Rect4): [number, number, number, number] | null {
   const x0 = Math.max(0, Math.floor(box[0] * pix.scale - pix.originX));
   const y0 = Math.max(0, Math.floor(box[1] * pix.scale - pix.originY));
   const x1 = Math.min(pix.width, Math.ceil(box[2] * pix.scale - pix.originX));
   const y1 = Math.min(pix.height, Math.ceil(box[3] * pix.scale - pix.originY));
-  if (x1 <= x0 || y1 <= y0) return true; // Off the page: the text-reading checks cover it.
-  // Each channel on its own: red text on black has no spread in the darkest channel, but the
-  // red channel has.
+  return x1 <= x0 || y1 <= y0 ? null : [x0, y0, x1, y1];
+}
+
+/**
+ * Whether a glyph that was already on the page (same letter, same place) still shows something:
+ * its box has lighter and darker pixels. Each channel on its own: red text on black has no
+ * spread in the darkest channel, but the red channel has.
+ */
+function hasInk(pix: ContentPixels, box: Rect4): boolean {
+  const at = pixelBox(pix, box);
+  if (!at) return true; // Off the page: the text-reading checks cover it.
   const lo = [255, 255, 255];
   const hi = [0, 0, 0];
-  for (let y = y0; y < y1; y++) {
-    for (let x = x0; x < x1; x++) {
+  for (let y = at[1]; y < at[3]; y++) {
+    for (let x = at[0]; x < at[2]; x++) {
       const i = (y * pix.width + x) * 3;
       for (let c = 0; c < 3; c++) {
         const v = pix.pixels[i + c] as number;
@@ -149,35 +165,54 @@ function hasInk(pix: ContentPixels, box: Rect4): boolean {
   return Math.max(...hi.map((h, c) => h - (lo[c] as number))) >= INK;
 }
 
-/** How many of `a` have no partner in `b`: same character, within a tenth of a point. */
-function unmatched(a: PageChar[], b: PageChar[]): number {
-  const cell = (v: number) => Math.floor(v);
-  const grid = new Map<string, PageChar[]>();
-  for (const ch of b) {
-    const key = `${cell(ch.x)}:${cell(ch.y)}`;
-    const list = grid.get(key);
-    if (list) list.push(ch);
-    else grid.set(key, [ch]);
-  }
-  const used = new Set<PageChar>();
-  let missing = 0;
-  for (const ch of a) {
-    let found = false;
-    for (let dx = -1; dx <= 1 && !found; dx++) {
-      for (let dy = -1; dy <= 1 && !found; dy++) {
-        for (const h of grid.get(`${cell(ch.x) + dx}:${cell(ch.y) + dy}`) ?? []) {
-          if (used.has(h) || h.c !== ch.c) continue;
-          if (Math.abs(h.x - ch.x) > 0.1 || Math.abs(h.y - ch.y) > 0.1) continue;
-          used.add(h);
-          found = true;
-          break;
-        }
+/**
+ * Whether a new glyph draws something: somewhere in its box a pixel is nearer the glyph's own
+ * colour than it was before the edit. Only for a glyph on bare page (see `onOldText`): a busy
+ * background (a checkerboard, a picture) varies with or without the glyph, so the variation in
+ * the box alone can't show that the glyph drew anything.
+ */
+function drawsInk(
+  before: ContentPixels,
+  after: ContentPixels,
+  box: Rect4,
+  color: [number, number, number],
+): boolean {
+  const at = pixelBox(after, box);
+  if (!at) return true; // Off the page: the text-reading checks cover it.
+  // Not like for like (the edit changed the page's size): the page is refused anyway.
+  if (before.width !== after.width || before.height !== after.height) return hasInk(after, box);
+  for (let y = at[1]; y < at[3]; y++) {
+    for (let x = at[0]; x < at[2]; x++) {
+      const i = (y * after.width + x) * 3;
+      for (let c = 0; c < 3; c++) {
+        const target = (color[c] as number) * 255;
+        const was = Math.abs((before.pixels[i + c] as number) - target);
+        const now = Math.abs((after.pixels[i + c] as number) - target);
+        if (was - now >= INK) return true;
       }
     }
-    if (!found) missing++;
   }
-  return missing;
+  return false;
 }
+
+/**
+ * Whether old text sat under a box: then the page as it was has ink there too, and a new glyph
+ * over it (a thinner one, say) may leave the pixels no nearer its colour than they were.
+ */
+function onOldText(boxes: Rect4[], box: Rect4): boolean {
+  const area = (box[2] - box[0]) * (box[3] - box[1]);
+  // A box with no width (the second letter of a ligature) has no bare page of its own to judge.
+  if (area < 1) return true;
+  let covered = 0;
+  for (const b of boxes) {
+    const w = Math.min(b[2], box[2]) - Math.max(b[0], box[0]);
+    const h = Math.min(b[3], box[3]) - Math.max(b[1], box[1]);
+    if (w > 0 && h > 0) covered += w * h;
+  }
+  return covered > area * 0.2;
+}
+
+const unmatched = (a: PageChar[], b: PageChar[]) => partnerless(a, b).size;
 
 /**
  * Check an edit that is on the page now. Returns why it can't be kept, in plain words for the
@@ -220,12 +255,18 @@ export function verifyTextEdit(input: VerifyInput): string | null {
   const cannot = new Set<string>();
   // Letters whose glyph the font has, but that show nothing where they were put.
   const hidden = new Set<string>();
+  const oldBoxes = before.raw.flatMap((l) => l.chars.map((ch) => ch.box));
   for (const ch of freshChars) {
     // White text (a hidden note on a white page) leaves nothing to see however it's drawn.
     if (!visible(ch.c) || ch.c === "\uFFFD" || ch.color.every((v) => v >= 0.95)) continue;
     const letters = squash(ch.c);
     if (![...letters].every((c) => typedLetters.has(c))) continue;
-    if (!hasInk(afterPixels, ch.box)) for (const c of letters) hidden.add(c);
+    // A glyph on bare page must add ink to the page as it was. One over old text (a letter that
+    // was already there, say) is judged as it stands: it must show something.
+    const shows = onOldText(oldBoxes, ch.box)
+      ? hasInk(afterPixels, ch.box)
+      : drawsInk(input.beforePixels, afterPixels, ch.box, ch.color);
+    if (!shows) for (const c of letters) hidden.add(c);
   }
   if (freshChars.some((ch) => ch.c === "\uFFFD")) {
     // A glyph the font hasn't (.notdef) reads back as U+FFFD: name the typed letters not found.
@@ -251,15 +292,17 @@ export function verifyTextEdit(input: VerifyInput): string | null {
   const have = new Map<string, number>();
   for (const ch of freshChars) for (const c of squash(ch.c)) have.set(c, (have.get(c) ?? 0) + 1);
   const letters = hasLetters(letterCounts(input.typed), have);
-  const seen = squash(
-    fresh
-      .filter((l) => inside((l.bbox[0] + l.bbox[2]) / 2, (l.bbox[1] + l.bbox[3]) / 2, padded))
-      .sort((a, b) => a.bbox[3] - b.bbox[3] || a.bbox[0] - b.bbox[0])
-      .map((l) => l.text)
-      .join(" "),
-  );
+  const near = fresh
+    .filter((l) => inside((l.bbox[0] + l.bbox[2]) / 2, (l.bbox[1] + l.bbox[3]) / 2, padded))
+    .sort((a, b) => a.bbox[3] - b.bbox[3] || a.bbox[0] - b.bbox[0]);
+  const seen = squash(near.map((l) => l.text).join(" "));
   let ok = true;
-  if (want) ok = input.lettersOnly ? letters : seen.includes(want) || (input.mayOverlap && letters);
+  if (want) {
+    // Exactly what was typed, once the text that was already there (a hint beside the line, say)
+    // is taken out of what's read: "Hix" is not "Hi".
+    const exact = replacementReadback(before, group, near) === want;
+    ok = input.lettersOnly ? letters : exact || (input.mayOverlap && letters);
+  }
   if (ok && !input.lettersOnly && !input.mayOverlap) {
     for (const i of input.oldLines) {
       const old = squash((before.lines[i] as PageLine).text);
