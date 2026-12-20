@@ -356,10 +356,21 @@ jobs:
       - name: Make latest.json for the in-app updater
         run: |
           sig="dist/PDFoctopus_${VERSION}_x64-setup.exe.sig"
+          linux_sig="dist/PDFoctopus_${VERSION}_amd64.AppImage.sig"
           if [ -f "$sig" ]; then
-            # The AppImage's signature is added when the Linux build made one.
-            linux_sig="dist/PDFoctopus_${VERSION}_amd64.AppImage.sig"
-            [ -f "$linux_sig" ] || linux_sig=""
+            if [ -f "dist/PDFoctopus_${VERSION}_amd64.AppImage" ] && [ ! -f "$linux_sig" ]; then
+              echo "::error title=AppImage not signed::The installer has an update signature, so update signing is set up, but the AppImage has no .sig. Check the build-linux job's update signing step."
+              exit 1
+            fi
+            # Every signature that goes into latest.json must verify against the public key
+            # in tauri.conf.json, which is what the app checks: a mismatch (a key that isn't
+            # the one in the app, a corrupted file) stops the release here.
+            bun apps/desktop/release/cli.ts verify "dist/PDFoctopus_${VERSION}_x64-setup.exe" "$sig"
+            if [ -f "$linux_sig" ]; then
+              bun apps/desktop/release/cli.ts verify "dist/PDFoctopus_${VERSION}_amd64.AppImage" "$linux_sig"
+            else
+              linux_sig=""
+            fi
             bun apps/desktop/release/cli.ts manifest "$VERSION" "v$VERSION" notes/release-notes.md "$sig" ${linux_sig:+"$linux_sig"} > dist/latest.json
           else
             echo "::warning title=No latest.json::The installer has no update signature, so installed copies won't be offered this version."

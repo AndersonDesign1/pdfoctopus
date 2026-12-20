@@ -4,10 +4,12 @@
 //   bun apps/desktop/release/cli.ts version [tag]      prints "version=1.2.3"
 //   bun apps/desktop/release/cli.ts notes <version> [--dry-run]
 //   bun apps/desktop/release/cli.ts manifest <version> <tag> <notes file> <.sig file> [<AppImage .sig file>]
+//   bun apps/desktop/release/cli.ts verify <file> <.sig file>   checks the update signature
+//                                                                against tauri.conf.json's key
 // Errors go to stderr as a GitHub Actions error annotation, with exit code 1.
 
 import { readFileSync } from "node:fs";
-import { releaseNotes, updateManifest, versionForTag } from "./release";
+import { releaseNotes, updateManifest, verifyUpdateSignature, versionForTag } from "./release";
 
 function read(path: string): string {
   return readFileSync(path, "utf8");
@@ -54,8 +56,31 @@ function main(args: string[]): string {
         repository: process.env.GITHUB_REPOSITORY ?? "AndersonDesign1/pdfoctopus",
       });
     }
+    case "verify": {
+      const [file, sigFile] = rest;
+      if (!file || !sigFile) throw new Error("verify: <file> <.sig file>");
+      const conf = JSON.parse(read("apps/desktop/src-tauri/tauri.conf.json")) as {
+        plugins?: { updater?: { pubkey?: string } };
+      };
+      const pubkey = conf.plugins?.updater?.pubkey ?? "";
+      // Until the project's key is in tauri.conf.json, no signature can be checked (and the
+      // app offers no updates). release.yml only gets here when a signature exists.
+      if (!pubkey || pubkey.startsWith("REPLACE_WITH")) {
+        throw new Error(
+          "plugins.updater.pubkey in apps/desktop/src-tauri/tauri.conf.json is still the " +
+            "placeholder, so the update signature of " +
+            `${file} can't be checked (RELEASING.md, "The updater key").`,
+        );
+      }
+      try {
+        verifyUpdateSignature(readFileSync(file), read(sigFile), pubkey);
+      } catch (err) {
+        throw new Error(`${file}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      return `${file}: update signature is valid\n`;
+    }
     default:
-      throw new Error(`Unknown command "${command ?? ""}": version, notes or manifest.`);
+      throw new Error(`Unknown command "${command ?? ""}": version, notes, manifest or verify.`);
   }
 }
 
