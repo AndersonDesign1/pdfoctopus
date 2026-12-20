@@ -13,6 +13,8 @@ export interface PageCanvasProps {
   height: number;
   /** Resolution to render at (MuPDF scale: 1 = 72 dpi). */
   renderScale: number;
+  /** The dark pages look (display only). */
+  dark?: boolean;
   className?: string;
   label: string;
 }
@@ -38,12 +40,15 @@ export function PageCanvas({
   width,
   height,
   renderScale,
+  dark = false,
   className,
   label,
 }: PageCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // The look (light or dark) the pixels on the canvas were drawn in.
+  const drawnDark = useRef(dark);
 
   // A page scrolled away frees its pixels now, rather than whenever its canvas is collected
   // (scrolling through a long file makes thousands of them).
@@ -60,17 +65,23 @@ export function PageCanvas({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const exact = renderer.cached(kind, index, renderScale);
+    // Pixels of the other look must not linger under the new one (they would stay for good if
+    // the render fails). A zoom change keeps the look, so its stretched placeholder stays.
+    if (drawnDark.current !== dark) {
+      canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+      drawnDark.current = dark;
+    }
+    const exact = renderer.cached(kind, index, renderScale, dark);
     if (exact) {
       draw(canvas, exact);
       return;
     }
-    const placeholder = renderer.placeholder(kind, index, renderScale);
+    const placeholder = renderer.placeholder(kind, index, renderScale, dark);
     if (placeholder) draw(canvas, placeholder);
 
     let current = true;
     setFailed(false);
-    renderer.render(kind, index, renderScale).then(
+    renderer.render(kind, index, renderScale, dark).then(
       (bitmap) => {
         if (current) draw(canvas, bitmap);
       },
@@ -83,7 +94,7 @@ export function PageCanvas({
     return () => {
       current = false;
     };
-  }, [renderer, kind, index, renderScale, attempt]);
+  }, [renderer, kind, index, renderScale, dark, attempt]);
 
   return (
     <>

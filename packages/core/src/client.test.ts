@@ -211,3 +211,67 @@ describe("PdfWorkerClient", () => {
     await expect(undoing).resolves.toBeNull();
   });
 });
+
+describe("PdfWorkerClient: measuring and compressing", () => {
+  const answer = (worker: FakeWorker, index: number, type: string, result: unknown) => {
+    const { id } = worker.sent[index] as WorkerRequest;
+    worker.reply({ id, ok: true, type, result } as WorkerMessage);
+  };
+
+  it("measures in a second worker, and a failure there leaves the document's worker alone", async () => {
+    const client = new PdfWorkerClient();
+    const live = FakeWorker.last;
+    const measuring = client.sizeBreakdown();
+    expect(live.sent.map((r) => r.type)).toEqual(["sizeSource"]);
+    answer(live, 0, "sizeSource", { bytes: new Uint8Array([1, 2, 3]), password: "" });
+    await Promise.resolve();
+    await Promise.resolve();
+    const scratch = FakeWorker.last;
+    expect(scratch).not.toBe(live);
+    expect(scratch.sent.map((r) => r.type)).toEqual(["sizeBreakdown"]);
+    // The measuring worker traps.
+    scratch.onerror?.({ message: "unreachable", preventDefault() {} });
+    const error = await measuring.catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(EngineCrashedError);
+    expect(scratch.terminated).toBe(true);
+    expect(live.terminated).toBe(false);
+    expect(client.crashed).toBe(false);
+  });
+
+  it("measuring never asks the document's worker to analyse anything", async () => {
+    const client = new PdfWorkerClient();
+    const live = FakeWorker.last;
+    const measuring = client.sizeBreakdown();
+    answer(live, 0, "sizeSource", { bytes: new Uint8Array([1]), password: "pw" });
+    await Promise.resolve();
+    await Promise.resolve();
+    const scratch = FakeWorker.last;
+    const request = scratch.sent[0] as Extract<WorkerRequest, { type: "sizeBreakdown" }>;
+    expect(request.password).toBe("pw");
+    answer(scratch, 0, "sizeBreakdown", { total: 1 });
+    await expect(measuring).resolves.toEqual({ total: 1 });
+    expect(scratch.terminated).toBe(true);
+    expect(live.sent.map((r) => r.type)).toEqual(["sizeSource"]);
+  });
+
+  it("ties every try of a target search to the document it started on", async () => {
+    const client = new PdfWorkerClient();
+    const worker = FakeWorker.last;
+    const search = client.compressToTarget(1_000_000);
+    expect(worker.sent.map((r) => r.type)).toEqual(["documentGeneration"]);
+    answer(worker, 0, "documentGeneration", 7);
+    await Promise.resolve();
+    await Promise.resolve();
+    const first = worker.sent[1] as Extract<WorkerRequest, { type: "compressedCopy" }>;
+    expect(first.type).toBe("compressedCopy");
+    expect(first.generation).toBe(7);
+    worker.reply({
+      id: first.id,
+      ok: false,
+      code: "unknown",
+      error: "document changed",
+    } as WorkerMessage);
+    await expect(search).rejects.toThrow("document changed");
+  });
+});

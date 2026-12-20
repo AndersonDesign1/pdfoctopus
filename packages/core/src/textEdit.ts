@@ -112,6 +112,13 @@ const MAX_MARKS = 50_000;
 
 const IDENTITY: Matrix6 = [1, 0, 0, 1, 0, 0];
 
+/** The colour space each device colour operator selects (and a later sc/scn then uses). */
+const DEVICE_SPACE: Record<string, string> = {
+  g: "/DeviceGray cs",
+  rg: "/DeviceRGB cs",
+  k: "/DeviceCMYK cs",
+};
+
 export function mul(a: Matrix6, b: Matrix6): Matrix6 {
   return [
     a[0] * b[0] + a[1] * b[2],
@@ -191,6 +198,27 @@ export function toFrame(rotation: number, x: number, y: number): [number, number
   }
 }
 
+/** A point in a line's frame back in page space (the reverse of toFrame). */
+function fromFrame(rotation: number, x: number, y: number): [number, number] {
+  switch (rotation) {
+    case 90:
+      return [-y, x];
+    case 180:
+      return [-x, -y];
+    case 270:
+      return [y, -x];
+    default:
+      return [x, y];
+  }
+}
+
+/** A box in a line's frame back in page space. */
+export function rectFromFrame(rotation: number, r: Rect4): Rect4 {
+  const [ax, ay] = fromFrame(rotation, r[0], r[1]);
+  const [bx, by] = fromFrame(rotation, r[2], r[3]);
+  return [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)];
+}
+
 export function rectToFrame(rotation: number, r: Rect4): Rect4 {
   const [ax, ay] = toFrame(rotation, r[0], r[1]);
   const [bx, by] = toFrame(rotation, r[2], r[3]);
@@ -223,6 +251,10 @@ export interface PageChar {
   x: number;
   y: number;
   line: number;
+  /** The box MuPDF gives it (page space), for checking it was really drawn. */
+  box: Rect4;
+  /** Its colour, as red, green and blue from 0 to 1. */
+  color: [number, number, number];
 }
 
 export interface PageLine {
@@ -279,7 +311,7 @@ function readLines(stext: mupdf.StructuredText): PageLine[] {
         rtl: false,
       };
     },
-    onChar(c, origin, font, size, _quad, color, bidi) {
+    onChar(c, origin, font, size, quad, color, bidi) {
       const l = line as PageLine | null;
       if (!l || ++count > MAX_GLYPHS) return;
       if (l.chars.length === 0) {
@@ -295,7 +327,16 @@ function readLines(stext: mupdf.StructuredText): PageLine[] {
       }
       if (bidi % 2 === 1) l.rtl = true;
       l.text += c;
-      l.chars.push({ c, x: origin[0], y: origin[1], line: lines.length });
+      const xs = [quad[0], quad[2], quad[4], quad[6]] as number[];
+      const ys = [quad[1], quad[3], quad[5], quad[7]] as number[];
+      l.chars.push({
+        c,
+        x: origin[0],
+        y: origin[1],
+        line: lines.length,
+        box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+        color: rgb(color),
+      });
     },
     endLine() {
       const l = line as PageLine | null;
@@ -364,6 +405,11 @@ export interface ShowOp extends Place {
   th: number;
   ts: number;
   tr: number;
+  /**
+   * The operators that set how it's painted (fill colour, stroke colour, render mode), as text
+   * ready to write, or null when they couldn't be read back (an odd operand).
+   */
+  paint: string | null;
   /** Text rendering matrix where the op starts drawing (after any line move), or null. */
   trm: Matrix6 | null;
   /** The text line matrix where the op starts (after any line move), and how far along the line
@@ -401,6 +447,23 @@ interface State {
   tl: number;
   tr: number;
   ts: number;
+  /** Fill and stroke colour as operators ("" while never set, null when unreadable), and the
+   * colour space chosen by cs/CS that sc/scn go with. */
+  fill: string | null;
+  fillCs: string;
+  stroke: string | null;
+  strokeCs: string;
+}
+
+/** Operands as text for writing back: numbers and names only (what colours are made of). */
+function operandText(operands: Operand[]): string | null {
+  const parts: string[] = [];
+  for (const o of operands) {
+    if (o.kind === "number" && Number.isFinite(o.value)) parts.push(formatNumber(o.value));
+    else if (o.kind === "name") parts.push(formatName(o.value));
+    else return null;
+  }
+  return parts.join(" ");
 }
 
 export class Unreadable extends Error {}
@@ -593,6 +656,10 @@ export class Walk {
     tl: 0,
     tr: 0,
     ts: 0,
+    fill: "",
+    fillCs: "",
+    stroke: "",
+    strokeCs: "",
   };
   private stack: State[] = [];
   private tm: Matrix6 = IDENTITY;
@@ -668,6 +735,35 @@ export class Walk {
         break;
       case "Tr":
         s.tr = nums(op, 1)[0] as number;
+        break;
+      // These set the device colour space too, which a later sc/scn then uses.
+      case "g":
+      case "rg":
+      case "k":
+        s.fill = this.colour(op, "");
+        s.fillCs = DEVICE_SPACE[op.op] as string;
+        break;
+      case "G":
+      case "RG":
+      case "K":
+        s.stroke = this.colour(op, "");
+        s.strokeCs = DEVICE_SPACE[op.op.toLowerCase()] as string;
+        break;
+      case "cs":
+        s.fillCs = this.colour(op, "") ?? "";
+        s.fill = s.fillCs ? s.fillCs : null;
+        break;
+      case "CS":
+        s.strokeCs = this.colour(op, "") ?? "";
+        s.stroke = s.strokeCs ? s.strokeCs : null;
+        break;
+      case "sc":
+      case "scn":
+        s.fill = this.colour(op, s.fillCs);
+        break;
+      case "SC":
+      case "SCN":
+        s.stroke = this.colour(op, s.strokeCs);
         break;
       case "Tf": {
         const [name, size] = op.operands;
@@ -795,6 +891,13 @@ export class Walk {
         this.graphicsState(op);
         break;
     }
+  }
+
+  /** A colour operator as text to write back, after its colour space's operator if any. */
+  private colour(op: Operation, space: string): string | null {
+    const operands = operandText(op.operands);
+    if (operands === null) return null;
+    return [space, operands, op.op].filter(Boolean).join(" ");
   }
 
   private mark(box: Rect4): void {
@@ -950,6 +1053,10 @@ export class Walk {
       th: s.th,
       ts: s.ts,
       tr: s.tr,
+      paint:
+        s.fill === null || s.stroke === null
+          ? null
+          : `${s.fill || "0 g"} ${s.stroke || "0 G"} ${formatNumber(s.tr)} Tr`,
       trm: null,
       tlm: this.tlm,
       lineX: this.lineX,
@@ -1383,7 +1490,7 @@ function mergeStyle(a: FontStyle, b: FontStyle): FontStyle {
  * The new text as codes: a run of codes in one font (0 is the line's own font, 1 the standard
  * font standing in for it), or a gap where a space goes.
  */
-type Piece = { font: number; codes: number[] } | { gap: number };
+type Piece = { font: number; codes: number[]; paint?: string } | { gap: number };
 
 export interface Encoded {
   pieces: Piece[];
@@ -1401,6 +1508,8 @@ export interface EditPlan {
   edits: EditMap;
   /** A standard font to add to the page's resources, under this name. */
   addFont: { name: string; font: StandardFont } | null;
+  /** Where the new text goes (page space): the old text's box and the new text's, together. */
+  region: Rect4;
 }
 
 /** Check new text for a line: one line, no control characters, not too long. */
@@ -1450,6 +1559,237 @@ export function drawnOrder(rtl: boolean, text: string, font?: FontInfo): string 
   return toVisual(shaped);
 }
 
+// ---------------------------------------------------------------------------------------------
+// Lines drawn in more than one colour
+//
+// A line can be several operators in different colours (a black label with grey hint letters).
+// Rewriting all of it as one run would paint it in the first operator's colour, and would draw
+// the grey part where the first operator is in the drawing order, which a shape drawn between
+// them can cover. So every character of the new text is given to the operator that drew the
+// character it matches (what's typed before and after the changed part is matched letter for
+// letter; the changed part goes to the operator of the first character it replaces).
+
+/** Each character (code point) of the line as listed, with the op that draws it. */
+function lineOwners(setup: LineSetup): { c: string; op: ShowOp }[] | null {
+  const { line, ops, id } = setup;
+  const glyphs = ops.flatMap((op) => op.glyphs.filter((g) => g.line === id));
+  const ownerOf = (ch: PageChar): ShowOp | null => {
+    let best: Glyph | null = null;
+    let bestScore = Number.POSITIVE_INFINITY;
+    for (const g of glyphs) {
+      const d = Math.hypot(g.x - ch.x, g.y - ch.y);
+      if (d > MATCH_TOLERANCE) continue;
+      const score = d + (g.text && g.text[0] === ch.c ? 0 : 1);
+      if (score < bestScore) {
+        bestScore = score;
+        best = g;
+      }
+    }
+    if (best) return best.op;
+    // The extra letters of a ligature sit inside their glyph's width.
+    const inside = glyphs.find(
+      (g) =>
+        ch.x >= Math.min(g.x, g.ex) - MATCH_TOLERANCE &&
+        ch.x <= Math.max(g.x, g.ex) + MATCH_TOLERANCE &&
+        ch.y >= Math.min(g.y, g.ey) - MATCH_TOLERANCE &&
+        ch.y <= Math.max(g.y, g.ey) + MATCH_TOLERANCE,
+    );
+    return inside?.op ?? null;
+  };
+  const entries: { c: string; op: ShowOp | null }[] = [];
+  let at = 0;
+  for (const ch of line.chars) {
+    // A space put between joined parts has no character of its own.
+    if (!line.text.startsWith(ch.c, at) && line.text[at] === " ") {
+      entries.push({ c: " ", op: null });
+      at++;
+    }
+    if (!line.text.startsWith(ch.c, at)) return null;
+    for (const c of ch.c) entries.push({ c, op: ownerOf(ch) });
+    at += ch.c.length;
+  }
+  if (at !== line.text.length) return null;
+  // Spaces no glyph draws belong to the character before (or after, at the start).
+  let known: ShowOp | null = null;
+  for (const e of entries) {
+    if (e.op) known = e.op;
+    else e.op = known;
+  }
+  known = null;
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const e = entries[i] as { c: string; op: ShowOp | null };
+    if (e.op) known = e.op;
+    else e.op = known;
+  }
+  return entries.every((e) => e.op) ? (entries as { c: string; op: ShowOp }[]) : null;
+}
+
+/**
+ * For a line whose ops are painted differently: the op to draw each character of the new text
+ * (`drawn`, as code points) and its paint. Null when the line is all one paint, or can't be
+ * followed (then the new text is drawn in the first op's paint, as for any line).
+ */
+function lineColours(
+  setup: LineSetup,
+  drawn: string[],
+): { owners: ShowOp[]; paints: string[] } | null {
+  const paints = new Set(setup.ops.map((op) => op.paint));
+  if (paints.size < 2 || paints.has(null)) return null;
+  const old = lineOwners(setup);
+  if (!old) return null;
+  const was = old.map((e) => e.c);
+  let p = 0;
+  while (p < was.length && p < drawn.length && was[p] === drawn[p]) p++;
+  let s = 0;
+  while (
+    s < was.length - p &&
+    s < drawn.length - p &&
+    was[was.length - 1 - s] === drawn[drawn.length - 1 - s]
+  ) {
+    s++;
+  }
+  // The changed part goes to whoever drew the first character it replaces. When it only adds,
+  // it takes the paint of the character before it (so text typed before a grey word isn't
+  // grey), or of the one after it at the very start of the line.
+  const replaces = p + s < was.length;
+  const middle = (replaces || p === 0 ? (old[p] ?? old[old.length - 1]) : old[p - 1]) as {
+    op: ShowOp;
+  };
+  const owners = drawn.map((_, j) => {
+    if (j < p) return (old[j] as { op: ShowOp }).op;
+    if (j >= drawn.length - s) return (old[was.length - (drawn.length - j)] as { op: ShowOp }).op;
+    return middle.op;
+  });
+  return { owners, paints: owners.map((op) => op.paint as string) };
+}
+
+/**
+ * Rewrite only the ops whose text changes, each in its own font and paint and where it was in
+ * the drawing order, or null if that can't be done (an op that would have to grow past ones
+ * drawn after it on the line, or two different stand-in fonts): then the whole line is rewritten
+ * as one run with colour changes.
+ */
+function planLayered(
+  analysis: PageAnalysis,
+  text: string,
+  setup: LineSetup,
+  owners: ShowOp[],
+): EditPlan | null {
+  const old = lineOwners(setup) as { c: string; op: ShowOp }[];
+  const cps = [...text];
+  const { rotation, line } = setup;
+  const along = (op: ShowOp) => {
+    const g = (op.items[(setup.ranges.get(op) as [number, number])[0]] as Item & { glyph: Glyph })
+      .glyph;
+    return toFrame(rotation, g.x, g.y)[0];
+  };
+  const lastStart = Math.max(...setup.ops.map(along));
+  const lineBox = rectToFrame(rotation, line.bbox);
+  const page = rectToFrame(rotation, analysis.bounds);
+  let limit = page[2];
+  for (let i = 0; i < analysis.lines.length; i++) {
+    if (i === setup.id) continue;
+    const other = rectToFrame(rotation, (analysis.lines[i] as PageLine).bbox);
+    const overlap = Math.min(other[3], lineBox[3]) - Math.max(other[1], lineBox[1]);
+    const smaller = Math.min(other[3] - other[1], lineBox[3] - lineBox[1]);
+    if (overlap <= smaller / 2) continue;
+    if (other[0] >= lineBox[2] - 1) limit = Math.min(limit, other[0]);
+  }
+
+  const subs: LineSetup[] = [];
+  const edits: EditMap = new Map();
+  let fallback: StandardFont | null = null;
+  const missing: string[] = [];
+  // Where each op's text ends once edited, along the line: the unchanged ops count too, so the
+  // width is that of the whole new line.
+  const ends: number[] = [];
+  let tooWide = false;
+  let reach = lineBox[2];
+  let usesOwn = false;
+  const work: { sub: LineSetup; encoded: Encoded }[] = [];
+  for (const op of setup.ops) {
+    const mine = cps.filter((_, j) => owners[j] === op).join("");
+    const was = old
+      .filter((e) => e.op === op)
+      .map((e) => e.c)
+      .join("");
+    if (mine === was) {
+      const [from, to] = setup.ranges.get(op) as [number, number];
+      let kept = 0;
+      for (let i = from; i <= to; i++) kept += (op.items[i] as Item).tx;
+      const trm = op.trm as Matrix6;
+      const unit = Math.hypot(trm[0], trm[1]) / (op.fs * op.th);
+      ends.push(along(op) + Math.abs(kept * unit));
+      continue;
+    }
+    const range = setup.ranges.get(op) as [number, number];
+    const startItem = op.items[range[0]] as Item & { glyph: Glyph };
+    const trm = op.trm as Matrix6;
+    const sub: LineSetup = {
+      ...setup,
+      ops: [op],
+      ranges: new Map([[op, range]]),
+      first: op,
+      font: op.font as FontInfo,
+      trm,
+      startItem,
+      unit: Math.hypot(trm[0], trm[1]) / (op.fs * op.th),
+      start: toFrame(rotation, startItem.glyph.x, startItem.glyph.y)[0],
+    };
+    const fonts = pickFonts(sub, mine);
+    if (fonts.fallback) {
+      if (fallback && fallback !== fonts.fallback) return null;
+      fallback = fonts.fallback;
+    }
+    for (const c of fonts.missing) if (!missing.includes(c)) missing.push(c);
+    const encoded = encode(mine, fonts.fonts, op, setup.spaceGap, sub.font.twoByte);
+    if (encoded.usesOwn) usesOwn = true;
+    const wide = Math.abs(encoded.advance * sub.unit);
+    let drawn = 0;
+    for (let i = range[0]; i <= range[1]; i++) drawn += (op.items[i] as Item).tx;
+    const oldWide = Math.abs(drawn * sub.unit);
+    const last = sub.start >= lastStart - 1e-6;
+    // Ops drawn after it stay where they are: this one can't grow into them.
+    if (!last && wide > oldWide + 0.5) return null;
+    const space = last ? Math.max(0, limit - sub.start - 1) : oldWide + 0.5;
+    if (wide > space && wide > oldWide + 0.5) tooWide = true;
+    checkClips(sub, wide, oldWide);
+    ends.push(sub.start + wide);
+    reach = Math.max(reach, sub.start + wide);
+    subs.push(sub);
+    work.push({ sub, encoded });
+  }
+  if (work.length === 0) return null;
+  const fontName = fallback ? freeFontName(analysis, fallback) : null;
+  for (const { sub, encoded } of work) lineReplacements(sub, encoded, fontName, edits);
+  const first = (work[0] as { sub: LineSetup }).sub;
+  const keys = new Set(setup.ops.map((op) => `${op.fontResource}@${op.fs}`));
+  // The whole new line, from where it starts, and the room it has from the same place.
+  const width = Math.max(...ends) - setup.start;
+  const room = Math.max(0, limit - setup.start - 1);
+  const check: TextEditCheck = {
+    font: readableFontName(usesOwn || !fallback ? first.font.baseFont : fallback),
+    fallback: fallback ? readableFontName(fallback) : null,
+    missing,
+    tooWide,
+    mixedFonts: keys.size > 1,
+    width,
+    room,
+  };
+  const region = rectFromFrame(rotation, [
+    Math.min(lineBox[0], ...subs.map((s) => s.start)),
+    lineBox[1],
+    reach,
+    lineBox[3],
+  ]);
+  return {
+    check,
+    edits: finishEdits(edits, subs),
+    addFont: fallback && fontName ? { name: fontName, font: fallback } : null,
+    region,
+  };
+}
+
 /**
  * Work out an edit of a line: which font, whether it fits, and the replacement for each
  * operator. Throws (in plain words) when it can't be done.
@@ -1460,8 +1800,16 @@ export function planLineEdit(analysis: PageAnalysis, id: number, newText: string
   checkDirection(setup, text);
   const { ops, first, line, rotation, start } = setup;
   const drawn = drawnOrder(setup.rtl, text, setup.font);
+  // A line drawn in more than one colour keeps each glyph's own: see lineColours.
+  const colours = setup.rtl ? null : lineColours(setup, [...drawn]);
+  if (colours) {
+    const layered = planLayered(analysis, text, setup, colours.owners);
+    if (layered) return layered;
+  }
   const fonts = pickFonts(setup, drawn);
-  let encoded = encode(drawn, fonts.fonts, first, setup.spaceGap, setup.font.twoByte);
+  let encoded = encode(drawn, fonts.fonts, first, setup.spaceGap, setup.font.twoByte, {
+    paints: colours?.paints,
+  });
 
   // Width and room, along the line in page space. A line read right to left keeps its right
   // edge and grows to the left.
@@ -1503,10 +1851,17 @@ export function planLineEdit(analysis: PageAnalysis, id: number, newText: string
   const fontName = fonts.fallback ? freeFontName(analysis, fonts.fallback) : null;
   const edits: EditMap = new Map();
   lineReplacements(setup, encoded, fontName, edits);
+  // The old text's box and where the new text will be, along the line (right to left text is
+  // kept at its right end).
+  const along: [number, number] = setup.rtl
+    ? [Math.min(lineBox[0], setup.end - width), Math.max(lineBox[2], setup.end)]
+    : [Math.min(lineBox[0], start), Math.max(lineBox[2], start + width)];
+  const region = rectFromFrame(rotation, [along[0], lineBox[1], along[1], lineBox[3]]);
   return {
     check,
     edits: finishEdits(edits, [setup]),
     addFont: fonts.fallback && fontName ? { name: fontName, font: fonts.fallback } : null,
+    region,
   };
 }
 
@@ -1828,7 +2183,7 @@ export function encode(
   op: Pick<ShowOp, "fs" | "tc" | "tw" | "th">,
   spaceGap: number,
   ownTwoByte: boolean,
-  extra: { lead?: number; space?: number; letter?: number } = {},
+  extra: { lead?: number; space?: number; letter?: number; paints?: (string | null)[] } = {},
 ): Encoded {
   const pieces: Piece[] = [];
   const missing: string[] = [];
@@ -1847,13 +2202,13 @@ export function encode(
   const chars = [...text];
   chars.forEach((ch, i) => {
     const normal = ch === "\u00a0" ? " " : ch;
-    encodeChar(ch, normal);
+    encodeChar(ch, normal, extra.paints?.[i] ?? undefined);
     if (normal === " " && extra.space) gap(extra.space);
     if (extra.letter && i < chars.length - 1) gap(extra.letter);
   });
   return { pieces, advance, missing, usesOwn };
 
-  function encodeChar(ch: string, normal: string): void {
+  function encodeChar(ch: string, normal: string, paint?: string): void {
     let font = -1;
     let info: FontInfo | null = null;
     let code: number | null = null;
@@ -1875,11 +2230,46 @@ export function encode(
     }
     if (font === 0) usesOwn = true;
     const last = pieces[pieces.length - 1];
-    if (last && "codes" in last && last.font === font) last.codes.push(code);
-    else pieces.push({ font, codes: [code] });
+    if (last && "codes" in last && last.font === font && last.paint === paint)
+      last.codes.push(code);
+    else
+      pieces.push(paint === undefined ? { font, codes: [code] } : { font, codes: [code], paint });
     // Word spacing: only for a one-byte space, and not while a standard font stands in.
     const tw = !info.twoByte && code === 32 && !(font === 1 && ownTwoByte) ? op.tw : 0;
     advance += ((info.width(code) / 1000) * op.fs + op.tc + tw) * op.th;
+  }
+}
+
+/**
+ * Where the glyphs are that an edit of the lines in `lines` redraws (page space): those of the
+ * lines drawn by an operator the plan rewrites. The new text goes where they were.
+ */
+export function rewrittenGlyphs(
+  analysis: PageAnalysis,
+  plan: Pick<EditPlan, "edits">,
+  lines: number[],
+): { x: number; y: number }[] {
+  const mine = new Set(lines);
+  return analysis.glyphs
+    .filter(
+      (g) => mine.has(g.line) && plan.edits.get(g.op.stream)?.some((e) => e.start === g.op.start),
+    )
+    .map((g) => ({ x: g.x, y: g.y }));
+}
+
+let hideNewText = false;
+
+/**
+ * Run `fn` (which plans an edit) so that the new text it plans is drawn invisibly (render mode
+ * 3) and everything else is as planned. The page made from that plan, drawn, is the page as the
+ * edit leaves it but for the new glyphs: what differs from the real edit is their ink.
+ */
+export function withHiddenNewText<T>(fn: () => T): T {
+  hideNewText = true;
+  try {
+    return fn();
+  } finally {
+    hideNewText = false;
   }
 }
 
@@ -1896,6 +2286,9 @@ export function drawRuns(
   const parts: string[] = [];
   let current = 0;
   let run: Piece[] = [];
+  // The paint (colours, render mode) the op had; pieces of another paint switch to theirs and
+  // the op's own is put back after, for what follows.
+  let paint = op.paint;
   const size = formatNumber(op.fs);
   const flush = () => {
     if (run.length > 0) parts.push(`[${showPieces(run, current === 0 && own.twoByte)}] TJ`);
@@ -1917,10 +2310,22 @@ export function drawRuns(
   };
   for (const piece of pieces) {
     if ("codes" in piece && piece.font !== current) switchTo(piece.font);
+    if ("codes" in piece && piece.paint !== undefined && piece.paint !== paint) {
+      flush();
+      parts.push(piece.paint);
+      if (hideNewText) parts.push("3 Tr");
+      paint = piece.paint;
+    }
     run.push(piece);
   }
   switchTo(0);
   flush();
+  if (paint !== op.paint && op.paint !== null) parts.push(op.paint);
+  if (hideNewText) {
+    parts.unshift("3 Tr");
+    if (paint === op.paint || op.paint === null)
+      parts.push(op.paint ?? `${formatNumber(op.tr)} Tr`);
+  }
   return parts;
 }
 
@@ -2083,6 +2488,68 @@ function latin1Bytes(s: string): Uint8Array {
 }
 
 /**
+ * The characters of `a` with no partner in `b`: the same character, within a tenth of a point
+ * (or `within`, up to a point; a cell grid keeps it quick).
+ */
+export function partnerless(a: PageChar[], b: PageChar[], within = 0.1): Set<PageChar> {
+  const cell = (v: number) => Math.floor(v);
+  const grid = new Map<string, PageChar[]>();
+  for (const ch of b) {
+    const key = `${cell(ch.x)}:${cell(ch.y)}`;
+    const list = grid.get(key);
+    if (list) list.push(ch);
+    else grid.set(key, [ch]);
+  }
+  const used = new Set<PageChar>();
+  const missing = new Set<PageChar>();
+  for (const ch of a) {
+    let found = false;
+    for (let dx = -1; dx <= 1 && !found; dx++) {
+      for (let dy = -1; dy <= 1 && !found; dy++) {
+        for (const h of grid.get(`${cell(ch.x) + dx}:${cell(ch.y) + dy}`) ?? []) {
+          if (used.has(h) || h.c !== ch.c) continue;
+          if (Math.abs(h.x - ch.x) > within || Math.abs(h.y - ch.y) > within) continue;
+          used.add(h);
+          found = true;
+          break;
+        }
+      }
+    }
+    if (!found) missing.add(ch);
+  }
+  return missing;
+}
+
+/**
+ * The text of `lines` (in the order given) that isn't text which was already on the page and
+ * is still where it was: what an edit of the lines in `group` put there, without spaces. Text
+ * beside the edited line that MuPDF now lists in the same line is left out.
+ */
+export function replacementReadback(
+  before: PageAnalysis,
+  group: ReadonlySet<number>,
+  lines: PageLine[],
+): string {
+  const kept = before.raw
+    .filter((_, i) => !group.has(before.groupOf[i] as number))
+    .flatMap((l) => l.chars);
+  const added = partnerless(
+    lines.flatMap((l) => l.chars),
+    kept,
+  );
+  return lines
+    .map((l) =>
+      l.chars
+        .filter((ch) => added.has(ch))
+        .map((ch) => ch.c)
+        .join(""),
+    )
+    .join(" ")
+    .normalize("NFKC")
+    .replace(/\s+/g, "");
+}
+
+/**
  * After an edit: every other line must still be there, where it was (it may have joined the
  * edited line), and the new text must be on the page.
  */
@@ -2092,8 +2559,9 @@ export function editLooksRight(
   after: PageLine[],
   newText: string,
   /** The lines' text in reading order, when that isn't MuPDF's (right-to-left text). */
-  afterTexts: string[] = after.map((l) => l.text),
+  givenTexts?: string[],
 ): boolean {
+  const afterTexts = givenTexts ?? after.map((l) => l.text);
   const squash = (s: string) => s.replace(/\s+/g, "");
   for (let i = 0; i < before.raw.length; i++) {
     if (before.groupOf[i] === id) continue;
@@ -2106,5 +2574,47 @@ export function editLooksRight(
     if (!found) return false;
   }
   const wanted = squash(newText);
-  return !wanted || afterTexts.some((t) => squash(t).includes(wanted));
+  // The edited line's old words must be gone from where they were, unless the new text has
+  // them (shortening "Paper Co." to "Paper" must not leave the old line behind).
+  if (before.infos[id]?.direction !== "rtl") {
+    for (let i = 0; i < before.raw.length; i++) {
+      if (before.groupOf[i] !== id) continue;
+      const old = before.raw[i] as PageLine;
+      const was = squash(old.text);
+      if (!was || wanted.includes(was)) continue;
+      if (after.some((l) => squash(l.text).includes(was) && contains(l.bbox, old.bbox, 0.6)))
+        return false;
+    }
+  }
+  if (!wanted) return true;
+  // Text read right to left or turned can't be isolated in reading order: it only has to be
+  // somewhere in the lines.
+  const loose = givenTexts !== undefined;
+  const turned = (before.infos[id]?.rotation ?? 0) !== 0;
+  if ((loose || turned) && afterTexts.some((t) => squash(t).includes(wanted))) return true;
+  const rows = before.raw.filter((_, i) => before.groupOf[i] === id).map((l) => l.bbox);
+  const top = Math.min(...rows.map((r) => r[1]));
+  const bottom = Math.max(...rows.map((r) => r[3]));
+  // The lines of the edited row that weren't there as they were (the slashes between hints).
+  // Pieces of the line that now sit further apart can be listed as lines of their own (a label
+  // and its hint, once the label is shorter): the new text is then across those, in order.
+  const near = after
+    .map((l, i) => ({ l, t: afterTexts[i] as string }))
+    .filter(({ l }) => (l.bbox[1] + l.bbox[3]) / 2 >= top && (l.bbox[1] + l.bbox[3]) / 2 <= bottom)
+    .filter(
+      ({ l }) =>
+        !before.raw.some(
+          (o, i) =>
+            before.groupOf[i] !== id &&
+            o.text === l.text &&
+            o.bbox.every((v, k) => Math.abs(v - (l.bbox[k] as number)) < 0.5),
+        ),
+    )
+    .sort((a, b) => a.l.bbox[0] - b.l.bbox[0]);
+  if (loose || turned) return squash(near.map((n) => n.t).join(" ")).includes(wanted);
+  // Exactly what was typed, once the text already beside it is taken out: "Hix" is not "Hi".
+  const ordered = near
+    .map((n) => n.l)
+    .sort((a, b) => a.bbox[3] - b.bbox[3] || a.bbox[0] - b.bbox[0]);
+  return replacementReadback(before, new Set([id]), ordered) === wanted.normalize("NFKC");
 }

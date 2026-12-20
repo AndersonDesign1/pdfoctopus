@@ -10,7 +10,7 @@ See [PHASES.md](./PHASES.md) to follow progress.
 ## What it is
 
 PDFoctopus is a free, open-source, all-in-one PDF tool for everyday work. It will run as a
-desktop app (Windows first) and in the web browser.
+desktop app (Windows and Linux) and in the web browser.
 
 It edits, signs, fills, locks, compresses, creates and converts PDFs, all in one place and
 without breaking the original layout.
@@ -53,6 +53,8 @@ dependable tool that respects their documents and their privacy.
   forms, keyboard shortcuts, offline use and the desktop app.
 - [Privacy](./docs/PRIVACY.md): what stays on your device, and the few things that use the
   network, and when.
+- [Command line and MCP server](./packages/cli/README.md): run PDFoctopus's engine from a
+  terminal, a script or an AI agent, all on your own computer.
 
 ## Contributing
 

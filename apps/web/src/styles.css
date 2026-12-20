@@ -860,6 +860,32 @@ textarea {
   display: block;
 }
 
+/* Dark pages (display only): the paper is the dark theme's raised surface until the page is
+   drawn. Overlays are drawn for a dark ground: search hits can't multiply (that would vanish on
+   dark paper), and the selection uses a light violet that stands out on it. */
+.pdfo-page.dark {
+  background: #1a1a23;
+}
+
+.pdfo-page.dark .pdfo-hit {
+  mix-blend-mode: normal;
+  background: rgb(255 214 0 / 0.38);
+}
+
+.pdfo-page.dark .pdfo-hit.current {
+  background: rgb(255 140 0 / 0.55);
+  outline-color: #ffb347;
+}
+
+.pdfo-page.dark .pdfo-selection-box {
+  border-color: #b39bff;
+  background: rgb(179 155 255 / 0.16);
+}
+
+.pdfo-page.dark .pdfo-selection-box:focus-visible {
+  outline-color: #b39bff;
+}
+
 .pdfo-hit {
   position: absolute;
   background: var(--hit);
@@ -2141,6 +2167,59 @@ textarea.pdfo-form-text {
   padding: 8px 12px;
   border-radius: 8px;
   background: var(--surface-2, rgb(107 60 245 / 0.08));
+}
+
+.pdfo-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pdfo-breakdown p {
+  margin: 0;
+}
+
+.pdfo-breakdown-row {
+  display: grid;
+  grid-template-columns: 9.5em 1fr 8.5em;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.pdfo-breakdown-track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.pdfo-breakdown-bar {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+}
+
+.pdfo-breakdown-value {
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.pdfo-target-input {
+  width: 6em;
+}
+
+@media (max-width: 480px) {
+  .pdfo-breakdown-row {
+    grid-template-columns: 7em 1fr;
+  }
+
+  .pdfo-breakdown-value {
+    grid-column: 1 / -1;
+    text-align: left;
+  }
 }
 
 /* ---- New PDF ---- */

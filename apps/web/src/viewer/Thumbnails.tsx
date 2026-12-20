@@ -34,6 +34,8 @@ export interface ThumbnailsProps {
   pages: PageSize[];
   labels: (string | null)[];
   renderer: PageRenderer;
+  /** Dark pages: the thumbnails follow the pages. */
+  dark?: boolean;
   current: number;
   /** Selected pages, sorted. */
   selected: readonly number[];
@@ -51,6 +53,7 @@ export function Thumbnails({
   pages,
   labels,
   renderer,
+  dark = false,
   current,
   selected,
   onClickPage,
@@ -276,6 +279,7 @@ export function Thumbnails({
         <PageCanvas
           renderer={renderer}
           kind="thumb"
+          dark={dark}
           index={i}
           width={width}
           height={h}

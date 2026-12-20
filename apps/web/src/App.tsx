@@ -5,11 +5,12 @@ import {
   type AnnotationInfo,
   type AnnotationSpec,
   assembleExport,
-  type CompressPreset,
+  CompressCancelled,
   type CreateSpec,
   crc32,
   type DocumentInfo,
   describePages,
+  EDIT_REFUSED_PREFIX,
   type EditResult,
   EngineCrashedError,
   EngineLoadError,
@@ -36,6 +37,7 @@ import {
   type RotationDelta,
   type SearchHit,
   type SignatureFieldInfo,
+  type SizeBreakdown,
   type StampKind,
   type TextLineInfo,
   ZIP_TYPE,
@@ -64,7 +66,8 @@ import {
   toolById,
   WIDTHS,
 } from "./annotate/tools";
-import { CompressDialog, type CompressOutcome, formatSize } from "./compress/CompressDialog";
+import type { CompressOutcome, CompressRequest } from "./compress/CompressDialog";
+import { formatSize } from "./compress/formatSize";
 import { ConsentDialog, type ConsentRequest } from "./convertServer/ConsentDialog";
 import { CreateDialog } from "./create/CreateDialog";
 import {
@@ -104,6 +107,15 @@ import {
 } from "./office/convert";
 import { engineLoadMessage, isOffline, loadSigning } from "./offline";
 import { ReleaseNotes } from "./ReleaseNotes";
+import { MAX_SNAPSHOT_BYTES } from "./recovery/limits";
+import { RecoveryNotice } from "./recovery/RecoveryNotice";
+import {
+  createRecoveryController,
+  type RecoveryController,
+  snapshotBlocker,
+} from "./recovery/recoveryController";
+import type { RecoveryRecord, RecoveryStore } from "./recovery/recoveryStore";
+import { holdTabLock, tabId } from "./recovery/recoveryTab";
 import {
   noPatternMatchesMessage,
   patternMarkedMessage,
@@ -117,7 +129,6 @@ import {
   writeFiles,
   writeToDestination,
 } from "./saveFile";
-import { SecurityDialog } from "./security/SecurityDialog";
 import { onUpdateReady, registerServiceWorker, reloadToUpdate } from "./serviceWorker";
 import type { CertificateChoice } from "./sign/CertificatePanel";
 import { signatureBoxLines, signingTimeText } from "./sign/certificate";
@@ -156,8 +167,10 @@ import {
   PropertiesDialog,
   SplitDialog,
 } from "./ui/Dialogs";
+import { useDarkPages } from "./ui/darkPages";
 import { formatRanges } from "./ui/format";
 import { Icon, type IconName, Octopus } from "./ui/icons";
+import { LazyBoundary } from "./ui/LazyBoundary";
 import { useStuck } from "./ui/stuck";
 import { tabKey } from "./ui/Tabs";
 import { Tips } from "./ui/Tips";
@@ -187,6 +200,8 @@ interface OpenDocument {
   renderer: PageRenderer;
   /** Where the file was last saved, so "Save" can write there again without asking. */
   saveTarget?: SaveTarget;
+  /** Names this document's crash-recovery snapshot (see recovery/recoveryStore.ts). */
+  recoveryKey?: string;
 }
 
 /** Open dialogs for the page tools. */
@@ -218,6 +233,15 @@ interface PendingStamp {
 /** The first-run tour, with its styles, loaded only when it opens. */
 const Tour = lazy(() => import("./ui/Tour").then((m) => ({ default: m.Tour })));
 const StuckHelp = lazy(() => import("./ui/StuckHelp").then((m) => ({ default: m.StuckHelp })));
+// Compress is opened rarely, and its dialog (size breakdown, target size) isn't small.
+const loadCompressDialog = () =>
+  import("./compress/CompressDialog").then((m) => ({ default: m.CompressDialog }));
+// A lazy component remembers a failed load for good; after one, a fresh one lets Compress retry.
+let CompressDialog = lazy(loadCompressDialog);
+// Passwords and permissions are set rarely too; their dialog loads when it's first opened.
+const loadSecurityDialog = () =>
+  import("./security/SecurityDialog").then((m) => ({ default: m.SecurityDialog }));
+let SecurityDialog = lazy(loadSecurityDialog);
 /** Shortcuts read ⌘K on a Mac and Ctrl K elsewhere. */
 const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -411,6 +435,59 @@ export function App() {
   const [history, setHistory] = useState<HistoryState>(NO_HISTORY);
   /** True when there are edits that haven't been saved. */
   const [dirty, setDirty] = useState(false);
+  // ---- Crash recovery: a local copy of unsaved work (recovery/). ----
+  /** The place snapshots are kept, opened on first use; null where there isn't one. */
+  const recoveryStore = useRef<Promise<RecoveryStore | null> | null>(null);
+  const getRecoveryStore = useCallback(() => {
+    // Loaded here, on first use, rather than with the app: it isn't needed to show a page.
+    recoveryStore.current ??= import("./recovery/recoveryOpen")
+      .then((open) => open.openRecoveryStore())
+      .catch(() => null);
+    return recoveryStore.current;
+  }, []);
+  const [recoverable, setRecoverable] = useState<RecoveryRecord[]>([]);
+  /** True once the first look for kept snapshots has finished (for the tests to wait on). */
+  const [recoveryChecked, setRecoveryChecked] = useState(false);
+  /** Re-read the kept snapshots that this tab should offer (those of tabs that are gone). */
+  const refreshRecoverable = useCallback(async () => {
+    try {
+      const store = await getRecoveryStore();
+      if (store) setRecoverable(await store.offers());
+    } catch {
+      // Nothing can be read: nothing to offer.
+    }
+    setRecoveryChecked(true);
+  }, [getRecoveryStore]);
+
+  useEffect(() => {
+    holdTabLock();
+    void refreshRecoverable();
+  }, [refreshRecoverable]);
+
+  /** The edits made to the open document since it was opened (for the snapshot's note). */
+  const editCount = useRef(0);
+  const tooLargeTold = useRef(new Set<string>());
+  const recovery = useRef<RecoveryController | null>(null);
+  /** Resolves once no task, save or open is running. */
+  async function untilIdle() {
+    while (workingRef.current) {
+      await currentTask.current;
+      if (workingRef.current) await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+  recovery.current ??= createRecoveryController({
+    store: getRecoveryStore,
+    owner: tabId,
+    // A save while another task runs (applying redactions) would rewrite the file.
+    whenIdle: () => untilIdle(),
+    onTooLarge: (tracked) => {
+      if (tooLargeTold.current.has(tracked.key)) return;
+      tooLargeTold.current.add(tracked.key);
+      setStatus(
+        `${tracked.fileName} is too big to keep a recovery copy of (over ${MAX_SNAPSHOT_BYTES / 1024 / 1024} MiB), so unsaved changes would be lost if the app closes. Save often.`,
+      );
+    },
+  });
   /** The latest `dirty`, for callbacks from older renders (a drop, the desktop startup file). */
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
@@ -523,6 +600,7 @@ export function App() {
   const [passwordDialog, setPasswordDialog] = useState<{ error?: string }>();
   /** The compress dialog, if open: the last compressed copy made, or an error. */
   const [compressDialog, setCompressDialog] = useState<{
+    breakdown?: SizeBreakdown;
     outcome?: CompressOutcome;
     error?: string;
   }>();
@@ -530,6 +608,10 @@ export function App() {
   const [createDialog, setCreateDialog] = useState<{ error?: string }>();
   /** The last compressed copy's bytes, kept out of state (they can be large). */
   const compressedBytes = useRef<Uint8Array | null>(null);
+  /** Stops a search for a target size after the compression in progress. */
+  const compressAbort = useRef<AbortController | null>(null);
+  /** Whether a target-size search is running (the Stop button is only for that). */
+  const [compressSearching, setCompressSearching] = useState(false);
   /** The export dialog, if open: how far an export has got, or the last error. */
   const [exportDialog, setExportDialog] = useState<{
     progress?: ExportProgress;
@@ -623,6 +705,7 @@ export function App() {
   }
   const officeConversion = useRef<OfficeConversion | null>(null);
   const [theme, setTheme] = useTheme();
+  const [darkPages, setDarkPages] = useDarkPages();
 
   const [zoom, setZoom] = useState<Zoom>({ mode: "fit-width", scale: 1 });
   const [scale, setScale] = useState(1);
@@ -701,7 +784,10 @@ export function App() {
       // (A crash during an action is then also reported by that action, more specifically.)
       onFatalError: (err) => {
         if (client.current !== pdf) return;
+        void recovery.current?.cancel();
         replaceDoc(undefined);
+        // What was kept before the engine stopped is offered again.
+        void refreshRecoverable();
         if (err instanceof EngineCrashedError) {
           setAlert("The PDF engine stopped unexpectedly. Please open the file again.");
         }
@@ -719,7 +805,7 @@ export function App() {
       (err) => client.current === pdf && setEngine({ status: "failed", message: messageOf(err) }),
     );
     return pdf;
-  }, [replaceDoc, setAlert]);
+  }, [replaceDoc, setAlert, refreshRecoverable]);
 
   useEffect(() => {
     startEngine();
@@ -751,6 +837,10 @@ export function App() {
       startEngine();
     } else if (err instanceof EngineLoadError) {
       setAlert(engineLoadMessage());
+    } else if (messageOf(err).startsWith(EDIT_REFUSED_PREFIX)) {
+      // The engine checked the edit and put the page back: its message already says what
+      // happened, in full, so it's shown as it is.
+      setAlert(messageOf(err));
     } else {
       setAlert(`Could not ${action}: ${messageOf(err)}`);
     }
@@ -768,20 +858,27 @@ export function App() {
       fresh = false,
       confirmed = false,
       convertedFrom,
-    }: { fresh?: boolean; confirmed?: boolean; convertedFrom?: string } = {},
-  ) {
+      recovered,
+    }: {
+      fresh?: boolean;
+      confirmed?: boolean;
+      convertedFrom?: string;
+      /** Recovered work being restored: opened as unsaved, under its original identity. */
+      recovered?: RecoveryRecord;
+    } = {},
+  ): Promise<boolean> {
     // A ref, not the `busy` state: callbacks holding an older render's openFile (the
     // desktop startup file, a drop) would otherwise see a stale `busy` and run in parallel
     // with another open or a save. Nor while the consent dialog asks about another file.
-    if (workingRef.current || consentOpen.current) return;
+    if (workingRef.current || consentOpen.current) return false;
     const route = routeFile(file.name, file.type);
     if (route.kind === "refuse") {
       setStatus(route.message);
-      return;
+      return false;
     }
     if (route.kind === "convert") {
       await convertAndOpen(file, route.app, confirmed);
-      return;
+      return false;
     }
     // Opening replaces the document and its undo history: never drop unsaved edits silently
     // (an answer still being typed in a form field counts).
@@ -793,13 +890,65 @@ export function App() {
           `Open ${file.name} anyway? Your changes will be lost.`,
       )
     ) {
-      return;
+      return false;
     }
+    // The document being replaced is let go (the user agreed above, or it had no changes), so
+    // its recovery copy (this tab's own only) goes too.
+    if (recovered) {
+      // An edit that started meanwhile finishes first (and notes its snapshot). Then, in the
+      // same step, this takes the busy flag: from here no edit can start until Restore is done.
+      // Rechecked after each wait: something queued may take the flag between `untilIdle`
+      // resolving and this code resuming. The final check and the set are one step.
+      do await untilIdle();
+      while (workingRef.current);
+      workingRef.current = true;
+      setBusy(true);
+      // A snapshot of the current document already being written would replace the claimed
+      // copy (same document, same tab) once it lands: it finishes first. Any other snapshot is
+      // called off (one waiting for the busy flag is dropped when it wakes, not waited for).
+      await recovery.current?.cancel();
+      // Taken for this tab before anything is opened, so two tabs can't both restore it.
+      // It also replaces this tab's own earlier copy of the same document.
+      const store = await getRecoveryStore();
+      if ((await store?.claim(recovered, tabId).catch(() => "changed")) !== "claimed") {
+        workingRef.current = false;
+        setBusy(false);
+        setAlert(
+          `The recovered changes to ${recovered.fileName} were restored in another tab or changed, so nothing was restored.`,
+        );
+        void refreshRecoverable();
+        return false;
+      }
+    }
+    const replaced = docRef.current?.recoveryKey;
+    const forgotten =
+      replaced && dirtyRef.current && replaced !== recovered?.key
+        ? recovery.current?.forget(replaced)
+        : undefined;
+    if (!forgotten) void recovery.current?.cancel();
     workingRef.current = true;
     setBusy(true);
     setStatus(`Opening ${file.name}…`);
+    // Confirmed gone (or marked for deletion) before the next document is shown.
+    if ((await forgotten) === false)
+      setAlert(
+        "The recovery copy of the previous document could not be deleted yet; it will be tried again.",
+      );
+    let didOpen = false;
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
+      // Who this document is, for its recovery copy (a restored one keeps the original's).
+      // Worked out first: opening hands the bytes to the worker, leaving none here.
+      const recoveryKey =
+        recovered?.key ??
+        (await import("./recovery/recoveryStore")
+          .then(({ documentKey }) =>
+            documentKey(
+              { name: file.name, size: file.size, lastModified: file.lastModified },
+              bytes,
+            ),
+          )
+          .catch(() => undefined));
       // Opening replaces the worker's document, so the previous one is gone from here on
       // even if this file fails. Stop showing it, so nothing acts on the wrong document.
       replaceDoc(undefined);
@@ -813,29 +962,53 @@ export function App() {
         : opened;
       setPasswordPrompt(undefined);
       // On "failed" the error has already been reported: keep that message.
-      if (info === "failed") return;
+      if (info === "failed") return false;
       if (!info) {
         setStatus("");
-        return;
+        return false;
       }
-      replaceDoc({
+      editCount.current = recovered?.edits ?? 0;
+      const opening: OpenDocument = {
         id: nextDocId++,
         fileName: file.name,
         fileSize: file.size,
         info,
         renderer: new PageRenderer(pdf),
-      });
+        recoveryKey,
+      };
+      replaceDoc(opening);
+      docRef.current = opening;
+      didOpen = true;
       setZoom({ mode: "fit-width", scale: 1 });
       void refreshSignatures();
-      if (fresh) {
+      if (recovered) {
+        // Unsaved, like any edited document: the first Save asks where to put it. The kept
+        // copy stays until then (or until the changes are discarded).
+        setDirty(true);
+        setStatus(`Restored the unsaved changes to ${recovered.fileName}. Save it to keep them.`);
+        // Already this tab's (claimed above): protected without waiting for an edit.
+      } else if (fresh) {
         // Not saved anywhere yet: closing warns, and the first Save asks where to put it.
         setDirty(true);
         setStatus(
           `${convertedFrom ?? "New PDF"}, ${countPages(info.pageCount)}. ` +
             "It isn't saved yet: Save it to keep it.",
         );
+        // Unsaved from the start, so it gets its first recovery copy without waiting for an edit.
+        scheduleSnapshot(opening, false);
       } else {
         setStatus(formNotice(info.form));
+      }
+      if (recoveryKey && !recovered && !fresh) {
+        // Did an earlier session of this same file leave unsaved work behind?
+        // Only copies whose tab is gone; the newest if there are several.
+        void getRecoveryStore().then(
+          async (store) => {
+            const [kept] = (await store?.offers(recoveryKey)) ?? [];
+            if (kept) setRecoverable((list) => [kept, ...list.filter((r) => r.key !== kept.key)]);
+          },
+          () => undefined,
+        );
       }
     } catch (err) {
       reportError("open this file", err);
@@ -843,6 +1016,7 @@ export function App() {
       workingRef.current = false;
       setBusy(false);
     }
+    return didOpen;
   }
 
   /**
@@ -966,6 +1140,10 @@ export function App() {
           : prev,
       );
       setDirty(false);
+      // Saved: the recovery copy has done its job.
+      const forgotten = recovery.current?.forget(doc.recoveryKey);
+      // Its notice would offer a copy that no longer exists.
+      setRecoverable((list) => list.filter((r) => r.key !== doc.recoveryKey));
       // The engine drops the history after saving a redacted file, so it can't be undone.
       if (rewritten) setHistory(NO_HISTORY);
       const name = outcome.fileName ?? doc.fileName;
@@ -980,6 +1158,13 @@ export function App() {
               ? `${done} It has no password now (the whole file was rewritten).`
               : done,
       );
+      // The old bytes (maybe without the password or the redactions just saved) must not
+      // linger: wait until they are confirmed deleted, or marked so they are never offered.
+      if ((await forgotten) === false) {
+        setAlert(
+          "The recovery copy of this document could not be deleted yet. It will not be offered again, and is deleted as soon as possible.",
+        );
+      }
     } catch (err) {
       reportError("save this file", err);
     } finally {
@@ -989,6 +1174,82 @@ export function App() {
   }
 
   // ---- Page tools ----
+
+  /**
+   * Keep a local copy of the unsaved work after a pause, in the background, so a crash or a
+   * closed tab doesn't lose it. Nothing is written to the user's file, nothing is sent anywhere.
+   */
+  function scheduleSnapshot(current: OpenDocument, countsAsEdit = true) {
+    const key = current.recoveryKey;
+    if (!key) return;
+    if (snapshotBlocker(current.info) !== null) {
+      // An earlier edit's snapshot may still be waiting; it would now save a document that
+      // can only be saved by a full rewrite (and drop its undo history). Call it off.
+      void recovery.current?.cancel();
+      return;
+    }
+    if (countsAsEdit) editCount.current++;
+    const id = current.id;
+    recovery.current?.noteEdit(
+      {
+        key,
+        fileName: current.fileName,
+        pageCount: current.info.pageCount,
+        edits: editCount.current,
+      },
+      async () => {
+        const pdf = client.current;
+        // Not getClient(): that would start a new engine if this one had crashed.
+        if (!pdf || pdf.crashed || docRef.current?.id !== id) throw new Error("document changed");
+        // The state now, not when this was scheduled: redacting or a password change since
+        // then makes the save a rewrite.
+        if (snapshotBlocker(docRef.current.info) !== null) throw new Error("document blocked");
+        const bytes = await pdf.save(true);
+        if (docRef.current?.id !== id) throw new Error("document changed");
+        return bytes;
+      },
+    );
+  }
+
+  /** Restore: open exactly the version the notice showed, as the working document, unsaved. */
+  async function restoreRecovered(record: RecoveryRecord) {
+    if (workingRef.current || consentOpen.current) return;
+    const store = await getRecoveryStore();
+    const kept = await store?.read(record).catch(() => null);
+    if (kept?.status !== "ok") {
+      setAlert(
+        kept?.status === "damaged"
+          ? `The recovered copy of ${record.fileName} was damaged, so it was discarded.`
+          : `The recovered changes to ${record.fileName} were changed or removed since they were shown, so nothing was restored.`,
+      );
+      await refreshRecoverable();
+      return;
+    }
+    // The kept bytes are the original file with the changes added on the end, so saving them
+    // (and any later edits) is still an incremental update of the original.
+    const file = new File([kept.bytes as BlobPart], record.fileName, { type: "application/pdf" });
+    const opened = await openFile(file, { recovered: record });
+    if (opened) setRecoverable((list) => list.filter((r) => r.id !== record.id));
+    else {
+      // Not opened. If it was claimed it is this tab's now, so other tabs won't offer it; keep
+      // it offered here (as this tab's) so Restore can be tried again.
+      const all = await store?.list().catch(() => []);
+      const mine = all?.find((r) => r.id === record.id && r.owner === tabId);
+      await refreshRecoverable();
+      if (mine) setRecoverable((list) => [mine, ...list.filter((r) => r.id !== mine.id)]);
+    }
+  }
+
+  async function discardRecovered(record: RecoveryRecord) {
+    const result = await (await getRecoveryStore())?.discard(record).catch(() => "changed");
+    // Whatever happened, show what is there now.
+    await refreshRecoverable();
+    setStatus(
+      result === "discarded"
+        ? `Discarded the recovered changes to ${record.fileName}.`
+        : "Those changes were changed or are open in another tab, so nothing was discarded.",
+    );
+  }
 
   /**
    * Show the edited document. The renderer is replaced, because its cached bitmaps show the
@@ -1016,6 +1277,7 @@ export function App() {
     setDoc(next);
     setHistory(result.history);
     setDirty(true);
+    scheduleSnapshot(next);
     // Search results point at the old pages.
     searchGeneration.current++;
     setSearching(false);
@@ -1784,6 +2046,16 @@ export function App() {
   function openCompress() {
     compressedBytes.current = null;
     setCompressDialog({});
+    // Where the bytes go: worked out in the worker, so the dialog opens at once and fills in.
+    void runTask("measure the file", async (pdf) => {
+      try {
+        const breakdown = await pdf.sizeBreakdown();
+        setCompressDialog((d) => d && { ...d, breakdown });
+      } catch (err) {
+        // The breakdown is only extra information: the dialog works without it.
+        if (isFatalEngineError(err)) throw err;
+      }
+    });
   }
 
   function closeCompress() {
@@ -1791,18 +2063,56 @@ export function App() {
     setCompressDialog(undefined);
   }
 
-  function compressNow(preset: CompressPreset) {
+  function compressNow(request: CompressRequest) {
     void runTask("compress the file", async (pdf) => {
+      const breakdown = compressDialog?.breakdown;
       try {
-        const result = await pdf.compressedCopy(preset);
+        if ("target" in request) {
+          const controller = new AbortController();
+          compressAbort.current = controller;
+          setCompressSearching(true);
+          const result = await pdf.compressToTarget(request.target, { signal: controller.signal });
+          compressedBytes.current = result.bytes;
+          setCompressDialog({
+            breakdown,
+            outcome: {
+              mode: "target",
+              preset: "balanced",
+              size: result.bytes.byteLength,
+              images: result.images,
+              target: {
+                bytes: request.target,
+                reached: result.reached,
+                over: result.over,
+                attempts: result.attempts,
+                setting: result.setting,
+              },
+            },
+          });
+          return;
+        }
+        const result = await pdf.compressedCopy(request.preset);
         compressedBytes.current = result.bytes;
         setCompressDialog({
-          outcome: { preset, size: result.bytes.byteLength, images: result.images },
+          breakdown,
+          outcome: {
+            mode: "preset",
+            preset: request.preset,
+            size: result.bytes.byteLength,
+            images: result.images,
+          },
         });
       } catch (err) {
         if (isFatalEngineError(err)) throw err;
         compressedBytes.current = null;
-        setCompressDialog({ error: messageOf(err) });
+        setCompressDialog({
+          breakdown,
+          error:
+            err instanceof CompressCancelled ? "Stopped. Nothing was changed." : messageOf(err),
+        });
+      } finally {
+        compressAbort.current = null;
+        setCompressSearching(false);
       }
     });
   }
@@ -2452,6 +2762,9 @@ export function App() {
         if (pending) {
           if (!busy) cancelPending();
         } else if (!drafting) undoOrRedo(key === "y" || e.shiftKey ? "redo" : "undo");
+      } else if (mod && e.shiftKey && key === "l") {
+        e.preventDefault();
+        toggleDarkPages();
       } else if (mod && e.key.toLowerCase() === "f") {
         e.preventDefault();
         openFind();
@@ -2656,6 +2969,11 @@ export function App() {
     requestAnimationFrame(() =>
       document.querySelector<HTMLElement>('.view-pill [data-tour="search"]')?.focus(),
     );
+  }
+
+  function toggleDarkPages() {
+    setDarkPages(!darkPages);
+    setStatus(darkPages ? "Dark pages off." : "Dark pages on.");
   }
 
   function cycleTheme() {
@@ -2976,6 +3294,15 @@ export function App() {
     );
     add("tour", "Show the tour", "Help", () => setTouring(true), { keywords: "tutorial help" });
   }
+  add(
+    "dark-pages",
+    darkPages ? "Turn dark pages off" : "Turn dark pages on",
+    "View",
+    toggleDarkPages,
+    {
+      keywords: "dark night light text paper invert reading",
+    },
+  );
   add("theme", "Change the theme", "View", cycleTheme, { keywords: "dark light mode" });
 
   const jobIndex = JOBS.findIndex(([id]) => id === job);
@@ -3310,7 +3637,7 @@ export function App() {
   );
 
   return (
-    <div className="app">
+    <div className="app" data-recovery-checked={recoveryChecked}>
       <a className="skip-link" href={doc ? "#pdfo-document" : "#pdfo-main"}>
         {doc ? "Skip to the document" : "Skip to the main content"}
       </a>
@@ -3500,6 +3827,16 @@ export function App() {
                         <button
                           type="button"
                           className="tool"
+                          onClick={() => fromMenu(toggleDarkPages)}
+                          aria-pressed={darkPages}
+                          aria-keyshortcuts="Control+Shift+L Meta+Shift+L"
+                          title="Light text on dark paper. Only changes how pages look here"
+                        >
+                          Dark pages
+                        </button>
+                        <button
+                          type="button"
+                          className="tool"
                           onClick={() => fromMenu(cycleTheme)}
                           title="Switch between light, dark and your system's setting"
                         >
@@ -3572,7 +3909,11 @@ export function App() {
       {/* Always there, even when empty, so screen readers notice when a message appears. */}
       <div
         className={
-          engine.status !== "ready" || status || updateReady || updateMessage(desktopUpdate)
+          engine.status !== "ready" ||
+          status ||
+          updateReady ||
+          recoverable.length > 0 ||
+          updateMessage(desktopUpdate)
             ? "notices"
             : "notices empty"
         }
@@ -3608,6 +3949,13 @@ export function App() {
             {announcement}
           </p>
         </div>
+        {recoverable[0] && (
+          <RecoveryNotice
+            record={recoverable[0]}
+            onRestore={() => void restoreRecovered(recoverable[0] as RecoveryRecord)}
+            onDiscard={() => void discardRecovered(recoverable[0] as RecoveryRecord)}
+          />
+        )}
         {/* A polite live region of its own (always in the page, like the status line), so the
             update is announced without interrupting, and doesn't replace other messages. */}
         <div className="update-notice">
@@ -3712,6 +4060,7 @@ export function App() {
                 pages={doc.info.pages}
                 labels={doc.info.labels}
                 renderer={doc.renderer}
+                dark={darkPages}
                 current={page}
                 selected={selection.pages}
                 onClickPage={onThumbClick}
@@ -3819,6 +4168,17 @@ export function App() {
                   aria-keyshortcuts="Control++"
                 >
                   <Icon name="plus" />
+                </button>
+                <button
+                  type="button"
+                  className="tool icon wide-only"
+                  onClick={toggleDarkPages}
+                  aria-label="Dark pages"
+                  aria-pressed={darkPages}
+                  title="Dark pages: light text on dark paper (Ctrl+Shift+L)"
+                  aria-keyshortcuts="Control+Shift+L Meta+Shift+L"
+                >
+                  <Icon name="moon" />
                 </button>
                 <span className="divider" />
                 {findOpen ? (
@@ -3969,6 +4329,7 @@ export function App() {
                 pages={doc.info.pages}
                 labels={doc.info.labels}
                 renderer={doc.renderer}
+                dark={darkPages}
                 zoom={zoom}
                 onZoomChange={setZoom}
                 onScaleChange={setScale}
@@ -4176,26 +4537,35 @@ export function App() {
         )}
         {doc && dock}
         {stuck && doc && (
-          <Suspense fallback={null}>
-            <StuckHelp
-              job={job}
-              onFind={() => {
-                notStuck();
-                setCommandsOpen(true);
-              }}
-              onTour={() => {
-                notStuck();
-                setTouring(true);
-              }}
-              onClose={notStuck}
-            />
-          </Suspense>
+          <LazyBoundary onError={notStuck}>
+            <Suspense fallback={null}>
+              <StuckHelp
+                job={job}
+                onFind={() => {
+                  notStuck();
+                  setCommandsOpen(true);
+                }}
+                onTour={() => {
+                  notStuck();
+                  setTouring(true);
+                }}
+                onClose={notStuck}
+              />
+            </Suspense>
+          </LazyBoundary>
         )}
       </main>
       {touring && doc && (
-        <Suspense fallback={null}>
-          <Tour onClose={() => setTouring(false)} />
-        </Suspense>
+        <LazyBoundary
+          onError={() => {
+            setTouring(false);
+            setAlert("Could not load the tour. Check your connection and try again.");
+          }}
+        >
+          <Suspense fallback={null}>
+            <Tour onClose={() => setTouring(false)} />
+          </Suspense>
+        </LazyBoundary>
       )}
       {commandsOpen && <Commands commands={commands} onClose={() => setCommandsOpen(false)} />}
       <Tips />
@@ -4250,16 +4620,32 @@ export function App() {
         />
       )}
       {compressDialog && doc && (
-        <CompressDialog
-          sizeNow={doc.fileSize}
-          edited={dirty}
-          outcome={compressDialog.outcome}
-          error={compressDialog.error}
-          busy={busy}
-          onCompress={compressNow}
-          onSave={saveCompressed}
-          onClose={closeCompress}
-        />
+        <LazyBoundary
+          onError={(err) => {
+            CompressDialog = lazy(loadCompressDialog);
+            closeCompress();
+            setAlert(
+              `Could not open Compress: ${messageOf(err)}. Check your connection and try again. ` +
+                "Your document is unchanged.",
+            );
+          }}
+        >
+          <Suspense fallback={null}>
+            <CompressDialog
+              sizeNow={doc.fileSize}
+              edited={dirty}
+              breakdown={compressDialog.breakdown}
+              outcome={compressDialog.outcome}
+              error={compressDialog.error}
+              busy={busy}
+              onCompress={compressNow}
+              onStop={() => compressAbort.current?.abort()}
+              searching={compressSearching}
+              onSave={saveCompressed}
+              onClose={closeCompress}
+            />
+          </Suspense>
+        </LazyBoundary>
       )}
       {exportDialog && doc && (
         <ExportDialog
@@ -4278,15 +4664,28 @@ export function App() {
         />
       )}
       {passwordDialog && doc && (
-        <SecurityDialog
-          security={doc.info.security}
-          error={passwordDialog.error}
-          busy={busy}
-          onProtect={protectNow}
-          onRemove={removePasswordNow}
-          onUnlock={unlockPermissionsNow}
-          onCancel={() => setPasswordDialog(undefined)}
-        />
+        <LazyBoundary
+          onError={(err) => {
+            SecurityDialog = lazy(loadSecurityDialog);
+            setPasswordDialog(undefined);
+            setAlert(
+              `Could not open Password: ${messageOf(err)}. Check your connection and try again. ` +
+                "Your document is unchanged.",
+            );
+          }}
+        >
+          <Suspense fallback={null}>
+            <SecurityDialog
+              security={doc.info.security}
+              error={passwordDialog.error}
+              busy={busy}
+              onProtect={protectNow}
+              onRemove={removePasswordNow}
+              onUnlock={unlockPermissionsNow}
+              onCancel={() => setPasswordDialog(undefined)}
+            />
+          </Suspense>
+        </LazyBoundary>
       )}
       {showSignatures && doc && signatures && (
         <SignaturesDialog
