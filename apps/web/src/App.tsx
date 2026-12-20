@@ -112,7 +112,6 @@ import {
   writeFiles,
   writeToDestination,
 } from "./saveFile";
-import { SecurityDialog } from "./security/SecurityDialog";
 import { onUpdateReady, registerServiceWorker, reloadToUpdate } from "./serviceWorker";
 import type { CertificateChoice } from "./sign/CertificatePanel";
 import { signatureBoxLines, signingTimeText } from "./sign/certificate";
@@ -219,6 +218,10 @@ const loadCompressDialog = () =>
   import("./compress/CompressDialog").then((m) => ({ default: m.CompressDialog }));
 // A lazy component remembers a failed load for good; after one, a fresh one lets Compress retry.
 let CompressDialog = lazy(loadCompressDialog);
+// Passwords and permissions are set rarely too; their dialog loads when it's first opened.
+const loadSecurityDialog = () =>
+  import("./security/SecurityDialog").then((m) => ({ default: m.SecurityDialog }));
+let SecurityDialog = lazy(loadSecurityDialog);
 /** Shortcuts read ⌘K on a Mac and Ctrl K elsewhere. */
 const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -4283,15 +4286,28 @@ export function App() {
         />
       )}
       {passwordDialog && doc && (
-        <SecurityDialog
-          security={doc.info.security}
-          error={passwordDialog.error}
-          busy={busy}
-          onProtect={protectNow}
-          onRemove={removePasswordNow}
-          onUnlock={unlockPermissionsNow}
-          onCancel={() => setPasswordDialog(undefined)}
-        />
+        <LazyBoundary
+          onError={(err) => {
+            SecurityDialog = lazy(loadSecurityDialog);
+            setPasswordDialog(undefined);
+            setAlert(
+              `Could not open Password: ${messageOf(err)}. Check your connection and try again. ` +
+                "Your document is unchanged.",
+            );
+          }}
+        >
+          <Suspense fallback={null}>
+            <SecurityDialog
+              security={doc.info.security}
+              error={passwordDialog.error}
+              busy={busy}
+              onProtect={protectNow}
+              onRemove={removePasswordNow}
+              onUnlock={unlockPermissionsNow}
+              onCancel={() => setPasswordDialog(undefined)}
+            />
+          </Suspense>
+        </LazyBoundary>
       )}
       {showSignatures && doc && signatures && (
         <SignaturesDialog
