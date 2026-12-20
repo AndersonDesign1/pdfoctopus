@@ -57,6 +57,8 @@ export function parseArgs(argv: readonly string[]): Parsed {
       name = name.slice(0, eq);
     }
     if (BOOLEAN.has(name)) {
+      // "--force=false" must not quietly mean "--force".
+      if (value !== undefined) throw usageError(`--${name} doesn't take a value`);
       flags.set(name, true);
       continue;
     }
@@ -81,7 +83,59 @@ export const bool = (p: Parsed, name: string): boolean => p.flags.get(name) === 
 export function num(p: Parsed, name: string): number | undefined {
   const v = str(p, name);
   if (v === undefined) return undefined;
-  const n = Number(v);
+  // Number("") and Number(" ") are 0, which would pass for a real operand.
+  const n = v.trim() === "" ? Number.NaN : Number(v);
   if (!Number.isFinite(n)) throw usageError(`--${name} must be a number`);
   return n;
+}
+
+const READ = ["json", "help", "password-file", "password-stdin"];
+const EDIT = [...READ, "output", "in-place", "dry-run", "force", "rewrite"];
+
+/** The options each command understands. Anything else is a typo and must not be ignored. */
+const OPTIONS: Record<string, readonly string[]> = {
+  info: READ,
+  text: [...READ, "pages", "lines"],
+  search: READ,
+  render: [...READ, "page", "scale", "output", "force", "dry-run"],
+  pages: [...EDIT, "pages", "degrees", "to", "ranges", "every"],
+  annotate: [
+    ...EDIT,
+    "page",
+    "search",
+    "from",
+    "to",
+    "rect",
+    "at",
+    "text",
+    "color",
+    "width",
+    "size",
+  ],
+  form: [...EDIT, "flatten"],
+  redact: [...EDIT, "rect", "search"],
+  compress: [...EDIT, "preset"],
+  password: [...EDIT, "new-password-stdin", "new-password-file", "owner-password-file", "deny"],
+  "edit-text": [...EDIT, "page", "line", "expected", "text"],
+  mcp: ["help", "json", "root"],
+};
+
+/** Refuse an option the command doesn't have, before anything is opened. */
+export function checkOptions(command: string, p: Parsed): void {
+  const known = OPTIONS[command];
+  if (!known) return;
+  const given = [...p.flags.keys(), ...p.repeated.keys()];
+  const unknown = given.find((name) => !known.includes(name));
+  if (unknown) throw usageError(`${command} has no option --${unknown}`);
+}
+
+/** Whether `--json` was given as an option (not as text after `--` or as another option's value). */
+export function wantsJson(argv: readonly string[]): boolean {
+  try {
+    return bool(parseArgs(argv), "json");
+  } catch {
+    // The arguments don't parse; errors are still wanted as JSON if "--json" came before any "--".
+    const end = argv.indexOf("--");
+    return (end < 0 ? argv : argv.slice(0, end)).includes("--json");
+  }
 }

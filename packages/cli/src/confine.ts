@@ -9,8 +9,8 @@
 // check and the file being opened could still race it; roots are for keeping an agent from
 // wandering, not for hostile local users.
 
-import { lstatSync, realpathSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, sep } from "node:path";
+import { lstatSync, readlinkSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, parse, sep } from "node:path";
 
 export class ConfinementError extends Error {
   constructor(message: string) {
@@ -28,7 +28,45 @@ export interface Confiner {
   forWrite(path: string): string;
 }
 
-const isInside = (path: string, root: string) => path === root || path.startsWith(root + sep);
+/** A root such as "/" or "C:\\" already ends with a separator; adding another would match nothing. */
+const isInside = (path: string, root: string) =>
+  path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
+
+const SEPARATORS = sep === "\\" ? /[\\/]+/ : /\/+/;
+const MAX_LINKS = 40;
+
+/**
+ * The real path of something that exists, resolved in the order the operating system does it:
+ * a symlink is followed where it is met, and ".." then steps up from where it led. (Node's own
+ * realpathSync removes ".." as text first, so "root/link/../x" would come out as "root/x"
+ * while opening it reads whatever sits beside the link's target.)
+ */
+function realInOrder(path: string): string {
+  let links = 0;
+  const { root } = parse(path);
+  let current = root;
+  const queue = path.slice(root.length).split(SEPARATORS);
+  while (queue.length > 0) {
+    const part = queue.shift() as string;
+    if (part === "" || part === ".") continue;
+    if (part === "..") {
+      current = dirname(current);
+      continue;
+    }
+    const next = join(current, part);
+    if (lstatSync(next).isSymbolicLink()) {
+      if (++links > MAX_LINKS) throw new Error("too many levels of symbolic links");
+      const target = readlinkSync(next);
+      if (isAbsolute(target)) current = parse(target).root;
+      queue.unshift(
+        ...target.slice(isAbsolute(target) ? parse(target).root.length : 0).split(SEPARATORS),
+      );
+    } else {
+      current = next;
+    }
+  }
+  return current;
+}
 
 /** `path` made absolute without touching ".." (the operating system resolves those later). */
 function absolute(path: string, cwd: string): string {
@@ -38,7 +76,7 @@ function absolute(path: string, cwd: string): string {
 export function createConfiner(rootPaths: readonly string[], cwd = process.cwd()): Confiner {
   const roots = rootPaths.map((root) => {
     try {
-      return realpathSync(absolute(root, cwd));
+      return realInOrder(absolute(root, cwd));
     } catch {
       throw new ConfinementError(`The folder ${root} doesn't exist`);
     }
@@ -59,7 +97,7 @@ export function createConfiner(rootPaths: readonly string[], cwd = process.cwd()
     existing(path) {
       let real: string;
       try {
-        real = realpathSync(absolute(path, cwd));
+        real = realInOrder(absolute(path, cwd));
       } catch {
         throw new ConfinementError(`${path} doesn't exist or can't be read`);
       }
@@ -72,7 +110,7 @@ export function createConfiner(rootPaths: readonly string[], cwd = process.cwd()
       let current = raw;
       for (;;) {
         try {
-          const real = realpathSync(current);
+          const real = realInOrder(current);
           if (rest.includes("..")) {
             throw new ConfinementError(`${path} has ".." after a part that doesn't exist yet`);
           }

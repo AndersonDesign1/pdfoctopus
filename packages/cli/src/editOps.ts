@@ -5,7 +5,7 @@
 // Saving is incremental (the original bytes stay as they were, with the changes appended)
 // except where the engine has to rebuild the file: redaction, compression, and passwords.
 
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { type CompressPreset, describePages, PasswordRequiredError } from "@pdfoctopus/core";
 import {
@@ -21,10 +21,12 @@ import {
   type Ctx,
   chooseTarget,
   editPdf,
+  isSameFile,
   type OutputParams,
   type PasswordParams,
   readPassword,
   withPdf,
+  writeAll,
   writeNew,
 } from "./session";
 
@@ -164,6 +166,15 @@ function extractOrSplit(ctx: Ctx, schema: string, p: PagesParams) {
   }
   const out = ctx.confine.forWrite(p.output);
   chooseTarget(ctx, p.file, { output: p.output });
+  const inputReal = ctx.confine.existing(p.file);
+  /** An output must never be the input, whatever it is linked to. */
+  const checkedOutput = (path: string) => {
+    const real = ctx.confine.forWrite(path);
+    if (real === inputReal || isSameFile(real, inputReal)) {
+      throw usageError(`${path} is the input file. Pick another folder or name for the output`);
+    }
+    return real;
+  };
   return withPdf(ctx, p.file, p, ({ engine, info }) => {
     const base = { schema, ok: true, file: p.file, dry_run: !!p.dry_run, save_mode: "rewrite" };
     if (p.action === "extract") {
@@ -185,39 +196,21 @@ function extractOrSplit(ctx: Ctx, schema: string, p: PagesParams) {
     else throw usageError('split needs --ranges "1-3,4-" or --every <n>');
     const stem = basename(p.file, extname(p.file));
     const used = new Set<string>();
+    // Every name is worked out and checked against the input before anything is written.
     const files = groups.map((group, i) => {
       let name = `${stem}-${describePages(group)}.pdf`;
       if (used.has(name)) name = `${stem}-${i + 1}-${describePages(group)}.pdf`;
       used.add(name);
-      return { name, path: join(out, name), pages: group.map((n) => n + 1) };
+      return { name, path: checkedOutput(join(out, name)), pages: group.map((n) => n + 1) };
     });
-    const outputs = files.map((f) => {
-      const bytes = engine.extractPages(groups[files.indexOf(f)] as number[]);
-      return { ...f, bytes };
-    });
+    const outputs = files.map((f, i) => ({
+      ...f,
+      bytes: engine.extractPages(groups[i] as number[]),
+    }));
     if (!p.dry_run) {
-      // Check every name first, so one clash doesn't leave half the files behind.
-      if (!p.force) {
-        const clash = outputs.find((f) => existsSync(f.path));
-        if (clash) {
-          throw usageError(
-            `${clash.path} already exists. Use --force to replace it, or pick another folder`,
-          );
-        }
-      }
-      const created: string[] = [];
-      try {
-        mkdirSync(out, { recursive: true });
-        for (const f of outputs) {
-          // Only a file this call made new is ours to remove if a later write fails.
-          const isNew = !existsSync(f.path);
-          writeNew(f.path, f.bytes, p.force);
-          if (isNew) created.push(f.path);
-        }
-      } catch (err) {
-        for (const path of created) rmSync(path, { force: true });
-        throw err;
-      }
+      mkdirSync(out, { recursive: true });
+      // Staged and then moved into place together: a failure never leaves part of the set.
+      writeAll(outputs, p.force);
     }
     return {
       ...base,
@@ -281,7 +274,15 @@ export function annotate(ctx: Ctx, p: AnnotateParams) {
       case "underline":
       case "strikeout":
         if (p.search) {
-          const hits = engine.search(p.search).hits.filter((h) => h.page === index);
+          const found = engine.search(p.search);
+          // The engine stops after a fixed number of matches across the whole document, so a
+          // cut-off list can't say what is on this page.
+          if (found.truncated) {
+            throw usageError(
+              `"${p.search}" has too many matches in the document to mark them reliably. Use a more specific --search, or --from and --to`,
+            );
+          }
+          const hits = found.hits.filter((h) => h.page === index);
           if (hits.length === 0) throw usageError(`"${p.search}" isn't on page ${p.page}`);
           for (const hit of hits) {
             const first = hit.quads[0] as number[];
@@ -509,7 +510,10 @@ function checkRedacted(ctx: Ctx, saved: Uint8Array, before: string[] | null, p: 
   try {
     const opened = engine.open(saved);
     if (opened.needsPassword && !engine.authenticate(readPassword(ctx, p) ?? "")) {
-      return { text_check: "skipped: couldn't reopen the result" };
+      // An unchecked redaction is not one to publish, least of all over the original.
+      throw fileError(
+        "Couldn't reopen the redacted result to check that the text is gone (the password didn't unlock it). Nothing was written",
+      );
     }
     const after = pageTexts(engine, engine.pageCount);
     const chars = (texts: string[] | null) => texts?.reduce((n, t) => n + t.length, 0) ?? null;

@@ -2,7 +2,7 @@
 //
 // The command line: parse arguments, call the matching operation, print the result.
 
-import { bool, num, type Parsed, parseArgs, str } from "./args";
+import { bool, checkOptions, num, type Parsed, parseArgs, str, wantsJson } from "./args";
 import { createConfiner } from "./confine";
 import {
   type AnnotateParams,
@@ -32,15 +32,15 @@ type Result = Record<string, unknown>;
 
 /** Run one command line and return the exit code. */
 export async function run(argv: readonly string[], io: Io): Promise<number> {
-  const wantsJson = argv.includes("--json");
+  const json = wantsJson(argv.slice(1));
   try {
     const result = await dispatch(argv, io);
     if (result === null) return EXIT.ok;
-    io.stdout(wantsJson ? `${JSON.stringify(result)}\n` : `${human(result)}\n`);
+    io.stdout(json ? `${JSON.stringify(result)}\n` : `${human(result)}\n`);
     return EXIT.ok;
   } catch (err) {
     const error = asCliError(err);
-    if (wantsJson) {
+    if (json) {
       io.stdout(
         `${JSON.stringify({ schema: "pdfoctopus.error/1", ok: false, exit_code: error.exitCode, error: error.message })}\n`,
       );
@@ -63,6 +63,7 @@ async function dispatch(argv: readonly string[], io: Io): Promise<Result | null>
     io.stdout(HELP);
     return null;
   }
+  checkOptions(command, args);
   if (command === "mcp") {
     await io.serveMcp(rootsFrom(rest));
     return null;
@@ -145,7 +146,8 @@ async function dispatch(argv: readonly string[], io: Io): Promise<Result | null>
       if ((action !== "list" && action !== "fill") || !file) {
         throw usageError("form needs list or fill, and a file");
       }
-      const values: Record<string, string> = {};
+      // No prototype, so a field called "__proto__" is stored like any other.
+      const values: Record<string, string> = Object.create(null);
       for (const pair of pairs) {
         const eq = pair.indexOf("=");
         if (eq < 1) throw usageError(`"${pair}" isn't name=value`);
@@ -194,16 +196,21 @@ async function dispatch(argv: readonly string[], io: Io): Promise<Result | null>
         ...out,
       });
     }
-    case "edit-text":
+    case "edit-text": {
+      // Without this check a forgotten --text would delete the line.
+      const newText = str(args, "text");
+      if (newText === undefined)
+        throw usageError('edit-text needs --text (use --text "" to delete the line)');
       return editText(ctx, {
         file: needFile()[0] as string,
         page: num(args, "page") ?? Number.NaN,
         line: num(args, "line") ?? Number.NaN,
         expected: str(args, "expected") ?? "",
-        new_text: str(args, "text") ?? "",
+        new_text: newText,
         ...pw,
         ...out,
       });
+    }
     default:
       throw usageError(`Unknown command "${command}". Run pdfoctopus --help`);
   }

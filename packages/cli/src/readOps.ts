@@ -6,7 +6,7 @@
 import type { PdfEngine } from "@pdfoctopus/core/engine";
 import { usageError } from "./errors";
 import { onePage, selectPages } from "./pages";
-import { type Ctx, type PasswordParams, withPdf, writeNew } from "./session";
+import { type Ctx, isSameFile, type PasswordParams, withPdf, writeNew } from "./session";
 
 export interface FileParams extends PasswordParams {
   file: string;
@@ -110,7 +110,8 @@ export function render(ctx: Ctx, p: RenderParams) {
   // Checked before the work, so a refused output doesn't cost a render.
   const target = p.output ? ctx.confine.forWrite(p.output) : null;
   // Never write picture bytes over the PDF being read.
-  if (target && target === ctx.confine.existing(p.file)) {
+  const inputReal = ctx.confine.existing(p.file);
+  if (target && (target === inputReal || isSameFile(target, inputReal))) {
     throw usageError("--output is the input file. Pick another name for the picture");
   }
   return withPdf(ctx, p.file, p, ({ engine, info: doc }) => {

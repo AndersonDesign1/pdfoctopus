@@ -75,15 +75,26 @@ export function human(r: Result): string {
       ].join("\n");
     }
     case "pdfoctopus.form-list/1": {
-      const fields = r.fields as { page: number; name: string; kind: string; value: unknown }[];
+      const fields = r.fields as {
+        page: number;
+        name: string;
+        kind: string;
+        value: unknown;
+        checked?: boolean;
+      }[];
+      // A radio group has one entry per button, all with a value: "checked" says which is on.
+      const mark = (f: (typeof fields)[number]) =>
+        f.kind === "radio" ? (f.checked ? " (selected)" : " (not selected)") : "";
       return fields.length
         ? fields
-            .map((f) => `p${f.page}\t${f.kind}\t${f.name} = ${JSON.stringify(f.value)}`)
+            .map((f) => `p${f.page}\t${f.kind}\t${f.name} = ${JSON.stringify(f.value)}${mark(f)}`)
             .join("\n")
         : "No form fields";
     }
     case "pdfoctopus.render/1":
-      return `Wrote ${r.output} (${r.width} x ${r.height})`;
+      return r.dry_run
+        ? `Dry run: would write ${r.output ?? "(nowhere: no output given)"} (${r.width} x ${r.height})`
+        : `Wrote ${r.output} (${r.width} x ${r.height})`;
   }
   return saved(r);
 }

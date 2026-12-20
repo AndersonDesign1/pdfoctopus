@@ -4,7 +4,20 @@
 // right place without ever overwriting something by accident.
 
 import { randomBytes } from "node:crypto";
-import { chmodSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  type BigIntStats,
+  closeSync,
+  fchmodSync,
+  fchownSync,
+  fstatSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { IncrementalSaveError } from "@pdfoctopus/core";
 import { type DocumentInfo, PdfEngine } from "@pdfoctopus/core/engine";
 import type { Confiner } from "./confine";
@@ -46,7 +59,33 @@ export function readPassword(ctx: Ctx, p: PasswordParams): string | null {
   if (p.password !== undefined) return p.password;
   if (!p.password_file) return null;
   const path = ctx.confine.existing(p.password_file);
-  return cleanPassword(readFileSync(path, "utf8"));
+  // Only the first line is the password; anything after it is a comment or a stray line.
+  return (readFileSync(path, "utf8").split(/\r?\n/, 1)[0] as string).replace(/\r$/, "");
+}
+
+/** What identifies a file and its content version, to tell later whether it changed. */
+export interface FileStamp {
+  dev: bigint;
+  ino: bigint;
+  size: bigint;
+  mtimeNs: bigint;
+}
+
+const stampOf = (st: BigIntStats): FileStamp => ({
+  dev: st.dev,
+  ino: st.ino,
+  size: st.size,
+  mtimeNs: st.mtimeNs,
+});
+
+const sameStamp = (a: FileStamp, b: FileStamp) =>
+  a.dev === b.dev && a.ino === b.ino && a.size === b.size && a.mtimeNs === b.mtimeNs;
+
+/** Whether two paths are the same file on disk, including through hard links. */
+export function isSameFile(a: string, b: string): boolean {
+  const x = statSync(a, { bigint: true, throwIfNoEntry: false });
+  const y = statSync(b, { bigint: true, throwIfNoEntry: false });
+  return !!x && !!y && x.dev === y.dev && x.ino === y.ino;
 }
 
 export interface OpenDoc {
@@ -55,14 +94,24 @@ export interface OpenDoc {
   /** The file's real path. */
   path: string;
   size: number;
+  /** The file as it was when read, so a later replacement can tell if it has changed since. */
+  stamp: FileStamp;
 }
 
 /** Open a PDF, unlocking it if it has a password. The caller must close the engine. */
 export function openPdf(ctx: Ctx, file: string, p: PasswordParams): OpenDoc {
   const path = ctx.confine.existing(file);
   let bytes: Uint8Array;
+  let stamp: FileStamp;
   try {
-    bytes = new Uint8Array(readFileSync(path));
+    // Read and stamp through one handle, so the stamp describes the bytes that were read.
+    const fd = openSync(path, "r");
+    try {
+      stamp = stampOf(fstatSync(fd, { bigint: true }));
+      bytes = new Uint8Array(readFileSync(fd));
+    } finally {
+      closeSync(fd);
+    }
   } catch (err) {
     throw fileError(`Can't read ${file}: ${(err as Error).message}`);
   }
@@ -78,10 +127,17 @@ export function openPdf(ctx: Ctx, file: string, p: PasswordParams): OpenDoc {
       }
       const info = engine.authenticate(password);
       if (!info) throw passwordError(`That isn't the password for ${file}`);
-      return { engine, info, path, size: bytes.byteLength };
+      return { engine, info, path, size: bytes.byteLength, stamp };
     }
-    const { needsPassword: _unused, ...info } = opened;
-    return { engine, info, path, size: bytes.byteLength };
+    const { needsPassword: _unused, ...opening } = opened;
+    let info: DocumentInfo = opening;
+    // A file that opens freely but restricts changes (an owner password only) is unlocked for
+    // them with the password the caller gave. Without one it stays open for what it allows.
+    if (info.security.encrypted && !info.security.canChange) {
+      const owner = readPassword(ctx, p);
+      if (owner !== null) info = engine.unlockPermissions(owner) ?? info;
+    }
+    return { engine, info, path, size: bytes.byteLength, stamp };
   } catch (err) {
     engine.close();
     if (err instanceof CliError) throw err;
@@ -121,43 +177,169 @@ export function chooseTarget(ctx: Ctx, input: string, p: OutputParams): Target {
     throw usageError("Say where to write the result: --output <file>, or --in-place");
   }
   const path = ctx.confine.forWrite(p.output);
-  if (path === inputReal) {
+  // Compared by identity too: a hard link has another name but is the same file.
+  if (path === inputReal || isSameFile(path, inputReal)) {
     throw usageError("--output is the input file. Use --in-place if you mean to change it");
   }
   return { path, inPlace: false };
 }
 
+/** A name nobody else is using, so a leftover file can't be mistaken for ours. */
+export const tempNameFor = (path: string) =>
+  join(
+    dirname(path),
+    `.${basename(path)}.pdfoctopus-${process.pid}-${randomBytes(6).toString("hex")}.tmp`,
+  );
+
+/**
+ * Create `path` (it must not exist) and fill it. The file is ours the moment the exclusive
+ * create succeeds, so it is removed if anything after that fails; a path that already existed
+ * is never touched. `like` gives the mode and owner of a file this one will stand in for.
+ */
+function createFile(path: string, bytes: Uint8Array, like?: BigIntStats): void {
+  const fd = openSync(path, "wx", like ? Number(like.mode & 0o777n) : undefined);
+  try {
+    writeFileSync(fd, bytes);
+    if (like) {
+      // Owner first: changing it can clear permission bits that the mode then sets again.
+      const own = fstatSync(fd, { bigint: true });
+      if (own.uid !== like.uid || own.gid !== like.gid) {
+        try {
+          fchownSync(fd, Number(like.uid), Number(like.gid));
+        } catch (err) {
+          throw fileError(
+            `Can't keep the owner and group of the file being replaced (${(err as Error).message}). It was left as it was`,
+          );
+        }
+      }
+      // Access control lists are not carried over; only owner, group and mode are.
+      fchmodSync(fd, Number(like.mode & 0o7777n));
+    }
+  } catch (err) {
+    try {
+      closeSync(fd);
+    } catch {}
+    try {
+      unlinkSync(path);
+    } catch {}
+    throw err;
+  }
+  closeSync(fd);
+}
+
+const removeQuietly = (path: string) => {
+  try {
+    unlinkSync(path);
+  } catch {}
+};
+
 /** Write a new file, refusing to replace one unless `force`. */
 export function writeNew(path: string, bytes: Uint8Array, force: boolean | undefined): void {
-  try {
-    writeFileSync(path, bytes, { flag: force ? "w" : "wx" });
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "EEXIST") {
-      throw usageError(`${path} already exists. Use --force to replace it, or pick another name`);
+  if (!force) {
+    try {
+      createFile(path, bytes);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "EEXIST") {
+        throw usageError(`${path} already exists. Use --force to replace it, or pick another name`);
+      }
+      throw err instanceof CliError
+        ? err
+        : fileError(`Can't write ${path}: ${(err as Error).message}`);
     }
-    throw fileError(`Can't write ${path}: ${(err as Error).message}`);
+    return;
+  }
+  // Replacing: the old file stays whole until the new one is complete.
+  replaceFile(path, bytes, undefined, true);
+}
+
+/**
+ * Replace a file's contents without ever leaving it half-written. The new bytes are written
+ * to a temporary file beside it and renamed over it, with the owner, group and mode kept. If
+ * `expected` is given and the file no longer matches it (someone saved it since it was read),
+ * nothing is replaced. The check is repeated just before the rename; a write landing in the
+ * instants between that check and the rename can still be lost.
+ */
+export function replaceFile(
+  path: string,
+  bytes: Uint8Array,
+  expected?: FileStamp,
+  allowMissing = false,
+): void {
+  const temp = tempNameFor(path);
+  const stale = () =>
+    fileError(`${path} changed while it was being edited. Nothing was written; run it again`);
+  let staged = false;
+  try {
+    const current = statSync(path, { bigint: true, throwIfNoEntry: false });
+    if (!current && !allowMissing) throw stale();
+    if (current && expected && !sameStamp(stampOf(current), expected)) throw stale();
+    createFile(temp, bytes, current);
+    staged = true;
+    if (expected) {
+      const again = statSync(path, { bigint: true, throwIfNoEntry: false });
+      if (!again || !sameStamp(stampOf(again), expected)) throw stale();
+    }
+    renameSync(temp, path);
+  } catch (err) {
+    if (staged) removeQuietly(temp);
+    throw err instanceof CliError
+      ? err
+      : fileError(`Can't write ${path}: ${(err as Error).message}`);
   }
 }
 
-/** Replace a file's contents without ever leaving it half-written. */
-export function replaceFile(path: string, bytes: Uint8Array): void {
-  // A name nobody else is using, so a leftover file can't be mistaken for ours.
-  const temp = `${path}.pdfoctopus-${process.pid}-${randomBytes(6).toString("hex")}.tmp`;
-  let created = false;
+/** Files written beside their destinations first, then moved into place together. */
+export interface Staged {
+  temp: string;
+  path: string;
+}
+
+/**
+ * Write every file to a temporary name in its own folder, and only when all of them are
+ * complete move them to their real names. If anything fails, no real name has been touched
+ * and the temporary files are removed. Without `force`, a name that exists is refused.
+ */
+export function writeAll(files: { path: string; bytes: Uint8Array }[], force: boolean | undefined) {
+  const staged: Staged[] = [];
+  const cleanup = () => {
+    for (const s of staged) removeQuietly(s.temp);
+  };
   try {
-    const mode = statSync(path).mode & 0o777;
-    writeFileSync(temp, bytes, { flag: "wx", mode });
-    created = true;
-    chmodSync(temp, mode);
-    renameSync(temp, path);
-  } catch (err) {
-    // Remove the temp file only if this call made it.
-    if (created) {
+    for (const f of files) {
+      const temp = tempNameFor(f.path);
       try {
-        unlinkSync(temp);
-      } catch {}
+        createFile(temp, f.bytes);
+      } catch (err) {
+        throw err instanceof CliError
+          ? err
+          : fileError(`Can't write ${f.path}: ${(err as Error).message}`);
+      }
+      staged.push({ temp, path: f.path });
     }
-    throw fileError(`Can't write ${path}: ${(err as Error).message}`);
+    if (!force) {
+      const clash = staged.find((s) => statSync(s.path, { throwIfNoEntry: false }));
+      if (clash) {
+        throw usageError(
+          `${clash.path} already exists. Use --force to replace it, or pick another name`,
+        );
+      }
+    }
+  } catch (err) {
+    cleanup();
+    throw err;
+  }
+  // The moves are the only step left. If one fails, undo the ones that made new files.
+  const moved: Staged[] = [];
+  try {
+    for (const s of staged) {
+      const existed = !!statSync(s.path, { throwIfNoEntry: false });
+      renameSync(s.temp, s.path);
+      if (!existed) moved.push(s);
+    }
+  } catch (err) {
+    cleanup();
+    for (const s of moved) removeQuietly(s.path);
+    throw fileError(`Can't write the files: ${(err as Error).message}`);
   }
 }
 
@@ -223,7 +405,7 @@ export function editPdf(
     }
     const written = !p.dry_run && target.path !== null;
     if (written && target.path) {
-      if (target.inPlace) replaceFile(target.path, bytes);
+      if (target.inPlace) replaceFile(target.path, bytes, doc.stamp);
       else writeNew(target.path, bytes, p.force);
     }
     return {

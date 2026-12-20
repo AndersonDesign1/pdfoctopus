@@ -2,7 +2,7 @@
 
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ConfinementError, createConfiner } from "./confine";
 
@@ -72,5 +72,27 @@ describe("createConfiner", () => {
       join(outside, "secret.pdf"),
     );
     expect(() => createConfiner([join(base, "nope")])).toThrow(ConfinementError);
+  });
+
+  it("handles a root that already ends with a separator", () => {
+    expect(createConfiner([sep]).existing(join(root, "a.pdf"))).toBe(join(root, "a.pdf"));
+    const withSlash = createConfiner([root + sep]);
+    expect(withSlash.existing(join(root, "a.pdf"))).toBe(join(root, "a.pdf"));
+    expect(() => withSlash.existing(join(outside, "secret.pdf"))).toThrow(ConfinementError);
+    // A sibling whose name starts with the root's name is still outside.
+    mkdirSync(`${root}-other`, { recursive: true });
+    writeFileSync(join(`${root}-other`, "b.pdf"), "x");
+    expect(() => withSlash.existing(join(`${root}-other`, "b.pdf"))).toThrow(ConfinementError);
+  });
+
+  it("applies .. after following a link, as the operating system does", () => {
+    mkdirSync(join(outside, "sub"), { recursive: true });
+    writeFileSync(join(outside, "x.pdf"), "x");
+    writeFileSync(join(root, "x.pdf"), "x");
+    symlinkSync(join(outside, "sub"), join(root, "link-to-sub"));
+    const c = createConfiner([root]);
+    // Text-wise this is root/x.pdf; for real it is outside/x.pdf.
+    expect(() => c.existing(`${root}/link-to-sub/../x.pdf`)).toThrow(ConfinementError);
+    expect(() => c.forWrite(`${root}/link-to-sub/../new.pdf`)).toThrow(ConfinementError);
   });
 });
