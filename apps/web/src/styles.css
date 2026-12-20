@@ -336,8 +336,8 @@ textarea {
   display: flex;
   align-items: center;
   gap: 2px;
-  flex: 1 1 180px;
-  max-width: 340px;
+  flex: 1 1 300px;
+  max-width: 460px;
 }
 
 .search input {

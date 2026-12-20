@@ -37,6 +37,7 @@ export type {
   PdfSource,
   PreparedSignature,
   RedactionResult,
+  RedactionVerification,
   RenderedPage,
   RgbColor,
   RotationDelta,
@@ -75,6 +76,7 @@ export type { FieldChanges, NewField, NewFieldKind } from "./formBuild";
 export type { FieldKind } from "./forms";
 export { describePages, parsePageRanges, splitEvery, splitSingle } from "./pageRanges";
 export type { ParagraphEditCheck, ParagraphInfo } from "./paragraphs";
+export { findPatternMatches, PATTERNS, type PatternKind, type PatternMatch } from "./patterns";
 export type {
   LoadProgress,
   WorkerEvent,

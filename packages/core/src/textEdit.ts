@@ -387,7 +387,7 @@ export interface Glyph {
 /** One step of a text-showing operator: a glyph, or a move in a TJ array. Each moves `tx`. */
 export type Item = { glyph: Glyph; bytes: Uint8Array; tx: number } | { value: number; tx: number };
 
-interface Marked {
+export interface Marked {
   begin: Place;
   end: Place | null;
   actualText: boolean;
@@ -466,7 +466,7 @@ function operandText(operands: Operand[]): string | null {
   return parts.join(" ");
 }
 
-class Unreadable extends Error {}
+export class Unreadable extends Error {}
 
 function num(o: Operand | undefined): number {
   if (o?.kind !== "number" || !Number.isFinite(o.value)) throw new Unreadable("");
@@ -602,7 +602,9 @@ export function drawnGlyphs(pdf: mupdf.PDFDocument, index: number): Glyph[] | nu
   }
 }
 
-function readStreams(pageObj: mupdf.PDFObject): { object: mupdf.PDFObject; bytes: Uint8Array }[] {
+export function readStreams(
+  pageObj: mupdf.PDFObject,
+): { object: mupdf.PDFObject; bytes: Uint8Array }[] {
   const contents = pageObj.get("Contents");
   const objects: mupdf.PDFObject[] = [];
   if (contents.isArray()) {
@@ -631,7 +633,7 @@ function readStreams(pageObj: mupdf.PDFObject): { object: mupdf.PDFObject; bytes
 }
 
 /** Follows a page's operators, recording each text-showing operator and its glyphs. */
-class Walk {
+export class Walk {
   readonly ops: ShowOp[] = [];
   readonly glyphs: Glyph[] = [];
   /** Boxes (in page space) of form XObjects drawn on the page. */
@@ -2123,7 +2125,7 @@ export function firstGlyphOf(line: PageLine, ops: ShowOp[], id: number): Glyph {
 }
 
 /** Operators that an op does before drawing (a line move for ' and "), kept as they were. */
-function linePrefix(op: ShowOp): string {
+export function linePrefix(op: ShowOp): string {
   if (op.op === "'") return "T* ";
   if (op.op === '"') {
     const [aw, ac] = op.operands as [Operand, Operand];
@@ -2133,7 +2135,7 @@ function linePrefix(op: ShowOp): string {
 }
 
 /** Items of a text-showing operator, as the inside of a TJ array. */
-function showItems(items: Item[]): string {
+export function showItems(items: Item[]): string {
   const parts: string[] = [];
   let run: number[] = [];
   for (const item of items) {

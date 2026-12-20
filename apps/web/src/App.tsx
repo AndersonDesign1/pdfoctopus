@@ -27,9 +27,11 @@ import {
   isFatalEngineError,
   type LoadProgress,
   type NewFieldKind,
+  PATTERNS,
   type ParagraphInfo,
   PasswordRequiredError,
   type PasswordSpec,
+  type PatternKind,
   PdfWorkerClient,
   type RgbColor,
   type RotationDelta,
@@ -114,6 +116,11 @@ import {
 } from "./recovery/recoveryController";
 import type { RecoveryRecord, RecoveryStore } from "./recovery/recoveryStore";
 import { holdTabLock, tabId } from "./recovery/recoveryTab";
+import {
+  noPatternMatchesMessage,
+  patternMarkedMessage,
+  redactionAppliedMessage,
+} from "./redactionMessages";
 import {
   chooseDestination,
   chooseFolder,
@@ -645,6 +652,9 @@ export function App() {
   /** Whether the find box is out (the view pill's search button, or Ctrl+F). */
   const [findOpen, setFindOpen] = useState(false);
   const fileMenuRef = useRef<HTMLDivElement>(null);
+  /** The "Redact by pattern" menu next to the search box. */
+  const [patternMenu, setPatternMenu] = useState(false);
+  const patternMenuRef = useRef<HTMLDivElement>(null);
   const [touring, setTouring] = useState(false);
   /** The Details panel, for the selected annotation. */
   const [details, setDetails] = useState(false);
@@ -1852,17 +1862,37 @@ export function App() {
     });
   }
 
+  /** Mark every match of a pattern (emails, card numbers…) on every page, to check and apply. */
+  function redactByPattern(kind: PatternKind) {
+    setPatternMenu(false);
+    patternMenuRef.current?.querySelector<HTMLElement>(".menu-button")?.focus();
+    const noun = PATTERNS.find((p) => p.kind === kind)?.plural ?? "matches";
+    void runTask(`find the ${noun}`, async (pdf) => {
+      const { hits: found, truncated: tooMany, skippedPages } = await pdf.findPattern(kind);
+      if (tooMany) {
+        setStatus(
+          `There are more than ${found.length} ${noun}, too many to mark at once. Mark areas with the Redact tool instead.`,
+        );
+        return;
+      }
+      if (found.length === 0) {
+        setStatus(noPatternMatchesMessage(noun, skippedPages));
+        return;
+      }
+      const result = await pdf.markForRedaction(
+        found.map((h) => ({ page: h.page, quads: h.quads })),
+      );
+      applyEdit(result, patternMarkedMessage(found.length, noun, skippedPages));
+    });
+  }
+
   function applyRedactionsNow() {
     setRedactDialog(false);
     void runTask("apply the redactions", async (pdf) => {
       const result = await pdf.applyRedactions();
-      const removed = result.annotationsRemoved
-        ? `, and deleted ${result.annotationsRemoved === 1 ? "1 annotation" : `${result.annotationsRemoved} annotations`} under the marks`
-        : "";
       applyEdit(
         result,
-        `Redacted ${countPages(result.pages)}${removed}. Save to finish: the whole file will be ` +
-          "rewritten, so nothing removed is left in it. Undo with Ctrl+Z.",
+        redactionAppliedMessage(countPages(result.pages), result.annotationsRemoved),
       );
     });
   }
@@ -2841,6 +2871,27 @@ export function App() {
     }
     if (!tourSeen()) setTouring(true);
   }, [openedId]);
+
+  // The pattern menu closes the same way.
+  useEffect(() => {
+    if (!patternMenu) return;
+    const onPointer = (e: PointerEvent) => {
+      if (!patternMenuRef.current?.contains(e.target as Node)) setPatternMenu(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      setPatternMenu(false);
+      patternMenuRef.current?.querySelector<HTMLElement>("button")?.focus();
+    };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [patternMenu]);
 
   // The File menu closes on Escape (back to its button) and on a click anywhere else.
   useEffect(() => {
@@ -4219,6 +4270,36 @@ export function App() {
                         Redact all
                       </button>
                     )}
+                    <div className="menu" ref={patternMenuRef}>
+                      <button
+                        type="button"
+                        className="tool menu-button"
+                        disabled={locked}
+                        aria-expanded={patternMenu}
+                        aria-haspopup="true"
+                        aria-controls={patternMenu ? "pdfo-pattern-menu" : undefined}
+                        onClick={() => setPatternMenu((m) => !m)}
+                        title="Mark every email address, phone number, IBAN, card number, date or web address"
+                      >
+                        Patterns
+                      </button>
+                      {patternMenu && (
+                        <div id="pdfo-pattern-menu" className="menu-list">
+                          <p className="menu-head">Mark every…</p>
+                          {PATTERNS.map((p) => (
+                            <button
+                              key={p.kind}
+                              type="button"
+                              className="tool"
+                              title={p.hint}
+                              onClick={() => redactByPattern(p.kind)}
+                            >
+                              {p.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                     <button
                       type="button"
                       className="tool icon"

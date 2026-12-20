@@ -362,6 +362,72 @@ describe("redaction on every fixture", () => {
   );
 });
 
+/** A real word (5+ letters) from the first pages of a file, or null for one without text. */
+function realWord(bytes: Uint8Array, password: string | undefined): string | null {
+  const doc = mupdf.Document.openDocument(bytes.slice(), "application/pdf");
+  try {
+    if (doc.needsPassword() && !doc.authenticatePassword(password ?? "")) return null;
+    for (let i = 0; i < Math.min(doc.countPages(), 5); i++) {
+      const page = doc.loadPage(i);
+      try {
+        const words = page.toStructuredText("").asText().split(/\s+/);
+        const word = words.find((w) => /^[A-Za-z]{5,12}$/.test(w));
+        if (word) return word;
+      } finally {
+        page.destroy();
+      }
+    }
+    return null;
+  } finally {
+    doc.destroy();
+  }
+}
+
+describe("redaction is verified on every fixture", () => {
+  const editable = files.filter((f) => !(f.name in EXPECTED_TO_FAIL) && !(f.name in NOT_EDITABLE));
+  // Files where the redaction was applied and checked, as opposed to skipped (no text, or a
+  // form field under the mark, which is refused on purpose).
+  let checked = 0;
+  it.each(editable.map((f) => [f.name, f.path]))(
+    "%s: redacting one real word is confirmed and the word's match is gone",
+    (name, path) => {
+      const original = new Uint8Array(readFileSync(path));
+      const password = PASSWORDS[name];
+      const word = realWord(original, password);
+      if (!word) return; // a scan or a file without text: the box test above covers it
+      const engine = new PdfEngine();
+      try {
+        const opened = engine.open(original.slice());
+        if (opened.needsPassword && !engine.authenticate(password ?? "")) {
+          throw new Error(`No working password for ${name}`);
+        }
+        const before = engine.search(word).hits;
+        const first = before[0];
+        // The word came from this file's own text, so search must find it.
+        if (!first) throw new Error(`Search did not find "${word}", a word read from ${name}`);
+        engine.markForRedaction([{ page: first.page, quads: first.quads }]);
+        try {
+          const result = engine.applyRedactions();
+          expect(result.verification.areas).toBeGreaterThanOrEqual(1);
+        } catch (err) {
+          // A form field under the mark is refused on purpose (see redaction.test.ts).
+          if (err instanceof Error && /covers a form field/.test(err.message)) return;
+          throw err;
+        }
+        expect(engine.search(word).hits.length).toBeLessThan(before.length);
+        checked++;
+      } finally {
+        engine.close();
+      }
+    },
+    60_000,
+  );
+
+  it("found a word to redact in most of the files", () => {
+    expect(checked).toBeGreaterThanOrEqual(15);
+  });
+});
+
 describe("forms on every fixture", () => {
   const editable = files.filter((f) => !(f.name in EXPECTED_TO_FAIL) && !(f.name in NOT_EDITABLE));
   it.each(editable.map((f) => [f.name, f.path]))(

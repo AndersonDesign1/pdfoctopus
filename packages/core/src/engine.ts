@@ -82,6 +82,9 @@ import {
   paragraphsOf,
   planParagraphEdit,
 } from "./paragraphs";
+import { findPatternMatches, type PatternKind } from "./patterns";
+import { type Box, findLeftovers } from "./redactionCheck";
+import { removeTextInAreas } from "./redactText";
 import {
   ALL_PERMISSIONS,
   checkPasswordSpec,
@@ -368,6 +371,21 @@ export interface RedactionResult extends EditResult {
   pages: number;
   /** How many annotations under the marks (comments, highlights, links) were deleted. */
   annotationsRemoved: number;
+  /** What was looked at afterwards to prove the content under the marks is gone. */
+  verification: RedactionVerification;
+}
+
+/**
+ * The check applyRedactions makes on its own result. It always passes when it's returned: a
+ * failed check undoes the redaction and throws instead of leaving a half-redacted file.
+ */
+export interface RedactionVerification {
+  /** Redacted areas checked. */
+  areas: number;
+  /** Letters looked at, in the text left on the redacted pages, to see none was under an area. */
+  charactersChecked: number;
+  /** Pictures that touch an area, whose pixels under it were checked. */
+  imagesChecked: number;
 }
 
 /** A text stamp to put on a page, such as "APPROVED", with an optional second line. */
@@ -1148,6 +1166,43 @@ export class PdfEngine {
       }
     }
     return { hits, truncated: false };
+  }
+
+  /**
+   * Find every match of a pattern (email, phone number, IBAN, card number, date, web address)
+   * in the text of every page, as search results: a quad per line of each match, in points from
+   * the page's top-left corner as shown. Stops after MAX_SEARCH_HITS matches.
+   * Pages that can't be drawn safely are not searched; they're listed in `skippedPages` (0-based)
+   * so the caller can say the result doesn't cover them.
+   */
+  findPattern(kind: PatternKind): {
+    hits: SearchHit[];
+    truncated: boolean;
+    skippedPages: number[];
+  } {
+    const doc = this.requireDoc();
+    const hits: SearchHit[] = [];
+    const skippedPages: number[] = [];
+    for (let i = 0; i < doc.countPages(); i++) {
+      if (this.drawingBlocker(i)) {
+        skippedPages.push(i);
+        continue;
+      }
+      const page = doc.loadPage(i);
+      try {
+        const [x0, y0] = page.getBounds();
+        for (const quads of patternQuads(page, kind)) {
+          if (hits.length === MAX_SEARCH_HITS) return { hits, truncated: true, skippedPages };
+          hits.push({
+            page: i,
+            quads: quads.map((q) => q.map((v, j) => v - (j % 2 === 0 ? x0 : y0))),
+          });
+        }
+      } finally {
+        page.destroy();
+      }
+    }
+    return { hits, truncated: false, skippedPages };
   }
 
   /**
@@ -2579,11 +2634,15 @@ export class PdfEngine {
 
     const before = pages.map(capture);
     let removedAnnotations = 0;
+    // Each redacted page's areas in page space, for checking the result afterwards.
+    const areasByPage = new Map<number, Box[]>();
+    const regionsByPage = new Map<number, Box[]>();
     // Annotations deleted from under the marks, and their entries. Taking them off the page
     // isn't enough: a reply (/IRT), the structure tree of a tagged PDF or anything else can
     // still point at one, and a full save keeps whatever is pointed at. So each is emptied, and
     // its entries kept here (in memory only) for undo.
     const emptied: { object: mupdf.PDFObject; entries: [string, mupdf.PDFObject][] }[] = [];
+    let verification: RedactionVerification = { areas: 0, charactersChecked: 0, imagesChecked: 0 };
     const empty = (object: mupdf.PDFObject) => {
       const entries: [string, mupdf.PDFObject][] = [];
       object.forEach((value, key) => {
@@ -2604,6 +2663,7 @@ export class PdfEngine {
       for (const index of pages) {
         const page = pdf.findPage(index);
         const regions = redactionRegions(page);
+        regionsByPage.set(index, regions);
         // Annotations under a mark go first (and a note's pop-up with it).
         const annots = page.get("Annots");
         const doomed = new Set<number>();
@@ -2626,6 +2686,7 @@ export class PdfEngine {
         }
         const loaded = pdf.loadPage(index);
         try {
+          areasByPage.set(index, toPageSpace(regions, loaded.getTransform()));
           loaded.applyRedactions(
             true,
             mupdf.PDFPage.REDACT_IMAGE_PIXELS,
@@ -2634,10 +2695,22 @@ export class PdfEngine {
             mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_TOUCHED,
             mupdf.PDFPage.REDACT_TEXT_REMOVE,
           );
+          // MuPDF misjudges where some text is (a scan's hidden text layer with horizontal
+          // scaling, say) and leaves letters under the box. Take out what it missed.
+          const left = removeTextInAreas(
+            pdf,
+            pdf.findPage(index),
+            loaded.getTransform() as Matrix6,
+            areasByPage.get(index) as Box[],
+          );
+          if (left?.contents) pdf.findPage(index).put("Contents", left.contents);
         } finally {
           loaded.destroy();
         }
       }
+      // Don't take the library's word for it: look at the result, and undo it all if anything
+      // is left under a mark.
+      verification = this.verifyRedactions(pages, areasByPage, regionsByPage);
     } catch (err) {
       refill();
       pages.forEach((index, i) => {
@@ -2667,7 +2740,50 @@ export class PdfEngine {
         applied = false;
       },
     });
-    return { ...result, pages: pages.length, annotationsRemoved: removedAnnotations };
+    return { ...result, pages: pages.length, annotationsRemoved: removedAnnotations, verification };
+  }
+
+  /**
+   * Prove the content under each redacted area is gone, by reading the pages as they are now:
+   * no letter centred in an area, no picture pixel in one that still has its colours, and no
+   * annotation (or leftover mark) touching one. Throws, in plain words, if anything is left.
+   * `areas` are in page space, `regions` (for annotations) in PDF space.
+   */
+  private verifyRedactions(
+    pages: readonly number[],
+    areas: ReadonlyMap<number, Box[]>,
+    regions: ReadonlyMap<number, Box[]>,
+  ): RedactionVerification {
+    const pdf = this.requirePdf();
+    const done: RedactionVerification = { areas: 0, charactersChecked: 0, imagesChecked: 0 };
+    const fail = (index: number, what: string): never => {
+      throw new Error(
+        `The redaction on page ${index + 1} could not be confirmed: ${what}. Nothing was changed.`,
+      );
+    };
+    for (const index of pages) {
+      const pageAreas = areas.get(index) ?? [];
+      const page = pdf.loadPage(index);
+      try {
+        const left = findLeftovers(page, pageAreas);
+        if (left.characters > 0) fail(index, "some text under a marked area is still there");
+        if (left.pixels > 0) fail(index, "some of a picture under a marked area is still there");
+        done.imagesChecked += left.imagesChecked;
+        done.charactersChecked += countCharacters(page);
+      } finally {
+        page.destroy();
+      }
+      const annots = pdf.findPage(index).get("Annots");
+      for (let i = 0; annots.isArray() && i < annots.length; i++) {
+        const item = annots.get(i);
+        if (subtype(item) === "Popup" || !item.get("Rect").isArray()) continue;
+        if ((regions.get(index) ?? []).some((r) => overlaps(r, readRect(item)))) {
+          fail(index, "a comment or mark under a marked area is still there");
+        }
+      }
+      done.areas += pageAreas.length;
+    }
+    return done;
   }
 
   /** How many redaction marks there are on all pages. */
@@ -3486,6 +3602,94 @@ function onState(widget: mupdf.PDFObject): string {
     });
   }
   return name || "Yes";
+}
+
+/**
+ * The text of a page with where each letter is, searched for one pattern. A match gives one quad
+ * per line it covers (first letter's left edge to the last letter's right edge, so it follows
+ * rotated text). Lines are separated by a line break, which no pattern spans.
+ */
+function patternQuads(page: mupdf.Page, kind: PatternKind): number[][][] {
+  let text = "";
+  // For each UTF-16 unit of `text`: which letter it came from (-1 for line breaks).
+  const owner: number[] = [];
+  const letters: { quad: mupdf.Quad; line: number }[] = [];
+  let line = 0;
+  const stext = page.toStructuredText("");
+  try {
+    stext.walk({
+      beginLine() {
+        line++;
+        if (text && !text.endsWith("\n")) {
+          text += "\n";
+          owner.push(-1);
+        }
+      },
+      onChar(c, _origin, _font, _size, quad) {
+        letters.push({ quad, line });
+        text += c;
+        for (let k = 0; k < c.length; k++) owner.push(letters.length - 1);
+      },
+    });
+  } finally {
+    stext.destroy();
+  }
+  const out: number[][][] = [];
+  for (const { start, end } of findPatternMatches(kind, text)) {
+    const byLine = new Map<number, number[]>();
+    for (let k = start; k < end; k++) {
+      const letter = owner[k] as number;
+      if (letter < 0) continue;
+      const l = letters[letter] as { line: number };
+      const seen = byLine.get(l.line) ?? [];
+      if (seen.at(-1) !== letter) seen.push(letter);
+      byLine.set(l.line, seen);
+    }
+    const quads: number[][] = [];
+    for (const ids of byLine.values()) {
+      const first = (letters[ids[0] as number] as { quad: mupdf.Quad }).quad;
+      const last = (letters[ids.at(-1) as number] as { quad: mupdf.Quad }).quad;
+      // Upper left, upper right, lower left, lower right.
+      quads.push([first[0], first[1], last[2], last[3], first[4], first[5], last[6], last[7]]);
+    }
+    if (quads.length > 0) out.push(quads);
+  }
+  return out;
+}
+
+/** Areas in PDF space as boxes in page space, given the page's PDF-to-page matrix. */
+function toPageSpace(regions: readonly Box[], m: readonly number[]): Box[] {
+  const [a, b, c, d, e, f] = m as [number, number, number, number, number, number];
+  return regions.map(([x0, y0, x1, y1]) => {
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (const [x, y] of [
+      [x0, y0],
+      [x1, y0],
+      [x0, y1],
+      [x1, y1],
+    ] as const) {
+      xs.push(a * x + c * y + e);
+      ys.push(b * x + d * y + f);
+    }
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  });
+}
+
+/** How many letters a page's text has (only to report how much was looked at). */
+function countCharacters(page: mupdf.Page): number {
+  const text = page.toStructuredText("");
+  try {
+    let n = 0;
+    text.walk({
+      onChar() {
+        n++;
+      },
+    });
+    return n;
+  } finally {
+    text.destroy();
+  }
 }
 
 /** The areas a page's redaction marks cover, in PDF space: each quad's box, or the mark's box. */
