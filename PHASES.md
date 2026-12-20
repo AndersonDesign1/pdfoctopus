@@ -16,9 +16,9 @@ tasks needed to finish it and the **exit criteria** that must be true before we 
 ## Next up
 
 Start here if you're picking the project up. Do these in order, and update this list in the
-same PR that changes it. Last updated: 2026-12-13, after making the downloads smaller (one
-MuPDF in the desktop app, our own PDF-only build of it, and PDF to Word made on the device
-with it in both apps).
+same PR that changes it. Last updated: 2026-12-19, after the December feature PRs (#80 to
+#86: dark pages, crash recovery, the command line and MCP server, compress to a target size,
+redaction and text edits that check themselves, and the Linux desktop app).
 
 ### 0. Keep `main` green (2026-11-18)
 
@@ -1804,6 +1804,57 @@ engine of about 1 MB compressed. Three steps, one PR each:
 **Still open (needs a person):** the installer size in the next release dry run, and the
 desktop app on a Windows PC (Export → Word works there; timestamps still work). The PDF to
 Word checks in TESTING.md (Word and LibreOffice).
+
+### 33. December features (2026-12-19, PRs #80 to #86)
+
+One PR each. This entry was written after all of them were reviewed; merge it after they are
+merged, and fix anything here that changed in review.
+
+- **Dark pages (#80).** `renderPage(index, scale, dark)` in the worker
+  (`packages/core/src/darkPages.ts`): one colour matrix (invert plus a 180° hue turn, squeezed
+  into the dark theme's surface and text colours), skipping the boxes of pictures found by
+  structured text (pictures with transparency are darkened, since the matrix can't keep
+  their edges right). A picture covering more than 80% of the page is treated as a scan and
+  darkened with it. Display only: no save or export path passes `dark`. About 3 times a plain
+  render's time, off the main thread.
+- **Crash recovery (#81, `apps/web/src/recovery/`).** After each edit (debounced 1 s) the
+  incremental save is kept in the Origin Private File System (IndexedDB as a fallback), with a
+  SHA-256 checked on read, written atomically, the 5 most recent documents, at most 256 MiB
+  each. Offered on start and when the same file is opened again; a tab holds a Web Lock so its
+  live snapshot isn't offered as lost elsewhere. Deleted on save, discard or opening another
+  file. Not kept: password-protected files, documents with applied redactions, a pending
+  password change. The snapshot stays on the device, so it's within the privacy statement as
+  it is.
+- **Command line and MCP server (#82, `packages/cli`).** `pdfoctopus <command>` over
+  `PdfEngine`, run with Bun, `--json` on every command, passwords only from a file or stdin,
+  changes only with `-o` or `--in-place`, incremental unless the operation must rewrite
+  (redact, compress, password), which the output says. `pdfoctopus mcp` serves the same
+  operations over stdio (official MCP SDK); `--root` confines every path, with realpath
+  checks.
+- **Compress to a target size (#83).** `sizeBreakdown.ts` splits a file's bytes into parts
+  that always sum to its size; `compressTarget.ts` tries the three presets, then a binary
+  search over 16 lower settings (at most 8 compressions), and Stop works between tries.
+- **Redaction that checks itself, and patterns (#84).** `redactionCheck.ts` reads every
+  redacted page back (letters, picture pixels, annotations) and rolls back with an error if
+  anything is left; `redactText.ts` removes glyphs MuPDF's pass missed, such as a scan's
+  invisible OCR layer stretched with `Tz`. `patterns.ts`: email, phone, IBAN, card (Luhn),
+  date, web address, behind a Patterns menu in the find bar. Not handled yet: text inside
+  form XObjects (such pages are refused, not left unchecked).
+- **Text edits that check themselves (#85, `textVerify.ts`).** Typed glyphs are really drawn,
+  the text reads back as typed (and the old words are gone), and nothing outside the edit
+  changed (text and pixels, renders capped at 16M pixels). A failed check puts the page back
+  and says why. Lines drawn in several colours are rewritten op by op, so each part keeps its
+  colour and stays under shapes drawn after it. Still open: paragraph edits use the first
+  op's colour for the whole paragraph; making a grey hint longer than its slot on the IRS
+  1040 is refused.
+- **Linux desktop app (#86).** AppImage, `.deb` and `.rpm` (x86_64) from `ubuntu-22.04` in
+  the release workflow; the AppImage is signed for the updater (`linux-x86_64-appimage` in
+  `latest.json`); the packages don't self-update. CI's `desktop-linux` job checks and tests
+  the Rust side. Office conversion stays Windows only. **Still open (needs a person):** run
+  the app on a Linux desktop (it was built and its packages checked, but not launched), and
+  the next release dry run with the Linux job.
+- **CI:** the CJK font end-to-end test could time out when the start screen was still on its
+  way out as it clicked "Make a new PDF" (#87); it now retries until the dialog is up.
 
 ## Overview
 
