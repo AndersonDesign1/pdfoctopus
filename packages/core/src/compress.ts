@@ -11,6 +11,17 @@ import { errorCode } from "./errors";
 /** How hard to try. "high" only rebuilds the file; the others also shrink pictures. */
 export type CompressPreset = "high" | "balanced" | "smallest";
 
+/** Picture settings of your own (used by the target-size search): lossy, below "smallest". */
+export interface CustomCompress {
+  /** Pictures are scaled to at most this many pixels per inch of the largest page (20–600). */
+  dpi: number;
+  /** JPEG quality, 1–100. */
+  quality: number;
+}
+
+/** What to compress with: a preset, or picture settings of your own. */
+export type CompressSetting = CompressPreset | CustomCompress;
+
 interface ImagePolicy {
   /** Pictures are scaled to at most this many pixels per inch of the largest page. */
   dpi: number;
@@ -25,6 +36,18 @@ const PRESETS: Record<CompressPreset, ImagePolicy | null> = {
   balanced: { dpi: 200, quality: 80, photosToJpeg: false },
   smallest: { dpi: 120, quality: 60, photosToJpeg: true },
 };
+
+/** The picture policy a setting means (null: leave pictures alone). Throws if it's not valid. */
+function policyFor(setting: CompressSetting): ImagePolicy | null {
+  if (typeof setting === "string") {
+    if (!Object.hasOwn(PRESETS, setting)) throw new Error("Unknown preset");
+    return PRESETS[setting];
+  }
+  const { dpi, quality } = setting;
+  if (!Number.isFinite(dpi) || dpi < 20 || dpi > 600) throw new Error("Unknown preset");
+  if (!Number.isFinite(quality) || quality < 1 || quality > 100) throw new Error("Unknown preset");
+  return { dpi, quality, photosToJpeg: true };
+}
 
 /**
  * MuPDF writer options for a rebuilt, compressed file. Not "garbage=deduplicate": merging
@@ -50,9 +73,9 @@ export interface ShrinkResult {
   images: number;
 }
 
-/** Whether a preset changes pictures (and so is lossy). */
-export function shrinksImages(preset: CompressPreset): boolean {
-  return PRESETS[preset] !== null;
+/** Whether a setting changes pictures (and so is lossy). */
+export function shrinksImages(setting: CompressSetting): boolean {
+  return policyFor(setting) !== null;
 }
 
 /**
@@ -61,8 +84,8 @@ export function shrinksImages(preset: CompressPreset): boolean {
  * pictures (scans, which are better compressed as they are), JPEG 2000 pictures, and pictures
  * with decode arrays or colour key masks, which JPEG would break.
  */
-export function shrinkImages(pdf: mupdf.PDFDocument, preset: CompressPreset): ShrinkResult {
-  const policy = PRESETS[preset];
+export function shrinkImages(pdf: mupdf.PDFDocument, setting: CompressSetting): ShrinkResult {
+  const policy = policyFor(setting);
   if (!policy) return { images: 0 };
   const maxEdge = Math.round(largestPageEdgeInches(pdf) * policy.dpi);
 
