@@ -49,6 +49,18 @@ function drawMore(pdf: mupdf.PDFDocument, index: number, operators: string, befo
   page.put("Contents", list);
 }
 
+/** Draw the text the edit wrote (a hex-string TJ) in render mode 3, so it shows nothing. */
+function hideRewrittenText(pdf: mupdf.PDFDocument, index: number) {
+  const contents = pdf.findPage(index).get("Contents");
+  const parts = contents.isArray()
+    ? Array.from({ length: contents.length }, (_, i) => contents.get(i))
+    : [contents];
+  for (const part of parts) {
+    const text = part.readStream().asString();
+    part.writeStream(text.replace(/\[<[0-9A-Fa-f]+>\]\s*TJ/g, (op) => `3 Tr ${op} 0 Tr`));
+  }
+}
+
 /** Make the edit fail the check, and prove nothing was kept. */
 function refused(
   tamper: (pdf: mupdf.PDFDocument, index: number, original: mupdf.PDFObject) => void,
@@ -261,9 +273,11 @@ describe("verifying a text edit: glyphs on a busy background", () => {
     const engine = openPage(page);
     const line = lineOf(engine, "Hello");
     const streams = content(engine);
-    engine.textEditTamper = (pdf, index) => drawMore(pdf, index, "3 Tr", true);
-    expect(() => engine.editTextLine(0, line.id, line.text, "Howdy")).toThrow(
-      /wouldn't look right/,
+    // Only the rewritten text is hidden, and every new letter sits where old ones were, so
+    // nothing outside the old text changes: the new letter's own ink is what must be missing.
+    engine.textEditTamper = (pdf, index) => hideRewrittenText(pdf, index);
+    expect(() => engine.editTextLine(0, line.id, line.text, "Hallo")).toThrow(
+      /“a” wouldn't show on the page/,
     );
     engine.textEditTamper = undefined;
     expect(content(engine)).toBe(streams);
@@ -273,8 +287,8 @@ describe("verifying a text edit: glyphs on a busy background", () => {
   it("keeps a replacement drawn over the old text, on the same background", () => {
     const engine = openPage(page);
     const line = lineOf(engine, "Hello");
-    engine.editTextLine(0, line.id, line.text, "Howdy");
-    expect(engine.listTextLines(0).lines.some((l) => l.text === "Howdy")).toBe(true);
+    engine.editTextLine(0, line.id, line.text, "Hallo");
+    expect(engine.listTextLines(0).lines.some((l) => l.text === "Hallo")).toBe(true);
     engine.undo();
     expect(engine.listTextLines(0).lines.some((l) => l.text === "Hello")).toBe(true);
   });
