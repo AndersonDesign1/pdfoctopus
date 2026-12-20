@@ -10,6 +10,7 @@ import { inflateSync } from "node:zlib";
 import * as mupdf from "mupdf";
 import { afterEach, describe, expect, it } from "vitest";
 import { createBlankPdf, PdfEngine } from "./engine";
+import { rawPdf, stream } from "./fuzz/rawPdf";
 import { findLeftovers } from "./redactionCheck";
 
 const opened: PdfEngine[] = [];
@@ -441,6 +442,25 @@ describe("redaction verification", () => {
     expect(redactedPixels(rgba, [110, 130, 150, 170])).toBe(0);
   });
 
+  it("counts a stencil mask (alpha only, no colours) as still there, and a redacted one as gone", () => {
+    // /ImageMask true: a 1-bit picture with no colours of its own, painted in the fill colour.
+    // Every sample is 0, which paints, so the whole 16 x 16 picture is visible.
+    const stencil = rawPdf([
+      "<</Type /Catalog /Pages 2 0 R>>",
+      "<</Type /Pages /Kids [3 0 R] /Count 1>>",
+      "<</Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Contents 4 0 R /Resources <</XObject <</I0 5 0 R>>>>>>",
+      stream("", "q 80 0 0 80 100 100 cm /I0 Do Q"),
+      stream(
+        "/Type /XObject /Subtype /Image /Width 16 /Height 16 /ImageMask true /BitsPerComponent 1",
+        new Uint8Array(32),
+      ),
+    ]);
+    const before = leftovers(stencil, [[110, 130, 150, 170]]);
+    expect(before.imagesChecked).toBe(1);
+    expect(before.pixels).toBeGreaterThan(0);
+    expect(redactedPixels(stencil, [110, 130, 150, 170])).toBe(0);
+  });
+
   it("reports what it checked", () => {
     const engine = open(textPdf());
     engine.addAnnotation({ kind: "redact", page: 0, rect: boxOf(engine, "Bond") });
@@ -677,8 +697,31 @@ describe("finding patterns in a document", () => {
     expect(all).toContain("1.2.3");
   });
 
+  it("lists the pages it could not search, and still finds matches on the others", () => {
+    // Page 2's pattern fills with itself, so MuPDF can't draw (or search) it safely.
+    const bytes = rawPdf([
+      "<</Type /Catalog /Pages 2 0 R>>",
+      "<</Type /Pages /Kids [3 0 R 4 0 R] /Count 2>>",
+      "<</Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Contents 5 0 R /Resources <</Font <</F1 7 0 R>>>>>>",
+      "<</Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 6 0 R /Resources <</Pattern <</P 8 0 R>>>>>>",
+      stream("", "BT /F1 12 Tf 40 200 Td (Mail jane@example.com) Tj ET"),
+      stream("", "/Pattern cs /P scn 0 0 100 100 re f"),
+      "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica>>",
+      stream(
+        "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Resources <</Pattern <</P 8 0 R>>>>",
+        "/Pattern cs /P scn 0 0 10 10 re f",
+      ),
+    ]);
+    const engine = open(bytes);
+    const found = engine.findPattern("email");
+    expect(found.hits).toHaveLength(1);
+    expect(found.hits[0]?.page).toBe(0);
+    expect(found.skippedPages).toEqual([1]);
+    expect(open(createBlankPdf(2)).findPattern("email").skippedPages).toEqual([]);
+  });
+
   it("finds nothing in a document without text", () => {
     const engine = open(createBlankPdf(2));
-    expect(engine.findPattern("email")).toEqual({ hits: [], truncated: false });
+    expect(engine.findPattern("email")).toEqual({ hits: [], truncated: false, skippedPages: [] });
   });
 });

@@ -112,6 +112,12 @@ function unblankedPixels(image: mupdf.Image, t: mupdf.Matrix, areas: readonly Bo
           if (!inside(area, a * u + c * v + e, b * u + d * v + f)) continue;
           const at = j * rowBytes + i * n;
           if (alphaAt >= 0 && samples[at + alphaAt] === 0) continue;
+          // A stencil (/ImageMask) has no colours, only coverage: a pixel that is still
+          // visible there is content that was not removed.
+          if (colours === 0) {
+            if (alphaAt >= 0) count++;
+            continue;
+          }
           for (let k = 0; k < colours; k++) {
             if (samples[at + k] !== blank) {
               count++;

@@ -202,14 +202,37 @@ const PHONE = /(?<![\w+(.-])(?:\+|\()?\d[\d \t().-]{4,20}\d(?![\w-])/g;
 
 function findPhones(text: string): PatternMatch[] {
   const out: PatternMatch[] = [];
-  for (const m of text.matchAll(PHONE)) {
+  const re = new RegExp(PHONE.source, "g");
+  for (let m = re.exec(text); m; m = re.exec(text)) {
     // Spaces only count between digits within a line: never reach across a line break.
     const raw = m[0].split(/[\r\n]/)[0] as string;
-    const candidate = raw.replace(/[\s.-]+$/, "").replace(/\($/, "");
-    if (!isPhone(candidate)) continue;
+    let candidate = raw.replace(/[\s.-]+$/, "").replace(/\($/, "");
+    if (!isPhone(candidate) && candidate.replace(/\D/g, "").length > 15) {
+      // Two numbers written one after the other ("020 7946 0958 020 7946 0123") read as one
+      // run too long to be a phone number. Take the first number that stands on its own and
+      // carry on scanning right after it, so the next one isn't swallowed.
+      candidate = shortestPhonePrefix(candidate);
+    }
+    if (!candidate || !isPhone(candidate)) continue;
     out.push({ start: m.index, end: m.index + candidate.length });
+    // Resume where this number ended, not where the longer run did.
+    re.lastIndex = m.index + candidate.length;
   }
   return out;
+}
+
+/**
+ * The shortest whole-group start of `run` that is a phone number of 10 digits or more (the
+ * short local shape 555-1234 would otherwise cut every run after its first two groups), or ""
+ * if there is none.
+ */
+function shortestPhonePrefix(run: string): string {
+  for (let i = 0; i < run.length; i++) {
+    if (run[i] !== " " && run[i] !== "\t") continue;
+    const prefix = run.slice(0, i).replace(/[\s.-]+$/, "");
+    if (prefix.replace(/\D/g, "").length >= 10 && isPhone(prefix)) return prefix;
+  }
+  return "";
 }
 
 function isPhone(s: string): boolean {
@@ -247,16 +270,29 @@ const CARD = /(?<![\d-])\d(?:[ -]?\d){12,18}(?![\d]|-\d)/g;
 
 function findCards(text: string): PatternMatch[] {
   const out: PatternMatch[] = [];
-  for (const m of text.matchAll(CARD)) {
-    const digits = m[0].replace(/\D/g, "");
-    if (digits.length < 13 || digits.length > 19) continue;
-    if (/^(\d)\1+$/.test(digits)) continue; // 0000 0000 0000 0000 passes Luhn, but isn't a card
-    if (!luhnValid(digits)) continue;
-    // Groups split by a mix of spaces and dashes aren't a card number.
-    if (/ /.test(m[0]) && /-/.test(m[0])) continue;
-    out.push({ start: m.index, end: m.index + m[0].length });
+  const re = new RegExp(CARD.source, "g");
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    // The run may end in the start of another number ("4222222222222 123456"): give back
+    // whole groups from the end until what's left is a card, and carry on right after it.
+    let candidate = m[0];
+    while (candidate && !isCard(candidate)) {
+      const cut = Math.max(candidate.lastIndexOf(" "), candidate.lastIndexOf("-"));
+      candidate = cut < 0 ? "" : candidate.slice(0, cut);
+    }
+    if (!candidate) continue;
+    out.push({ start: m.index, end: m.index + candidate.length });
+    re.lastIndex = m.index + candidate.length;
   }
   return out;
+}
+
+function isCard(s: string): boolean {
+  const digits = s.replace(/\D/g, "");
+  if (digits.length < 13 || digits.length > 19) return false;
+  if (/^(\d)\1+$/.test(digits)) return false; // 0000 0000 0000 0000 passes Luhn, but isn't a card
+  if (!luhnValid(digits)) return false;
+  // Groups split by a mix of spaces and dashes aren't a card number.
+  return !(/ /.test(s) && /-/.test(s));
 }
 
 // Two letters, two digits, then groups of up to four letters or digits (with or without spaces).
@@ -264,9 +300,10 @@ const IBAN = /(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?: ?[A-Z0-9]{1,4}){2,8}(?![A-Za-z0-9
 
 function findIbans(text: string): PatternMatch[] {
   const out: PatternMatch[] = [];
-  for (const m of text.matchAll(IBAN)) {
-    // The match may run into a following capitalised word ("… 30 00 BIC"): give back whole
-    // groups from the end until what's left is valid.
+  const re = new RegExp(IBAN.source, "g");
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    // The match may run into a following capitalised word ("… 30 00 BIC") or a second IBAN:
+    // give back whole groups from the end until what's left is valid.
     let candidate = m[0];
     while (candidate.length > 0 && !ibanValid(candidate)) {
       const cut = candidate.lastIndexOf(" ");
@@ -276,8 +313,15 @@ function findIbans(text: string): PatternMatch[] {
       }
       candidate = candidate.slice(0, cut);
     }
-    if (!candidate) continue;
+    if (!candidate) {
+      // Nothing valid starts here; an IBAN may still start at a later group of this run.
+      const space = m[0].indexOf(" ");
+      if (space >= 0) re.lastIndex = m.index + space + 1;
+      continue;
+    }
     out.push({ start: m.index, end: m.index + candidate.length });
+    // Resume where this IBAN ended, so one that follows it straight away is found too.
+    re.lastIndex = m.index + candidate.length;
   }
   return out;
 }
@@ -362,19 +406,32 @@ const URL_RE = new RegExp(
 function findUrls(text: string): PatternMatch[] {
   const out: PatternMatch[] = [];
   for (const m of text.matchAll(URL_RE)) {
-    let url = m[0];
+    const full = m[0];
+    // Count the brackets once and keep the counts up to date as characters come off, so a long
+    // run of ")" is handled in one pass.
+    let open = 0;
+    let close = 0;
+    for (let i = 0; i < full.length; i++) {
+      if (full[i] === "(") open++;
+      else if (full[i] === ")") close++;
+    }
     // Punctuation that ends a sentence isn't part of the address; a closing bracket only is
     // when it has an opening one inside.
-    for (;;) {
-      const last = url.at(-1) ?? "";
-      if (/[.,;:!?'"\]}]/.test(last)) url = url.slice(0, -1);
-      else if (last === ")" && (url.match(/\(/g) ?? []).length < (url.match(/\)/g) ?? []).length)
-        url = url.slice(0, -1);
-      else break;
+    let end = full.length;
+    while (end > 0) {
+      const last = full[end - 1] as string;
+      if (/[.,;:!?'"\]}]/.test(last)) end--;
+      else if (last === ")" && open < close) {
+        end--;
+        close--;
+      } else break;
     }
-    // A bare number with dots (1.2.3, 3.14) isn't a domain, and neither is a scheme with nothing after it.
+    const url = full.slice(0, end);
+    // A scheme with nothing after it isn't an address.
     if (/^(https?|ftp):\/\/$/i.test(url)) continue;
-    if (!/[A-Za-z]/.test(url.replace(/^(https?|ftp):\/\//i, ""))) continue;
+    // A bare number with dots (1.2.3, 3.14) isn't a domain. With a scheme or "www." it's an
+    // address on purpose (https://127.0.0.1/), so only the bare shape is checked.
+    if (!/^(https?|ftp):\/\//i.test(url) && !/[A-Za-z]/.test(url)) continue;
     out.push({ start: m.index, end: m.index + url.length });
   }
   return out;

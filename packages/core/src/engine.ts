@@ -1070,17 +1070,27 @@ export class PdfEngine {
    * Find every match of a pattern (email, phone number, IBAN, card number, date, web address)
    * in the text of every page, as search results: a quad per line of each match, in points from
    * the page's top-left corner as shown. Stops after MAX_SEARCH_HITS matches.
+   * Pages that can't be drawn safely are not searched; they're listed in `skippedPages` (0-based)
+   * so the caller can say the result doesn't cover them.
    */
-  findPattern(kind: PatternKind): { hits: SearchHit[]; truncated: boolean } {
+  findPattern(kind: PatternKind): {
+    hits: SearchHit[];
+    truncated: boolean;
+    skippedPages: number[];
+  } {
     const doc = this.requireDoc();
     const hits: SearchHit[] = [];
+    const skippedPages: number[] = [];
     for (let i = 0; i < doc.countPages(); i++) {
-      if (this.drawingBlocker(i)) continue;
+      if (this.drawingBlocker(i)) {
+        skippedPages.push(i);
+        continue;
+      }
       const page = doc.loadPage(i);
       try {
         const [x0, y0] = page.getBounds();
         for (const quads of patternQuads(page, kind)) {
-          if (hits.length === MAX_SEARCH_HITS) return { hits, truncated: true };
+          if (hits.length === MAX_SEARCH_HITS) return { hits, truncated: true, skippedPages };
           hits.push({
             page: i,
             quads: quads.map((q) => q.map((v, j) => v - (j % 2 === 0 ? x0 : y0))),
@@ -1090,7 +1100,7 @@ export class PdfEngine {
         page.destroy();
       }
     }
-    return { hits, truncated: false };
+    return { hits, truncated: false, skippedPages };
   }
 
   /**

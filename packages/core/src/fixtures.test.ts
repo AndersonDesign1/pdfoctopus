@@ -385,7 +385,9 @@ function realWord(bytes: Uint8Array, password: string | undefined): string | nul
 
 describe("redaction is verified on every fixture", () => {
   const editable = files.filter((f) => !(f.name in EXPECTED_TO_FAIL) && !(f.name in NOT_EDITABLE));
-  let withText = 0;
+  // Files where the redaction was applied and checked, as opposed to skipped (no text, or a
+  // form field under the mark, which is refused on purpose).
+  let checked = 0;
   it.each(editable.map((f) => [f.name, f.path]))(
     "%s: redacting one real word is confirmed and the word's match is gone",
     (name, path) => {
@@ -393,7 +395,6 @@ describe("redaction is verified on every fixture", () => {
       const password = PASSWORDS[name];
       const word = realWord(original, password);
       if (!word) return; // a scan or a file without text: the box test above covers it
-      withText++;
       const engine = new PdfEngine();
       try {
         const opened = engine.open(original.slice());
@@ -402,7 +403,8 @@ describe("redaction is verified on every fixture", () => {
         }
         const before = engine.search(word).hits;
         const first = before[0];
-        if (!first) return;
+        // The word came from this file's own text, so search must find it.
+        if (!first) throw new Error(`Search did not find "${word}", a word read from ${name}`);
         engine.markForRedaction([{ page: first.page, quads: first.quads }]);
         try {
           const result = engine.applyRedactions();
@@ -413,6 +415,7 @@ describe("redaction is verified on every fixture", () => {
           throw err;
         }
         expect(engine.search(word).hits.length).toBeLessThan(before.length);
+        checked++;
       } finally {
         engine.close();
       }
@@ -421,7 +424,7 @@ describe("redaction is verified on every fixture", () => {
   );
 
   it("found a word to redact in most of the files", () => {
-    expect(withText).toBeGreaterThanOrEqual(15);
+    expect(checked).toBeGreaterThanOrEqual(15);
   });
 });
 

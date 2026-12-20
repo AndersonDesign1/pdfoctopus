@@ -105,6 +105,11 @@ import {
 import { engineLoadMessage, isOffline, loadSigning } from "./offline";
 import { ReleaseNotes } from "./ReleaseNotes";
 import {
+  noPatternMatchesMessage,
+  patternMarkedMessage,
+  redactionAppliedMessage,
+} from "./redactionMessages";
+import {
   chooseDestination,
   chooseFolder,
   derivedName,
@@ -1601,7 +1606,7 @@ export function App() {
     patternMenuRef.current?.querySelector<HTMLElement>(".menu-button")?.focus();
     const noun = PATTERNS.find((p) => p.kind === kind)?.plural ?? "matches";
     void runTask(`find the ${noun}`, async (pdf) => {
-      const { hits: found, truncated: tooMany } = await pdf.findPattern(kind);
+      const { hits: found, truncated: tooMany, skippedPages } = await pdf.findPattern(kind);
       if (tooMany) {
         setStatus(
           `There are more than ${found.length} ${noun}, too many to mark at once. Mark areas with the Redact tool instead.`,
@@ -1609,17 +1614,13 @@ export function App() {
         return;
       }
       if (found.length === 0) {
-        setStatus(`No ${noun} found in the text of this PDF.`);
+        setStatus(noPatternMatchesMessage(noun, skippedPages));
         return;
       }
       const result = await pdf.markForRedaction(
         found.map((h) => ({ page: h.page, quads: h.quads })),
       );
-      applyEdit(
-        result,
-        `Marked ${found.length === 1 ? "1 match" : `${found.length} matches`} (${noun}) for redaction. ` +
-          "Check them, then press Apply redactions. Text in scanned pictures isn't found.",
-      );
+      applyEdit(result, patternMarkedMessage(found.length, noun, skippedPages));
     });
   }
 
@@ -1627,14 +1628,9 @@ export function App() {
     setRedactDialog(false);
     void runTask("apply the redactions", async (pdf) => {
       const result = await pdf.applyRedactions();
-      const removed = result.annotationsRemoved
-        ? `, and deleted ${result.annotationsRemoved === 1 ? "1 annotation" : `${result.annotationsRemoved} annotations`} under the marks`
-        : "";
       applyEdit(
         result,
-        `Redacted ${countPages(result.pages)}${removed}, and checked: nothing is left under ` +
-          `${result.verification.areas === 1 ? "the marked area" : `the ${result.verification.areas} marked areas`}. ` +
-          "Save to finish: the whole file will be rewritten, so nothing removed is left in it. Undo with Ctrl+Z.",
+        redactionAppliedMessage(countPages(result.pages), result.annotationsRemoved),
       );
     });
   }

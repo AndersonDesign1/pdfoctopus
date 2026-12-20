@@ -159,7 +159,7 @@ export interface WorkerResults {
   listAnnotations: AnnotationInfo[];
   markForRedaction: EditResult;
   applyRedactions: RedactionResult;
-  findPattern: { hits: SearchHit[]; truncated: boolean };
+  findPattern: { hits: SearchHit[]; truncated: boolean; skippedPages: number[] };
   listFields: FormField[];
   setFieldValue: EditResult;
   flattenForm: EditResult;

@@ -193,3 +193,45 @@ describe("ranges", () => {
     expect(findPatternMatches("email", text)).toEqual([{ start: 2, end: 18 }]);
   });
 });
+
+describe("one match never swallows the start of the next", () => {
+  it("phone: two national numbers in a row are both found", () => {
+    expect(found("phone", "020 7946 0958 020 7946 0123")).toEqual([
+      "020 7946 0958",
+      "020 7946 0123",
+    ]);
+  });
+
+  it("iban: a second IBAN right after the first is found too", () => {
+    expect(found("iban", "GB82 WEST 1234 5698 7654 32 DE89 3704 0044 0532 0130 00")).toEqual([
+      "GB82 WEST 1234 5698 7654 32",
+      "DE89 3704 0044 0532 0130 00",
+    ]);
+  });
+
+  it("card: a card followed by another number is still a card", () => {
+    expect(found("card", "4222222222222 123456")).toEqual(["4222222222222"]);
+  });
+});
+
+describe("web addresses, harder cases", () => {
+  it("keeps an address made only of numbers when it has a scheme", () => {
+    expect(found("url", "Open https://127.0.0.1/ now")).toEqual(["https://127.0.0.1/"]);
+    expect(found("url", "Open http://10.0.0.1:8080/ now")).toEqual(["http://10.0.0.1:8080/"]);
+  });
+
+  it("still ignores a bare number with dots", () => {
+    expect(found("url", "version 1.2.3 and 3.14")).toEqual([]);
+  });
+
+  it("keeps balanced brackets and drops the closing ones that are not part of it", () => {
+    expect(found("url", "(see https://example.com/a_(b))")).toEqual(["https://example.com/a_(b)"]);
+  });
+
+  it("handles a very long run of closing brackets quickly", () => {
+    const text = `https://example.com/${")".repeat(100_000)}`;
+    const started = performance.now();
+    expect(found("url", text)).toEqual(["https://example.com/"]);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+});
