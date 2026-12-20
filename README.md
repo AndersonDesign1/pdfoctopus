@@ -10,7 +10,7 @@ See [PHASES.md](./PHASES.md) to follow progress.
 ## What it is
 
 PDFoctopus is a free, open-source, all-in-one PDF tool for everyday work. It will run as a
-desktop app (Windows first) and in the web browser.
+desktop app (Windows and Linux) and in the web browser.
 
 It edits, signs, fills, locks, compresses, creates and converts PDFs, all in one place and
 without breaking the original layout.

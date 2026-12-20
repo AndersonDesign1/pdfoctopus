@@ -1,23 +1,27 @@
 # Releasing the desktop app
 
-How to make a Windows release of PDFoctopus. The web app doesn't need this: Cloudflare
+How to make a release of PDFoctopus (the Windows installer and the Linux packages). The web app doesn't need this: Cloudflare
 deploys `main` by itself.
 
 A release is made by `.github/workflows/release.yml` when a tag `vX.Y.Z` is pushed. It only
 goes on if the tagged commit is on `main` (it was merged through a reviewed pull request); a
 tag on any other commit stops the run before anything is built or signed. It runs the same
-checks as every pull request, builds the installer on Windows, signs it (when
-signing is set up) and creates a **draft** GitHub Release. Nothing reaches anyone until a
+checks as every pull request, builds the installer on Windows and the Linux packages on
+Ubuntu, signs them (when signing is set up) and creates a **draft** GitHub Release. Nothing reaches anyone until a
 person publishes the draft.
 
 ## What a release contains
 
-| File                                 | What it is                                                                 |
-| ------------------------------------ | -------------------------------------------------------------------------- |
-| `PDFoctopus_X.Y.Z_x64-setup.exe`     | The installer (NSIS). Installs for the current user, no admin rights.      |
-| `PDFoctopus_X.Y.Z_x64-setup.exe.sig` | Its update signature (only when the updater key is set up).                |
-| `latest.json`                        | What installed copies read to find this version (only with the signature). |
-| `SHA256SUMS.txt`                     | SHA-256 checksums of the files above.                                      |
+| File                                  | What it is                                                                   |
+| ------------------------------------- | ---------------------------------------------------------------------------- |
+| `PDFoctopus_X.Y.Z_x64-setup.exe`      | The installer (NSIS). Installs for the current user, no admin rights.        |
+| `PDFoctopus_X.Y.Z_x64-setup.exe.sig`  | Its update signature (only when the updater key is set up).                  |
+| `PDFoctopus_X.Y.Z_amd64.AppImage`     | The Linux AppImage (64-bit x86). The only Linux package that updates itself. |
+| `PDFoctopus_X.Y.Z_amd64.AppImage.sig` | Its update signature (only when the updater key is set up).                  |
+| `PDFoctopus_X.Y.Z_amd64.deb`          | The Linux package for Debian, Ubuntu and Mint.                               |
+| `PDFoctopus-X.Y.Z-1.x86_64.rpm`       | The Linux package for Fedora and openSUSE (not GPG-signed).                  |
+| `latest.json`                         | What installed copies read to find this version (only with the signature).   |
+| `SHA256SUMS.txt`                      | SHA-256 checksums of the files above.                                        |
 
 The release notes are the version's section of [CHANGELOG.md](./CHANGELOG.md).
 
@@ -53,9 +57,18 @@ with a `v`: `v1.2.3`. The workflow stops if they don't match.
 4. **Signing requests.** With SignPath set up, SignPath may ask you to approve two signing
    requests (the app, then the installer) on signpath.io. The workflow waits up to 30 minutes
    for each.
-5. **Check the draft** (Releases → the draft): the four files above are there (or two, if
-   the updater key isn't set up yet, and the run shows a warning saying so), and the notes are
-   right. Download the installer, compare `Get-FileHash` with `SHA256SUMS.txt`, install it.
+5. **Check the draft** (Releases → the draft): the files above are there (without the
+   updater key there are no `.sig` files or `latest.json`, and the run shows a warning
+   saying so), and the notes are right. Download the installer, compare `Get-FileHash` with
+   `SHA256SUMS.txt`, install it.
+
+   **Linux.** The run's summary says if the Linux build failed: the draft then has no
+   AppImage, .deb or .rpm and is Windows-only. Fix the Linux build and make a new version, or
+   publish the Windows-only draft knowingly. If the Linux files are there: download the
+   AppImage on an x86-64 Linux machine, `chmod +x` it and run it. If `latest.json` has a
+   `linux-x86_64-appimage` entry, also run an older AppImage with update checks on and
+   confirm it offers this version. (The workflow already checked that every signature in
+   `latest.json` matches the public key in `tauri.conf.json`, and stops if one doesn't.)
 6. **Publish** it, as a normal release (not "pre-release"; installed copies only look at the
    newest normal release). If the updater key is set up (so the draft has `latest.json`),
    copies of the app with update checks on are offered this version the next time they
@@ -122,6 +135,9 @@ signing. The app only installs updates signed with it, and, until its public key
    `apps/desktop/src-tauri/tauri.conf.json` (`plugins.updater.pubkey`) with the whole content
    of `pdfoctopus-updater.key.pub` (one line starting `dW50cnVzdGVk`). The public key isn't
    secret. From that build on, the app asks at first start whether to look for updates.
+
+Do step 4 before the next release: with the secrets set, the workflow checks every update
+signature against the key in `tauri.conf.json` and stops while it's still the placeholder.
 
 The first release with the key can't update itself from an earlier build (earlier builds have
 no key); it's installed by hand, and updates from then on.

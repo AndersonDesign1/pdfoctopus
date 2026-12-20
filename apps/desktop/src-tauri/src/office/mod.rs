@@ -214,8 +214,9 @@ impl OfficeError {
     /// What the user is told.
     pub fn message(&self) -> String {
         match self {
-            OfficeError::NotSupported => "Converting Word, Excel and PowerPoint files needs the \
-                PDFoctopus desktop app on Windows, with Microsoft Office installed."
+            OfficeError::NotSupported => "Converting Word, Excel and PowerPoint files isn't available on this \
+                platform yet. It works in the PDFoctopus desktop app on Windows with Microsoft \
+                Office installed, and in the web app."
                 .to_string(),
             OfficeError::UnknownType => {
                 "PDFoctopus can only convert Word, Excel and PowerPoint files.".to_string()

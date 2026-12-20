@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import {
+  appImageName,
   changelogSection,
   installerName,
   isReleaseVersion,
   releaseNotes,
   updateManifest,
+  verifyUpdateSignature,
   versionForTag,
 } from "./release";
 
@@ -117,9 +120,27 @@ describe("latest.json", () => {
     });
   });
 
+  test("adds the AppImage for Linux, and only that", () => {
+    const manifest = JSON.parse(updateManifest({ ...input, linuxSignature: "bGludXg=\n" }));
+    expect(manifest.platforms["linux-x86_64-appimage"]).toEqual({
+      signature: "bGludXg=",
+      url: "https://github.com/AndersonDesign1/pdfoctopus/releases/download/v1.2.0/PDFoctopus_1.2.0_amd64.AppImage",
+    });
+    expect(Object.keys(manifest.platforms)).toEqual([
+      "windows-x86_64-nsis",
+      "windows-x86_64",
+      "linux-x86_64-appimage",
+    ]);
+    expect(() => updateManifest({ ...input, linuxSignature: " " })).toThrow(/empty/);
+  });
+
   test("refuses an empty signature or a version that isn't a release", () => {
     expect(() => updateManifest({ ...input, signature: " \n" })).toThrow(/empty/);
     expect(() => updateManifest({ ...input, version: "1.2.0-beta" })).toThrow();
+  });
+
+  test("names the AppImage as Tauri does", () => {
+    expect(appImageName("1.2.0")).toBe("PDFoctopus_1.2.0_amd64.AppImage");
   });
 
   test("names the installer as Tauri does", () => {
@@ -243,5 +264,95 @@ describe("the repository's own files", () => {
     // release.yml signs the final installer itself (after code signing), so a local build
     // never needs the updater's private key.
     expect(bundle.createUpdaterArtifacts).toBe(false);
+  });
+});
+
+describe("verifyUpdateSignature", () => {
+  const b64 = (data: Uint8Array | string) => Buffer.from(data).toString("base64");
+
+  /** A key pair and its public key in the format of tauri.conf.json's plugins.updater.pubkey. */
+  function makeKey(keyId = randomBytes(8)) {
+    const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+    const raw = Buffer.from(publicKey.export({ format: "jwk" }).x as string, "base64url");
+    const line = b64(Buffer.concat([Buffer.from("Ed"), keyId, raw]));
+    const pubkey = b64(`untrusted comment: minisign public key: ABCDEF\n${line}\n`);
+    return { privateKey, pubkey, keyId };
+  }
+
+  /** A .sig file the way `tauri signer sign` writes it ("ED" signs the BLAKE2b-512 hash). */
+  function makeSig(
+    key: ReturnType<typeof makeKey>,
+    file: Uint8Array,
+    options: { alg?: "ED" | "Ed"; keyId?: Uint8Array; trusted?: string } = {},
+  ) {
+    const {
+      alg = "ED",
+      keyId = key.keyId,
+      trusted = "timestamp:1\tfile:app\tversion:1.2.3",
+    } = options;
+    const message = alg === "ED" ? createHash("blake2b512").update(file).digest() : file;
+    const signature = sign(null, message, key.privateKey);
+    const global = sign(null, Buffer.concat([signature, Buffer.from(trusted)]), key.privateKey);
+    const text =
+      `untrusted comment: signature from tauri secret key\n${b64(Buffer.concat([Buffer.from(alg), keyId, signature]))}\n` +
+      `trusted comment: ${trusted}\n${b64(global)}\n`;
+    return b64(text);
+  }
+
+  const file = new Uint8Array(randomBytes(300));
+
+  test.each(["ED", "Ed"] as const)("accepts a valid %s signature", (alg) => {
+    const key = makeKey();
+    expect(() =>
+      verifyUpdateSignature(file, makeSig(key, file, { alg }), key.pubkey),
+    ).not.toThrow();
+  });
+
+  test("tolerates a trailing newline and Windows line endings", () => {
+    const key = makeKey();
+    const sig = Buffer.from(makeSig(key, file), "base64").toString().replace(/\n/g, "\r\n");
+    expect(() => verifyUpdateSignature(file, `${b64(sig)}\n`, key.pubkey)).not.toThrow();
+  });
+
+  test.each(["ED", "Ed"] as const)("rejects a changed byte (%s)", (alg) => {
+    const key = makeKey();
+    const sig = makeSig(key, file, { alg });
+    const changed = new Uint8Array(file);
+    changed[10] = (changed[10] ?? 0) ^ 1;
+    expect(() => verifyUpdateSignature(changed, sig, key.pubkey)).toThrow(/doesn't match the file/);
+  });
+
+  test("rejects a signature made with another key", () => {
+    const key = makeKey();
+    const other = makeKey(key.keyId); // same key id, different key
+    expect(() => verifyUpdateSignature(file, makeSig(other, file), key.pubkey)).toThrow(
+      /doesn't match the file/,
+    );
+  });
+
+  test("rejects a mismatched key id", () => {
+    const key = makeKey();
+    const sig = makeSig(key, file, { keyId: randomBytes(8) });
+    expect(() => verifyUpdateSignature(file, sig, key.pubkey)).toThrow(/different key/);
+  });
+
+  test("rejects a tampered trusted comment", () => {
+    const key = makeKey();
+    const text = Buffer.from(makeSig(key, file), "base64").toString();
+    const tampered = text.replace("version:1.2.3", "version:9.9.9");
+    expect(tampered).not.toBe(text);
+    expect(() => verifyUpdateSignature(file, b64(tampered), key.pubkey)).toThrow(/trusted comment/);
+  });
+
+  test("rejects garbage", () => {
+    const key = makeKey();
+    const sig = makeSig(key, file);
+    expect(() => verifyUpdateSignature(file, "", key.pubkey)).toThrow();
+    expect(() => verifyUpdateSignature(file, "not base64 !!", key.pubkey)).toThrow(/base64/);
+    expect(() => verifyUpdateSignature(file, b64("hello\nworld\n"), key.pubkey)).toThrow();
+    expect(() => verifyUpdateSignature(file, sig.slice(0, 100), key.pubkey)).toThrow();
+    expect(() => verifyUpdateSignature(file, sig, "REPLACE_WITH_THE_UPDATER_PUBLIC_KEY")).toThrow();
+    expect(() => verifyUpdateSignature(file, sig, "")).toThrow();
+    expect(() => verifyUpdateSignature(file, sig, b64("untrusted comment: x\nAAAA\n"))).toThrow();
   });
 });

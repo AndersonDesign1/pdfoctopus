@@ -10,6 +10,7 @@
 
 pub mod office;
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -146,6 +147,15 @@ fn updater_key_is_set(pubkey: Option<&str>) -> bool {
     std::str::from_utf8(&bytes).is_ok_and(|text| minisign_verify::PublicKey::decode(text).is_ok())
 }
 
+/// Whether this copy can update itself: the updater key is real (`updater_key_is_set`) and,
+/// on Linux, the app runs as an AppImage. The AppImage runtime sets `APPIMAGE` to the path of
+/// the file; a .deb or .rpm install doesn't have it, and `latest.json` has no entry for those
+/// (they're updated with the package manager or by installing the newer file), so offering
+/// update checks there would only ever say "up to date".
+fn updates_possible(key_set: bool, os_is_linux: bool, appimage: Option<&OsStr>) -> bool {
+    key_set && (!os_is_linux || appimage.is_some_and(|path| !path.is_empty()))
+}
+
 /// Which Office apps can convert files on this PC (all false except on Windows), read from the
 /// registry without starting any of them.
 #[tauri::command]
@@ -193,10 +203,11 @@ fn cancel_office_conversion(conversions: State<'_, Arc<Conversions>>) -> bool {
     conversions.cancel()
 }
 
-/// Whether in-app updates are set up in this build (see `updater_key_is_set`).
+/// Whether in-app updates are possible for this copy (see `updates_possible`).
 struct UpdaterReady(bool);
 
-/// Whether this build can look for updates. The web app asks before offering to.
+/// Whether this copy can look for updates (false for a .deb or .rpm install on Linux). The web
+/// app asks before offering to.
 #[tauri::command]
 fn updates_configured(state: State<'_, UpdaterReady>) -> bool {
     state.0
@@ -205,7 +216,7 @@ fn updates_configured(state: State<'_, UpdaterReady>) -> bool {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let context = tauri::generate_context!();
-    let updater_ready = updater_key_is_set(
+    let key_set = updater_key_is_set(
         context
             .config()
             .plugins
@@ -213,6 +224,11 @@ pub fn run() {
             .get("updater")
             .and_then(|updater| updater.get("pubkey"))
             .and_then(|pubkey| pubkey.as_str()),
+    );
+    let updater_ready = updates_possible(
+        key_set,
+        cfg!(target_os = "linux"),
+        std::env::var_os("APPIMAGE").as_deref(),
     );
     let mut builder = tauri::Builder::default()
         .manage(StartupFile(Mutex::new(file_from_args())))
@@ -297,6 +313,21 @@ mod tests {
         assert!(!updater_key_is_set(Some("dW50cnVzdGVkIGNvbW1lbnQ6")));
         // Valid base64 of something that isn't a key.
         assert!(!updater_key_is_set(Some("aGVsbG8gd29ybGQK")));
+    }
+
+    #[test]
+    fn linux_updates_only_from_an_appimage() {
+        let appimage = OsStr::new("/home/me/PDFoctopus_1.0.0_amd64.AppImage");
+        // Never without a real key.
+        assert!(!updates_possible(false, false, None));
+        assert!(!updates_possible(false, true, Some(appimage)));
+        // Other systems don't care about APPIMAGE.
+        assert!(updates_possible(true, false, None));
+        assert!(updates_possible(true, false, Some(OsStr::new(""))));
+        // Linux: an AppImage updates, a .deb or .rpm install (no APPIMAGE) doesn't.
+        assert!(updates_possible(true, true, Some(appimage)));
+        assert!(!updates_possible(true, true, None));
+        assert!(!updates_possible(true, true, Some(OsStr::new(""))));
     }
 
     /// Reaches the real servers, so it's skipped unless asked for:
