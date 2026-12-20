@@ -864,7 +864,10 @@ export function App() {
     if (recovered) {
       // An edit that started meanwhile finishes first (and notes its snapshot). Then, in the
       // same step, this takes the busy flag: from here no edit can start until Restore is done.
-      await untilIdle();
+      // Rechecked after each wait: something queued may take the flag between `untilIdle`
+      // resolving and this code resuming. The final check and the set are one step.
+      do await untilIdle();
+      while (workingRef.current);
       workingRef.current = true;
       setBusy(true);
       // A snapshot of the current document already being written would replace the claimed
