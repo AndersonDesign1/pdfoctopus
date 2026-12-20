@@ -119,6 +119,7 @@ import {
   planLineEdit,
   type TextEditCheck,
   type TextLineInfo,
+  withHiddenNewText,
 } from "./textEdit";
 import { stampAppearance } from "./textStamp";
 import { type ContentPixels, renderContent, type VerifyInput, verifyTextEdit } from "./textVerify";
@@ -2735,6 +2736,8 @@ export class PdfEngine {
           rtl ? analysePage(pdf, index).infos.map((l) => l.text) : undefined,
         ),
       "This line couldn't be changed without affecting other text, so it was left as it was.",
+      () =>
+        withHiddenNewText(() => makeEdit(pdf, index, analysis, planLineEdit(analysis, id, text))),
     );
     return { ...result, check: plan.check };
   }
@@ -2787,6 +2790,10 @@ export class PdfEngine {
       },
       (lines) => paragraphEditLooksRight(analysis, id, plan, drawnGlyphs(pdf, index), lines),
       "This paragraph couldn't be changed without affecting other text, so it was left as it was.",
+      () =>
+        withHiddenNewText(() =>
+          makeEdit(pdf, index, analysis, planParagraphEdit(analysis, id, text)),
+        ),
     );
     return { ...result, check: plan.check };
   }
@@ -2798,17 +2805,19 @@ export class PdfEngine {
   private applyTextEdit(
     index: number,
     made: MadeEdit,
-    verify: Omit<VerifyInput, "beforePixels" | "afterPixels" | "afterLines">,
+    verify: Omit<VerifyInput, "beforePixels" | "hiddenPixels" | "afterPixels" | "afterLines">,
     looksRight: (lines: PageLine[]) => boolean,
     refusal: string,
+    /** The same edit with its new text drawn invisibly, to tell the ink that text draws. */
+    makeBlank: () => MadeEdit,
   ): EditResult {
     const pdf = this.requirePdf();
     const page = pdf.findPage(index);
     const oldContents = page.get("Contents");
     const oldResources = page.get("Resources");
-    const apply = () => {
-      page.put("Contents", made.contents);
-      if (made.resources) page.put("Resources", made.resources);
+    const apply = (m: MadeEdit = made) => {
+      page.put("Contents", m.contents);
+      if (m.resources) page.put("Resources", m.resources);
     };
     const revert = () => {
       page.put("Contents", oldContents);
@@ -2830,6 +2839,22 @@ export class PdfEngine {
       } finally {
         seen.destroy();
       }
+      // The page with the edit made but the new text invisible: a new glyph has ink of its own
+      // only where the real edit's page differs from this one, whatever is under it.
+      const blank = makeBlank();
+      let hiddenPixels: ContentPixels;
+      try {
+        apply(blank);
+        const hidden = pdf.loadPage(index);
+        try {
+          hiddenPixels = renderContent(hidden);
+        } finally {
+          hidden.destroy();
+        }
+      } finally {
+        revert();
+        for (const object of blank.created) pdf.deleteObject(object);
+      }
       // Make the change and check it before keeping it: what was typed must be drawn and read
       // back as typed, and everything else must be where it was.
       apply();
@@ -2840,6 +2865,7 @@ export class PdfEngine {
         reason = verifyTextEdit({
           ...verify,
           beforePixels,
+          hiddenPixels,
           afterPixels: renderContent(loaded),
           afterLines,
         });

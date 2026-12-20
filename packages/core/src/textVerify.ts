@@ -108,6 +108,8 @@ export interface VerifyInput {
   /** The new text may run over what's below it, so what's read there can be mixed up. */
   mayOverlap: boolean;
   beforePixels: ContentPixels;
+  /** The page with the edit made but the new text drawn invisibly. */
+  hiddenPixels: ContentPixels;
   afterPixels: ContentPixels;
   afterLines: PageLine[];
 }
@@ -166,50 +168,25 @@ function hasInk(pix: ContentPixels, box: Rect4): boolean {
 }
 
 /**
- * Whether a new glyph draws something: somewhere in its box a pixel is nearer the glyph's own
- * colour than it was before the edit. Only for a glyph on bare page (see `onOldText`): a busy
- * background (a checkerboard, a picture) varies with or without the glyph, so the variation in
- * the box alone can't show that the glyph drew anything.
+ * Whether a new glyph draws something of its own: its box looks different from the same box in
+ * the page made with the new text invisible. Whatever is under it (a checkerboard, a picture,
+ * the old text) is in both, so only the glyph's ink shows as a difference.
  */
-function drawsInk(
-  before: ContentPixels,
-  after: ContentPixels,
-  box: Rect4,
-  color: [number, number, number],
-): boolean {
+function drawsInk(hidden: ContentPixels, after: ContentPixels, box: Rect4): boolean {
   const at = pixelBox(after, box);
   if (!at) return true; // Off the page: the text-reading checks cover it.
   // Not like for like (the edit changed the page's size): the page is refused anyway.
-  if (before.width !== after.width || before.height !== after.height) return hasInk(after, box);
+  if (hidden.width !== after.width || hidden.height !== after.height) return hasInk(after, box);
   for (let y = at[1]; y < at[3]; y++) {
     for (let x = at[0]; x < at[2]; x++) {
       const i = (y * after.width + x) * 3;
       for (let c = 0; c < 3; c++) {
-        const target = (color[c] as number) * 255;
-        const was = Math.abs((before.pixels[i + c] as number) - target);
-        const now = Math.abs((after.pixels[i + c] as number) - target);
-        if (was - now >= INK) return true;
+        if (Math.abs((after.pixels[i + c] as number) - (hidden.pixels[i + c] as number)) >= INK)
+          return true;
       }
     }
   }
   return false;
-}
-
-/**
- * Whether old text sat under a box: then the page as it was has ink there too, and a new glyph
- * over it (a thinner one, say) may leave the pixels no nearer its colour than they were.
- */
-function onOldText(boxes: Rect4[], box: Rect4): boolean {
-  const area = (box[2] - box[0]) * (box[3] - box[1]);
-  // A box with no width (the second letter of a ligature) has no bare page of its own to judge.
-  if (area < 1) return true;
-  let covered = 0;
-  for (const b of boxes) {
-    const w = Math.min(b[2], box[2]) - Math.max(b[0], box[0]);
-    const h = Math.min(b[3], box[3]) - Math.max(b[1], box[1]);
-    if (w > 0 && h > 0) covered += w * h;
-  }
-  return covered > area * 0.2;
 }
 
 const unmatched = (a: PageChar[], b: PageChar[]) => partnerless(a, b).size;
@@ -255,17 +232,23 @@ export function verifyTextEdit(input: VerifyInput): string | null {
   const cannot = new Set<string>();
   // Letters whose glyph the font has, but that show nothing where they were put.
   const hidden = new Set<string>();
-  const oldBoxes = before.raw.flatMap((l) => l.chars.map((ch) => ch.box));
+  // Characters that were already there, in the same place, may not have been redrawn (an op the
+  // edit left alone): they're judged as they stand. New ones must show ink of their own.
+  const redrawn = partnerless(
+    freshChars,
+    before.raw.flatMap((l) => l.chars),
+  );
   for (const ch of freshChars) {
     // White text (a hidden note on a white page) leaves nothing to see however it's drawn.
     if (!visible(ch.c) || ch.c === "\uFFFD" || ch.color.every((v) => v >= 0.95)) continue;
     const letters = squash(ch.c);
     if (![...letters].every((c) => typedLetters.has(c))) continue;
-    // A glyph on bare page must add ink to the page as it was. One over old text (a letter that
-    // was already there, say) is judged as it stands: it must show something.
-    const shows = onOldText(oldBoxes, ch.box)
-      ? hasInk(afterPixels, ch.box)
-      : drawsInk(input.beforePixels, afterPixels, ch.box, ch.color);
+    // A box with no width (the second letter of a ligature) has no ink of its own to find.
+    const flat = (ch.box[2] - ch.box[0]) * (ch.box[3] - ch.box[1]) < 1;
+    const shows =
+      flat || !redrawn.has(ch)
+        ? hasInk(afterPixels, ch.box)
+        : drawsInk(input.hiddenPixels, afterPixels, ch.box);
     if (!shows) for (const c of letters) hidden.add(c);
   }
   if (freshChars.some((ch) => ch.c === "\uFFFD")) {

@@ -257,6 +257,28 @@ describe("verifying a text edit: glyphs on a busy background", () => {
     expect(engine.history().canUndo).toBe(false);
   });
 
+  it("refuses a replacement drawn invisibly over the old text, on the same background", () => {
+    const engine = openPage(page);
+    const line = lineOf(engine, "Hello");
+    const streams = content(engine);
+    engine.textEditTamper = (pdf, index) => drawMore(pdf, index, "3 Tr", true);
+    expect(() => engine.editTextLine(0, line.id, line.text, "Howdy")).toThrow(
+      /wouldn't look right/,
+    );
+    engine.textEditTamper = undefined;
+    expect(content(engine)).toBe(streams);
+    expect(engine.history().canUndo).toBe(false);
+  });
+
+  it("keeps a replacement drawn over the old text, on the same background", () => {
+    const engine = openPage(page);
+    const line = lineOf(engine, "Hello");
+    engine.editTextLine(0, line.id, line.text, "Howdy");
+    expect(engine.listTextLines(0).lines.some((l) => l.text === "Howdy")).toBe(true);
+    engine.undo();
+    expect(engine.listTextLines(0).lines.some((l) => l.text === "Hello")).toBe(true);
+  });
+
   it("keeps the same edit when the new letters are drawn", () => {
     const engine = openPage(page);
     const line = lineOf(engine, "Hello");

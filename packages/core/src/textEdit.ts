@@ -2238,6 +2238,22 @@ export function encode(
   }
 }
 
+let hideNewText = false;
+
+/**
+ * Run `fn` (which plans an edit) so that the new text it plans is drawn invisibly (render mode
+ * 3) and everything else is as planned. The page made from that plan, drawn, is the page as the
+ * edit leaves it but for the new glyphs: what differs from the real edit is their ink.
+ */
+export function withHiddenNewText<T>(fn: () => T): T {
+  hideNewText = true;
+  try {
+    return fn();
+  } finally {
+    hideNewText = false;
+  }
+}
+
 /**
  * The operators that draw encoded text: TJ arrays, switching to the standard font (and back)
  * where it's used. Word spacing is turned off while the standard font is in use.
@@ -2278,6 +2294,7 @@ export function drawRuns(
     if ("codes" in piece && piece.paint !== undefined && piece.paint !== paint) {
       flush();
       parts.push(piece.paint);
+      if (hideNewText) parts.push("3 Tr");
       paint = piece.paint;
     }
     run.push(piece);
@@ -2285,6 +2302,11 @@ export function drawRuns(
   switchTo(0);
   flush();
   if (paint !== op.paint && op.paint !== null) parts.push(op.paint);
+  if (hideNewText) {
+    parts.unshift("3 Tr");
+    if (paint === op.paint || op.paint === null)
+      parts.push(op.paint ?? `${formatNumber(op.tr)} Tr`);
+  }
   return parts;
 }
 
