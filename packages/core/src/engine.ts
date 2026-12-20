@@ -28,7 +28,7 @@ import {
   subtype,
   transformRect,
 } from "./annotationObjects";
-import { type CompressPreset, REBUILD_OPTIONS, shrinkImages } from "./compress";
+import { type CompressSetting, REBUILD_OPTIONS, shrinkImages, shrinksImages } from "./compress";
 import { exportPage } from "./convert";
 import { darkenPixels, type PageBox, photoBoxes } from "./darkPages";
 import { drawingProblem } from "./drawingDepth";
@@ -116,11 +116,15 @@ import {
   type MadeEdit,
   makeEdit,
   type PageAnalysis,
+  type PageLine,
   planLineEdit,
+  rewrittenGlyphs,
   type TextEditCheck,
   type TextLineInfo,
+  withHiddenNewText,
 } from "./textEdit";
 import { stampAppearance } from "./textStamp";
+import { type ContentPixels, renderContent, type VerifyInput, verifyTextEdit } from "./textVerify";
 
 /** A rendered page as raw, non-premultiplied RGBA pixels (ready for `ImageData`). */
 export interface RenderedPage {
@@ -561,6 +565,8 @@ export class PdfEngine {
   private textCache = new Map<number, mupdf.StructuredText>();
   /** Text lines of recently listed pages, for editing them; dropped whenever the document changes. */
   private lineCache = new Map<number, PageAnalysis>();
+  /** Tests only: called after a text edit is on the page, to simulate an edit gone wrong. */
+  textEditTamper?: (pdf: mupdf.PDFDocument, index: number) => void;
   /**
    * Pages checked for drawings nested too deeply for MuPDF to draw safely (drawingDepth.ts):
    * page index → why it can't be drawn, or null. Dropped whenever the document changes.
@@ -568,6 +574,8 @@ export class PdfEngine {
   private drawable = new Map<number, string | null>();
   /** Whether the page tree was checked (pageTree.ts) since the file was opened. */
   private pageTreeChecked = false;
+  /** See `documentGeneration`. */
+  private generation = 0;
 
   /**
    * Open a PDF. If it needs a password, nothing else can be read until `authenticate`
@@ -718,9 +726,42 @@ export class PdfEngine {
     }
   }
 
-  compressedCopy(preset: CompressPreset): CompressResult {
+  /**
+   * The file as it would be saved now, for working out where its bytes go (sizeBreakdown.ts),
+   * with the password to open it. A file that would be rewritten on saving (redactions, a
+   * password change) comes as a rewritten, unprotected copy, which has no earlier versions.
+   * Only the bytes are made here; the analysis runs elsewhere (see PdfWorkerClient.sizeBreakdown),
+   * so a failure in it can't take this document down.
+   */
+  sizeSource(): { bytes: Uint8Array; password: string } {
     const pdf = this.requirePdf();
-    if (!["high", "balanced", "smallest"].includes(preset)) throw new Error("Unknown preset");
+    if (this.redacted || this.securityChange || !pdf.canBeSavedIncrementally()) {
+      const buffer = pdf.saveToBuffer("garbage,compress,encrypt=none");
+      try {
+        return { bytes: buffer.asUint8Array().slice(), password: "" };
+      } finally {
+        buffer.destroy();
+      }
+    }
+    return { bytes: this.save(), password: this.password ?? "" };
+  }
+
+  /** Changes each time a document is opened or closed (see `compressedCopy`). */
+  get documentGeneration(): number {
+    return this.generation;
+  }
+
+  /**
+   * A smaller copy. A search for a target size makes several copies one request at a time;
+   * it passes the `generation` it started on, so a different document opened in between is
+   * refused rather than compressed.
+   */
+  compressedCopy(preset: CompressSetting, generation?: number): CompressResult {
+    const pdf = this.requirePdf();
+    if (generation !== undefined && generation !== this.generation) {
+      throw new Error("The document changed while it was being compressed");
+    }
+    shrinksImages(preset); // Only to check the setting: it throws if it isn't one.
     const security = this.securityInfo();
     if (security.encrypted && security.pending === "none") {
       throw new Error(
@@ -1167,6 +1208,7 @@ export class PdfEngine {
   }
 
   close(): void {
+    this.generation++;
     this.clearTextCache();
     this.doc?.destroy();
     this.doc = null;
@@ -2775,15 +2817,26 @@ export class PdfEngine {
     const result = this.applyTextEdit(
       index,
       made,
-      (page) =>
+      {
+        before: analysis,
+        oldLines: [id],
+        region: plan.region,
+        rewritten: rewrittenGlyphs(analysis, plan, [id]),
+        typed: text,
+        lettersOnly: rtl || (analysis.infos[id]?.rotation ?? 0) !== 0,
+        mayOverlap: false,
+      },
+      (lines) =>
         editLooksRight(
           analysis,
           id,
-          contentLines(page),
+          lines,
           text,
           rtl ? analysePage(pdf, index).infos.map((l) => l.text) : undefined,
         ),
       "This line couldn't be changed without affecting other text, so it was left as it was.",
+      () =>
+        withHiddenNewText(() => makeEdit(pdf, index, analysis, planLineEdit(analysis, id, text))),
     );
     return { ...result, check: plan.check };
   }
@@ -2820,12 +2873,27 @@ export class PdfEngine {
     const plan = planParagraphEdit(analysis, id, text);
     if (text === expected) return { ...this.editResult(), check: plan.check };
     const made = makeEdit(pdf, index, analysis, plan);
+    const para = paragraphsOf(analysis)[id] as ReturnType<typeof paragraphsOf>[number];
     const result = this.applyTextEdit(
       index,
       made,
-      (page) =>
-        paragraphEditLooksRight(analysis, id, plan, drawnGlyphs(pdf, index), contentLines(page)),
+      {
+        before: analysis,
+        oldLines: para.info.lines,
+        region: plan.region,
+        rewritten: rewrittenGlyphs(analysis, plan, para.info.lines),
+        typed: text,
+        lettersOnly:
+          para.info.direction === "rtl" ||
+          (analysis.infos[para.info.lines[0] as number]?.rotation ?? 0) !== 0,
+        mayOverlap: plan.check.overflow,
+      },
+      (lines) => paragraphEditLooksRight(analysis, id, plan, drawnGlyphs(pdf, index), lines),
       "This paragraph couldn't be changed without affecting other text, so it was left as it was.",
+      () =>
+        withHiddenNewText(() =>
+          makeEdit(pdf, index, analysis, planParagraphEdit(analysis, id, text)),
+        ),
     );
     return { ...result, check: plan.check };
   }
@@ -2837,16 +2905,19 @@ export class PdfEngine {
   private applyTextEdit(
     index: number,
     made: MadeEdit,
-    looksRight: (page: mupdf.PDFPage) => boolean,
+    verify: Omit<VerifyInput, "beforePixels" | "hiddenPixels" | "afterPixels" | "afterLines">,
+    looksRight: (lines: PageLine[]) => boolean,
     refusal: string,
+    /** The same edit with its new text drawn invisibly, to tell the ink that text draws. */
+    makeBlank: () => MadeEdit,
   ): EditResult {
     const pdf = this.requirePdf();
     const page = pdf.findPage(index);
     const oldContents = page.get("Contents");
     const oldResources = page.get("Resources");
-    const apply = () => {
-      page.put("Contents", made.contents);
-      if (made.resources) page.put("Resources", made.resources);
+    const apply = (m: MadeEdit = made) => {
+      page.put("Contents", m.contents);
+      if (m.resources) page.put("Resources", m.resources);
     };
     const revert = () => {
       page.put("Contents", oldContents);
@@ -2855,13 +2926,50 @@ export class PdfEngine {
         else page.put("Resources", oldResources);
       }
     };
-    // Make the change and check it before keeping it: everything else must be where it was.
-    apply();
+    // Everything from here on is guarded: whatever throws (the baseline render, the edit itself,
+    // the checks), the page is put back and the objects made for the edit are deleted.
     let right = false;
+    let reason: string | null = null;
     try {
+      // The page as it is, to compare with the page as edited.
+      const seen = pdf.loadPage(index);
+      let beforePixels: ContentPixels;
+      try {
+        beforePixels = renderContent(seen);
+      } finally {
+        seen.destroy();
+      }
+      // The page with the edit made but the new text invisible: a new glyph has ink of its own
+      // only where the real edit's page differs from this one, whatever is under it.
+      const blank = makeBlank();
+      let hiddenPixels: ContentPixels;
+      try {
+        apply(blank);
+        const hidden = pdf.loadPage(index);
+        try {
+          hiddenPixels = renderContent(hidden);
+        } finally {
+          hidden.destroy();
+        }
+      } finally {
+        revert();
+        for (const object of blank.created) pdf.deleteObject(object);
+      }
+      // Make the change and check it before keeping it: what was typed must be drawn and read
+      // back as typed, and everything else must be where it was.
+      apply();
+      this.textEditTamper?.(pdf, index);
       const loaded = pdf.loadPage(index);
       try {
-        right = looksRight(loaded);
+        const afterLines = contentLines(loaded);
+        reason = verifyTextEdit({
+          ...verify,
+          beforePixels,
+          hiddenPixels,
+          afterPixels: renderContent(loaded),
+          afterLines,
+        });
+        right = reason === null && looksRight(afterLines);
       } finally {
         loaded.destroy();
       }
@@ -2871,7 +2979,7 @@ export class PdfEngine {
         for (const object of made.created) pdf.deleteObject(object);
       }
     }
-    if (!right) throw new Error(refusal);
+    if (!right) throw new Error(reason ?? refusal);
     let applied = true;
     return this.run({
       label: "Edit text",

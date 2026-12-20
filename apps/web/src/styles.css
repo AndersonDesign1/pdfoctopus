@@ -2169,6 +2169,59 @@ textarea.pdfo-form-text {
   background: var(--surface-2, rgb(107 60 245 / 0.08));
 }
 
+.pdfo-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pdfo-breakdown p {
+  margin: 0;
+}
+
+.pdfo-breakdown-row {
+  display: grid;
+  grid-template-columns: 9.5em 1fr 8.5em;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.pdfo-breakdown-track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.pdfo-breakdown-bar {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+}
+
+.pdfo-breakdown-value {
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.pdfo-target-input {
+  width: 6em;
+}
+
+@media (max-width: 480px) {
+  .pdfo-breakdown-row {
+    grid-template-columns: 7em 1fr;
+  }
+
+  .pdfo-breakdown-value {
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+}
+
 /* ---- New PDF ---- */
 
 .pdfo-tabs {

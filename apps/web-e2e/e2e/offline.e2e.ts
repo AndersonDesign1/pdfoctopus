@@ -410,16 +410,24 @@ test("the CJK fallback font is downloaded only for text that needs it, then kept
 
   const makeText = async (text: string) => {
     const onStart = page.getByRole("button", { name: "Make a new PDF", exact: true });
-    if (await onStart.isVisible()) await onStart.click();
-    else {
-      await openFileMenu(page);
-      await page
-        .getByRole("menuitem", { name: "New" })
-        .or(page.getByRole("button", { name: "New", exact: true }))
-        .first()
-        .click();
-    }
-    await page.getByRole("tab", { name: "Text" }).click();
+    const textTab = page.getByRole("tab", { name: "Text" });
+    // The start screen can still be on its way out when this runs: try again until the dialog
+    // is up, whichever way in is there at the time.
+    await expect(async () => {
+      // An earlier try may have opened it after its own wait ran out.
+      if (await textTab.isVisible()) return;
+      if (await onStart.isVisible()) await onStart.click({ timeout: 2_000 });
+      else {
+        await openFileMenu(page);
+        await page
+          .getByRole("menuitem", { name: "New" })
+          .or(page.getByRole("button", { name: "New", exact: true }))
+          .first()
+          .click({ timeout: 2_000 });
+      }
+      await expect(textTab).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
+    await textTab.click();
     await page.getByRole("textbox", { name: "Text" }).fill(text);
     await page.getByRole("button", { name: "Create" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 30_000 });
