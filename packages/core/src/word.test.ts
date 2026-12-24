@@ -19,6 +19,7 @@ import {
   type WordFormat,
   WordWriter,
   wholeFontSizes,
+  withoutWordMarkup,
 } from "./word";
 import { inflatePart, readZip, zipFiles } from "./zip";
 
@@ -40,6 +41,56 @@ async function part(pkg: Uint8Array, name: string): Promise<string> {
   const found = readZip(pkg).find((p) => p.name === name);
   if (!found) throw new Error(`no ${name}`);
   return new TextDecoder().decode(await inflatePart(found));
+}
+
+/**
+ * What's wrong with an XML part, or undefined: tags that don't match, a prefix that isn't
+ * declared, an attribute given twice, or a stray `<` or `&`. Not a full parser, but there's
+ * none in the test environment, and these are the faults a writer like MuPDF's can make.
+ */
+function xmlFault(xml: string): string | undefined {
+  const strayText = (text: string) =>
+    /<|&(?!(?:#\d+|#x[\da-fA-F]+|lt|gt|amp|quot|apos);)/.test(text);
+  const open: { name: string; prefixes: Set<string> }[] = [];
+  let roots = 0;
+  let at = 0;
+  const tags =
+    /<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<(\/?)([\w.-]+(?::[\w.-]+)?)((?:\s+[\w.:-]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>/g;
+  for (const tag of xml.matchAll(tags)) {
+    const between = xml.slice(at, tag.index);
+    if (strayText(between)) return `stray < or & in: ${between.slice(0, 80)}`;
+    if (open.length === 0 && between.replace("\ufeff", "").trim()) return "text outside the root";
+    at = tag.index + tag[0].length;
+    const [whole, closing, name, attributes = "", empty] = tag;
+    if (name === undefined) continue; // a declaration or comment
+    if (closing) {
+      if (attributes || empty) return `bad closing tag ${whole}`;
+      const last = open.pop();
+      if (last?.name !== name) return `</${name}> closes <${last?.name}>`;
+      continue;
+    }
+    if (open.length === 0 && ++roots > 1) return "more than one root";
+    const names: string[] = [];
+    const prefixes = new Set(open.at(-1)?.prefixes ?? ["xml"]);
+    for (const [, attribute = "", value = ""] of attributes.matchAll(
+      /([\w.:-]+)\s*=\s*("[^"]*"|'[^']*')/g,
+    )) {
+      if (names.includes(attribute)) return `${attribute} given twice in ${whole}`;
+      if (strayText(value)) return `stray & in ${whole}`;
+      names.push(attribute);
+      if (attribute.startsWith("xmlns:")) prefixes.add(attribute.slice(6));
+    }
+    for (const used of [name, ...names]) {
+      const prefix = used.includes(":") ? used.slice(0, used.indexOf(":")) : undefined;
+      if (prefix !== undefined && prefix !== "xmlns" && !prefixes.has(prefix)) {
+        return `undeclared prefix in ${used}`;
+      }
+    }
+    if (!empty) open.push({ name, prefixes });
+  }
+  if (xml.slice(at).trim()) return `not XML: ${xml.slice(at, at + 80)}`;
+  if (open.length > 0) return `<${open.at(-1)?.name}> isn't closed`;
+  return roots === 1 ? undefined : "no root";
 }
 
 describe("PDF to Word", () => {
@@ -94,6 +145,36 @@ describe("PDF to Word", () => {
     expect(w).toBeCloseTo(MAX_PICTURE_POINTS[0], 1);
     expect(h).toBeLessThanOrEqual(MAX_PICTURE_POINTS[1]);
     expect(w / h).toBeCloseTo(607.2 / 850.56, 2);
+  });
+
+  it.each(
+    ["contract-chromium", "contract-libreoffice", "invoice", "scanned-invoice"].flatMap((name) => [
+      [name, "docx"] as const,
+      [name, "odt"] as const,
+    ]),
+  )("writes only valid XML: %s as %s", async (name, format) => {
+    const parts = readZip(await convert(fixture(`generated/${name}.pdf`), format));
+    const xml = parts.filter((p) => /\.(xml|rels|rdf)$/.test(p.name));
+    expect(xml.length).toBeGreaterThan(3);
+    const faults: string[] = [];
+    for (const p of xml) {
+      const fault = xmlFault(new TextDecoder().decode(await inflatePart(p)));
+      if (fault) faults.push(`${p.name}: ${fault}`);
+    }
+    expect(faults).toEqual([]);
+  });
+
+  it("keeps line breaks and alignment in an OpenDocument file", async () => {
+    const odt = await convert(fixture("generated/invoice.pdf"), "odt");
+    const text = await part(odt, "content.xml");
+    expect(text).toContain("<text:line-break/>");
+    expect(text).toContain('<text:p text:style-name="align.right">');
+    const [styles, after] = text.split("</office:automatic-styles>");
+    expect(styles).toMatch(
+      /<style:style style:name="align\.right"[^>]*><[^>]*fo:text-align="right"/,
+    );
+    expect(styles).toContain('style:name="extract.table"');
+    expect(after).toMatch(/^\s*<office:body>/);
   });
 
   it("refuses a PDF that's still locked", () => {
@@ -179,6 +260,37 @@ describe("the package fixes", () => {
       ),
     );
     expect(fixFrameSizes(frame("Pictures/b.png"), pictures)).toBe(frame("Pictures/b.png"));
+  });
+
+  it("turn Word's markup in an OpenDocument text into OpenDocument's", () => {
+    const doc = (styles: string, after: string, body: string) =>
+      `<office:automatic-styles>${styles}</office:automatic-styles>${after}<office:text>${body}</office:text>`;
+    const align = (name: string) =>
+      `<style:style style:name="align.${name}" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="${name}"/></style:style>`;
+    const jc = (value: string) => `<w:pPr><w:jc w:val="${value}"/></w:pPr>`;
+    const table = '<style:style style:name="extract.table" style:family="table"/>';
+    expect(
+      withoutWordMarkup(
+        doc(
+          "",
+          table,
+          `<text:p>${jc("both")}a<w:br/>b</text:p><text:p>${jc("both")}c</text:p><text:p>${jc("center")}d</text:p>`,
+        ),
+      ),
+    ).toBe(
+      doc(
+        `${table}${align("justify")}${align("center")}`,
+        "",
+        '<text:p text:style-name="align.justify">a<text:line-break/>b</text:p><text:p text:style-name="align.justify">c</text:p><text:p text:style-name="align.center">d</text:p>',
+      ),
+    );
+    // An alignment it doesn't know, and other Word tags: left out, but not the text in them.
+    expect(withoutWordMarkup(`<text:p>${jc("odd")}<w:r w:x="1">a</w:r></text:p>`)).toBe(
+      "<text:p>a</text:p>",
+    );
+    // Text that only looks like Word's markup is the document's own.
+    const lookalike = doc("", "", "<text:p>&lt;w:br/&gt; &lt;w:pPr&gt; w:jc &lt;w:b></text:p>");
+    expect(withoutWordMarkup(lookalike)).toBe(lookalike);
   });
 
   it("make font sizes whole half points, and leave everything else", () => {

@@ -17,7 +17,8 @@ publisher is unknown (see the [code signing policy](https://pdfoctopus.app/code-
 - **Website:** a landing page at `pdfoctopus.app`. The web app moved to
   `pdfoctopus.app/app/`; an app installed from the old address moves with it.
 - **Viewer and page tools:** open, view and search PDFs; rotate, delete, move, insert, merge,
-  extract and split pages, with undo and redo. Saving adds the changes to the end of the
+  extract and split pages, with undo and redo. Copied pages keep their signatures drawn or
+  typed on them, notes, links, form answers and bookmarks. Saving adds the changes to the end of the
   original file instead of rewriting it, unless you agree to a rewrite.
 - **Signatures, annotations and forms:** draw, type or upload a signature, initials and
   dates; stamps and pictures; highlights, underlines, strikethroughs, drawings, shapes, notes
