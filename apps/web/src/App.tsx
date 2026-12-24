@@ -2402,6 +2402,14 @@ export function App() {
     });
   }
 
+  /** Said after pages of a digitally signed file were copied into new ones. */
+  function signaturesStay(): string {
+    const signed = signatures?.kind === "checked" && signatures.signatures.length > 0;
+    return signed
+      ? " Digital signatures only count in the original file, so they aren't copied."
+      : "";
+  }
+
   function extractSelected() {
     const pages = targets;
     const fileName = doc?.fileName ?? "document.pdf";
@@ -2412,7 +2420,9 @@ export function App() {
         return;
       }
       const outcome = await writeToDestination(destination, await pdf.extractPages(pages));
-      setStatus(`Extracted ${countPages(pages.length)} into ${outcome.fileName ?? "a new PDF"}.`);
+      setStatus(
+        `Extracted ${countPages(pages.length)} into ${outcome.fileName ?? "a new PDF"}.${signaturesStay()}`,
+      );
     });
   }
 
@@ -2434,7 +2444,9 @@ export function App() {
           name: derivedName(fileName, names[i] ?? `part-${i + 1}`),
         })),
       );
-      setStatus(`${result === "saved" ? "Saved" : "Downloaded"} ${parts.length} files.`);
+      setStatus(
+        `${result === "saved" ? "Saved" : "Downloaded"} ${parts.length} files.${signaturesStay()}`,
+      );
     });
   }
 
@@ -2457,7 +2469,11 @@ export function App() {
       setPageDialog(undefined);
       applyEdit(
         result,
-        `Added ${countPages(added)} from ${files.length === 1 ? files[0]?.file.name : `${files.length} files`}.`,
+        `Added ${countPages(added)} from ${files.length === 1 ? files[0]?.file.name : `${files.length} files`}.${
+          result.signaturesLeftOut > 0
+            ? " Digital signatures only count in the original file, so they weren't copied."
+            : ""
+        }`,
         selectRun(at, added),
         at,
       );

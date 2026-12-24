@@ -2,7 +2,7 @@
 //
 // PDF to Word (.docx) or OpenDocument text (.odt), with MuPDF's own DOCX/ODT writer (our
 // build includes it: packages/mupdf). Labelled "beta" in the app: the writer finds paragraphs
-// and keeps text, fonts, sizes, colours, pictures and simple lines, but tables and complicated
+// and keeps text, fonts, sizes and pictures (not text colours), but tables and complicated
 // layouts come out as plain paragraphs or are only approximated.
 //
 // It runs in the engine's worker, a page at a time (WordWriter.writePage), so the app can show
@@ -17,11 +17,12 @@
 // Then the package is tidied (tidyWordPackage): font sizes in a Word file are written with
 // decimals, which the format doesn't allow and Word can refuse; pictures have no size in a
 // Word file and the wrong one in an OpenDocument file, so each gets the size its PNG's
-// resolution gives (its size on the PDF page, fitted to a page); and an OpenDocument file's
-// `mimetype` part must come first, uncompressed.
+// resolution gives (its size on the PDF page, fitted to a page); an OpenDocument file has
+// Word's own markup for line breaks and alignment in its text, which makes it invalid XML, so
+// it's turned into OpenDocument's; and an OpenDocument file's `mimetype` part must come first,
+// uncompressed.
 //
-// The same as the conversion server's (crates/convert/src/word), but for one thing: MuPDF.js
-// devices can't pass on the structure of tagged PDFs, which the writer then doesn't see.
+// MuPDF.js devices can't pass on the structure of tagged PDFs, which the writer then doesn't see.
 // (MuPDF.js passes colours to a device as plain arrays; its own devices take the same.)
 
 import * as mupdf from "mupdf";
@@ -484,6 +485,45 @@ export function fixFrameSizes(
   );
 }
 
+/** Word's names for how a paragraph is aligned, and OpenDocument's. */
+const ALIGNMENTS: ReadonlyMap<string, string> = new Map([
+  ["left", "left"],
+  ["center", "center"],
+  ["right", "right"],
+  ["both", "justify"],
+]);
+
+/**
+ * Turns the Word markup MuPDF's writer leaves in an OpenDocument text part into OpenDocument's.
+ * The part doesn't declare the `w:` prefix, so with it the file isn't valid XML:
+ * - `<w:br/>` becomes a line break; just leaving it out would run lines together.
+ * - `<w:pPr><w:jc w:val="both"/></w:pPr>`, a paragraph's alignment, becomes a paragraph style.
+ * - Any other `w:` tag is left out, keeping what's inside it.
+ * Only real tags match: a `<` in the document's own text is written as `&lt;`.
+ *
+ * Also moves the writer's table styles, which it puts just after the list of styles, into it:
+ * the format allows no styles between that list and the text.
+ */
+export function withoutWordMarkup(xml: string): string {
+  const end = "</office:automatic-styles>";
+  const used = new Set<string>();
+  const text = xml
+    .replace(/<\/office:automatic-styles>((?:\s*<style:style\b[^>]*\/>)+)/, `$1${end}`)
+    .replace(/<text:p><w:pPr><w:jc w:val="([^"]*)"\/><\/w:pPr>/g, (_whole, value: string) => {
+      const align = ALIGNMENTS.get(value);
+      if (!align) return "<text:p>";
+      used.add(align);
+      return `<text:p text:style-name="align.${align}">`;
+    })
+    .replace(/<w:br\b[^>]*\/>/g, "<text:line-break/>")
+    .replace(/<\/?w:[^>]*>/g, "");
+  const styles = [...used].map(
+    (align) =>
+      `<style:style style:name="align.${align}" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="${align}"/></style:style>`,
+  );
+  return text.replace(end, `${styles.join("")}${end}`);
+}
+
 /** The sizes on the page of the PNG pictures among `parts`, in points, by part name. */
 async function pictureSizes(
   parts: ReturnType<typeof readZip>,
@@ -521,6 +561,7 @@ async function byRelationship(
  * complete (the writer reports nothing when writing fails):
  * - Pictures get their size on the page, made to fit (addPictureSizes, fixFrameSizes).
  * - Word: whole font sizes in the text part (wholeFontSizes).
+ * - OpenDocument: no Word markup in the text part (withoutWordMarkup).
  * - OpenDocument: the `mimetype` part first, uncompressed, so programs can tell what the file
  *   is from its first bytes; MuPDF writes it fourth.
  * Every other part is copied as it is, still compressed.
@@ -546,7 +587,7 @@ export async function tidyWordPackage(pkg: Uint8Array, format: WordFormat): Prom
   const xml =
     format === "docx"
       ? addPictureSizes(wholeFontSizes(text), await byRelationship(parts, sizes))
-      : fixFrameSizes(text, sizes);
+      : fixFrameSizes(withoutWordMarkup(text), sizes);
   const fixed = new TextEncoder().encode(xml);
   const deflated = await deflate(fixed);
   const tidied = parts.map(

@@ -200,6 +200,7 @@ describe("PdfWorkerClient", () => {
         redacted: false,
       },
       history: { canUndo: true, canRedo: false, undoLabel: "Insert 2 files", redoLabel: null },
+      signaturesLeftOut: 0,
     };
     FakeWorker.last.reply({ id: req.id, ok: true, type: "insertPdfs", result });
     await expect(inserting).resolves.toEqual(result);

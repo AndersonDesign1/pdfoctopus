@@ -66,6 +66,7 @@ import {
   snapshotField,
 } from "./forms";
 import { nestingProblem } from "./nesting";
+import { addExtras, copyPages, entriesForExtras, noExtras } from "./pageCopy";
 import {
   applyLabels,
   planLabels,
@@ -198,6 +199,12 @@ export interface HistoryState {
 export interface EditResult {
   info: DocumentInfo;
   history: HistoryState;
+}
+
+/** What inserting pages from other PDFs did. */
+export interface InsertResult extends EditResult {
+  /** Digital signatures on those pages, which can't be copied: they'd no longer be valid. */
+  signaturesLeftOut: number;
 }
 
 /** Another PDF to insert pages from. */
@@ -1391,8 +1398,11 @@ export class PdfEngine {
     return this.insertStep(`Insert ${countLabel(count, "blank page")}`, at, objects);
   }
 
-  /** Insert pages from other PDFs before index `at` (pageCount appends, which is a merge). */
-  insertPdfs(at: number, sources: readonly PdfSource[]): EditResult {
+  /**
+   * Insert pages from other PDFs before index `at` (pageCount appends, which is a merge), with
+   * their annotations, links, form fields and bookmarks (see pageCopy.ts).
+   */
+  insertPdfs(at: number, sources: readonly PdfSource[]): InsertResult {
     const pdf = this.requirePdf();
     this.checkPageTree(pdf);
     simplifyLabelTree(pdf);
@@ -1401,11 +1411,10 @@ export class PdfEngine {
     // Graft every page first, at the end of the document, so a failure part-way through
     // (a bad file, a wrong password) can be cleaned up without touching existing pages.
     const start = pdf.countPages();
+    const extras = noExtras();
     const opened: mupdf.Document[] = [];
     try {
       for (const source of sources) {
-        // A graft map shares resources (fonts, images) between pages of one source file.
-        const graft = pdf.newGraftMap();
         const src = openSource(source);
         opened.push(src);
         const srcPdf = src.asPDF() as mupdf.PDFDocument;
@@ -1415,8 +1424,8 @@ export class PdfEngine {
           if (!Number.isInteger(p) || p < 0 || p >= srcCount) {
             throw new Error(`Page ${p + 1} doesn't exist in the file being inserted`);
           }
-          graft.graftPage(-1, srcPdf, p);
         }
+        copyPages(pdf, srcPdf, wanted, extras);
       }
     } catch (err) {
       while (pdf.countPages() > start) pdf.deletePage(pdf.countPages() - 1);
@@ -1430,8 +1439,22 @@ export class PdfEngine {
     const objects = this.removePages(Array.from({ length: added }, (_, i) => start + i)).map(
       (e) => e.object,
     );
+    // The form fields and bookmarks that came with the pages are part of the same step.
+    const changing = entriesForExtras(pdf, extras);
+    const before = snapshotEntries(pdf, changing);
+    try {
+      addExtras(pdf, extras, ensureForm);
+    } catch (err) {
+      restoreEntries(pdf, before);
+      throw err;
+    }
+    const after = snapshotEntries(pdf, [...changing, ...entriesForExtras(pdf, extras)]);
     const what = sources.length === 1 ? countLabel(added) : `${sources.length} files`;
-    return this.insertStep(at === start ? `Add ${what}` : `Insert ${what}`, at, objects);
+    const result = this.insertStep(at === start ? `Add ${what}` : `Insert ${what}`, at, objects, {
+      redo: () => restoreEntries(pdf, after),
+      undo: () => restoreEntries(pdf, before),
+    });
+    return { ...result, signaturesLeftOut: extras.signaturesLeftOut };
   }
 
   /** Copy pages, in the order given, into a new PDF. The open document is unchanged. */
@@ -1445,8 +1468,9 @@ export class PdfEngine {
     }
     const out = new mupdf.PDFDocument();
     try {
-      const graft = out.newGraftMap();
-      for (const p of pages) graft.graftPage(-1, pdf, p);
+      const extras = noExtras();
+      copyPages(out, pdf, pages, extras);
+      addExtras(out, extras, ensureForm);
       const buffer = out.saveToBuffer("garbage");
       try {
         return buffer.asUint8Array().slice();
@@ -3206,13 +3230,24 @@ export class PdfEngine {
     return this.editResult();
   }
 
-  private insertStep(label: string, at: number, objects: mupdf.PDFObject[]): EditResult {
+  private insertStep(
+    label: string,
+    at: number,
+    objects: mupdf.PDFObject[],
+    extras?: Pick<Step, "redo" | "undo">,
+  ): EditResult {
     const entries = objects.map((object, i) => ({ index: at + i, object }));
     return this.run(
       this.labelled({
         label,
-        redo: () => this.insertPages(entries),
-        undo: () => this.removePages(entries.map((e) => e.index)),
+        redo: () => {
+          this.insertPages(entries);
+          extras?.redo();
+        },
+        undo: () => {
+          extras?.undo();
+          this.removePages(entries.map((e) => e.index));
+        },
       }),
     );
   }
