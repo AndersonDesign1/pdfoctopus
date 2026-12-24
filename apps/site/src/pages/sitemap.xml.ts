@@ -9,6 +9,7 @@ const paths = [
   "/download/",
   "/changelog/",
   "/privacy/",
+  "/terms/",
   "/code-signing/",
   "/app/",
 ];

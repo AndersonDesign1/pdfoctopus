@@ -218,6 +218,56 @@ export function toLogical(visual: string): string | null {
   return toVisual(logical) === visual ? logical : null;
 }
 
+/** Whether a character is an Arabic or Hebrew mark (a vowel point). */
+export function isMark(ch: string): boolean {
+  return MARK.test(ch);
+}
+
+/**
+ * The order a line's characters, given as they're drawn from left to right, are read in, for
+ * copying its text out. Unlike `toLogical` it always gives an answer, the likeliest one, and in
+ * a line that starts and ends in left-to-right text it turns only the right-to-left words round.
+ * `order` has positions in `visual`, `chars` the characters there (brackets mirrored), and
+ * `leftToRight` says which positions in `visual` are read from left to right.
+ */
+export function readingOrder(visual: string[]): {
+  order: number[];
+  chars: string[];
+  leftToRight: boolean[];
+} {
+  const order = visual.map((_ch, i) => i);
+  const chars = [...visual];
+  const leftToRight = visual.map(() => true);
+  const strong = order.filter((i) => ["L", "R"].includes(bidiClass(visual[i] as string)));
+  const isRight = (i: number) => bidiClass(visual[i] as string) === "R";
+  const turn = (from: number, to: number) => {
+    const part = visual.slice(from, to);
+    const lv = levels(part);
+    // The positions, reordered as the characters are.
+    const positions = part.map((_ch, i) => String.fromCodePoint(0x10000 + i));
+    const read = reorder(positions, lv).map((p) => (p.codePointAt(0) as number) - 0x10000);
+    reorder(part, lv).forEach((ch, i) => {
+      chars[from + i] = ch;
+      order[from + i] = from + (read[i] as number);
+    });
+    lv.forEach((level, i) => {
+      leftToRight[from + i] = level === 2;
+    });
+  };
+  if (!strong.some(isRight)) return { order, chars, leftToRight };
+  if (isRight(strong[0] as number) || isRight(strong[strong.length - 1] as number)) {
+    turn(0, visual.length);
+  } else {
+    for (let s = 0; s < strong.length; s++) {
+      if (!isRight(strong[s] as number)) continue;
+      const from = strong[s] as number;
+      while (s + 1 < strong.length && isRight(strong[s + 1] as number)) s++;
+      turn(from, (strong[s] as number) + 1);
+    }
+  }
+  return { order, chars, leftToRight };
+}
+
 // ---------------------------------------------------------------------------------------------
 // Arabic letter forms
 

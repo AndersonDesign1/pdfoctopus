@@ -22,10 +22,19 @@
 // it's turned into OpenDocument's; and an OpenDocument file's `mimetype` part must come first,
 // uncompressed.
 //
+// Lines of Hebrew and Arabic are put in reading order on the way to the writer, and their
+// paragraphs marked as read from right to left afterwards (wordRtl.ts).
+//
 // MuPDF.js devices can't pass on the structure of tagged PDFs, which the writer then doesn't see.
 // (MuPDF.js passes colours to a device as plain arrays; its own devices take the same.)
 
 import * as mupdf from "mupdf";
+import {
+  type LineChanges,
+  readingOrderOf,
+  rightToLeftOpenDocument,
+  rightToLeftWord,
+} from "./wordRtl";
 import { crc32, deflate, inflatePart, readZip, type ZipEntry, zipFiles } from "./zip";
 
 export type WordFormat = "docx" | "odt";
@@ -147,8 +156,9 @@ interface Outcome {
 /**
  * The device a page is drawn through on its way to the writer's device (`target`). MuPDF
  * calls it from C, where an error can't be thrown back, so errors are kept in `outcome`.
+ * `changes` are the page's lines read from right to left, if it has any.
  */
-function toWordDevice(target: mupdf.Device, outcome: Outcome): mupdf.Device {
+function toWordDevice(target: mupdf.Device, outcome: Outcome, changes?: LineChanges): mupdf.Device {
   // For each clip MuPDF has open on this device: whether it was passed on to the writer (text
   // used as a clip, which the writer reads as text), so only those are closed there.
   const clips: boolean[] = [];
@@ -161,6 +171,21 @@ function toWordDevice(target: mupdf.Device, outcome: Outcome): mupdf.Device {
       outcome.error ??= err instanceof Error ? err.message : String(err);
     }
   };
+  /** Passes on a text, or what `changes` has instead of it. */
+  const passText = (
+    text: mupdf.Text,
+    ctm: mupdf.Matrix,
+    call: (text: mupdf.Text, ctm: mupdf.Matrix) => void,
+  ) =>
+    pass(() => {
+      const changed = changes?.apply(text, ctm);
+      if (!changed) return call(text, ctm);
+      try {
+        call(changed, mupdf.Matrix.identity);
+      } finally {
+        changed.destroy();
+      }
+    });
   const picture = (
     image: mupdf.Image,
     grey: boolean,
@@ -226,25 +251,30 @@ function toWordDevice(target: mupdf.Device, outcome: Outcome): mupdf.Device {
     clipStrokePath: (path, stroke) => using([path, stroke], () => clips.push(false)),
     fillText: (text, ctm, colorspace, color, alpha) =>
       using([text, colorspace], () =>
-        pass(() => target.fillText(text, ctm, colorspace, color as mupdf.Color, alpha)),
+        passText(text, ctm, (t, m) =>
+          target.fillText(t, m, colorspace, color as mupdf.Color, alpha),
+        ),
       ),
     strokeText: (text, stroke, ctm, colorspace, color, alpha) =>
       using([text, stroke, colorspace], () =>
-        pass(() => target.strokeText(text, stroke, ctm, colorspace, color as mupdf.Color, alpha)),
+        passText(text, ctm, (t, m) =>
+          target.strokeText(t, stroke, m, colorspace, color as mupdf.Color, alpha),
+        ),
       ),
     clipText: (text, ctm) =>
       using([text], () => {
         const passed = going();
-        pass(() => target.clipText(text, ctm));
+        passText(text, ctm, (t, m) => target.clipText(t, m));
         clips.push(passed);
       }),
     clipStrokeText: (text, stroke, ctm) =>
       using([text, stroke], () => {
         const passed = going();
-        pass(() => target.clipStrokeText(text, stroke, ctm));
+        passText(text, ctm, (t, m) => target.clipStrokeText(t, stroke, m));
         clips.push(passed);
       }),
-    ignoreText: (text, ctm) => using([text], () => pass(() => target.ignoreText(text, ctm))),
+    ignoreText: (text, ctm) =>
+      using([text], () => passText(text, ctm, (t, m) => target.ignoreText(t, m))),
     fillImage: (image, ctm, alpha) => {
       borrowed(image);
       picture(
@@ -324,11 +354,15 @@ export class WordWriter {
   writePage(): number {
     if (this.next >= this.pageCount) throw new Error("All the pages are written already");
     const page = this.doc.loadPage(this.next);
+    let changes: LineChanges | undefined;
     try {
+      try {
+        changes = readingOrderOf(page);
+      } catch {} // written as it's drawn, then
       // The writer keeps its own reference to its page device; this one is released here.
       const target = this.writer.beginPage(page.getBounds());
       try {
-        const device = toWordDevice(target, this.outcome);
+        const device = toWordDevice(target, this.outcome, changes);
         try {
           // A page MuPDF can only partly read still gives what it could read, as on screen.
           try {
@@ -562,6 +596,7 @@ async function byRelationship(
  * - Pictures get their size on the page, made to fit (addPictureSizes, fixFrameSizes).
  * - Word: whole font sizes in the text part (wholeFontSizes).
  * - OpenDocument: no Word markup in the text part (withoutWordMarkup).
+ * - Paragraphs read from right to left are marked so (wordRtl.ts).
  * - OpenDocument: the `mimetype` part first, uncompressed, so programs can tell what the file
  *   is from its first bytes; MuPDF writes it fourth.
  * Every other part is copied as it is, still compressed.
@@ -586,8 +621,8 @@ export async function tidyWordPackage(pkg: Uint8Array, format: WordFormat): Prom
   const sizes = await pictureSizes(parts);
   const xml =
     format === "docx"
-      ? addPictureSizes(wholeFontSizes(text), await byRelationship(parts, sizes))
-      : fixFrameSizes(withoutWordMarkup(text), sizes);
+      ? addPictureSizes(rightToLeftWord(wholeFontSizes(text)), await byRelationship(parts, sizes))
+      : fixFrameSizes(rightToLeftOpenDocument(withoutWordMarkup(text)), sizes);
   const fixed = new TextEncoder().encode(xml);
   const deflated = await deflate(fixed);
   const tidied = parts.map(

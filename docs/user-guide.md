@@ -219,6 +219,8 @@ app's PDF engine, a page at a time: nothing is uploaded, and it works offline.
   the pictures (saved as PNG, at most the size of a page's text area, so a full-page scan fits
   on an A4 or Letter page). Text colours aren't kept, and lines and shapes are only used to
   find tables (whose borders come out as thin grey lines), not copied.
+  Hebrew and Arabic text comes out in the order it's read, in paragraphs that start at the
+  right.
 - **It's a beta: check the result.** Tables and complex layouts (columns, text boxes, forms)
   may come through as plain text or only approximately; headers, footers and page numbers
   become ordinary text. A scanned page has no text to edit, only the picture of the page (there's no
