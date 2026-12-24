@@ -149,7 +149,7 @@ import {
   type SignaturesState,
 } from "./signatures/SignaturesPanel";
 import { TextEditConfirm, TextEditHelp } from "./textedit/TextEditDialogs";
-import { type TextDraft, TextEditLayer } from "./textedit/TextEditLayer";
+import { isChanged, type TextDraft, TextEditLayer, UNAPPLIED_TEXT } from "./textedit/TextEditLayer";
 import {
   editWarnings,
   type LineParagraph,
@@ -549,6 +549,10 @@ export function App() {
    * the edit is applied or cancelled (scrolling it away would otherwise lose the text).
    */
   const [textDraft, setTextDraft] = useState<(TextDraft & { page: number }) | null>(null);
+  /** Text on the page was changed but not applied yet, so it isn't in the document. */
+  const textUnapplied = textDraft !== null && isChanged(textDraft);
+  const textUnappliedRef = useRef(textUnapplied);
+  textUnappliedRef.current = textUnapplied;
   /** True while "Editing text" (what can and can't be edited) is open. */
   const [textHelp, setTextHelp] = useState(false);
   /** Warnings before a line of text is changed, waiting for the user's answer. */
@@ -884,7 +888,7 @@ export function App() {
     // (an answer still being typed in a form field counts).
     if (
       !confirmed &&
-      (dirtyRef.current || formDraft.current !== null) &&
+      (dirtyRef.current || formDraft.current !== null || textUnappliedRef.current) &&
       !window.confirm(
         `You have unsaved changes to ${docRef.current?.fileName ?? "this PDF"}.\n\n` +
           `Open ${file.name} anyway? Your changes will be lost.`,
@@ -1029,7 +1033,7 @@ export function App() {
     // Asked before converting, as the PDF replaces the open document.
     if (
       !confirmed &&
-      (dirtyRef.current || formDraft.current !== null) &&
+      (dirtyRef.current || formDraft.current !== null || textUnappliedRef.current) &&
       !window.confirm(
         `You have unsaved changes to ${docRef.current?.fileName ?? "this PDF"}.\n\n` +
           `Open ${file.name} anyway? Your changes will be lost.`,
@@ -1084,6 +1088,11 @@ export function App() {
     // Leaving a form field to press Save starts putting its text in: wait for that.
     if (workingRef.current) await currentTask.current;
     if (workingRef.current || !docRef.current) return;
+    // Applying a text edit can ask a question first, so it isn't done as part of saving.
+    if (textUnappliedRef.current) {
+      setStatus(UNAPPLIED_TEXT);
+      return;
+    }
     workingRef.current = true;
     const pdf = getClient();
     setBusy(true);
@@ -1662,6 +1671,10 @@ export function App() {
   /** Pick the Edit text tool, or put it down. */
   function pickEditText() {
     if (editingText) {
+      if (textUnapplied) {
+        setStatus(UNAPPLIED_TEXT);
+        return;
+      }
       setEditingText(false);
       setStatus("");
       return;
@@ -2015,7 +2028,7 @@ export function App() {
     if (workingRef.current) return;
     // Asked before making anything, as the new PDF replaces the open one.
     if (
-      (dirtyRef.current || formDraft.current !== null) &&
+      (dirtyRef.current || formDraft.current !== null || textUnappliedRef.current) &&
       !window.confirm(
         `You have unsaved changes to ${docRef.current?.fileName ?? "this PDF"}.\n\n` +
           "Make a new PDF anyway? Your changes will be lost.",
@@ -2461,8 +2474,8 @@ export function App() {
     if (!modifiers.toggle && !modifiers.range) goToPage(index);
   }
 
-  // Warn before leaving with unsaved changes, or an answer still being typed in a form field.
-  const unsaved = dirty || formDraftPage !== null;
+  // Warn before leaving with unsaved changes, or text still being typed on the page.
+  const unsaved = dirty || formDraftPage !== null || textUnapplied;
   useEffect(() => {
     if (!unsaved) return;
     const warn = (e: BeforeUnloadEvent) => {

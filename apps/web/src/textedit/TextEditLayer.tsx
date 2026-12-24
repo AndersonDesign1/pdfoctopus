@@ -34,6 +34,15 @@ export interface TextDraft {
   caret?: number;
 }
 
+/** Shown when something would lose text that was typed but not applied. */
+export const UNAPPLIED_TEXT =
+  "Finish the text you're editing first: press Enter to apply it (Ctrl+Enter for a paragraph) or Escape to cancel.";
+
+/** Whether the text being edited differs from what's on the page. */
+export function isChanged(draft: TextDraft): boolean {
+  return draft.text !== (draft.paragraph?.text ?? draft.line.text);
+}
+
 /** Room around a line's box, in points, so small text is easy to click. */
 const PAD = 1.5;
 
@@ -257,6 +266,11 @@ export function TextEditLayer({
                 : `“${line.text.trim()}” can't be edited: ${line.reason ?? ""}`
             }
             onClick={(e) => {
+              // Opening another line would drop what's typed in this one.
+              if (editing && isChanged(editing)) {
+                onExplain(UNAPPLIED_TEXT);
+                return;
+              }
               if (!line.editable) {
                 onExplain(line.reason);
                 return;

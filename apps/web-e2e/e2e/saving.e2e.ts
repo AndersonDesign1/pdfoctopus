@@ -88,3 +88,27 @@ test("a ticked form box stays ticked while it's saved", async ({ page }) => {
   await expect(page.getByRole("checkbox", { name: "c1_1[0]" })).toBeChecked();
   expect(await seen(page)).toEqual([false, true]);
 });
+
+test("text typed but not applied isn't lost by saving or clicking another line", async ({
+  page,
+}) => {
+  await start(page);
+  await openFixture(page, "generated/invoice.pdf");
+  await pickJob(page, "Edit");
+  await page.getByRole("button", { name: "Edit text", exact: true }).click();
+  await page.getByRole("button", { name: "Edit line “INVOICE”" }).click();
+  const box = page.getByRole("textbox", { name: /^New text for the line/ });
+  await box.fill("VOICE");
+
+  let downloads = 0;
+  page.on("download", () => downloads++);
+  await page.keyboard.press("Control+s");
+  await expect(page.getByRole("status")).toHaveText(/^Finish the text you're editing first/);
+  await page.getByRole("button", { name: "Edit line “Date: 3 November 2026”" }).click();
+  await expect(box).toHaveValue("VOICE");
+
+  await box.press("Enter");
+  await expect(box).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Edit line “VOICE”" })).toBeVisible();
+  expect(downloads).toBe(0);
+});
