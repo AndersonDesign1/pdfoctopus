@@ -54,6 +54,7 @@ dependable tool that respects their documents and their privacy.
   forms, keyboard shortcuts, offline use and the desktop app.
 - [Privacy](./docs/PRIVACY.md): what stays on your device, and the few things that use the
   network, and when.
+- [Terms](./docs/TERMS.md): the short terms for using the site, the apps and the conversion server.
 - [Code signing policy](./docs/CODE-SIGNING.md): who builds and approves releases, and how to
   check a download.
 - [Command line and MCP server](./packages/cli/README.md): run PDFoctopus's engine from a

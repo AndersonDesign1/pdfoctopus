@@ -65,7 +65,7 @@ publisher is unknown (see the [code signing policy](https://pdfoctopus.app/code-
   (or an OpenDocument `.odt`) with text you can edit, made on your device by the app's own PDF
   engine, in the web app and the desktop app: nothing is uploaded. Tables and complex layouts
   may come through as plain text or only approximately. Pictures are kept (as PNG), sized to
-  fit the page.
+  fit the page. Hebrew and Arabic come out in the order they're read.
 - **Smaller downloads:** the desktop app is built for size and carries one copy of the PDF
   engine and one HTTP client instead of two; the PDF engine is our own PDF-only build, 2.2 MB
   instead of 3.5 MB as the site serves it (brotli), with the font for Chinese, Japanese and

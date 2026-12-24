@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import * as mupdf from "mupdf";
 import { describe, expect, it } from "vitest";
+import { readingOrder } from "./scripts";
 import {
   addPictureSizes,
   fixFrameSizes,
@@ -21,6 +22,7 @@ import {
   wholeFontSizes,
   withoutWordMarkup,
 } from "./word";
+import { rightToLeftWord } from "./wordRtl";
 import { inflatePart, readZip, zipFiles } from "./zip";
 
 function fixture(name: string): Uint8Array {
@@ -311,5 +313,84 @@ describe("the package fixes", () => {
     await expect(tidyWordPackage(new Uint8Array(100), "odt")).rejects.toMatchObject({
       code: "failed",
     });
+  });
+});
+
+describe("Hebrew and Arabic", () => {
+  /** The lines of a document's text, as typed. */
+  async function lines(name: string, format: WordFormat): Promise<string[]> {
+    const pkg = await convert(fixture(name), format);
+    const xml = await part(pkg, format === "docx" ? "word/document.xml" : "content.xml");
+    expect(xmlFault(xml)).toBeUndefined();
+    return xml
+      .replace(/<(?:w:br|text:line-break)\/>|<\/(?:w|text):p>/g, "\n")
+      .replace(/<[^>]+>/g, "")
+      .replace(/&#x([\da-f]+);/gi, (_whole, hex: string) =>
+        String.fromCodePoint(Number.parseInt(hex, 16)),
+      )
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+  }
+
+  it.each(["docx", "odt"] as const)("writes Arabic the way it's read (%s)", async (format) => {
+    const page = [
+      "فاتورة",
+      "شكرا لكم على طلبكم",
+      "رقم الفاتورة 142",
+      "مع السلام",
+      "نحن نشكركم على ثقتكم بنا ونتمنى",
+      "أن تكون الخدمة قد نالت رضاكم",
+      "الكامل هذه المرة",
+    ];
+    // Page 1's letters are given as their joined shapes, page 2's as plain letters.
+    expect(await lines("generated/arabic-text.pdf", format)).toEqual([...page, ...page]);
+  });
+
+  it.each(["docx", "odt"] as const)(
+    "writes Hebrew the way it's read, with numbers and punctuation in place (%s)",
+    async (format) => {
+      const text = await lines("generated/hebrew-text.pdf", format);
+      expect(text.slice(0, 4)).toEqual([
+        "חשבונית מס",
+        "לכבוד חברת דוגמה בע״מ",
+        "מספר חשבונית: INV-2026-0142",
+        "סכום לתשלום 1,250 ש״ח עד 3 בדצמבר",
+      ]);
+      expect(text).toContain("לעזור. מסמך זה נועד לבדיקות בלבד.");
+    },
+  );
+
+  it("marks their paragraphs as read from right to left, and no others", async () => {
+    const pdf = fixture("generated/hebrew-text.pdf");
+    const docx = await part(await convert(pdf, "docx"), "word/document.xml");
+    expect(docx).toContain("<w:pPr><w:bidi/>");
+    expect(docx).toMatch(/<w:rFonts [^>]*w:cs="[^"]+"\/>(?:(?!<\/w:rPr>).)*<w:rtl\/><\/w:rPr>/);
+    const odt = await part(await convert(pdf, "odt"), "content.xml");
+    expect(odt).toMatch(/<text:p text:style-name="rtl\.\w+">/);
+    expect(odt).toContain('style:writing-mode="rl-tb"');
+    expect(odt).toContain("style:font-size-complex=");
+    const english = fixture("generated/contract-chromium.pdf");
+    expect(await part(await convert(english, "docx"), "word/document.xml")).not.toMatch(
+      /<w:(bidi|rtl)\/>/,
+    );
+    expect(await part(await convert(english, "odt"), "content.xml")).not.toContain("rl-tb");
+  });
+
+  it("swaps Word's left and right in a paragraph read from right to left", () => {
+    const paragraph = (text: string) =>
+      `<w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
+    expect(rightToLeftWord(paragraph("שלום"))).toBe(
+      '<w:p><w:pPr><w:bidi/><w:jc w:val="left"/></w:pPr><w:r><w:rPr><w:b/><w:bCs/><w:rtl/></w:rPr><w:t>שלום</w:t></w:r></w:p>',
+    );
+    expect(rightToLeftWord(paragraph("Hello"))).toBe(paragraph("Hello"));
+  });
+
+  it("turns only the Hebrew round in an English line, and copes with any text", () => {
+    const read = (visual: string) => readingOrder([...visual]).chars.join("");
+    expect(read("The word םולש means peace")).toBe("The word שלום means peace");
+    expect(read("(םולש) 12.5 רפסמ")).toBe("מספר 12.5 (שלום)");
+    expect(read("Hello")).toBe("Hello");
+    expect(read("")).toBe("");
   });
 });

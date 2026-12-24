@@ -13,6 +13,7 @@ import { REPO } from "../data";
 /** Repo files that are pages on the site. */
 const PAGES: Record<string, string> = {
   "docs/PRIVACY.md": "/privacy/",
+  "docs/TERMS.md": "/terms/",
   "docs/CODE-SIGNING.md": "/code-signing/",
   "docs/user-guide.md": "/guide/",
   "CHANGELOG.md": "/changelog/",
