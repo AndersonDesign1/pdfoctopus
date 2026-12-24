@@ -3836,7 +3836,7 @@ export function App() {
                         className="tool"
                         disabled={locked}
                         onClick={() => fromMenu(() => setExportDialog({}))}
-                        title="Save pages as pictures, SVG drawings, text or a web page"
+                        title="Save pages as pictures, SVG drawings, text, a web page or a Word document"
                       >
                         Export
                       </button>

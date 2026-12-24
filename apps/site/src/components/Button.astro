@@ -15,8 +15,9 @@ interface Props {
   size?: "sm" | "md" | "lg";
   /** An icon before the label. */
   icon?: IconName;
-  /** An arrow after the label: right for a page here, up-right for another site. */
-  arrow?: "right" | "out";
+  /** An arrow after the label: right for a page here, up-right for another site,
+   *  down for a file that starts downloading. */
+  arrow?: "right" | "out" | "down";
   external?: boolean;
   /** The name screen readers use, when the label alone isn't enough. */
   label?: string;
@@ -36,6 +37,7 @@ const {
   tight = false,
   class: extra,
 } = Astro.props;
+const arrows = { right: "arrow-right", out: "arrow-up-right", down: "download-simple" } as const;
 ---
 
 <a
@@ -47,5 +49,5 @@ const {
 >
   {icon && <Icon name={icon} size={18} />}
   {tight ? <span class="bl"><slot /></span> : <slot />}
-  {arrow && <span class="ba"><Icon name={arrow === "out" ? "arrow-up-right" : "arrow-right"} size={14} /></span>}
+  {arrow && <span class:list={["ba", { bd: arrow === "down" }]}><Icon name={arrows[arrow]} size={arrow === "down" ? 16 : 14} /></span>}
 </a>

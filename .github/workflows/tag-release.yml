@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Starts a release when a merge to main raises the version in apps/desktop/package.json: it
+# makes the tag vX.Y.Z on that commit and starts release.yml for it. The owner still approves
+# the `release` environment, checks the draft and publishes it (RELEASING.md).
+#
+# - The version already has its tag (almost every push): nothing happens.
+# - It has no section in CHANGELOG.md, or is older than the newest release tag: this fails and
+#   nothing is tagged. It fails instead of only saying so because someone raised the version to
+#   release it, and that release would otherwise never start without anyone noticing.
+# - Run again after a failure: if the tag was made but the release never started, it's started.
+#
+# The decision is in apps/desktop/release/tag.ts. This can only add a tag, never move one: the
+# push isn't forced. No secrets.
+name: Tag release
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: tag-release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # To push the tag.
+      contents: write
+      # To start release.yml. A tag pushed with the workflow's own token doesn't start other
+      # workflows, but starting one with workflow_dispatch does work.
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The history, to check that the commit is on main.
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - id: plan
+        name: Is there a new version to release?
+        run: bun apps/desktop/release/cli.ts tag-plan >> "$GITHUB_OUTPUT"
+      - name: Make the tag
+        if: steps.plan.outputs.action == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            tag -a "$TAG" -m "PDFoctopus $VERSION" "$GITHUB_SHA"
+          if ! git -c credential.helper= -c credential.helper='!gh auth git-credential' \
+            push origin "refs/tags/$TAG"; then
+            echo "::error title=The tag wasn't made::$TAG couldn't be pushed (the reason is in this step's log). If a tag ruleset refused it, an admin can push the tag by hand, which starts the release too. See RELEASING.md, \"Tagging by hand\"."
+            exit 1
+          fi
+      - name: Start the release
+        if: steps.plan.outputs.action != 'none'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ACTION: ${{ steps.plan.outputs.action }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          # The tag was already on this commit: only start a release that never started.
+          if [ "$ACTION" = check ]; then
+            started="$(gh run list --workflow release.yml --branch "$TAG" --commit "$GITHUB_SHA" \
+              --limit 1 --json url --jq '.[].url')"
+            if [ -z "$started" ]; then
+              started="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+                --jq '.[] | select(.tag_name == env.TAG) | .html_url')"
+            fi
+            if [ -n "$started" ]; then
+              echo "::notice title=Already started::$TAG already has a release or a run: $started. If that run failed, re-run it there."
+              exit 0
+            fi
+          fi
+          if ! gh workflow run release.yml --ref "$TAG"; then
+            echo "::error title=The release didn't start::$TAG exists, but release.yml couldn't be started. Re-run this job, or use Actions, Release, Run workflow and choose the tag $TAG."
+            exit 1
+          fi
+          echo "**$TAG** is tagged and its release has started. Approve the \`release\` environment in Actions, Release, then check the draft and publish it (RELEASING.md)." >> "$GITHUB_STEP_SUMMARY"

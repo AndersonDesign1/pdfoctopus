@@ -7,31 +7,51 @@ import Footer from "../components/Footer.astro";
 import Icon from "../components/Icon.astro";
 import Nav from "../components/Nav.astro";
 import Octo from "../components/Octo.astro";
-import { APP, RELEASES } from "../data";
+import { APP, DOWNLOADS, RELEASES } from "../data";
 import type { IconName } from "../icons";
 import Base from "../layouts/Base.astro";
+// As written, not bundled: it runs before the page is first drawn.
+import system from "../scripts/system.js?raw";
 
+interface Action {
+  href: string;
+  label: string;
+  /** What screen readers call the button, when "<label> for <row>" isn't enough. */
+  name?: string;
+  /** It starts a download. */
+  file?: boolean;
+}
 interface Row {
   icon: IconName;
   name: string;
   how: string;
   /** Something worth reading before downloading. */
   more?: { href: string; label: string };
-  action: { href: string; label: string; external?: boolean };
+  action?: Action;
+  /** Several files to choose from, instead of one button. */
+  files?: { name: string; how: string; action: Action }[];
 }
 
+const download = (href: string, name: string): Action => ({
+  href,
+  label: "Download",
+  name: `Download ${name}`,
+  file: true,
+});
+
 const open = { href: APP, label: "Open" };
-const groups: { title: string; sub: string; rows: Row[] }[] = [
+const groups: { title: string; sub: string; rows: Row[]; releases?: boolean }[] = [
   {
     title: "For desktop.",
     sub: "Windows, Mac and Linux.",
+    releases: true,
     rows: [
       {
         icon: "windows-logo",
         name: "Windows",
-        how: "Get the installer from GitHub Releases. Windows may warn that the publisher is unknown, until we can sign it through the SignPath Foundation.",
+        how: "For 64-bit Windows. The installer isn't code-signed yet, so Windows may warn about an unknown publisher. If it does, click More info, then Run anyway.",
         more: { href: "/code-signing/", label: "Code signing policy" },
-        action: { href: RELEASES, label: "Releases", external: true },
+        action: download(DOWNLOADS.windows, "the installer for Windows"),
       },
       {
         icon: "apple-logo",
@@ -42,8 +62,24 @@ const groups: { title: string; sub: string; rows: Row[] }[] = [
       {
         icon: "linux-logo",
         name: "Linux",
-        how: "Get the AppImage, .deb or .rpm from GitHub Releases.",
-        action: { href: RELEASES, label: "Releases", external: true },
+        how: "For 64-bit PCs (x86-64). Pick the file that suits your system.",
+        files: [
+          {
+            name: "AppImage",
+            how: "Works on most systems and can update itself. Allow it to run as a program first.",
+            action: download(DOWNLOADS.appImage, "the AppImage for Linux"),
+          },
+          {
+            name: ".deb",
+            how: "For Debian, Ubuntu and Mint.",
+            action: download(DOWNLOADS.deb, "the .deb for Debian, Ubuntu and Mint Linux"),
+          },
+          {
+            name: ".rpm",
+            how: "For Fedora and openSUSE.",
+            action: download(DOWNLOADS.rpm, "the .rpm for Fedora and openSUSE Linux"),
+          },
+        ],
       },
     ],
   },
@@ -82,12 +118,19 @@ const dock: IconName[] = ["windows-logo", "apple-logo", "android-logo", "linux-l
 ---
 
 <Base og="download" title="Download · PDFoctopus" description="Get PDFoctopus for Windows, Mac, Linux, iPhone and Android. Free everywhere.">
+  <script slot="head" is:inline set:html={system} />
   <Nav />
   <main id="main">
     <section class="dlh pad">
       <h1>Get PDFoctopus.</h1>
       <p>Free on Windows, Mac, Linux, iPhone and Android.</p>
-      <Button href={APP} size="lg" arrow="right">Open the web app</Button>
+      <!-- The web app for everyone; on Windows and Linux, that system's download comes first
+           (src/scripts/system.js says which it is). -->
+      <div class="dlb">
+        <Button href={DOWNLOADS.windows} size="lg" arrow="down" class="on-win" label="Download for Windows (installer)">Download for Windows</Button>
+        <Button href={DOWNLOADS.appImage} size="lg" arrow="down" class="on-lin" label="Download for Linux (AppImage)">Download for Linux</Button>
+        <Button href={APP} size="lg" arrow="right" class="on-web">Open the web app</Button>
+      </div>
       <div class="dock" aria-hidden="true">
         {dock.slice(0, 2).map((i) => <span class="dt"><Icon name={i} size={24} /></span>)}
         <span class="dt app"><Octo size={46} color="#fff" eye="#2a1663" alive /></span>
@@ -116,20 +159,50 @@ const dock: IconName[] = ["windows-logo", "apple-logo", "android-logo", "linux-l
                         {r.more && <a href={r.more.href}>{r.more.label}</a>}
                       </span>
                     </span>
-                    <Button
-                      href={r.action.href}
-                      external={r.action.external}
-                      variant="white"
-                      size="sm"
-                      arrow={r.action.external ? "out" : "right"}
-                      class="ra"
-                      label={`${r.action.label} for ${r.name}`}
-                    >
-                      {r.action.label}
-                    </Button>
+                    {r.action && (
+                      <Button
+                        href={r.action.href}
+                        variant="white"
+                        size="sm"
+                        arrow={r.action.file ? "down" : "right"}
+                        class="ra"
+                        label={r.action.name ?? `${r.action.label} for ${r.name}`}
+                      >
+                        {r.action.label}
+                      </Button>
+                    )}
+                    {r.files && (
+                      <ul class="rf">
+                        {r.files.map((f) => (
+                          <li>
+                            <span class="rt">
+                              <b>{f.name}</b>
+                              <span>{f.how}</span>
+                            </span>
+                            <Button
+                              href={f.action.href}
+                              variant="white"
+                              size="sm"
+                              arrow="down"
+                              class="ra"
+                              label={f.action.name}
+                            >
+                              {f.action.label}
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </li>
                 ))}
               </ul>
+              {g.releases && (
+                <p class="all">
+                  <a href={RELEASES} target="_blank" rel="noopener">
+                    All releases, checksums and notes on GitHub
+                  </a>
+                </p>
+              )}
             </section>
           ))
         }

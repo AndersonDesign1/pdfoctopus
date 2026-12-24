@@ -1,5 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
+  "productName": "pdfoctopus",
   "bundle": {
     "targets": ["appimage", "deb", "rpm"],
     "linux": {
@@ -8,10 +9,16 @@
       },
       "deb": {
         "section": "graphics",
-        "desktopTemplate": "pdfoctopus.desktop"
+        "desktopTemplate": "pdfoctopus.desktop",
+        "provides": ["pd-foctopus"],
+        "conflicts": ["pd-foctopus (<< 0.1.1)"],
+        "replaces": ["pd-foctopus (<< 0.1.1)"]
       },
       "rpm": {
-        "desktopTemplate": "pdfoctopus.desktop"
+        "desktopTemplate": "pdfoctopus.desktop",
+        "provides": ["pd-foctopus"],
+        "conflicts": ["pd-foctopus"],
+        "obsoletes": ["pd-foctopus"]
       }
     }
   }

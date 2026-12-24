@@ -1139,7 +1139,8 @@ what changed is summarised in the new [CHANGELOG.md](./CHANGELOG.md).
 - **One version:** `apps/desktop/package.json`; `tauri.conf.json` reads it
   (`"version": "../package.json"`). The workflow refuses a tag that isn't `v` + that version,
   or a version with a suffix.
-- **Release workflow** (`.github/workflows/release.yml`): a pushed `v*` tag runs CI's own
+- **Release workflow** (`.github/workflows/release.yml`): a run for a `v*` tag (since 0.1.1,
+  `tag-release.yml` makes the tag when a merge to `main` raises the version) runs CI's own
   jobs (`ci.yml` can now be called by other workflows), checks that the commit is on `main`
   (`git merge-base --is-ancestor`; a dry run may only start from `main`), checks the version, takes the notes
   from the version's CHANGELOG.md section, builds the app on `windows-latest`, makes the
@@ -1147,7 +1148,7 @@ what changed is summarised in the new [CHANGELOG.md](./CHANGELOG.md).
   `SHA256SUMS.txt`, plus the update signature and `latest.json` when the updater key is set. Run by hand it's a dry run: everything is kept as the
   `release-dry-run` workflow artifact and nothing is published. Actions are pinned to commit
   SHAs (in `ci.yml` too); each job gets only the permissions it needs (`contents: write` only
-  for the job that creates the draft, and only on a tag push); no Rust cache in release
+  for the jobs that make the tag and the draft); no Rust cache in release
   builds. The only job that sees the signing secrets runs in the GitHub environment `release`
   and only after the `main` check.
 - **Code signing (optional):** separate steps that run only when the SignPath secret and
@@ -1237,8 +1238,8 @@ what changed is summarised in the new [CHANGELOG.md](./CHANGELOG.md).
    "Auto-update".
 6. **Before the dry run (step 1) and the first tag:** the `release` environment (signing secrets in it, required
    reviewers, only `main` and `v*`) and a `v*` tag ruleset that only admins can bypass for
-   creating, updating or deleting tags (RELEASING.md, "The `release` environment and the tag
-   ruleset").
+   updating or deleting tags (creating them too, until the owner lets `tag-release.yml` do it; RELEASING.md, "The
+   `release` environment and the tag ruleset").
 
 ### 27. Phase 7: user guide and privacy statement (2026-12-06)
 
