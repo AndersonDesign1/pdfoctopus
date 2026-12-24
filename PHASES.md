@@ -1856,6 +1856,20 @@ merged, and fix anything here that changed in review.
 - **CI:** the CJK font end-to-end test could time out when the start screen was still on its
   way out as it clicked "Make a new PDF" (#87); it now retries until the dialog is up.
 
+### 34. Preparing 0.1.0 (2026-12-24)
+
+- **Updater key: done.** The public key is in `tauri.conf.json`; the private key and its
+  password are secrets in the `release` environment. The owner must keep a backup of both.
+- **0.1.0 goes out unsigned.** SignPath only accepts projects that have already made a release
+  and can show some public use, so apply after 0.1.0 is out. Its other conditions are met or
+  prepared: GitHub two-factor login is on, and the
+  [code signing policy](./docs/CODE-SIGNING.md) is linked from every page of the site.
+- **Tests on Windows:** the command line's tests pass there and now run in CI's Windows job.
+  `.gitattributes` keeps LF line endings, so `bun run check` works on Windows too.
+- **Next:** a dry run on `main` (the first with the Linux packages), then the tag `v0.1.0`.
+- **Still open:** the weekly fuzz run fails (5 variants each week); see whether any can reach
+  users.
+
 ## Overview
 
 | #   | Phase                                                             | Estimate | Status         |

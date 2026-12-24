@@ -25,9 +25,10 @@ then.
 - (2026-11-19) **A real digital ID for a final check** (optional): a `.p12` / `.pfx` from a
   certificate provider on Adobe's trust list (AATL), or a free personal one, to check a
   signature shows as valid in Acrobat without trusting anything by hand. Never commit it.
-- (2026-12-05) **Desktop release: code signing and the updater key**: choose SignPath or a
-  paid certificate, make the updater key, add the secrets, and try the installer on a real
-  Windows PC. Step by step in PHASES.md, Next up #26, and [RELEASING.md](./RELEASING.md).
+- (2026-12-24) **Back up the updater key** and its password (both are in `~/.tauri` on the
+  owner's PC). Without them, installed copies can never be updated.
+- (2026-12-24) **Apply to SignPath** once 0.1.0 is published. Step by step in
+  [RELEASING.md](./RELEASING.md).
 
 Decided (no action needed):
 
