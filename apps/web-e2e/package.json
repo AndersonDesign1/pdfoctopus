@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "e2e": "playwright test --trace off",
+    "readme-image": "bun readmeImage.ts",
     "typecheck": "tsc -p ."
   },
   "devDependencies": {
