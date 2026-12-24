@@ -7,6 +7,8 @@ release's notes from its section below (see [RELEASING.md](./RELEASING.md)).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-24
+
 ### Changed
 
 - **Downloads start straight away:** the website's download page now gives you the file itself
@@ -22,6 +24,11 @@ release's notes from its section below (see [RELEASING.md](./RELEASING.md)).
   your default PDF app or pinned it, you may need to do that again.
 - **Linux app:** the text in the zoom menu is no longer cut off at the bottom.
 - The home page no longer scrolls sideways on small phones.
+
+### Known issues
+
+- On Fedora, the AppImage crashed twice while closing in our tests, after the file was saved. We
+  haven't found the cause yet. The `.rpm` didn't do it.
 
 ## [0.1.0] - 2026-12-24
 
