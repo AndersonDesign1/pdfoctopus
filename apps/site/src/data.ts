@@ -8,6 +8,17 @@ import type { IconName } from "./icons";
 export const APP = "/app/";
 export const REPO = "https://github.com/AndersonDesign1/pdfoctopus";
 export const RELEASES = `${REPO}/releases`;
+/**
+ * The newest release's files. Every release carries copies with these fixed names (the release
+ * workflow adds them), so the links never change and work without JavaScript.
+ */
+const LATEST = `${RELEASES}/latest/download`;
+export const DOWNLOADS = {
+  windows: `${LATEST}/PDFoctopus-windows-x64-setup.exe`,
+  appImage: `${LATEST}/PDFoctopus-linux-x86_64.AppImage`,
+  deb: `${LATEST}/PDFoctopus-linux-amd64.deb`,
+  rpm: `${LATEST}/PDFoctopus-linux-x86_64.rpm`,
+} as const;
 export const ISSUES = `${REPO}/issues`;
 
 /** The site's own pages, in the order the menu shows them. */

@@ -2660,8 +2660,31 @@ p {
   font-size: clamp(18px, 1.6vw, 21px);
   color: #55556a;
 }
-.dlh .b {
+.dlb {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
   margin-top: 28px;
+}
+/* The visitor's own system's download, once src/scripts/system.js has marked the page; the
+   web app is then the second choice, and looks like a soft button. */
+.dlb .on-win,
+.dlb .on-lin {
+  display: none;
+}
+[data-os="windows"] .dlb .on-win,
+[data-os="linux"] .dlb .on-lin {
+  display: inline-flex;
+}
+[data-os] .dlb .on-web {
+  background: var(--stage);
+  color: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-os] .dlb .on-web:hover {
+    background: #ebebf0;
+  }
 }
 .dock {
   display: flex;
@@ -2709,15 +2732,16 @@ p {
   margin-top: 8px;
   color: var(--mute);
 }
-.grp ul {
+.grp > ul {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
   gap: 8px;
 }
-.grp li {
+.grp > ul > li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 16px;
   padding: 16px 16px 16px 18px;
@@ -2736,6 +2760,7 @@ p {
 }
 .rt {
   flex: 1;
+  min-width: 0;
   display: grid;
   gap: 2px;
 }
@@ -2754,10 +2779,40 @@ p {
 .ra {
   flex: none;
 }
+/* the Linux files, under their row and in line with its text */
+.rf {
+  flex: 0 0 calc(100% - 56px);
+  list-style: none;
+  margin: 0 0 0 56px;
+  padding: 0;
+}
+.rf li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-block: 12px;
+  border-top: 1px solid #e6e6ec;
+}
+.rf li:last-child {
+  padding-bottom: 0;
+}
+.grp .all {
+  grid-column: 2;
+  margin-top: calc(16px - clamp(24px, 6vw, 96px));
+  font-size: 14px;
+  color: var(--mute);
+}
+.all a {
+  text-underline-offset: 3px;
+}
 @media (max-width: 900px) {
   .grp {
     grid-template-columns: minmax(0, 1fr);
     gap: 18px;
+  }
+  .grp .all {
+    grid-column: auto;
+    margin-top: 0;
   }
 }
 @media (max-width: 480px) {
@@ -2771,14 +2826,16 @@ p {
     height: 68px;
     border-radius: 18px;
   }
-  .grp li {
-    flex-wrap: wrap;
-  }
-  .rt {
+  .grp > ul > li > .rt {
     min-width: calc(100% - 56px);
   }
-  .ra {
+  .grp > ul > li > .ra {
     margin-left: 56px;
+  }
+  /* full width, so the buttons fit beside the text */
+  .rf {
+    flex-basis: 100%;
+    margin-left: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -3312,6 +3369,9 @@ a.b:active {
   .b:hover .ba {
     transform: translateX(2px);
   }
+  .b:hover .bd {
+    transform: translateY(1px);
+  }
 }
 
 /* A tip dismissed with Escape stays hidden while its button keeps focus or the pointer. */
@@ -3319,6 +3379,13 @@ a.b:active {
   opacity: 0;
   transform: translateX(-50%) translateY(4px) scale(0.97);
   transition-delay: 0ms;
+}
+/* The last tip sits near the edge of a phone's screen: moved in, so the page can't scroll
+   sideways. */
+@media (max-width: 480px) {
+  .pi:last-child .tip {
+    margin-left: -56px;
+  }
 }
 /* Closed answers are hidden from screen readers too, once they've finished closing. */
 .ans > div {
