@@ -2039,7 +2039,7 @@ p {
 }
 .fc {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)) max-content;
   gap: 32px;
 }
 .fc h2 {
@@ -2143,6 +2143,9 @@ p {
   }
   .fc {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fc > :last-child {
+    grid-column: 1 / -1;
   }
   .cm {
     right: -24px;
@@ -3126,6 +3129,40 @@ p {
 @media (max-width: 640px) {
   .nv .lw {
     display: none;
+  }
+}
+
+/* tool pages: the title beside the tool at work, then the steps beside what's worth knowing */
+.tpb {
+  margin-top: 28px;
+}
+.tpg {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+  gap: clamp(40px, 6vw, 96px);
+  align-items: start;
+}
+.tph {
+  position: sticky;
+  top: 96px;
+  padding: 28px;
+  border-radius: 24px;
+  background: var(--stage);
+}
+.tph h2 {
+  margin-bottom: 18px;
+  font: 600 22px / 1.2 var(--disp);
+  letter-spacing: -0.02em;
+}
+.prose .tools {
+  padding: 0;
+}
+@media (max-width: 900px) {
+  .tpg {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tph {
+    position: static;
   }
 }
 

@@ -1,0 +1,89 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// One job, one page: what to do, what's worth knowing, what it can't do. The words are in
+// src/tools/.
+import Button from "../components/Button.astro";
+import Footer from "../components/Footer.astro";
+import Mini from "../components/Mini.astro";
+import Nav from "../components/Nav.astro";
+import { APP } from "../data";
+import Base from "../layouts/Base.astro";
+import { type ToolPage, toolPage, tools } from "../tools";
+
+export function getStaticPaths() {
+  return tools.map((tool) => ({ params: { tool: tool.slug }, props: { tool } }));
+}
+interface Props {
+  tool: ToolPage;
+}
+const { tool } = Astro.props;
+/** **bold** to <b>bold</b>; the steps are our own text, so nothing else needs escaping. */
+const bold = (s: string) => s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+---
+
+<Base og="home" title={tool.title} description={tool.description}>
+  <Nav />
+  <main id="main">
+    <section class="uch pad">
+      <div class="wrap ucg">
+        <div>
+          <h1>{tool.h1}</h1>
+          <p class="ucs">{tool.answer}</p>
+          <div class="tpb"><Button href={APP} size="lg" arrow="right">Open the web app</Button></div>
+        </div>
+        <div class="ucv" aria-hidden="true"><Mini kind={tool.mini} /></div>
+      </div>
+    </section>
+    <div class="pad">
+      <div class="wrap tpg">
+        <section class="tph">
+          <h2>How to do it</h2>
+          <ol class="steps">
+            {tool.steps.map((s) => <li><span set:html={bold(s)} /></li>)}
+          </ol>
+        </section>
+        <article class="prose">
+          {
+            tool.sections.map((s) => (
+              <Fragment>
+                <h2>{s.title}</h2>
+                {s.text.map((t) => (
+                  <p>{t}</p>
+                ))}
+              </Fragment>
+            ))
+          }
+          <h2>What it can't do</h2>
+          <ul>
+            {tool.limits.map((l) => <li>{l}</li>)}
+          </ul>
+          <h2>Questions</h2>
+          {
+            tool.faq.map((f) => (
+              <Fragment>
+                <h3>{f.q}</h3>
+                <p>{f.a}</p>
+              </Fragment>
+            ))
+          }
+          <p>There's more in the <a href={`/guide/#${tool.guide}`}>user guide</a>.</p>
+          <h2>Other tools</h2>
+          <ul class="tools">
+            {
+              tool.related.map(toolPage).map((t) => (
+                <li>
+                  <a href={`/${t.slug}/`}>{t.name}</a>
+                </li>
+              ))
+            }
+          </ul>
+        </article>
+      </div>
+    </div>
+    <section class="ucend pad">
+      <h2>Try it on your next PDF.</h2>
+      <Button href={APP} size="lg" arrow="right">Open the web app</Button>
+    </section>
+  </main>
+  <Footer />
+</Base>

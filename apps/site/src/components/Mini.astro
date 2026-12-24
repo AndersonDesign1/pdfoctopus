@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A small live picture of one tool at work, on a loop: the home page's tool cards and the use
 // cases page share them.
+import type { MiniKind } from "../tools";
 import Icon from "./Icon.astro";
 
-export type MiniKind = "sign" | "merge" | "redact" | "forms" | "annotate" | "organise" | "protect";
 interface Props {
   kind: MiniKind;
 }

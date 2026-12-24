@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Links, then the name lying back on the floor with the octopus standing on it.
 import { APP, ISSUES, REPO } from "../data";
+import { tools } from "../tools";
 import Octo from "./Octo.astro";
 ---
 
@@ -10,6 +11,7 @@ import Octo from "./Octo.astro";
     <div class="fc">
       <div><a class="logo" href="/"><Octo size={24} />PDFoctopus</a><p class="about">Free, open-source PDF tools that run on your device.</p></div>
       <div><h2>Product</h2><ul><li><a href={APP}>Web app</a></li><li><a href="/download/">Download</a></li><li><a href="/changelog/">Changelog</a></li></ul></div>
+      <div><h2>Tools</h2><ul>{tools.map((t) => <li><a href={`/${t.slug}/`}>{t.name}</a></li>)}</ul></div>
       <div><h2>Help</h2><ul><li><a href="/guide/">User guide</a></li><li><a href="/privacy/">Privacy</a></li><li><a href="/code-signing/">Code signing policy</a></li><li><a href={ISSUES} target="_blank" rel="noopener">Report a bug</a></li></ul></div>
       <div><h2>Contact</h2><ul><li><a href="mailto:hello@andersonjoseph.com">hello@andersonjoseph.com</a></li><li><a href={REPO} target="_blank" rel="noopener">Source (AGPL-3.0)</a></li></ul></div>
     </div>

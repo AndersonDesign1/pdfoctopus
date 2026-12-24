@@ -89,7 +89,7 @@ What was built, for reference:
 
 ### 3. Admin tasks still open from Phase 0
 
-SignPath and the trademark check (the domain is done: `pdfoctopus.app`, see
+SignPath (the domain, `pdfoctopus.app`, and the trademark check are done, see
 [Phase 0](#phase-0-foundations)). The Oracle Cloud account is no longer needed: the conversion
 server runs on Cloudflare Containers instead of an Oracle VM (Phase 4). Also confirm the exit criteria on a real Windows machine:
 `bun run desktop`, and "Open with" for PDFs, which has only been compiled so far.
@@ -1910,7 +1910,9 @@ merged, and fix anything here that changed in review.
 - [ ] Apply to SignPath's free code-signing program for open source
 - [x] ~~Create an Oracle Cloud account and try to claim an Always Free ARM VM~~ No longer
       needed: the conversion server runs on Cloudflare Containers (Phase 4)
-- [ ] Quick trademark check on the name before any commercial use
+- [x] Quick trademark check on the name (2026-12-24): no mark for "pdfoctopus" or "pdf octopus"
+      in the US register or TMview. A quick look, not legal advice; Nigeria's register wasn't
+      searched
 
 ### Repository
 

@@ -104,10 +104,15 @@ for all, Escape to clear), then use the tools in the **Pages** job:
 - **Move:** move the selected pages to another place, or drag thumbnails
 - **Extract:** save the selected pages as a new PDF
 - **Blank page:** insert a blank page after the selection
-- **Insert PDF:** insert pages from another PDF after the selection
+- **Insert PDF:** insert pages from another PDF, after the page you're on by default
 - **Merge:** add other PDFs to this one (at the end, by default)
 - **Split:** cut the file into several PDFs: one per page range, every so many pages, or every
   page as its own file
+
+Pages copied from one PDF to another (Extract, Insert PDF, Merge and Split) bring their text,
+pictures and drawings. Links, bookmarks, comments, highlights, form fields and signatures don't
+come along yet. The file you have open keeps its own. To keep a form's answers, use
+**Flatten form** first.
 
 ## Signing
 
@@ -171,8 +176,9 @@ width. **Text box** and **White-out** are in the **Edit** job, and **Redact** is
 **Edit text** lets you change the PDF's own text, in its own font:
 
 - Click a line, change it, then press Enter to apply or Escape to cancel.
-- For a whole paragraph, click one of its lines, then **Edit paragraph**. The text reflows
-  inside the paragraph; Ctrl+Enter applies. Nothing else on the page moves.
+- Clicking a line of a paragraph opens the whole paragraph. The text reflows inside it;
+  Ctrl+Enter applies. Nothing else on the page moves. To change only the line you clicked,
+  press **Edit just this line**.
 - Lines with a purple box can be edited. Lines with a grey dashed box can't; hover or click to
   see why. The **?** button next to Edit text lists what can't be edited yet (for example
   tables, text flowing between columns or pages, and the hidden text of scans).
@@ -212,9 +218,10 @@ app's PDF engine, a page at a time: nothing is uploaded, and it works offline.
 
 - **File type:** **Word (.docx)**, or **OpenDocument (.odt)** for LibreOffice and other
   programs that use it. Choose the pages as for other exports; the save dialog asks where to
-  put the file. Unsaved changes (a rotated page, a highlight) are included; the open PDF isn't
-  changed. As with the other exports, a file that doesn't allow copying its content needs its
-  permissions password first (**Password**).
+  put the file. Unsaved changes to the text and pages are included, but not highlights,
+  comments, form answers or signatures; the open PDF isn't changed. As with the other exports,
+  a file that doesn't allow copying its content needs its permissions password first
+  (**Password**).
 - **What comes through:** the text as paragraphs, with its fonts, sizes, bold and italic, and
   the pictures (saved as PNG, at most the size of a page's text area, so a full-page scan fits
   on an A4 or Letter page). Text colours aren't kept, and lines and shapes are only used to

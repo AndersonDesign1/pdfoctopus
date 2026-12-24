@@ -2,7 +2,7 @@
 //
 // PDF to Word (.docx) or OpenDocument text (.odt), with MuPDF's own DOCX/ODT writer (our
 // build includes it: packages/mupdf). Labelled "beta" in the app: the writer finds paragraphs
-// and keeps text, fonts, sizes, colours, pictures and simple lines, but tables and complicated
+// and keeps text, fonts, sizes and pictures (not text colours), but tables and complicated
 // layouts come out as plain paragraphs or are only approximated.
 //
 // It runs in the engine's worker, a page at a time (WordWriter.writePage), so the app can show
