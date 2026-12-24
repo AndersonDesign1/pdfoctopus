@@ -829,10 +829,10 @@ release. See [RELEASING.md](./RELEASING.md). Check the download first:
 
 - [ ] Merging the pull request that raises the version makes the tag and starts the Release run
       without anyone tagging; the next merge starts nothing
-- [ ] One approval of the `release` environment starts both the Windows and the Linux build
-- [ ] The draft has the four copies with fixed names, and their lines in `SHA256SUMS.txt` match
+- [x] (2026-12-24, 0.1.1) One approval of the `release` environment starts both the Windows and the Linux build
+- [x] (2026-12-24, 0.1.1) The draft has the four copies with fixed names, and their lines in `SHA256SUMS.txt` match
       the files with the version
-- [ ] Once published, `releases/latest/download/PDFoctopus-windows-x64-setup.exe` and the three
+- [x] (2026-12-24, 0.1.1) Once published, `releases/latest/download/PDFoctopus-windows-x64-setup.exe` and the three
       `PDFoctopus-linux-...` addresses each download the new version
 
 **Installing**
@@ -875,7 +875,7 @@ with the placeholder key the app never mentions updates, which is worth checking
 version B (0.1.1). The app reads `releases/latest`, which skips drafts and pre-releases, so B
 must be published as a normal release before A can see it.
 
-- [ ] With checks on, starting A shows "PDFoctopus B is available (you have A)." with
+- [x] (2026-12-24, 0.1.0 to 0.1.1) With checks on, starting A shows "PDFoctopus B is available (you have A)." with
       **Download and install**, **Not now** and "What's new" (B's notes)
 - [ ] **Not now** hides it until the next start; nothing is downloaded (Task Manager →
       network, or the firewall log)
@@ -887,7 +887,9 @@ must be published as a normal release before A can see it.
       installs
 - [ ] With nothing unsaved: the progress shows, the installer runs without questions
       (a progress window), PDFoctopus closes and starts again as B (Settings → Apps shows
-      B's version); remembered signatures and settings are still there
+      B's version); remembered signatures and settings are still there. (2026-12-24, 0.1.0 to
+      0.1.1: it installed, started again as 0.1.1 and then said it's up to date. Still to check:
+      remembered signatures and settings.)
 - [ ] Running B's installer by hand over A (instead of the updater) also upgrades in place,
       keeping settings; running A's installer over B is refused (no downgrades)
 - [ ] A tampered update is refused: edit `latest.json` in a test release to point at another
@@ -904,6 +906,10 @@ must be published as a normal release before A can see it.
       gone (`%LOCALAPPDATA%\io.github.andersondesign1.pdfoctopus` removed)
 
 ## Problems found
+
+- (2026-12-24, AppImage 0.1.0, Fedora 45 under WSL) **The app crashed twice while closing**, after
+  the file was saved. It didn't happen again in 23 more tries, and never with the `.rpm`. Cause
+  unknown. Not fixed.
 
 - (2026-12-24, desktop app, Windows 11) **The password prompt may not have the keyboard.** Opening
   a protected PDF with Ctrl+O while another PDF was open showed "Password required", but typing

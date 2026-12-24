@@ -2,11 +2,27 @@
 
 > Eight arms. Every PDF job.
 
-**Status: early release.** Use it in your browser at [pdfoctopus.app](https://pdfoctopus.app), or
-get the Windows or Linux app from [Releases](https://github.com/AndersonDesign1/pdfoctopus/releases).
-Keep a copy of important files. See [PHASES.md](./PHASES.md) to follow progress.
+[![An invoice open in PDFoctopus with the Sign tools showing, in front of a contract in dark mode](./docs/images/pdfoctopus.png)](https://pdfoctopus.app)
 
----
+**[Open it in your browser](https://pdfoctopus.app/app/)** · [Download](https://pdfoctopus.app/download/) ·
+[User guide](./docs/user-guide.md) · [What's new](./CHANGELOG.md)
+
+**Status: early release.** Keep a copy of important files. See [PHASES.md](./PHASES.md) to follow
+progress.
+
+## Get it
+
+| Where                    | How                                                                                                                           |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| **Browser**              | [pdfoctopus.app/app](https://pdfoctopus.app/app/): nothing to install, and it works offline after the first visit             |
+| **Windows**              | [Installer](https://github.com/AndersonDesign1/pdfoctopus/releases/latest/download/PDFoctopus-windows-x64-setup.exe) (64-bit) |
+| **Debian, Ubuntu, Mint** | [.deb](https://github.com/AndersonDesign1/pdfoctopus/releases/latest/download/PDFoctopus-linux-amd64.deb)                     |
+| **Fedora, openSUSE**     | [.rpm](https://github.com/AndersonDesign1/pdfoctopus/releases/latest/download/PDFoctopus-linux-x86_64.rpm)                    |
+| **Other Linux**          | [AppImage](https://github.com/AndersonDesign1/pdfoctopus/releases/latest/download/PDFoctopus-linux-x86_64.AppImage)           |
+
+The Windows installer isn't code-signed yet, so Windows may warn that the publisher is unknown. The
+[user guide](./docs/user-guide.md) has the install steps for each Linux system, and the
+[code signing policy](./docs/CODE-SIGNING.md) shows how to check a download.
 
 ## What it is
 
@@ -42,6 +58,20 @@ subscriptions. PDFoctopus aims to fix that.
 | 🔄 **Convert**  | Turn PDFs into images, web pages, text or Word documents                            |
 | 📄 **Create**   | Make PDFs from scratch, from images, web pages, text or Office files                |
 | 📚 **Merge**    | Combine, split, reorder, rotate and extract pages                                   |
+
+## What it's been tested on
+
+- **Every change** runs the automated tests, including browser tests of the web app.
+- **Windows 11:** installing, updating from 0.1.0 to 0.1.1 inside the app, and opening, rotating,
+  saving and exporting to Word. Editing, signing, redacting, compressing and passwords were tried by
+  hand before 0.1.0.
+- **Linux:** the 0.1.1 packages were installed over 0.1.0 and checked on Ubuntu 24.04, Debian 13,
+  Fedora 45 and openSUSE Tumbleweed, running under WSL on Windows.
+
+Not tested yet: printing from the desktop app, full GNOME and KDE desktops, and Word, Excel and
+PowerPoint files on a PC with Office. The AppImage has crashed twice while closing on Fedora, after
+the file was saved; the `.rpm` hasn't. [TESTING.md](./TESTING.md) has the full list. If something
+breaks for you, please [open an issue](https://github.com/AndersonDesign1/pdfoctopus/issues).
 
 ## Who it's for
 

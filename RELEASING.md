@@ -67,9 +67,8 @@ with a `v`: `v1.2.3`. The workflow stops if they don't match.
      fail if the version has no section);
    - `bun run check`, commit with `git commit -s`, push, and open the pull request.
 3. **Merge it** once every CI job is green. The "Tag release" workflow makes the tag and starts
-   the release within a minute or so. While the tag ruleset still has **Restrict creations** on
-   (as it does today; see the setup below), GitHub refuses that tag: push it by hand right after
-   the merge ("Tagging by hand").
+   the release within a minute or so. If GitHub refuses the tag, push it by hand ("Tagging by
+   hand").
 4. **Approve it once.** When the checks have passed, Actions → Release → the run for `vX.Y.Z`
    waits for the `release` environment: Review deployments → `release` → Approve. The Windows
    and Linux builds wait together, so one approval covers both.
@@ -167,11 +166,9 @@ them. Two settings do that:
    Then only admins can move or delete a release tag; the workflows can add one but never
    change it.
 
-   **Restrict creations** is still on today, so "Tag release" can't make the tag and an admin
-   has to. Turning it off is what makes a merge start the release by itself, and is the owner's
-   choice. GitHub
-   refuses its own Actions app on the bypass list of a repository that belongs to a personal
-   account. Without that rule, anyone who can push to this repository can add a `v*` tag, but
+   Leave **Restrict creations** off (it was on until 0.1.1), or "Tag release" can't make the tag
+   and an admin has to: GitHub refuses its own Actions app on the bypass list of a repository that
+   belongs to a personal account. Without that rule, anyone who can push to this repository can add a `v*` tag, but
    that isn't enough to sign anything: every build still waits for the approval above. Before
    approving, check that the run's tag is one you expect.
 3. **Workflow permissions.** Settings → Actions → General → Workflow permissions can stay on

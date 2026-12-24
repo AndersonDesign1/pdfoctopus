@@ -1881,9 +1881,22 @@ merged, and fix anything here that changed in review.
   top bar, so they're noticed and the page doesn't move. Errors and "Saving…" stay until closed
   or replaced; the rest leave after a time that depends on their length, and wait while the
   pointer or the keyboard is on them. Screen readers get them as before.
-- **Next:** a dry run on `main` (the first with the Linux packages), then the tag `v0.1.0`.
+- **0.1.0 was published on 2026-12-24.**
 - **Still open:** the weekly fuzz run fails (5 variants each week); see whether any can reach
   users.
+
+### 35. 0.1.1 and the Linux checks (2026-12-24)
+
+- **Linux:** the packages were installed and used on Ubuntu 24.04, Debian 13, Fedora 45 and
+  openSUSE Tumbleweed (under WSL), new and as an upgrade from 0.1.0. Fixed on the way: the package
+  name (`pdfoctopus`, not `pd-foctopus`) and the zoom menu's cut-off text.
+- **Word export** keeps line breaks.
+- **Downloads** on the site start straight away, from release files with fixed names.
+- **Updating works:** 0.1.0 on Windows found 0.1.1, installed it and started again as 0.1.1.
+- **Releases start on merge:** `tag-release.yml` makes the tag. 0.1.1 was still tagged by hand, so
+  the next version is its first real try.
+- **Still open:** the AppImage crash on Fedora (TESTING.md, Problems found), the AppImage updating
+  itself, GNOME and KDE desktops, printing, a GPG signature for the `.rpm`, and code signing.
 
 ## Overview
 
@@ -2230,14 +2243,14 @@ Containers behind a Worker (2026-12-07, Next up #31).
 
 ### Desktop release
 
-- [ ] Windows installer (MSI / NSIS): the NSIS installer is configured (2026-12-05, Next up
-      #26); building it on GitHub and installing it on a real Windows PC are still open
+- [x] Windows installer (NSIS): built on GitHub and installed on a real Windows 11 PC
+      (2026-12-24, Next up #26 and #34)
 - [ ] Code signing (SignPath or paid certificate): the optional SignPath steps are in the
       release workflow (Next up #26); choosing and setting up the certificate is still open
-- [ ] Auto-update: built, asking the user first (Next up #26); needs the updater key and a
-      tested upgrade from one release to the next
-- [ ] Release pipeline on GitHub Actions publishing to GitHub Releases: `release.yml` drafts
-      releases (Next up #26); its first dry run and tagged release on GitHub are still open
+- [x] Auto-update, asking the user first: 0.1.0 updated itself to 0.1.1 on Windows (2026-12-24,
+      Next up #26 and #35)
+- [x] Release pipeline on GitHub Actions publishing to GitHub Releases: used for 0.1.0 and 0.1.1
+      (2026-12-24, Next up #26 and #35)
 
 ### Web release
 
