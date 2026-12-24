@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The list of pages for search engines.
 import type { APIRoute } from "astro";
+import { tools } from "../tools";
 
 const paths = [
   "/",
+  ...tools.map((t) => `/${t.slug}/`),
   "/use-cases/",
   "/guide/",
   "/download/",
