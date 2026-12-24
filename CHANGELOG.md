@@ -10,7 +10,7 @@ release's notes from its section below (see [RELEASING.md](./RELEASING.md)).
 ## [0.1.0] - 2026-12-24
 
 The first release. The Windows installer isn't code-signed yet, so Windows may warn that the
-publisher is unknown (see the [code signing policy](./docs/CODE-SIGNING.md)).
+publisher is unknown (see the [code signing policy](https://pdfoctopus.app/code-signing/)).
 
 ### Added
 
