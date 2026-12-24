@@ -14,7 +14,7 @@ export default {
   steps: [
     "Open your PDF, pick **Protect** in the dock at the bottom and press **Redact**.",
     "Drag over each thing you want gone. To mark a word everywhere, press Ctrl+F, search for it and click **Redact all**.",
-    "Look through the marks. Nothing has been removed yet, so select and delete any you don't want.",
+    "Look through the marks. Nothing has been removed yet. To drop one, go to **Annotate**, press **Select**, click the mark and press Delete, then come back to **Protect**.",
     "Press **Apply redactions**, read what will be removed, and press **Apply redactions** again.",
     "Check the pages, then save. Use **Save as** if you want to keep the original too.",
   ],

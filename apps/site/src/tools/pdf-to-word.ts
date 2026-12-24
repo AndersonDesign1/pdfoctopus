@@ -45,7 +45,7 @@ export default {
     "It can't promise the same layout, above all with tables, columns, text boxes and forms.",
     "It doesn't keep text colours, or copy lines and shapes.",
     "It leaves out pictures it can't read, and tells you how many when it's done.",
-    "It doesn't bring over anything placed on top of the page: comments, highlights, form answers and signatures. For a filled-in form, press Flatten form in the Fill job first.",
+    "It leaves out comments and highlights. Form answers and signatures you've placed on the page do come over, as plain text and pictures.",
   ],
   faq: [
     {

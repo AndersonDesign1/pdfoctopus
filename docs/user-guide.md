@@ -109,10 +109,11 @@ for all, Escape to clear), then use the tools in the **Pages** job:
 - **Split:** cut the file into several PDFs: one per page range, every so many pages, or every
   page as its own file
 
-Pages copied from one PDF to another (Extract, Insert PDF, Merge and Split) bring their text,
-pictures and drawings. Links, bookmarks, comments, highlights, form fields and signatures don't
-come along yet. The file you have open keeps its own. To keep a form's answers, use
-**Flatten form** first.
+Pages copied from one PDF to another (Extract, Insert PDF, Merge and Split) keep what's on them:
+comments, highlights, form fields and their answers, signatures you've drawn or typed, links and
+bookmarks. Links to pages that weren't copied are dropped, and a form field whose name is already
+used gets a new one, so both keep their own answers. Digital signatures are left out, because
+they only count in the file that was signed.
 
 ## Signing
 
@@ -218,8 +219,9 @@ app's PDF engine, a page at a time: nothing is uploaded, and it works offline.
 
 - **File type:** **Word (.docx)**, or **OpenDocument (.odt)** for LibreOffice and other
   programs that use it. Choose the pages as for other exports; the save dialog asks where to
-  put the file. Unsaved changes to the text and pages are included, but not highlights,
-  comments, form answers or signatures; the open PDF isn't changed. As with the other exports,
+  put the file. Unsaved changes to the text and pages are included, and so
+  are text boxes, form answers and signatures placed on the page, but not highlights or
+  comments; the open PDF isn't changed. As with the other exports,
   a file that doesn't allow copying its content needs its permissions password first
   (**Password**).
 - **What comes through:** the text as paragraphs, with its fonts, sizes, bold and italic, and
