@@ -1,7 +1,5 @@
 # PDFoctopus
 
-> Eight arms. Every PDF job.
-
 [![An invoice open in PDFoctopus with the Sign tools showing, in front of a contract in dark mode](./docs/images/pdfoctopus.png)](https://pdfoctopus.app)
 
 **[Open it in your browser](https://pdfoctopus.app/app/)** · [Download](https://pdfoctopus.app/download/) ·
