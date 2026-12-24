@@ -13,6 +13,7 @@ import type {
   EditResult,
   FormField,
   ImageStamp,
+  InsertResult,
   OpenResult,
   PagePoint,
   PageSize,
@@ -146,7 +147,7 @@ export interface WorkerResults {
   deletePages: EditResult;
   movePages: EditResult;
   insertBlankPages: EditResult;
-  insertPdfs: EditResult;
+  insertPdfs: InsertResult;
   extractPages: Uint8Array;
   pagesForConversion: Uint8Array;
   /** The number of pages to write. */

@@ -149,6 +149,11 @@ some antivirus programs are suspicious of it. Two options:
 
 **SignPath Foundation (free for open source; the workflow is built for it).**
 
+0. Make an unsigned release first: SignPath only accepts projects that are already released in
+   the form to be signed. It also asks for multi-factor login on GitHub and SignPath, a
+   [code signing policy](./docs/CODE-SIGNING.md) linked from the home and download pages, and some
+   public reputation. Once accepted, add its required credit line to that policy: "Free code
+   signing provided by SignPath.io, certificate by SignPath Foundation".
 1. Apply at <https://signpath.org> for the free open-source programme, with the repository's
    address. It needs an OSI licence (AGPL is one) and releases built in CI from this
    repository, which `release.yml` does. Approval can take a while.

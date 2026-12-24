@@ -11,6 +11,7 @@ import * as mupdf from "mupdf";
 import { afterEach, describe, expect, it } from "vitest";
 import { createBlankPdf, PdfEngine } from "./engine";
 import { rawPdf, stream } from "./fuzz/rawPdf";
+import { findPatternMatches } from "./patterns";
 import { findLeftovers } from "./redactionCheck";
 
 const opened: PdfEngine[] = [];
@@ -667,12 +668,12 @@ describe("finding patterns in a document", () => {
     const counts = Object.fromEntries(
       (["email", "phone", "iban", "card", "date", "url"] as const).map((k) => [
         k,
-        engine.findPattern(k).hits.length,
+        engine.findPattern(k, findPatternMatches).hits.length,
       ]),
     );
     expect(counts).toEqual({ email: 1, phone: 1, iban: 1, card: 1, date: 1, url: 1 });
     // Marking the card's hit removes the card number and only that.
-    const card = engine.findPattern("card").hits;
+    const card = engine.findPattern("card", findPatternMatches).hits;
     engine.markForRedaction(card.map((h) => ({ page: h.page, quads: h.quads })));
     engine.applyRedactions();
     const text = pageText(engine.save());
@@ -684,7 +685,7 @@ describe("finding patterns in a document", () => {
   it("redacts every kind in one go and leaves none of it in the saved file", () => {
     const engine = open(linesPdf(lines));
     for (const kind of ["email", "phone", "iban", "card", "date", "url"] as const) {
-      const hits = engine.findPattern(kind).hits;
+      const hits = engine.findPattern(kind, findPatternMatches).hits;
       engine.markForRedaction(hits.map((h) => ({ page: h.page, quads: h.quads })));
     }
     engine.applyRedactions();
@@ -713,15 +714,21 @@ describe("finding patterns in a document", () => {
       ),
     ]);
     const engine = open(bytes);
-    const found = engine.findPattern("email");
+    const found = engine.findPattern("email", findPatternMatches);
     expect(found.hits).toHaveLength(1);
     expect(found.hits[0]?.page).toBe(0);
     expect(found.skippedPages).toEqual([1]);
-    expect(open(createBlankPdf(2)).findPattern("email").skippedPages).toEqual([]);
+    expect(open(createBlankPdf(2)).findPattern("email", findPatternMatches).skippedPages).toEqual(
+      [],
+    );
   });
 
   it("finds nothing in a document without text", () => {
     const engine = open(createBlankPdf(2));
-    expect(engine.findPattern("email")).toEqual({ hits: [], truncated: false, skippedPages: [] });
+    expect(engine.findPattern("email", findPatternMatches)).toEqual({
+      hits: [],
+      truncated: false,
+      skippedPages: [],
+    });
   });
 });

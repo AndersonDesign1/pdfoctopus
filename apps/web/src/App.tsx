@@ -66,6 +66,8 @@ import {
   toolById,
   WIDTHS,
 } from "./annotate/tools";
+import { askUser } from "./askUser";
+import { warnBeforeClosing } from "./closeWarning";
 import type { CompressOutcome, CompressRequest } from "./compress/CompressDialog";
 import { formatSize } from "./compress/formatSize";
 import { ConsentDialog, type ConsentRequest } from "./convertServer/ConsentDialog";
@@ -135,7 +137,6 @@ import { signatureBoxLines, signingTimeText } from "./sign/certificate";
 import { clampRect, formatToday, initialRect, type PageRect, placementKey } from "./sign/ink";
 import { Placement } from "./sign/Placement";
 import { SignDialog } from "./sign/SignDialog";
-import { StampDialog } from "./sign/StampDialog";
 import {
   certificateToStamp,
   dateToStamp,
@@ -149,7 +150,7 @@ import {
   type SignaturesState,
 } from "./signatures/SignaturesPanel";
 import { TextEditConfirm, TextEditHelp } from "./textedit/TextEditDialogs";
-import { type TextDraft, TextEditLayer } from "./textedit/TextEditLayer";
+import { isChanged, type TextDraft, TextEditLayer, UNAPPLIED_TEXT } from "./textedit/TextEditLayer";
 import {
   editWarnings,
   type LineParagraph,
@@ -174,6 +175,7 @@ import { LazyBoundary } from "./ui/LazyBoundary";
 import { useStuck } from "./ui/stuck";
 import { tabKey } from "./ui/Tabs";
 import { Tips } from "./ui/Tips";
+import { Toast } from "./ui/Toast";
 import { THEMES, type Theme, useTheme } from "./ui/theme";
 import { tourSeen } from "./ui/tourSeen";
 import { percentToScale, scaleToPercent, stepZoom } from "./viewer/layout";
@@ -242,6 +244,10 @@ let CompressDialog = lazy(loadCompressDialog);
 const loadSecurityDialog = () =>
   import("./security/SecurityDialog").then((m) => ({ default: m.SecurityDialog }));
 let SecurityDialog = lazy(loadSecurityDialog);
+// So is the choice of stamps.
+const loadStampDialog = () =>
+  import("./sign/StampDialog").then((m) => ({ default: m.StampDialog }));
+let StampDialog = lazy(loadStampDialog);
 /** Shortcuts read ⌘K on a Mac and Ctrl K elsewhere. */
 const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -549,6 +555,10 @@ export function App() {
    * the edit is applied or cancelled (scrolling it away would otherwise lose the text).
    */
   const [textDraft, setTextDraft] = useState<(TextDraft & { page: number }) | null>(null);
+  /** Text on the page was changed but not applied yet, so it isn't in the document. */
+  const textUnapplied = textDraft !== null && isChanged(textDraft);
+  const textUnappliedRef = useRef(textUnapplied);
+  textUnappliedRef.current = textUnapplied;
   /** True while "Editing text" (what can and can't be edited) is open. */
   const [textHelp, setTextHelp] = useState(false);
   /** Warnings before a line of text is changed, waiting for the user's answer. */
@@ -580,9 +590,8 @@ export function App() {
   const [busy, setBusy] = useState(false);
   /** True while a file is being opened or saved; one operation at a time. */
   const workingRef = useRef(false);
-  /** The status line: what just happened, or an error (announced straight away). */
+  /** The message at the side (ui/Toast.tsx): what just happened, or an error. */
   const [statusMessage, setStatusMessage] = useState({ text: "", alert: false });
-  const status = statusMessage.text;
   const setStatus = useCallback((text: string) => setStatusMessage({ text, alert: false }), []);
   const setAlert = useCallback((text: string) => setStatusMessage({ text, alert: true }), []);
   /** Said to screen readers only: the page shown, or how many pages are selected. */
@@ -884,14 +893,16 @@ export function App() {
     // (an answer still being typed in a form field counts).
     if (
       !confirmed &&
-      (dirtyRef.current || formDraft.current !== null) &&
-      !window.confirm(
+      (dirtyRef.current || formDraft.current !== null || textUnappliedRef.current) &&
+      !(await askUser(
         `You have unsaved changes to ${docRef.current?.fileName ?? "this PDF"}.\n\n` +
           `Open ${file.name} anyway? Your changes will be lost.`,
-      )
+      ))
     ) {
       return false;
     }
+    // Something else may have started while the question was open.
+    if (workingRef.current || consentOpen.current) return false;
     // The document being replaced is let go (the user agreed above, or it had no changes), so
     // its recovery copy (this tab's own only) goes too.
     if (recovered) {
@@ -1029,14 +1040,15 @@ export function App() {
     // Asked before converting, as the PDF replaces the open document.
     if (
       !confirmed &&
-      (dirtyRef.current || formDraft.current !== null) &&
-      !window.confirm(
+      (dirtyRef.current || formDraft.current !== null || textUnappliedRef.current) &&
+      !(await askUser(
         `You have unsaved changes to ${docRef.current?.fileName ?? "this PDF"}.\n\n` +
           `Open ${file.name} anyway? Your changes will be lost.`,
-      )
+      ))
     ) {
       return;
     }
+    if (workingRef.current) return;
     const server = !isTauri();
     if (
       server &&
@@ -1084,6 +1096,11 @@ export function App() {
     // Leaving a form field to press Save starts putting its text in: wait for that.
     if (workingRef.current) await currentTask.current;
     if (workingRef.current || !docRef.current) return;
+    // Applying a text edit can ask a question first, so it isn't done as part of saving.
+    if (textUnappliedRef.current) {
+      setStatus(UNAPPLIED_TEXT);
+      return;
+    }
     workingRef.current = true;
     const pdf = getClient();
     setBusy(true);
@@ -1113,7 +1130,7 @@ export function App() {
       } catch (err) {
         if (!(err instanceof IncrementalSaveError)) throw err;
         // Never rewrite a file silently: it can change how it looks and breaks signatures.
-        const rewrite = window.confirm(
+        const rewrite = await askUser(
           "This PDF was damaged and had to be repaired, so your changes can't simply be " +
             "added to the end of the original file.\n\nSave a rebuilt copy instead? It " +
             "should look the same, but any digital signatures in it will no longer be valid.",
@@ -1526,7 +1543,7 @@ export function App() {
         } catch (err) {
           if (!(err instanceof sign.TimestampError)) throw err;
           // Never drop a timestamp the user asked for without asking.
-          const without = window.confirm(
+          const without = await askUser(
             `${err.message}\n\nSign without a timestamp? The signature is still valid, but has no trusted time.`,
           );
           if (!without) {
@@ -1662,6 +1679,10 @@ export function App() {
   /** Pick the Edit text tool, or put it down. */
   function pickEditText() {
     if (editingText) {
+      if (textUnapplied) {
+        setStatus(UNAPPLIED_TEXT);
+        return;
+      }
       setEditingText(false);
       setStatus("");
       return;
@@ -1851,6 +1872,8 @@ export function App() {
     }
     const marks = hits.map((h) => ({ page: h.page, quads: h.quads }));
     if (marks.length === 0) return;
+    // Apply redactions is there: marks left unapplied hide nothing.
+    if (!pickJob("protect")) return;
     const word = searched ?? "the search";
     void runTask("mark the matches for redaction", async (pdf) => {
       const result = await pdf.markForRedaction(marks);
@@ -1866,6 +1889,7 @@ export function App() {
   function redactByPattern(kind: PatternKind) {
     setPatternMenu(false);
     patternMenuRef.current?.querySelector<HTMLElement>(".menu-button")?.focus();
+    if (!pickJob("protect")) return;
     const noun = PATTERNS.find((p) => p.kind === kind)?.plural ?? "matches";
     void runTask(`find the ${noun}`, async (pdf) => {
       const { hits: found, truncated: tooMany, skippedPages } = await pdf.findPattern(kind);
@@ -1930,7 +1954,11 @@ export function App() {
 
   /** Fill in a form field, from its box on the page. */
   function setField(pageIndex: number, field: FormField, value: string | boolean) {
-    void runTask("fill in the form field", (pdf) => fillField(pdf, pageIndex, field, value));
+    void runTask("fill in the form field", async (pdf) => {
+      // Text still being typed in another field goes in first, as its own step.
+      if (formDraft.current?.field.id !== field.id) await commitFormDraft(pdf);
+      await fillField(pdf, pageIndex, field, value);
+    });
   }
 
   /** Put in text still being typed in a form field, if any (part of a running task). */
@@ -2015,14 +2043,15 @@ export function App() {
     if (workingRef.current) return;
     // Asked before making anything, as the new PDF replaces the open one.
     if (
-      (dirtyRef.current || formDraft.current !== null) &&
-      !window.confirm(
+      (dirtyRef.current || formDraft.current !== null || textUnappliedRef.current) &&
+      !(await askUser(
         `You have unsaved changes to ${docRef.current?.fileName ?? "this PDF"}.\n\n` +
           "Make a new PDF anyway? Your changes will be lost.",
-      )
+      ))
     ) {
       return;
     }
+    if (workingRef.current) return;
     workingRef.current = true;
     setBusy(true);
     let bytes: Uint8Array;
@@ -2373,6 +2402,14 @@ export function App() {
     });
   }
 
+  /** Said after pages of a digitally signed file were copied into new ones. */
+  function signaturesStay(): string {
+    const signed = signatures?.kind === "checked" && signatures.signatures.length > 0;
+    return signed
+      ? " Digital signatures only count in the original file, so they aren't copied."
+      : "";
+  }
+
   function extractSelected() {
     const pages = targets;
     const fileName = doc?.fileName ?? "document.pdf";
@@ -2383,7 +2420,9 @@ export function App() {
         return;
       }
       const outcome = await writeToDestination(destination, await pdf.extractPages(pages));
-      setStatus(`Extracted ${countPages(pages.length)} into ${outcome.fileName ?? "a new PDF"}.`);
+      setStatus(
+        `Extracted ${countPages(pages.length)} into ${outcome.fileName ?? "a new PDF"}.${signaturesStay()}`,
+      );
     });
   }
 
@@ -2405,7 +2444,9 @@ export function App() {
           name: derivedName(fileName, names[i] ?? `part-${i + 1}`),
         })),
       );
-      setStatus(`${result === "saved" ? "Saved" : "Downloaded"} ${parts.length} files.`);
+      setStatus(
+        `${result === "saved" ? "Saved" : "Downloaded"} ${parts.length} files.${signaturesStay()}`,
+      );
     });
   }
 
@@ -2428,7 +2469,11 @@ export function App() {
       setPageDialog(undefined);
       applyEdit(
         result,
-        `Added ${countPages(added)} from ${files.length === 1 ? files[0]?.file.name : `${files.length} files`}.`,
+        `Added ${countPages(added)} from ${files.length === 1 ? files[0]?.file.name : `${files.length} files`}.${
+          result.signaturesLeftOut > 0
+            ? " Digital signatures only count in the original file, so they weren't copied."
+            : ""
+        }`,
         selectRun(at, added),
         at,
       );
@@ -2461,16 +2506,16 @@ export function App() {
     if (!modifiers.toggle && !modifiers.range) goToPage(index);
   }
 
-  // Warn before leaving with unsaved changes, or an answer still being typed in a form field.
-  const unsaved = dirty || formDraftPage !== null;
+  // Warn before leaving with unsaved changes, or text still being typed on the page.
+  const unsaved = dirty || formDraftPage !== null || textUnapplied;
   useEffect(() => {
     if (!unsaved) return;
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [unsaved]);
+    return warnBeforeClosing(() =>
+      setAlert(
+        "PDFoctopus stayed open because you have unsaved changes. Save them, then close it.",
+      ),
+    );
+  }, [unsaved, setAlert]);
 
   // A new version of the app has been downloaded and waits (serviceWorker.ts). It's only
   // mentioned: the page is never reloaded for the user.
@@ -3910,7 +3955,6 @@ export function App() {
       <div
         className={
           engine.status !== "ready" ||
-          status ||
           updateReady ||
           recoverable.length > 0 ||
           updateMessage(desktopUpdate)
@@ -3938,17 +3982,9 @@ export function App() {
             </button>
           </div>
         )}
-        <div className="live-status">
-          <p className="status" role="status">
-            {statusMessage.alert ? "" : status}
-          </p>
-          <p className="status status-error" role="alert">
-            {statusMessage.alert ? status : ""}
-          </p>
-          <p className="visually-hidden" aria-live="polite" aria-atomic="true">
-            {announcement}
-          </p>
-        </div>
+        <p className="visually-hidden" aria-live="polite" aria-atomic="true">
+          {announcement}
+        </p>
         {recoverable[0] && (
           <RecoveryNotice
             record={recoverable[0]}
@@ -4050,6 +4086,11 @@ export function App() {
       {doc && signatures && (
         <SignatureBanner state={signatures} onShow={() => setShowSignatures(true)} />
       )}
+
+      {/* After the signature bar, so a message never covers its button. */}
+      <div className="toast-place">
+        <Toast message={statusMessage} />
+      </div>
 
       <main className={doc ? "app-main" : "app-main empty"} id="pdfo-main" tabIndex={-1}>
         {doc ? (
@@ -4786,17 +4827,30 @@ export function App() {
         <FlattenDialog onFlatten={flattenFormNow} onCancel={() => setFlattenDialog(false)} />
       )}
       {stampDialog && doc && (
-        <StampDialog
-          onPlace={(chosen) => {
+        <LazyBoundary
+          onError={(err) => {
+            StampDialog = lazy(loadStampDialog);
             setStampDialog(false);
-            startPlacing("stamp", chosen.image, undefined, {
-              text: chosen.text,
-              detail: chosen.detail,
-              color: chosen.color,
-            });
+            setAlert(
+              `Could not open Stamp: ${messageOf(err)}. Check your connection and try again. ` +
+                "Your document is unchanged.",
+            );
           }}
-          onCancel={() => setStampDialog(false)}
-        />
+        >
+          <Suspense fallback={null}>
+            <StampDialog
+              onPlace={(chosen) => {
+                setStampDialog(false);
+                startPlacing("stamp", chosen.image, undefined, {
+                  text: chosen.text,
+                  detail: chosen.detail,
+                  color: chosen.color,
+                });
+              }}
+              onCancel={() => setStampDialog(false)}
+            />
+          </Suspense>
+        </LazyBoundary>
       )}
       {signDialog && doc && (
         <SignDialog

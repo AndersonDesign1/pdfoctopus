@@ -88,3 +88,52 @@ test("a ticked form box stays ticked while it's saved", async ({ page }) => {
   await expect(page.getByRole("checkbox", { name: "c1_1[0]" })).toBeChecked();
   expect(await seen(page)).toEqual([false, true]);
 });
+
+test("a box clicked straight after typing in a field is ticked, and the text is kept", async ({
+  page,
+}) => {
+  await start(page);
+  await openFixture(page, "public-domain/irs-form-w9.pdf");
+  await pickJob(page, "Fill");
+  const name = page.getByRole("textbox", { name: "f1_01[0]" });
+  const box = page.getByRole("checkbox", { name: "c1_1[1]" });
+  await name.click();
+  await page.keyboard.type("Test Company");
+  // A real press and release, not Playwright's click, which waits for the box to be ready.
+  const at = await box.boundingBox();
+  if (!at) throw new Error("No box");
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(80);
+  await page.mouse.up();
+  await expect(box).toBeChecked();
+  await expect(name).toHaveValue("Test Company");
+  await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled();
+  await expect(box).toBeChecked();
+});
+
+test("text typed but not applied isn't lost by saving or clicking another line", async ({
+  page,
+}) => {
+  await start(page);
+  await openFixture(page, "generated/invoice.pdf");
+  await pickJob(page, "Edit");
+  await page.getByRole("button", { name: "Edit text", exact: true }).click();
+  await page.getByRole("button", { name: "Edit line “INVOICE”" }).click();
+  const box = page.getByRole("textbox", { name: /^New text for the line/ });
+  await box.fill("VOICE");
+
+  let downloads = 0;
+  page.on("download", () => downloads++);
+  await page.keyboard.press("Control+s");
+  await expect(page.getByRole("status")).toHaveText(/^Finish the text you're editing first/);
+  await page.getByRole("button", { name: "Edit line “Date: 3 November 2026”" }).click();
+  await expect(box).toHaveValue("VOICE");
+  // Back in the text, so Enter does what the message says.
+  await expect(box).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(box).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Edit line “VOICE”" })).toBeVisible();
+  expect(downloads).toBe(0);
+});

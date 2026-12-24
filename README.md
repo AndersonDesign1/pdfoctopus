@@ -2,14 +2,15 @@
 
 > Eight arms. Every PDF job.
 
-**Status: 🚧 work in progress.** PDFoctopus is in early development and is not ready to use yet.
-See [PHASES.md](./PHASES.md) to follow progress.
+**Status: early release.** Use it in your browser at [pdfoctopus.app](https://pdfoctopus.app), or
+get the Windows or Linux app from [Releases](https://github.com/AndersonDesign1/pdfoctopus/releases).
+Keep a copy of important files. See [PHASES.md](./PHASES.md) to follow progress.
 
 ---
 
 ## What it is
 
-PDFoctopus is a free, open-source, all-in-one PDF tool for everyday work. It will run as a
+PDFoctopus is a free, open-source, all-in-one PDF tool for everyday work. It runs as a
 desktop app (Windows and Linux) and in the web browser.
 
 It edits, signs, fills, locks, compresses, creates and converts PDFs, all in one place and
@@ -31,7 +32,7 @@ subscriptions. PDFoctopus aims to fix that.
 
 ## The eight arms
 
-| Arm             | What it will do                                                                     |
+| Arm             | What it does                                                                        |
 | --------------- | ----------------------------------------------------------------------------------- |
 | ✏️ **Edit**     | Change existing text, add text, images, shapes, highlights, comments and redactions |
 | ✍️ **Sign**     | Draw, type or upload a signature, or sign with a digital certificate                |
@@ -53,6 +54,9 @@ dependable tool that respects their documents and their privacy.
   forms, keyboard shortcuts, offline use and the desktop app.
 - [Privacy](./docs/PRIVACY.md): what stays on your device, and the few things that use the
   network, and when.
+- [Terms](./docs/TERMS.md): the short terms for using the site, the apps and the conversion server.
+- [Code signing policy](./docs/CODE-SIGNING.md): who builds and approves releases, and how to
+  check a download.
 - [Command line and MCP server](./packages/cli/README.md): run PDFoctopus's engine from a
   terminal, a script or an AI agent, all on your own computer.
 

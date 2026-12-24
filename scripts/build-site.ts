@@ -23,7 +23,7 @@ rmSync(dist, { recursive: true, force: true });
 cpSync(site, dist, { recursive: true });
 
 // Typecheck already ran in the web app's own build, so only Vite runs here.
-await $`bunx vite build --base ${APP} --outDir ${join(dist, "app")} --emptyOutDir`
+await $`bun x vite build --base ${APP} --outDir ${join(dist, "app")} --emptyOutDir`
   .cwd(join(root, "apps/web"))
   .env({ ...process.env, PDFOCTOPUS_BASE: APP });
 

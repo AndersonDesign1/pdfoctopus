@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import * as mupdf from "mupdf";
 import { describe, expect, it } from "vitest";
+import { READING_TOOLS } from "./scripts";
 import {
   addPictureSizes,
   fixFrameSizes,
@@ -19,7 +20,9 @@ import {
   type WordFormat,
   WordWriter,
   wholeFontSizes,
+  withoutWordMarkup,
 } from "./word";
+import { readingOrder, rightToLeftWord } from "./wordRtl";
 import { inflatePart, readZip, zipFiles } from "./zip";
 
 function fixture(name: string): Uint8Array {
@@ -27,7 +30,7 @@ function fixture(name: string): Uint8Array {
 }
 
 async function convert(pdf: Uint8Array, format: WordFormat): Promise<Uint8Array> {
-  const writer = new WordWriter(pdf, format);
+  const writer = new WordWriter(pdf, format, READING_TOOLS);
   try {
     while (writer.pagesDone < writer.pageCount) writer.writePage();
     return await writer.finish();
@@ -40,6 +43,56 @@ async function part(pkg: Uint8Array, name: string): Promise<string> {
   const found = readZip(pkg).find((p) => p.name === name);
   if (!found) throw new Error(`no ${name}`);
   return new TextDecoder().decode(await inflatePart(found));
+}
+
+/**
+ * What's wrong with an XML part, or undefined: tags that don't match, a prefix that isn't
+ * declared, an attribute given twice, or a stray `<` or `&`. Not a full parser, but there's
+ * none in the test environment, and these are the faults a writer like MuPDF's can make.
+ */
+function xmlFault(xml: string): string | undefined {
+  const strayText = (text: string) =>
+    /<|&(?!(?:#\d+|#x[\da-fA-F]+|lt|gt|amp|quot|apos);)/.test(text);
+  const open: { name: string; prefixes: Set<string> }[] = [];
+  let roots = 0;
+  let at = 0;
+  const tags =
+    /<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<(\/?)([\w.-]+(?::[\w.-]+)?)((?:\s+[\w.:-]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>/g;
+  for (const tag of xml.matchAll(tags)) {
+    const between = xml.slice(at, tag.index);
+    if (strayText(between)) return `stray < or & in: ${between.slice(0, 80)}`;
+    if (open.length === 0 && between.replace("\ufeff", "").trim()) return "text outside the root";
+    at = tag.index + tag[0].length;
+    const [whole, closing, name, attributes = "", empty] = tag;
+    if (name === undefined) continue; // a declaration or comment
+    if (closing) {
+      if (attributes || empty) return `bad closing tag ${whole}`;
+      const last = open.pop();
+      if (last?.name !== name) return `</${name}> closes <${last?.name}>`;
+      continue;
+    }
+    if (open.length === 0 && ++roots > 1) return "more than one root";
+    const names: string[] = [];
+    const prefixes = new Set(open.at(-1)?.prefixes ?? ["xml"]);
+    for (const [, attribute = "", value = ""] of attributes.matchAll(
+      /([\w.:-]+)\s*=\s*("[^"]*"|'[^']*')/g,
+    )) {
+      if (names.includes(attribute)) return `${attribute} given twice in ${whole}`;
+      if (strayText(value)) return `stray & in ${whole}`;
+      names.push(attribute);
+      if (attribute.startsWith("xmlns:")) prefixes.add(attribute.slice(6));
+    }
+    for (const used of [name, ...names]) {
+      const prefix = used.includes(":") ? used.slice(0, used.indexOf(":")) : undefined;
+      if (prefix !== undefined && prefix !== "xmlns" && !prefixes.has(prefix)) {
+        return `undeclared prefix in ${used}`;
+      }
+    }
+    if (!empty) open.push({ name, prefixes });
+  }
+  if (xml.slice(at).trim()) return `not XML: ${xml.slice(at, at + 80)}`;
+  if (open.length > 0) return `<${open.at(-1)?.name}> isn't closed`;
+  return roots === 1 ? undefined : "no root";
 }
 
 describe("PDF to Word", () => {
@@ -96,10 +149,40 @@ describe("PDF to Word", () => {
     expect(w / h).toBeCloseTo(607.2 / 850.56, 2);
   });
 
-  it("refuses a PDF that's still locked", () => {
-    expect(() => new WordWriter(fixture("generated/encrypted-aes256.pdf"), "docx")).toThrow(
-      expect.objectContaining({ code: "password" }),
+  it.each(
+    ["contract-chromium", "contract-libreoffice", "invoice", "scanned-invoice"].flatMap((name) => [
+      [name, "docx"] as const,
+      [name, "odt"] as const,
+    ]),
+  )("writes only valid XML: %s as %s", async (name, format) => {
+    const parts = readZip(await convert(fixture(`generated/${name}.pdf`), format));
+    const xml = parts.filter((p) => /\.(xml|rels|rdf)$/.test(p.name));
+    expect(xml.length).toBeGreaterThan(3);
+    const faults: string[] = [];
+    for (const p of xml) {
+      const fault = xmlFault(new TextDecoder().decode(await inflatePart(p)));
+      if (fault) faults.push(`${p.name}: ${fault}`);
+    }
+    expect(faults).toEqual([]);
+  });
+
+  it("keeps line breaks and alignment in an OpenDocument file", async () => {
+    const odt = await convert(fixture("generated/invoice.pdf"), "odt");
+    const text = await part(odt, "content.xml");
+    expect(text).toContain("<text:line-break/>");
+    expect(text).toContain('<text:p text:style-name="align.right">');
+    const [styles, after] = text.split("</office:automatic-styles>");
+    expect(styles).toMatch(
+      /<style:style style:name="align\.right"[^>]*><[^>]*fo:text-align="right"/,
     );
+    expect(styles).toContain('style:name="extract.table"');
+    expect(after).toMatch(/^\s*<office:body>/);
+  });
+
+  it("refuses a PDF that's still locked", () => {
+    expect(
+      () => new WordWriter(fixture("generated/encrypted-aes256.pdf"), "docx", READING_TOOLS),
+    ).toThrow(expect.objectContaining({ code: "password" }));
   });
 });
 
@@ -181,6 +264,37 @@ describe("the package fixes", () => {
     expect(fixFrameSizes(frame("Pictures/b.png"), pictures)).toBe(frame("Pictures/b.png"));
   });
 
+  it("turn Word's markup in an OpenDocument text into OpenDocument's", () => {
+    const doc = (styles: string, after: string, body: string) =>
+      `<office:automatic-styles>${styles}</office:automatic-styles>${after}<office:text>${body}</office:text>`;
+    const align = (name: string) =>
+      `<style:style style:name="align.${name}" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="${name}"/></style:style>`;
+    const jc = (value: string) => `<w:pPr><w:jc w:val="${value}"/></w:pPr>`;
+    const table = '<style:style style:name="extract.table" style:family="table"/>';
+    expect(
+      withoutWordMarkup(
+        doc(
+          "",
+          table,
+          `<text:p>${jc("both")}a<w:br/>b</text:p><text:p>${jc("both")}c</text:p><text:p>${jc("center")}d</text:p>`,
+        ),
+      ),
+    ).toBe(
+      doc(
+        `${table}${align("justify")}${align("center")}`,
+        "",
+        '<text:p text:style-name="align.justify">a<text:line-break/>b</text:p><text:p text:style-name="align.justify">c</text:p><text:p text:style-name="align.center">d</text:p>',
+      ),
+    );
+    // An alignment it doesn't know, and other Word tags: left out, but not the text in them.
+    expect(withoutWordMarkup(`<text:p>${jc("odd")}<w:r w:x="1">a</w:r></text:p>`)).toBe(
+      "<text:p>a</text:p>",
+    );
+    // Text that only looks like Word's markup is the document's own.
+    const lookalike = doc("", "", "<text:p>&lt;w:br/&gt; &lt;w:pPr&gt; w:jc &lt;w:b></text:p>");
+    expect(withoutWordMarkup(lookalike)).toBe(lookalike);
+  });
+
   it("make font sizes whole half points, and leave everything else", () => {
     expect(wholeFontSizes('<w:sz w:val="39.980000"/><w:szCs w:val="23.4"/>')).toBe(
       '<w:sz w:val="40"/><w:szCs w:val="23"/>',
@@ -199,5 +313,84 @@ describe("the package fixes", () => {
     await expect(tidyWordPackage(new Uint8Array(100), "odt")).rejects.toMatchObject({
       code: "failed",
     });
+  });
+});
+
+describe("Hebrew and Arabic", () => {
+  /** The lines of a document's text, as typed. */
+  async function lines(name: string, format: WordFormat): Promise<string[]> {
+    const pkg = await convert(fixture(name), format);
+    const xml = await part(pkg, format === "docx" ? "word/document.xml" : "content.xml");
+    expect(xmlFault(xml)).toBeUndefined();
+    return xml
+      .replace(/<(?:w:br|text:line-break)\/>|<\/(?:w|text):p>/g, "\n")
+      .replace(/<[^>]+>/g, "")
+      .replace(/&#x([\da-f]+);/gi, (_whole, hex: string) =>
+        String.fromCodePoint(Number.parseInt(hex, 16)),
+      )
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+  }
+
+  it.each(["docx", "odt"] as const)("writes Arabic the way it's read (%s)", async (format) => {
+    const page = [
+      "فاتورة",
+      "شكرا لكم على طلبكم",
+      "رقم الفاتورة 142",
+      "مع السلام",
+      "نحن نشكركم على ثقتكم بنا ونتمنى",
+      "أن تكون الخدمة قد نالت رضاكم",
+      "الكامل هذه المرة",
+    ];
+    // Page 1's letters are given as their joined shapes, page 2's as plain letters.
+    expect(await lines("generated/arabic-text.pdf", format)).toEqual([...page, ...page]);
+  });
+
+  it.each(["docx", "odt"] as const)(
+    "writes Hebrew the way it's read, with numbers and punctuation in place (%s)",
+    async (format) => {
+      const text = await lines("generated/hebrew-text.pdf", format);
+      expect(text.slice(0, 4)).toEqual([
+        "חשבונית מס",
+        "לכבוד חברת דוגמה בע״מ",
+        "מספר חשבונית: INV-2026-0142",
+        "סכום לתשלום 1,250 ש״ח עד 3 בדצמבר",
+      ]);
+      expect(text).toContain("לעזור. מסמך זה נועד לבדיקות בלבד.");
+    },
+  );
+
+  it("marks their paragraphs as read from right to left, and no others", async () => {
+    const pdf = fixture("generated/hebrew-text.pdf");
+    const docx = await part(await convert(pdf, "docx"), "word/document.xml");
+    expect(docx).toContain("<w:pPr><w:bidi/>");
+    expect(docx).toMatch(/<w:rFonts [^>]*w:cs="[^"]+"\/>(?:(?!<\/w:rPr>).)*<w:rtl\/><\/w:rPr>/);
+    const odt = await part(await convert(pdf, "odt"), "content.xml");
+    expect(odt).toMatch(/<text:p text:style-name="rtl\.\w+">/);
+    expect(odt).toContain('style:writing-mode="rl-tb"');
+    expect(odt).toContain("style:font-size-complex=");
+    const english = fixture("generated/contract-chromium.pdf");
+    expect(await part(await convert(english, "docx"), "word/document.xml")).not.toMatch(
+      /<w:(bidi|rtl)\/>/,
+    );
+    expect(await part(await convert(english, "odt"), "content.xml")).not.toContain("rl-tb");
+  });
+
+  it("swaps Word's left and right in a paragraph read from right to left", () => {
+    const paragraph = (text: string) =>
+      `<w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
+    expect(rightToLeftWord(paragraph("שלום"))).toBe(
+      '<w:p><w:pPr><w:bidi/><w:jc w:val="left"/></w:pPr><w:r><w:rPr><w:b/><w:bCs/><w:rtl/></w:rPr><w:t>שלום</w:t></w:r></w:p>',
+    );
+    expect(rightToLeftWord(paragraph("Hello"))).toBe(paragraph("Hello"));
+  });
+
+  it("turns only the Hebrew round in an English line, and copes with any text", () => {
+    const read = (visual: string) => readingOrder([...visual], READING_TOOLS).chars.join("");
+    expect(read("The word םולש means peace")).toBe("The word שלום means peace");
+    expect(read("(םולש) 12.5 רפסמ")).toBe("מספר 12.5 (שלום)");
+    expect(read("Hello")).toBe("Hello");
+    expect(read("")).toBe("");
   });
 });

@@ -2743,6 +2743,11 @@ p {
   font-size: 14px;
   color: var(--mute);
 }
+.rt a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .ra {
   flex: none;
 }

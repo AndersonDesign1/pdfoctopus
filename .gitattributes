@@ -1,0 +1,8 @@
+# Same line endings on every computer. Without this, Git on Windows turns LF into CRLF, which
+# fails the formatting check in every file and changes test PDFs that look like text.
+* text=auto eol=lf
+
+*.pdf binary
+*.p12 binary
+*.pfx binary
+*.wasm binary

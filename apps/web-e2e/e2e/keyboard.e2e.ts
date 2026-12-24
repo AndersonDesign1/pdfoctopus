@@ -5,7 +5,15 @@
 // shape without a pointer.
 
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { openFileMenu, openFind, openFixture, pickJob, rectangleDetails, start } from "./helpers";
+import {
+  chooseFile,
+  openFileMenu,
+  openFind,
+  openFixture,
+  pickJob,
+  rectangleDetails,
+  start,
+} from "./helpers";
 
 /** Press Tab until `target` has the focus (failing after `limit` presses). */
 async function tabTo(page: Page, target: Locator, limit = 80, key = "Tab"): Promise<void> {
@@ -404,3 +412,97 @@ test("Dark pages: toggle from the button and the keyboard, remembered, display o
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await expect.poll(async () => (await corner())[0]).toBe(255);
 });
+
+test("a message slides in at the side, can be closed, and stays readable by screen readers", async ({
+  page,
+}) => {
+  await start(page);
+  await openFixture(page, "generated/contract-libreoffice.pdf");
+  await pickJob(page, "Pages");
+  const close = page.getByRole("button", { name: "Close message" });
+  const viewer = page.locator("#pdfo-document");
+  const before = await viewer.boundingBox();
+  await page
+    .getByRole("button", { name: /Rotate.*right/i })
+    .first()
+    .click();
+  await expect(page.getByRole("status")).toHaveText("Rotated 1 page.");
+  await expect(close).toBeVisible();
+  // It lies over the page: nothing moves to make room for it.
+  expect((await viewer.boundingBox())?.y).toBe(before?.y);
+
+  await close.focus();
+  await page.keyboard.press("Enter");
+  await expect(close).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveText("Rotated 1 page.");
+  await expect(viewer).toBeFocused();
+
+  // The same words again are a new message, and it leaves by itself.
+  await page
+    .getByRole("button", { name: /Rotate.*right/i })
+    .first()
+    .click();
+  await expect(close).toBeVisible();
+  await page.mouse.move(5, 400);
+  await expect(close).toHaveCount(0, { timeout: 12_000 });
+});
+
+test("closing an error with nothing open keeps the keyboard in the page", async ({ page }) => {
+  await start(page);
+  await chooseFile(page, "generated/malformed-empty.pdf");
+  await expect(page.getByRole("alert").filter({ hasText: "Could not open" })).toBeVisible();
+  const close = page.getByRole("button", { name: "Close message" });
+  await close.focus();
+  await page.keyboard.press("Enter");
+  await expect(close).toHaveCount(0);
+  await expect(page.locator("#pdfo-main")).toBeFocused();
+});
+
+test("a message waits while the keyboard is on it, even when the pointer leaves", async ({
+  page,
+}) => {
+  await start(page);
+  await openFixture(page, "generated/contract-libreoffice.pdf");
+  await pickJob(page, "Pages");
+  await page
+    .getByRole("button", { name: /Rotate.*right/i })
+    .first()
+    .click();
+  const close = page.getByRole("button", { name: "Close message" });
+  await close.focus();
+  await close.hover();
+  await page.mouse.move(5, 400);
+  // Longer than "Rotated 1 page." is shown for (toastTime.ts).
+  await page.waitForTimeout(6_500);
+  await expect(close).toBeFocused();
+});
+
+for (const size of [
+  { width: 1280, height: 400 },
+  { width: 390, height: 780 },
+]) {
+  test(`a message leaves the Signatures button clear at ${size.width}x${size.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await start(page);
+    await openFixture(page, "generated/signed.pdf");
+    const toast = page.locator(".pdfo-toast");
+    await expect(toast).toBeVisible();
+    const button = page.getByRole("button", { name: "Signatures", exact: true });
+    await expect(button).toBeVisible();
+    await page.waitForTimeout(500);
+    const [a, b] = [await toast.boundingBox(), await button.boundingBox()];
+    if (!a || !b) throw new Error("Not on screen");
+    const apart =
+      a.x >= b.x + b.width ||
+      b.x >= a.x + a.width ||
+      a.y >= b.y + b.height ||
+      b.y >= a.y + a.height;
+    expect(apart, JSON.stringify({ toast: a, button: b })).toBe(true);
+
+    // Still in view when the page is scrolled.
+    await page.evaluate(() => window.scrollTo(0, 250));
+    await expect(toast).toBeInViewport({ ratio: 1 });
+  });
+}

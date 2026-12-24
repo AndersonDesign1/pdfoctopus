@@ -120,7 +120,17 @@ export function FormLayer({
                     : field.checked
               }
               disabled={busy}
-              onChange={(e) => pick(field, field.kind === "radio" ? true : e.target.checked)}
+              onMouseDown={(e) => {
+                // Leaving a text field saves it, which would disable this box before the click
+                // lands. Stay in the field: its text goes in with this change (App's setField).
+                if (document.activeElement?.classList.contains("pdfo-form-text")) {
+                  e.preventDefault();
+                }
+              }}
+              onChange={(e) => {
+                onFocusField(field.id);
+                pick(field, field.kind === "radio" ? true : e.target.checked);
+              }}
               {...common}
             />
           );

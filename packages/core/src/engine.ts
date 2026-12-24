@@ -66,6 +66,7 @@ import {
   snapshotField,
 } from "./forms";
 import { nestingProblem } from "./nesting";
+import { addExtras, copyPages, entriesForExtras, noExtras } from "./pageCopy";
 import {
   applyLabels,
   planLabels,
@@ -82,9 +83,10 @@ import {
   paragraphsOf,
   planParagraphEdit,
 } from "./paragraphs";
-import { findPatternMatches, type PatternKind } from "./patterns";
+import type { findPatternMatches, PatternKind } from "./patterns";
 import { type Box, findLeftovers } from "./redactionCheck";
 import { removeTextInAreas } from "./redactText";
+import { READING_TOOLS } from "./scripts";
 import {
   ALL_PERMISSIONS,
   checkPasswordSpec,
@@ -198,6 +200,12 @@ export interface HistoryState {
 export interface EditResult {
   info: DocumentInfo;
   history: HistoryState;
+}
+
+/** What inserting pages from other PDFs did. */
+export interface InsertResult extends EditResult {
+  /** Digital signatures on those pages, which can't be copied: they'd no longer be valid. */
+  signaturesLeftOut: number;
 }
 
 /** Another PDF to insert pages from. */
@@ -542,7 +550,11 @@ export function onEngineTrouble(listener: () => void): void {
   else troubleListeners.add(listener);
 }
 
+type FindMatches = typeof findPatternMatches;
+
 export class PdfEngine {
+  /** For the Word export: see READING_TOOLS. */
+  readonly readingTools = READING_TOOLS;
   private doc: mupdf.Document | null = null;
   /** MuPDF's needsPassword() stays true after a successful unlock, so track it here. */
   private locked = false;
@@ -1173,9 +1185,13 @@ export class PdfEngine {
    * in the text of every page, as search results: a quad per line of each match, in points from
    * the page's top-left corner as shown. Stops after MAX_SEARCH_HITS matches.
    * Pages that can't be drawn safely are not searched; they're listed in `skippedPages` (0-based)
-   * so the caller can say the result doesn't cover them.
+   * so the caller can say the result doesn't cover them. `findMatches` is findPatternMatches
+   * (patterns.ts), which the worker loads when it's first needed.
    */
-  findPattern(kind: PatternKind): {
+  findPattern(
+    kind: PatternKind,
+    findMatches: FindMatches,
+  ): {
     hits: SearchHit[];
     truncated: boolean;
     skippedPages: number[];
@@ -1191,7 +1207,7 @@ export class PdfEngine {
       const page = doc.loadPage(i);
       try {
         const [x0, y0] = page.getBounds();
-        for (const quads of patternQuads(page, kind)) {
+        for (const quads of patternQuads(page, kind, findMatches)) {
           if (hits.length === MAX_SEARCH_HITS) return { hits, truncated: true, skippedPages };
           hits.push({
             page: i,
@@ -1391,8 +1407,11 @@ export class PdfEngine {
     return this.insertStep(`Insert ${countLabel(count, "blank page")}`, at, objects);
   }
 
-  /** Insert pages from other PDFs before index `at` (pageCount appends, which is a merge). */
-  insertPdfs(at: number, sources: readonly PdfSource[]): EditResult {
+  /**
+   * Insert pages from other PDFs before index `at` (pageCount appends, which is a merge), with
+   * their annotations, links, form fields and bookmarks (see pageCopy.ts).
+   */
+  insertPdfs(at: number, sources: readonly PdfSource[]): InsertResult {
     const pdf = this.requirePdf();
     this.checkPageTree(pdf);
     simplifyLabelTree(pdf);
@@ -1401,11 +1420,10 @@ export class PdfEngine {
     // Graft every page first, at the end of the document, so a failure part-way through
     // (a bad file, a wrong password) can be cleaned up without touching existing pages.
     const start = pdf.countPages();
+    const extras = noExtras();
     const opened: mupdf.Document[] = [];
     try {
       for (const source of sources) {
-        // A graft map shares resources (fonts, images) between pages of one source file.
-        const graft = pdf.newGraftMap();
         const src = openSource(source);
         opened.push(src);
         const srcPdf = src.asPDF() as mupdf.PDFDocument;
@@ -1415,8 +1433,8 @@ export class PdfEngine {
           if (!Number.isInteger(p) || p < 0 || p >= srcCount) {
             throw new Error(`Page ${p + 1} doesn't exist in the file being inserted`);
           }
-          graft.graftPage(-1, srcPdf, p);
         }
+        copyPages(pdf, srcPdf, wanted, extras);
       }
     } catch (err) {
       while (pdf.countPages() > start) pdf.deletePage(pdf.countPages() - 1);
@@ -1430,8 +1448,22 @@ export class PdfEngine {
     const objects = this.removePages(Array.from({ length: added }, (_, i) => start + i)).map(
       (e) => e.object,
     );
+    // The form fields and bookmarks that came with the pages are part of the same step.
+    const changing = entriesForExtras(pdf, extras);
+    const before = snapshotEntries(pdf, changing);
+    try {
+      addExtras(pdf, extras, ensureForm);
+    } catch (err) {
+      restoreEntries(pdf, before);
+      throw err;
+    }
+    const after = snapshotEntries(pdf, [...changing, ...entriesForExtras(pdf, extras)]);
     const what = sources.length === 1 ? countLabel(added) : `${sources.length} files`;
-    return this.insertStep(at === start ? `Add ${what}` : `Insert ${what}`, at, objects);
+    const result = this.insertStep(at === start ? `Add ${what}` : `Insert ${what}`, at, objects, {
+      redo: () => restoreEntries(pdf, after),
+      undo: () => restoreEntries(pdf, before),
+    });
+    return { ...result, signaturesLeftOut: extras.signaturesLeftOut };
   }
 
   /** Copy pages, in the order given, into a new PDF. The open document is unchanged. */
@@ -1445,8 +1477,9 @@ export class PdfEngine {
     }
     const out = new mupdf.PDFDocument();
     try {
-      const graft = out.newGraftMap();
-      for (const p of pages) graft.graftPage(-1, pdf, p);
+      const extras = noExtras();
+      copyPages(out, pdf, pages, extras);
+      addExtras(out, extras, ensureForm);
       const buffer = out.saveToBuffer("garbage");
       try {
         return buffer.asUint8Array().slice();
@@ -3206,13 +3239,24 @@ export class PdfEngine {
     return this.editResult();
   }
 
-  private insertStep(label: string, at: number, objects: mupdf.PDFObject[]): EditResult {
+  private insertStep(
+    label: string,
+    at: number,
+    objects: mupdf.PDFObject[],
+    extras?: Pick<Step, "redo" | "undo">,
+  ): EditResult {
     const entries = objects.map((object, i) => ({ index: at + i, object }));
     return this.run(
       this.labelled({
         label,
-        redo: () => this.insertPages(entries),
-        undo: () => this.removePages(entries.map((e) => e.index)),
+        redo: () => {
+          this.insertPages(entries);
+          extras?.redo();
+        },
+        undo: () => {
+          extras?.undo();
+          this.removePages(entries.map((e) => e.index));
+        },
       }),
     );
   }
@@ -3609,7 +3653,7 @@ function onState(widget: mupdf.PDFObject): string {
  * per line it covers (first letter's left edge to the last letter's right edge, so it follows
  * rotated text). Lines are separated by a line break, which no pattern spans.
  */
-function patternQuads(page: mupdf.Page, kind: PatternKind): number[][][] {
+function patternQuads(page: mupdf.Page, kind: PatternKind, findMatches: FindMatches): number[][][] {
   let text = "";
   // For each UTF-16 unit of `text`: which letter it came from (-1 for line breaks).
   const owner: number[] = [];
@@ -3635,7 +3679,7 @@ function patternQuads(page: mupdf.Page, kind: PatternKind): number[][][] {
     stext.destroy();
   }
   const out: number[][][] = [];
-  for (const { start, end } of findPatternMatches(kind, text)) {
+  for (const { start, end } of findMatches(kind, text)) {
     const byLine = new Map<number, number[]>();
     for (let k = start; k < end; k++) {
       const letter = owner[k] as number;

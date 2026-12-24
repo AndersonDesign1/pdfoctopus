@@ -7,8 +7,7 @@ happens on your own device: your files are not uploaded (see [Privacy](./PRIVACY
 exception is in the web app, and only if you agree each time: converting a Word, Excel or
 PowerPoint file to PDF sends that file to PDFoctopus's conversion server.
 
-PDFoctopus is still in development and hasn't had its first release yet, so some things may
-change. Buttons are named below as they appear in the app.
+PDFoctopus is an early release, so some things may change. Buttons are named below as they appear in the app.
 
 - [Getting started](#getting-started)
 - [Opening and viewing](#opening-and-viewing)
@@ -220,6 +219,8 @@ app's PDF engine, a page at a time: nothing is uploaded, and it works offline.
   the pictures (saved as PNG, at most the size of a page's text area, so a full-page scan fits
   on an A4 or Letter page). Text colours aren't kept, and lines and shapes are only used to
   find tables (whose borders come out as thin grey lines), not copied.
+  Hebrew and Arabic text comes out in the order it's read, in paragraphs that start at the
+  right.
 - **It's a beta: check the result.** Tables and complex layouts (columns, text boxes, forms)
   may come through as plain text or only approximately; headers, footers and page numbers
   become ordinary text. A scanned page has no text to edit, only the picture of the page (there's no
@@ -346,15 +347,14 @@ Shortcuts don't work while a dialog is open; dialogs close with Escape.
   doesn't register itself for Word, Excel or PowerPoint files (pick it with "Open with →
   Choose another app" to convert one). It
   shows the licence before installing. Until the app is code-signed, Windows may warn that
-  it's from an unknown publisher (More info → Run anyway). Downloads will be on the project's
-  [GitHub Releases](https://github.com/AndersonDesign1/pdfoctopus/releases) page once the first
-  version is published.
+  it's from an unknown publisher (More info → Run anyway); see the
+  [code signing policy](./CODE-SIGNING.md). Downloads are on the project's
+  [GitHub Releases](https://github.com/AndersonDesign1/pdfoctopus/releases) page.
 - **Updates:** the first time it starts, the app asks "Look for updates when PDFoctopus
   starts?". Nothing is checked until you answer. You can change this later with **Look for
   updates at start** in the footer, or check once with **Check for updates**. When there's a
   new version, nothing is downloaded until you click **Download and install**, and it won't
-  install while you have unsaved changes. Updates appear only in builds where the project's
-  update signing is set up.
+  install while you have unsaved changes.
 - **Installing on Linux (64-bit x86):** download one file from the Releases page.
   - **AppImage:** `chmod +x PDFoctopus_*_amd64.AppImage`, then run it (double-click, or
     `./PDFoctopus_*_amd64.AppImage`). It needs nothing installed, and it's the one that can

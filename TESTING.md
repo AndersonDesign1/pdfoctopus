@@ -25,9 +25,10 @@ then.
 - (2026-11-19) **A real digital ID for a final check** (optional): a `.p12` / `.pfx` from a
   certificate provider on Adobe's trust list (AATL), or a free personal one, to check a
   signature shows as valid in Acrobat without trusting anything by hand. Never commit it.
-- (2026-12-05) **Desktop release: code signing and the updater key**: choose SignPath or a
-  paid certificate, make the updater key, add the secrets, and try the installer on a real
-  Windows PC. Step by step in PHASES.md, Next up #26, and [RELEASING.md](./RELEASING.md).
+- (2026-12-24) **Back up the updater key** and its password (both are in `~/.tauri` on the
+  owner's PC). Without them, installed copies can never be updated.
+- (2026-12-24) **Apply to SignPath** once 0.1.0 is published. Step by step in
+  [RELEASING.md](./RELEASING.md).
 
 Decided (no action needed):
 
@@ -242,7 +243,7 @@ Use `fixtures/third-party/py-pdf/012-libreoffice-form_libreoffice-form.pdf` and
 `fixtures/public-domain/irs-form-w9.pdf`, and a real form of your own if you have one (a tax
 form, a job application).
 
-- [ ] Opening a form PDF says "This PDF has a form" in the status line; fields have a light
+- [ ] Opening a form PDF says "This PDF has a form" in a message at the side; fields have a light
       purple tint
 - [ ] **Text field:** click, type, press Tab: the text stays and the next field has the focus.
       Enter also does in a one-line field; Escape puts back what was there. A long text in a
@@ -259,7 +260,7 @@ form, a job application).
 - [ ] **Undo/redo** (Ctrl+Z, Ctrl+Y) step through each field change
 - [ ] **Save**, then open the saved file in **Adobe Acrobat Reader**, **Chrome/Edge** and
       **Firefox**: every value is there and can still be changed
-- [ ] **IRS W-9:** fill in the name; the status line says the XFA copy was removed. Open the
+- [ ] **IRS W-9:** fill in the name; the message says the XFA copy was removed. Open the
       saved file in **Adobe Acrobat Reader**: it shows your values (not an empty form) and no
       warning about the form being changed
 - [ ] **Flatten form:** read the dialog, flatten; the values stay, the fields can't be clicked
@@ -594,7 +595,7 @@ Test IDs as above (password `test-only`).
       the desktop app (2026-11-20)
 - [ ] An old `.p12` exported from **Windows** (Certificate Manager → Export, "TripleDES-SHA1")
       or **macOS** Keychain Access opens, signs, and Acrobat shows the signature as valid
-- [ ] **Desktop app:** tick "Add a trusted timestamp" (DigiCert), sign, save. The status line
+- [ ] **Desktop app:** tick "Add a trusted timestamp" (DigiCert), sign, save. The message
       says "timestamped by DigiCert's timestamp server"; the Signatures panel shows
       "Timestamped by DigiCert … at …"
 - [ ] Desktop app: choose Sectigo, close and reopen the dialog: Sectigo is still chosen; sign
@@ -705,7 +706,7 @@ the app in a browser. Make the hand-made files with
 
 - [x] `patterns-nested-40.pdf` and `forms-nested-40.pdf`: the page shows "This page couldn't be
       displayed", and the app keeps working (zoom, thumbnails, open another file)
-- [x] `objects-nested-200-arrays.pdf`: the status line says the file can't be opened safely;
+- [x] `objects-nested-200-arrays.pdf`: the message says the file can't be opened safely;
       open a good file straight after: it opens normally
 - [x] `page-tree-unreadable-page-parent-loop.pdf`: **Insert blank page** says the list of pages
       is damaged (and doesn't hang); the page itself still shows
@@ -736,7 +737,7 @@ way a person with low vision does. Use the live app, a fixture with a few pages
 **Screen readers.** Do each with NVDA + Firefox or Chrome (Windows), JAWS + Chrome (Windows),
 and VoiceOver + Safari (macOS):
 
-- [ ] Open a file: the status line is read once it opens; the page list and toolbar buttons are
+- [ ] Open a file: the message at the side is read once it opens; the page list and toolbar buttons are
       read with their names (icon buttons too: "Rotate left", "Underline", "Zoom in")
 - [ ] Scroll through the document: "Page 3 of 12" is read once scrolling stops, not for every
       page scrolled past; the page bitmaps are read as "Page 3 of 12" images
@@ -833,9 +834,9 @@ release. See [RELEASING.md](./RELEASING.md). Check the download first:
       Digital Signatures shows the signer; the UAC or SmartScreen prompt names the publisher.
       A new certificate may still get the SmartScreen warning until it has a reputation;
       write down what it says (the Phase 7 exit criterion is no warning)
-- [ ] The installer runs **without asking for admin rights** and installs into
+- [x] (2026-12-24, Windows 11) The installer runs **without asking for admin rights** and installs into
       `%LOCALAPPDATA%\PDFoctopus`
-- [ ] It shows the licence (the AGPL text) before installing, and the Start menu page
+- [x] (2026-12-24) It shows the licence (the AGPL text) before installing
 - [ ] After installing: **PDFoctopus is in the Start menu**, starts, and shows its icon in the
       taskbar; Settings → Apps lists it with its version and publisher
 - [ ] "Open with" → PDFoctopus on a PDF opens it (and, if chosen as the default, double-click)
@@ -894,7 +895,10 @@ must be published as a normal release before A can see it.
 
 ## Problems found
 
-_None yet._
+- (2026-12-24, desktop app, Windows 11) **The password prompt may not have the keyboard.** Opening
+  a protected PDF with Ctrl+O while another PDF was open showed "Password required", but typing
+  did nothing until the box was clicked. Seen once. In Chrome the box has the focus straight
+  away, so it may be the window's focus after the Windows file picker closes. Not fixed.
 
 ## Follow-ups (not bugs)
 

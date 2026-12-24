@@ -44,6 +44,8 @@ jobs:
       # the timestamp servers and the updater key). The one that reaches the real timestamp
       # servers is skipped (`--ignored` runs it).
       - run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib
+      # The command line's file handling (paths, links, overwriting) differs on Windows.
+      - run: bun run --cwd packages/cli test
 
   # The desktop app's native side on Linux: it must keep building and passing its own tests
   # here too (the Office conversion is a stub on this platform). Tauri's Linux libraries

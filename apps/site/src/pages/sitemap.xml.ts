@@ -2,7 +2,17 @@
 // The list of pages for search engines.
 import type { APIRoute } from "astro";
 
-const paths = ["/", "/use-cases/", "/guide/", "/download/", "/changelog/", "/privacy/", "/app/"];
+const paths = [
+  "/",
+  "/use-cases/",
+  "/guide/",
+  "/download/",
+  "/changelog/",
+  "/privacy/",
+  "/terms/",
+  "/code-signing/",
+  "/app/",
+];
 
 export const GET: APIRoute = ({ site }) => {
   const urls = paths.map((p) => `  <url><loc>${new URL(p, site)}</loc></url>`).join("\n");

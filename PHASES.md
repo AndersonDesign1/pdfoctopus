@@ -1856,6 +1856,34 @@ merged, and fix anything here that changed in review.
 - **CI:** the CJK font end-to-end test could time out when the start screen was still on its
   way out as it clicked "Make a new PDF" (#87); it now retries until the dialog is up.
 
+### 34. Preparing 0.1.0 (2026-12-24)
+
+- **Updater key: done.** The public key is in `tauri.conf.json`; the private key and its
+  password are secrets in the `release` environment. The owner must keep a backup of both.
+- **0.1.0 goes out unsigned.** SignPath only accepts projects that have already made a release
+  and can show some public use, so apply after 0.1.0 is out. Its other conditions are met or
+  prepared: GitHub two-factor login is on, and the
+  [code signing policy](./docs/CODE-SIGNING.md) is linked from every page of the site.
+- **Tests on Windows:** the command line's tests pass there and now run in CI's Windows job.
+  `.gitattributes` keeps LF line endings, so `bun run check` works on Windows too.
+- **Tried on a real Windows 11 PC:** installed from a local build, then edited, marked up,
+  signed, redacted, compressed, protected and reopened a 3-page handout, a 178-page slide deck
+  and the W-9 form. Fixed on the way:
+  - Every "are you sure?" question counted as "yes" in the desktop app, because Tauri's dialog
+    plugin makes `window.confirm` return a promise. Use `askUser.ts`; Biome's `noAlert` rule
+    now stops new ones. Closing the window with unsaved changes asks too.
+  - Text typed in a text edit was lost if you saved or moved on before applying it.
+  - A form box clicked straight after typing in a field wasn't ticked.
+  - "Redact all" now opens Protect, where Apply redactions is.
+  - Still open: see Problems found in [TESTING.md](./TESTING.md).
+- **Messages slide in at the side** (`ui/Toast.tsx`) instead of a plain line of text under the
+  top bar, so they're noticed and the page doesn't move. Errors and "Saving…" stay until closed
+  or replaced; the rest leave after a time that depends on their length, and wait while the
+  pointer or the keyboard is on them. Screen readers get them as before.
+- **Next:** a dry run on `main` (the first with the Linux packages), then the tag `v0.1.0`.
+- **Still open:** the weekly fuzz run fails (5 variants each week); see whether any can reach
+  users.
+
 ## Overview
 
 | #   | Phase                                                             | Estimate | Status         |

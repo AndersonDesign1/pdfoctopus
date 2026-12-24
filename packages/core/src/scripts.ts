@@ -407,3 +407,14 @@ export function breakUnits(word: string): string[] {
 export function joinsWithoutSpace(a: string, b: string): boolean {
   return CJK.test(a) && CJK.test(b) && !HANGUL.test(a) && !HANGUL.test(b);
 }
+
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * What the Word export (wordRtl.ts) needs of this file. The engine hands it over, instead of the
+ * export importing it: the build would then make this file a separate download, which adds to
+ * what everyone loads first.
+ */
+export const READING_TOOLS = { bidiClass, levels, reorder };
+
+export type ReadingTools = typeof READING_TOOLS;

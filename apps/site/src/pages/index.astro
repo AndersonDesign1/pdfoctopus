@@ -17,7 +17,10 @@ const app = {
   "@type": "WebApplication",
   name: "PDFoctopus",
   url: "https://pdfoctopus.app/",
-  description: "Free, open-source PDF tools that run on your own device.",
+  description: "A free, open-source PDF editor that runs on your own device.",
+  // The same project elsewhere, and who makes it: other PDF sites have similar names.
+  sameAs: [REPO, "https://www.andersonjoseph.com/case-studies/pdfoctopus"],
+  author: { "@type": "Person", name: "Anderson Joseph", url: "https://www.andersonjoseph.com/" },
   applicationCategory: "BusinessApplication",
   operatingSystem: "Any, in a modern web browser",
   browserRequirements: "Requires JavaScript",
@@ -25,13 +28,21 @@ const app = {
   license: "https://www.gnu.org/licenses/agpl-3.0.html",
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
 };
+// The name to show above the site's results.
+const website = {
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  name: "PDFoctopus",
+  alternateName: "pdfoctopus.app",
+  url: "https://pdfoctopus.app/",
+};
 ---
 
 <Base
-  title="PDFoctopus: free PDF tools on your own device"
+  title="PDFoctopus: free, open-source PDF editor"
   description="Edit, sign, fill in and merge PDFs right in your browser. Free, open source, and your files stay on your device unless you choose to convert one."
 >
-<script slot="head" type="application/ld+json" set:html={JSON.stringify(app)} />
+<script slot="head" type="application/ld+json" set:html={JSON.stringify([website, app])} />
 <Nav />
 <main id="main">
 
@@ -116,7 +127,7 @@ const app = {
         <div class="tile" aria-hidden="true"><span class="ti"><Octo size={44} color="#fff" eye="#2a1663" alive /></span><small>PDFoctopus</small></div>
         <div class="pls"><span class="pth" aria-hidden="true"></span>
           <span class="pi">Web</span>
-          <span class="pi">Desktop<span class="tipw"><button type="button" class="q" aria-label="How desktop works" aria-describedby="t-desk">?</button><span class="tip" role="tooltip" id="t-desk">Install it from your browser's address bar today. <b>A signed Windows app is coming soon.</b></span></span></span>
+          <span class="pi">Desktop<span class="tipw"><button type="button" class="q" aria-label="How desktop works" aria-describedby="t-desk">?</button><span class="tip" role="tooltip" id="t-desk">Get the <b>Windows or Linux app</b> from the download page, or install the web app from your browser's address bar.</span></span></span>
           <span class="pi">iOS<span class="tipw"><button type="button" class="q" aria-label="How iOS works" aria-describedby="t-ios">?</button><span class="tip" role="tooltip" id="t-ios">Open pdfoctopus.app in Safari, tap Share, then <b>Add to Home Screen</b>. It installs as a web app (PWA).</span></span></span>
         </div></div></div>
       <div class="cap"><b>Web, desktop and iOS</b><span>Use it in the browser or install it on your computer or iPhone.</span></div></div>

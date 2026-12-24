@@ -15,6 +15,8 @@ interface Row {
   icon: IconName;
   name: string;
   how: string;
+  /** Something worth reading before downloading. */
+  more?: { href: string; label: string };
   action: { href: string; label: string; external?: boolean };
 }
 
@@ -27,7 +29,8 @@ const groups: { title: string; sub: string; rows: Row[] }[] = [
       {
         icon: "windows-logo",
         name: "Windows",
-        how: "A signed installer comes with the first release.",
+        how: "Get the installer from GitHub Releases. Windows may warn that the publisher is unknown, until we can sign it through the SignPath Foundation.",
+        more: { href: "/code-signing/", label: "Code signing policy" },
         action: { href: RELEASES, label: "Releases", external: true },
       },
       {
@@ -39,8 +42,8 @@ const groups: { title: string; sub: string; rows: Row[] }[] = [
       {
         icon: "linux-logo",
         name: "Linux",
-        how: "Install the web app from Chrome or Edge's address bar.",
-        action: open,
+        how: "Get the AppImage, .deb or .rpm from GitHub Releases.",
+        action: { href: RELEASES, label: "Releases", external: true },
       },
     ],
   },
@@ -108,7 +111,10 @@ const dock: IconName[] = ["windows-logo", "apple-logo", "android-logo", "linux-l
                     </span>
                     <span class="rt">
                       <b>{r.name}</b>
-                      <span>{r.how}</span>
+                      <span>
+                        {r.how}{" "}
+                        {r.more && <a href={r.more.href}>{r.more.label}</a>}
+                      </span>
                     </span>
                     <Button
                       href={r.action.href}

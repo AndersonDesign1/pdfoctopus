@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// The Compress and Password dialogs are loaded when first opened. If that fails (the connection
+// The Compress, Password and Stamp dialogs are loaded when first opened. If that fails (the connection
 // drops before the app is cached), the open document must stay as it is, with an alert, and the
 // dialog must open once the connection is back.
 
@@ -52,4 +52,24 @@ test("a Password dialog that can't be loaded leaves the document open, and can b
   await page.unroute(chunk);
   await page.getByRole("button", { name: "Password", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Password and permissions" })).toBeVisible();
+});
+
+test("a Stamp dialog that can't be loaded leaves the document open, and can be retried", async ({
+  page,
+}) => {
+  const chunk = "**/assets/StampDialog-*.js";
+  await start(page);
+  await openFixture(page, "generated/invoice.pdf");
+  await pickJob(page, "Sign");
+
+  await page.route(chunk, (route) => route.abort("failed"));
+  await page.getByRole("button", { name: "Stamp", exact: true }).click();
+
+  await expect(page.getByRole("alert").filter({ hasText: "Could not open Stamp" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("img", { name: /^Page 1 of \d+/ })).toBeVisible();
+
+  await page.unroute(chunk);
+  await page.getByRole("button", { name: "Stamp", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
 });

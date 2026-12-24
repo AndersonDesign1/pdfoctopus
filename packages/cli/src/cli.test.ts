@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { PdfEngine } from "@pdfoctopus/core/engine";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { type Io, run } from "./cli";
@@ -21,6 +21,7 @@ import { createConfiner } from "./confine";
 import { fieldView } from "./editOps";
 import { human } from "./format";
 import { openPdf, replaceFile, writeAll, writeNew } from "./session";
+import { fileLinks } from "./testLinks";
 
 // Lets a test make the next write or chown fail, to see what is left behind.
 type Write = typeof import("node:fs").writeFileSync;
@@ -377,6 +378,13 @@ describe("review fixes", () => {
     writeFileSync(copy, bytes(invoice));
     const before = bytes(copy);
     expect((await cli(["render", copy, "-o", copy, "--force"])).code).toBe(1);
+    expect(bytes(copy)).toEqual(before);
+  });
+
+  it.skipIf(!fileLinks)("render never overwrites the input through a symlink", async () => {
+    const copy = out("render-linked-src.pdf");
+    writeFileSync(copy, bytes(invoice));
+    const before = bytes(copy);
     const link = out("render-link.pdf");
     symlinkSync(copy, link);
     expect((await cli(["render", copy, "-o", link, "--force"])).code).toBe(1);
@@ -435,7 +443,7 @@ describe("review fixes", () => {
       out("split-names"),
       "--json",
     ]);
-    const names = mk.json().files.map((f: { path: string }) => f.path.split("/").pop());
+    const names = mk.json().files.map((f: { path: string }) => basename(f.path));
     expect(names).toHaveLength(2);
     mkdirSync(folder);
     writeFileSync(join(folder, names[1]), "keep me");
@@ -615,37 +623,40 @@ describe("second review fixes", () => {
     expect(readdirSync(folder)).toEqual(["b.pdf"]);
   });
 
-  it("a symlink swapped in for a published file isn't removed by the undo", () => {
-    const folder = out("publish-symlink");
-    mkdirSync(folder);
-    const [a, b, keep] = ["a.pdf", "b.pdf", "keep.pdf"].map((n) => join(folder, n)) as [
-      string,
-      string,
-      string,
-    ];
-    // Someone keeps our a.pdf under another name and puts a symlink to it in its place.
-    hooks.link = (path) => {
-      if (path !== b) return;
-      linkSync(a, keep);
-      rmSync(a);
-      symlinkSync(keep, a);
-      writeFileSync(b, "theirs");
-    };
-    try {
-      expect(() =>
-        writeAll(
-          [
-            { path: a, bytes: new Uint8Array([1]) },
-            { path: b, bytes: new Uint8Array([2]) },
-          ],
-          false,
-        ),
-      ).toThrow("already exists");
-    } finally {
-      hooks.link = null;
-    }
-    expect(readdirSync(folder).sort()).toEqual(["a.pdf", "b.pdf", "keep.pdf"]);
-  });
+  it.skipIf(!fileLinks)(
+    "a symlink swapped in for a published file isn't removed by the undo",
+    () => {
+      const folder = out("publish-symlink");
+      mkdirSync(folder);
+      const [a, b, keep] = ["a.pdf", "b.pdf", "keep.pdf"].map((n) => join(folder, n)) as [
+        string,
+        string,
+        string,
+      ];
+      // Someone keeps our a.pdf under another name and puts a symlink to it in its place.
+      hooks.link = (path) => {
+        if (path !== b) return;
+        linkSync(a, keep);
+        rmSync(a);
+        symlinkSync(keep, a);
+        writeFileSync(b, "theirs");
+      };
+      try {
+        expect(() =>
+          writeAll(
+            [
+              { path: a, bytes: new Uint8Array([1]) },
+              { path: b, bytes: new Uint8Array([2]) },
+            ],
+            false,
+          ),
+        ).toThrow("already exists");
+      } finally {
+        hooks.link = null;
+      }
+      expect(readdirSync(folder).sort()).toEqual(["a.pdf", "b.pdf", "keep.pdf"]);
+    },
+  );
 
   it("without hard links, new files are refused unless --force", () => {
     const folder = out("publish-nolink");

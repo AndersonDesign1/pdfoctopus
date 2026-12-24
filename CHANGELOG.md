@@ -7,15 +7,18 @@ release's notes from its section below (see [RELEASING.md](./RELEASING.md)).
 
 ## [Unreleased]
 
-The first release is still to come. What's in it so far, by phase (details in
-[PHASES.md](./PHASES.md)):
+## [0.1.0] - 2026-12-24
+
+The first release. The Windows installer isn't code-signed yet, so Windows may warn that the
+publisher is unknown (see the [code signing policy](https://pdfoctopus.app/code-signing/)).
 
 ### Added
 
 - **Website:** a landing page at `pdfoctopus.app`. The web app moved to
   `pdfoctopus.app/app/`; an app installed from the old address moves with it.
 - **Viewer and page tools:** open, view and search PDFs; rotate, delete, move, insert, merge,
-  extract and split pages, with undo and redo. Saving adds the changes to the end of the
+  extract and split pages, with undo and redo. Copied pages keep their signatures drawn or
+  typed on them, notes, links, form answers and bookmarks. Saving adds the changes to the end of the
   original file instead of rewriting it, unless you agree to a rewrite.
 - **Signatures, annotations and forms:** draw, type or upload a signature, initials and
   dates; stamps and pictures; highlights, underlines, strikethroughs, drawings, shapes, notes
@@ -41,8 +44,7 @@ The first release is still to come. What's in it so far, by phase (details in
   use of the web app after one visit.
 - **Desktop app for Windows:** a per-user installer that shows the licence, adds a Start menu
   entry and opens PDFs ("Open with"); uninstalling leaves your files alone. The app can look
-  for updates if you agree to it, and only downloads one when you ask. Not yet tried on a
-  real Windows PC; updates work only once the project's updater key is set up.
+  for updates if you agree to it, and only downloads one when you ask.
 - **Word, Excel and PowerPoint to PDF (desktop app on Windows):** open a `.docx`, `.xlsx`,
   `.pptx` (or older or OpenDocument) file and it's converted with the Microsoft Office
   installed on the PC, offline, then opened as a new unsaved PDF. Office runs in the background with
@@ -63,7 +65,7 @@ The first release is still to come. What's in it so far, by phase (details in
   (or an OpenDocument `.odt`) with text you can edit, made on your device by the app's own PDF
   engine, in the web app and the desktop app: nothing is uploaded. Tables and complex layouts
   may come through as plain text or only approximately. Pictures are kept (as PNG), sized to
-  fit the page.
+  fit the page. Hebrew and Arabic come out in the order they're read.
 - **Smaller downloads:** the desktop app is built for size and carries one copy of the PDF
   engine and one HTTP client instead of two; the PDF engine is our own PDF-only build, 2.2 MB
   instead of 3.5 MB as the site serves it (brotli), with the font for Chinese, Japanese and

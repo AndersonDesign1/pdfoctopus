@@ -1,0 +1,11 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import policy from "../../../../docs/CODE-SIGNING.md?raw";
+import Doc from "../components/Doc.astro";
+import Page from "../layouts/Page.astro";
+import { render } from "../lib/docs";
+---
+
+<Page og="download" title="Code signing policy" lede="Who builds and approves PDFoctopus's releases, and how to check that a download is genuine.">
+  <Doc doc={render(policy, "docs/CODE-SIGNING.md")} />
+</Page>

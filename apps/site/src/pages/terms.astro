@@ -1,0 +1,11 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import terms from "../../../../docs/TERMS.md?raw";
+import Doc from "../components/Doc.astro";
+import Page from "../layouts/Page.astro";
+import { render } from "../lib/docs";
+---
+
+<Page og="home" title="Terms" lede="PDFoctopus is free to use and your files stay yours. These are the few things to know before you rely on it.">
+  <Doc doc={render(terms, "docs/TERMS.md")} />
+</Page>
