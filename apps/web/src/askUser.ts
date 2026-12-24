@@ -6,10 +6,10 @@
 import { isTauri } from "@tauri-apps/api/core";
 
 /**
- * Ask the user to agree to something. `ifFailed` is the answer when the question couldn't be
- * shown: no, unless saying no would leave the user stuck.
+ * Ask the user to agree to something. A question that couldn't be shown counts as no;
+ * `onFailed` is then called, for when the user should be told why nothing happened.
  */
-export async function askUser(question: string, ifFailed = false): Promise<boolean> {
+export async function askUser(question: string, onFailed?: () => void): Promise<boolean> {
   // biome-ignore lint/suspicious/noAlert: the browser's own question, only used on the web
   if (!isTauri()) return window.confirm(question);
   try {
@@ -17,6 +17,7 @@ export async function askUser(question: string, ifFailed = false): Promise<boole
     return await ask(question, { title: "PDFoctopus", kind: "warning" });
   } catch (err) {
     console.error("Couldn't show a question", err);
-    return ifFailed;
+    onFailed?.();
+    return false;
   }
 }

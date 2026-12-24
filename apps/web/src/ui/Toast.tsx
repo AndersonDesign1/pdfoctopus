@@ -13,8 +13,11 @@ import { isOngoing, type ToastMessage, toastTime } from "./toastTime";
 export function Toast({ message }: { message: ToastMessage }) {
   const { text, alert } = message;
   const [closed, setClosed] = useState<ToastMessage>();
-  // Someone is reading it, or about to press Close: don't take it away.
-  const [held, setHeld] = useState(false);
+  // Someone is reading it, or about to press Close: don't take it away. Two things can hold it,
+  // and it waits for both to let go.
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const held = hovered || focused;
   const shown = text !== "" && closed !== message;
 
   useEffect(() => {
@@ -25,10 +28,12 @@ export function Toast({ message }: { message: ToastMessage }) {
   }, [message, shown, held]);
 
   function close() {
-    setHeld(false);
+    setHovered(false);
+    setFocused(false);
     setClosed(message);
-    // The button goes away: don't leave the keyboard nowhere.
-    document.getElementById("pdfo-document")?.focus({ preventScroll: true });
+    // The button goes away: don't leave the keyboard nowhere (no document: the start screen).
+    const next = document.getElementById("pdfo-document") ?? document.getElementById("pdfo-main");
+    next?.focus({ preventScroll: true });
   }
 
   const tone = alert ? "error" : isOngoing(text) ? "ongoing" : "done";
@@ -36,10 +41,10 @@ export function Toast({ message }: { message: ToastMessage }) {
     // biome-ignore lint/a11y/noStaticElementInteractions: only pauses the timer while it's read
     <div
       className={shown ? `pdfo-toast ${tone}` : "visually-hidden"}
-      onPointerEnter={() => setHeld(true)}
-      onPointerLeave={() => setHeld(false)}
-      onFocus={() => setHeld(true)}
-      onBlur={() => setHeld(false)}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
     >
       {shown && (
         <span className="pdfo-toast-icon" aria-hidden="true">

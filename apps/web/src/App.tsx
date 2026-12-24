@@ -2492,7 +2492,14 @@ export function App() {
 
   // Warn before leaving with unsaved changes, or text still being typed on the page.
   const unsaved = dirty || formDraftPage !== null || textUnapplied;
-  useEffect(() => (unsaved ? warnBeforeClosing() : undefined), [unsaved]);
+  useEffect(() => {
+    if (!unsaved) return;
+    return warnBeforeClosing(() =>
+      setAlert(
+        "PDFoctopus stayed open because you have unsaved changes. Save them, then close it.",
+      ),
+    );
+  }, [unsaved, setAlert]);
 
   // A new version of the app has been downloaded and waits (serviceWorker.ts). It's only
   // mentioned: the page is never reloaded for the user.

@@ -269,6 +269,8 @@ export function TextEditLayer({
               // Opening another line would drop what's typed in this one.
               if (editing && isChanged(editing)) {
                 onExplain(UNAPPLIED_TEXT);
+                // Back to the text, so Enter applies it instead of pressing this line again.
+                (input.current ?? area.current)?.focus();
                 return;
               }
               if (!line.editable) {

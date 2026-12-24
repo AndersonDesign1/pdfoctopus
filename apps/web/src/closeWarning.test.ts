@@ -43,7 +43,7 @@ function leaveTab(): boolean {
 }
 
 it("keeps the desktop window open unless the user agrees", async () => {
-  const stop = warnBeforeClosing();
+  const stop = warnBeforeClosing(() => {});
   await vi.waitFor(() => expect(desktop.handler).not.toBeNull());
   const preventDefault = vi.fn();
 
@@ -59,8 +59,23 @@ it("keeps the desktop window open unless the user agrees", async () => {
   expect(desktop.handler).toBeNull();
 });
 
+it("stays open, and says so, when the question can't be shown", async () => {
+  const onCantAsk = vi.fn();
+  const stop = warnBeforeClosing(onCantAsk);
+  await vi.waitFor(() => expect(desktop.handler).not.toBeNull());
+  desktop.ask.mockImplementation(async (_question: string, onFailed?: () => void) => {
+    onFailed?.();
+    return false;
+  });
+  const preventDefault = vi.fn();
+  await desktop.handler?.({ preventDefault });
+  expect(preventDefault).toHaveBeenCalledTimes(1);
+  expect(onCantAsk).toHaveBeenCalledTimes(1);
+  stop();
+});
+
 it("doesn't stay on when it's stopped before the window module has loaded", async () => {
-  warnBeforeClosing()();
+  warnBeforeClosing(() => {})();
   await vi.dynamicImportSettled();
   await Promise.resolve();
   await vi.waitFor(() => expect(desktop.handler).toBeNull());
@@ -68,7 +83,7 @@ it("doesn't stay on when it's stopped before the window module has loaded", asyn
 
 it("uses the browser's own warning on the web", () => {
   desktop.on = false;
-  const stop = warnBeforeClosing();
+  const stop = warnBeforeClosing(() => {});
   expect(leaveTab()).toBe(true);
   stop();
   expect(leaveTab()).toBe(false);

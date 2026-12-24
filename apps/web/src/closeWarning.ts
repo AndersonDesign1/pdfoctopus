@@ -8,8 +8,11 @@ import { askUser } from "./askUser";
 
 const QUESTION = "You have unsaved changes.\n\nClose PDFoctopus anyway? Your changes will be lost.";
 
-/** Ask before the tab or window closes, until the returned function is called. */
-export function warnBeforeClosing(): () => void {
+/**
+ * Ask before the tab or window closes, until the returned function is called. `onCantAsk` is
+ * called when the desktop app couldn't ask and so stayed open.
+ */
+export function warnBeforeClosing(onCantAsk: () => void): () => void {
   const warn = (e: BeforeUnloadEvent) => {
     e.preventDefault();
   };
@@ -21,8 +24,9 @@ export function warnBeforeClosing(): () => void {
       .then(({ getCurrentWindow }) =>
         getCurrentWindow().onCloseRequested(async (event) => {
           // Saved a moment ago, while this was being taken down: nothing to ask. If the question
-          // can't be shown, the window still closes (the recovery copy keeps the changes).
-          if (!stopped && !(await askUser(QUESTION, true))) event.preventDefault();
+          // can't be shown, the window stays open: text still being typed isn't in the
+          // recovery copy. Once the changes are saved it closes without asking.
+          if (!stopped && !(await askUser(QUESTION, onCantAsk))) event.preventDefault();
         }),
       )
       .then((stop) => {

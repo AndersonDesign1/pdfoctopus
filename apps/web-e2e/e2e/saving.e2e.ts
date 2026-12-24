@@ -129,8 +129,10 @@ test("text typed but not applied isn't lost by saving or clicking another line",
   await expect(page.getByRole("status")).toHaveText(/^Finish the text you're editing first/);
   await page.getByRole("button", { name: "Edit line “Date: 3 November 2026”" }).click();
   await expect(box).toHaveValue("VOICE");
+  // Back in the text, so Enter does what the message says.
+  await expect(box).toBeFocused();
 
-  await box.press("Enter");
+  await page.keyboard.press("Enter");
   await expect(box).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Edit line “VOICE”" })).toBeVisible();
   expect(downloads).toBe(0);

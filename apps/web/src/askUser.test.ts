@@ -27,11 +27,17 @@ it("asks with a native dialog in the desktop app, never window.confirm", async (
   expect(confirm).not.toHaveBeenCalled();
 });
 
-it("takes a question that couldn't be shown as no, unless told otherwise", async () => {
+it("takes a question that couldn't be shown as no, and says it failed", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   desktop.ask.mockRejectedValue(new Error("not allowed"));
   expect(await askUser("Sure?")).toBe(false);
-  expect(await askUser("Sure?", true)).toBe(true);
+  const onFailed = vi.fn();
+  expect(await askUser("Sure?", onFailed)).toBe(false);
+  expect(onFailed).toHaveBeenCalledTimes(1);
+
+  desktop.ask.mockResolvedValue(false);
+  await askUser("Sure?", onFailed);
+  expect(onFailed).toHaveBeenCalledTimes(1);
 });
 
 it("uses the browser's question on the web", async () => {
