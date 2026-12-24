@@ -29,6 +29,7 @@
 // (MuPDF.js passes colours to a device as plain arrays; its own devices take the same.)
 
 import * as mupdf from "mupdf";
+import type { ReadingTools } from "./scripts";
 import {
   type LineChanges,
   readingOrderOf,
@@ -324,6 +325,8 @@ export class WordWriter {
   constructor(
     pdf: Uint8Array,
     readonly format: WordFormat,
+    /** From the engine (PdfEngine.readingTools). */
+    private readonly tools: ReadingTools,
   ) {
     if (format !== "docx" && format !== "odt") throw new Error(`Unknown format: ${format}`);
     this.doc = mupdf.Document.openDocument(pdf, "application/pdf");
@@ -357,7 +360,7 @@ export class WordWriter {
     let changes: LineChanges | undefined;
     try {
       try {
-        changes = readingOrderOf(page);
+        changes = readingOrderOf(page, this.tools);
       } catch {} // written as it's drawn, then
       // The writer keeps its own reference to its page device; this one is released here.
       const target = this.writer.beginPage(page.getBounds());

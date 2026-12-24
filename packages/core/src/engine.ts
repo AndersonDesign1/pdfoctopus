@@ -83,9 +83,10 @@ import {
   paragraphsOf,
   planParagraphEdit,
 } from "./paragraphs";
-import { findPatternMatches, type PatternKind } from "./patterns";
+import type { findPatternMatches, PatternKind } from "./patterns";
 import { type Box, findLeftovers } from "./redactionCheck";
 import { removeTextInAreas } from "./redactText";
+import { READING_TOOLS } from "./scripts";
 import {
   ALL_PERMISSIONS,
   checkPasswordSpec,
@@ -549,7 +550,11 @@ export function onEngineTrouble(listener: () => void): void {
   else troubleListeners.add(listener);
 }
 
+type FindMatches = typeof findPatternMatches;
+
 export class PdfEngine {
+  /** For the Word export: see READING_TOOLS. */
+  readonly readingTools = READING_TOOLS;
   private doc: mupdf.Document | null = null;
   /** MuPDF's needsPassword() stays true after a successful unlock, so track it here. */
   private locked = false;
@@ -1180,9 +1185,13 @@ export class PdfEngine {
    * in the text of every page, as search results: a quad per line of each match, in points from
    * the page's top-left corner as shown. Stops after MAX_SEARCH_HITS matches.
    * Pages that can't be drawn safely are not searched; they're listed in `skippedPages` (0-based)
-   * so the caller can say the result doesn't cover them.
+   * so the caller can say the result doesn't cover them. `findMatches` is findPatternMatches
+   * (patterns.ts), which the worker loads when it's first needed.
    */
-  findPattern(kind: PatternKind): {
+  findPattern(
+    kind: PatternKind,
+    findMatches: FindMatches,
+  ): {
     hits: SearchHit[];
     truncated: boolean;
     skippedPages: number[];
@@ -1198,7 +1207,7 @@ export class PdfEngine {
       const page = doc.loadPage(i);
       try {
         const [x0, y0] = page.getBounds();
-        for (const quads of patternQuads(page, kind)) {
+        for (const quads of patternQuads(page, kind, findMatches)) {
           if (hits.length === MAX_SEARCH_HITS) return { hits, truncated: true, skippedPages };
           hits.push({
             page: i,
@@ -3644,7 +3653,7 @@ function onState(widget: mupdf.PDFObject): string {
  * per line it covers (first letter's left edge to the last letter's right edge, so it follows
  * rotated text). Lines are separated by a line break, which no pattern spans.
  */
-function patternQuads(page: mupdf.Page, kind: PatternKind): number[][][] {
+function patternQuads(page: mupdf.Page, kind: PatternKind, findMatches: FindMatches): number[][][] {
   let text = "";
   // For each UTF-16 unit of `text`: which letter it came from (-1 for line breaks).
   const owner: number[] = [];
@@ -3670,7 +3679,7 @@ function patternQuads(page: mupdf.Page, kind: PatternKind): number[][][] {
     stext.destroy();
   }
   const out: number[][][] = [];
-  for (const { start, end } of findPatternMatches(kind, text)) {
+  for (const { start, end } of findMatches(kind, text)) {
     const byLine = new Map<number, number[]>();
     for (let k = start; k < end; k++) {
       const letter = owner[k] as number;
