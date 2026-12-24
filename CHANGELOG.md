@@ -7,6 +7,20 @@ release's notes from its section below (see [RELEASING.md](./RELEASING.md)).
 
 ## [Unreleased]
 
+### Changed
+
+- **Downloads start straight away:** the website's download page now gives you the file itself
+  (the Windows installer, or the AppImage, `.deb` or `.rpm` for Linux) instead of sending you to
+  GitHub.
+
+### Fixed
+
+- **Linux package name:** the `.deb` and `.rpm` package is now called `pdfoctopus`. In 0.1.0 it
+  was `pd-foctopus` by mistake; installing this version replaces it. If you had made PDFoctopus
+  your default PDF app or pinned it, you may need to do that again.
+- **Linux app:** the text in the zoom menu is no longer cut off at the bottom.
+- The home page no longer scrolls sideways on small phones.
+
 ## [0.1.0] - 2026-12-24
 
 The first release. The Windows installer isn't code-signed yet, so Windows may warn that the

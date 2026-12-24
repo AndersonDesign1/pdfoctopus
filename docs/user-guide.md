@@ -357,21 +357,27 @@ Shortcuts don't work while a dialog is open; dialogs close with Escape.
   Choose another app" to convert one). It
   shows the licence before installing. Until the app is code-signed, Windows may warn that
   it's from an unknown publisher (More info → Run anyway); see the
-  [code signing policy](./CODE-SIGNING.md). Downloads are on the project's
-  [GitHub Releases](https://github.com/AndersonDesign1/pdfoctopus/releases) page.
+  [code signing policy](./CODE-SIGNING.md). Get it from the
+  [download page](https://pdfoctopus.app/download/). Every version is also on
+  [GitHub Releases](https://github.com/AndersonDesign1/pdfoctopus/releases).
 - **Updates:** the first time it starts, the app asks "Look for updates when PDFoctopus
   starts?". Nothing is checked until you answer. You can change this later with **Look for
   updates at start** in the footer, or check once with **Check for updates**. When there's a
   new version, nothing is downloaded until you click **Download and install**, and it won't
   install while you have unsaved changes.
-- **Installing on Linux (64-bit x86):** download one file from the Releases page.
-  - **AppImage:** `chmod +x PDFoctopus_*_amd64.AppImage`, then run it (double-click, or
-    `./PDFoctopus_*_amd64.AppImage`). It needs nothing installed, and it's the one that can
-    update itself.
-  - **.deb** (Debian, Ubuntu, Mint): `sudo apt install ./PDFoctopus_*_amd64.deb`. It adds a menu
+- **Installing on Linux (64-bit x86):** download one file from the
+  [download page](https://pdfoctopus.app/download/), then open a terminal in the folder it's in.
+  (GitHub Releases also has each file with its version in the name; use that name in the
+  command if you took one of those.)
+  - **AppImage:** `chmod +x PDFoctopus-linux-x86_64.AppImage`, then run it (double-click, or
+    `./PDFoctopus-linux-x86_64.AppImage`). On most desktop systems it needs nothing else, and it's
+    the one that can update itself. If it stops with "Couldn't open libGLESv2.so.2", which can
+    happen on a minimal system, install that library: `sudo apt install libgles2` on Debian,
+    Ubuntu and Mint, or `sudo dnf install libglvnd-gles` on Fedora.
+  - **.deb** (Debian, Ubuntu, Mint): `sudo apt install ./PDFoctopus-linux-amd64.deb`. It adds a menu
     entry and PDFoctopus in "Open with" for PDF files. A .rpm is there too. On Fedora:
-    `sudo dnf install ./PDFoctopus-*.rpm`. On openSUSE:
-    `sudo zypper install --allow-unsigned-rpm ./PDFoctopus-*.rpm` (the .rpm isn't GPG-signed,
+    `sudo dnf install ./PDFoctopus-linux-x86_64.rpm`. On openSUSE:
+    `sudo zypper install --allow-unsigned-rpm ./PDFoctopus-linux-x86_64.rpm` (the .rpm isn't GPG-signed,
     so zypper refuses it without that flag).
   - It uses your system's WebKitGTK 4.1 (the .deb and .rpm install it for you). Builds are made
     on Ubuntu 22.04, so Linux versions from about 2022 onwards work.
@@ -379,8 +385,15 @@ Shortcuts don't work while a dialog is open; dialogs close with Escape.
     a locally installed LibreOffice for it is planned.)
   - A .deb or .rpm doesn't update itself, and the app doesn't offer update checks there:
     install the newer file the same way.
-- **Uninstalling** (Windows Settings → Apps) leaves your PDFs alone. Saved signatures and
+- **Uninstalling on Windows** (Settings → Apps) leaves your PDFs alone. Saved signatures and
   settings are kept unless you tick **Delete the application data**.
+- **Uninstalling on Linux** leaves your PDFs, saved signatures and settings alone.
+  - **.deb:** `sudo apt remove pdfoctopus`
+  - **.rpm:** `sudo dnf remove pdfoctopus` on Fedora, or `sudo zypper remove pdfoctopus` on
+    openSUSE
+  - **AppImage:** delete the file.
+  - In version 0.1.0 the .deb and .rpm package was named `pd-foctopus` by mistake, so use that
+    name to remove 0.1.0. Installing a newer version replaces it.
 
 ## FAQ
 

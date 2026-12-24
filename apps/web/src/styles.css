@@ -458,6 +458,13 @@ textarea {
   height: 32px;
 }
 
+/* The height is set above and browsers centre the text in it. With the padding every select has,
+   the text didn't fit: WebKitGTK (the Linux app), which adds some of its own, cut off the bottom
+   of "Fit width", and Chrome the tails of "Fit page". */
+.view-pill select {
+  padding-block: 0;
+}
+
 .view-pill .divider {
   height: 18px;
 }
