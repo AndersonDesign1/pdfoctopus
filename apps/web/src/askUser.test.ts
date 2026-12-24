@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+const desktop = vi.hoisted(() => ({ on: true, ask: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ isTauri: () => desktop.on }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: desktop.ask }));
+
+import { askUser } from "./askUser";
+
+const confirm = vi.fn();
+beforeEach(() => {
+  desktop.on = true;
+  desktop.ask.mockReset();
+  confirm.mockReset();
+  vi.stubGlobal("window", { confirm });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+it("asks with a native dialog in the desktop app, never window.confirm", async () => {
+  desktop.ask.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  expect(await askUser("Sure?")).toBe(false);
+  expect(await askUser("Sure?")).toBe(true);
+  expect(confirm).not.toHaveBeenCalled();
+});
+
+it("takes a question that couldn't be shown as no, unless told otherwise", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  desktop.ask.mockRejectedValue(new Error("not allowed"));
+  expect(await askUser("Sure?")).toBe(false);
+  expect(await askUser("Sure?", true)).toBe(true);
+});
+
+it("uses the browser's question on the web", async () => {
+  desktop.on = false;
+  confirm.mockReturnValueOnce(false).mockReturnValueOnce(true);
+  expect(await askUser("Sure?")).toBe(false);
+  expect(await askUser("Sure?")).toBe(true);
+  expect(desktop.ask).not.toHaveBeenCalled();
+});

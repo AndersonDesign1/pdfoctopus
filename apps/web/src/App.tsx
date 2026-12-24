@@ -66,6 +66,8 @@ import {
   toolById,
   WIDTHS,
 } from "./annotate/tools";
+import { askUser } from "./askUser";
+import { warnBeforeClosing } from "./closeWarning";
 import type { CompressOutcome, CompressRequest } from "./compress/CompressDialog";
 import { formatSize } from "./compress/formatSize";
 import { ConsentDialog, type ConsentRequest } from "./convertServer/ConsentDialog";
@@ -889,13 +891,15 @@ export function App() {
     if (
       !confirmed &&
       (dirtyRef.current || formDraft.current !== null || textUnappliedRef.current) &&
-      !window.confirm(
+      !(await askUser(
         `You have unsaved changes to ${docRef.current?.fileName ?? "this PDF"}.\n\n` +
           `Open ${file.name} anyway? Your changes will be lost.`,
-      )
+      ))
     ) {
       return false;
     }
+    // Something else may have started while the question was open.
+    if (workingRef.current || consentOpen.current) return false;
     // The document being replaced is let go (the user agreed above, or it had no changes), so
     // its recovery copy (this tab's own only) goes too.
     if (recovered) {
@@ -1034,13 +1038,14 @@ export function App() {
     if (
       !confirmed &&
       (dirtyRef.current || formDraft.current !== null || textUnappliedRef.current) &&
-      !window.confirm(
+      !(await askUser(
         `You have unsaved changes to ${docRef.current?.fileName ?? "this PDF"}.\n\n` +
           `Open ${file.name} anyway? Your changes will be lost.`,
-      )
+      ))
     ) {
       return;
     }
+    if (workingRef.current) return;
     const server = !isTauri();
     if (
       server &&
@@ -1122,7 +1127,7 @@ export function App() {
       } catch (err) {
         if (!(err instanceof IncrementalSaveError)) throw err;
         // Never rewrite a file silently: it can change how it looks and breaks signatures.
-        const rewrite = window.confirm(
+        const rewrite = await askUser(
           "This PDF was damaged and had to be repaired, so your changes can't simply be " +
             "added to the end of the original file.\n\nSave a rebuilt copy instead? It " +
             "should look the same, but any digital signatures in it will no longer be valid.",
@@ -1535,7 +1540,7 @@ export function App() {
         } catch (err) {
           if (!(err instanceof sign.TimestampError)) throw err;
           // Never drop a timestamp the user asked for without asking.
-          const without = window.confirm(
+          const without = await askUser(
             `${err.message}\n\nSign without a timestamp? The signature is still valid, but has no trusted time.`,
           );
           if (!without) {
@@ -2029,13 +2034,14 @@ export function App() {
     // Asked before making anything, as the new PDF replaces the open one.
     if (
       (dirtyRef.current || formDraft.current !== null || textUnappliedRef.current) &&
-      !window.confirm(
+      !(await askUser(
         `You have unsaved changes to ${docRef.current?.fileName ?? "this PDF"}.\n\n` +
           "Make a new PDF anyway? Your changes will be lost.",
-      )
+      ))
     ) {
       return;
     }
+    if (workingRef.current) return;
     workingRef.current = true;
     setBusy(true);
     let bytes: Uint8Array;
@@ -2476,14 +2482,7 @@ export function App() {
 
   // Warn before leaving with unsaved changes, or text still being typed on the page.
   const unsaved = dirty || formDraftPage !== null || textUnapplied;
-  useEffect(() => {
-    if (!unsaved) return;
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [unsaved]);
+  useEffect(() => (unsaved ? warnBeforeClosing() : undefined), [unsaved]);
 
   // A new version of the app has been downloaded and waits (serviceWorker.ts). It's only
   // mentioned: the page is never reloaded for the user.
