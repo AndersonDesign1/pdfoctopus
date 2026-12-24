@@ -22,7 +22,8 @@ const text = (...path: string[]) => readFileSync(join(dir, ...path), "utf8");
 
 test("the website links to exactly the fixed names", () => {
   const site = readFileSync(join(import.meta.dirname, "../../site/src/data.ts"), "utf8");
-  const linked = [...site.matchAll(/\$\{LATEST\}\/([^`]+)`/g)].map(([, name]) => name);
+  // By name only: the links may point at an earlier release for a while (RELEASING.md).
+  const linked = [...site.matchAll(/\/(PDFoctopus-[^/`"]+)[`"]/g)].map(([, name]) => name);
   expect(linked.sort()).toEqual(Object.values(FIXED_NAMES).sort());
 });
 

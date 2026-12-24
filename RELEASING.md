@@ -133,7 +133,8 @@ a dry run. A second release of the same version stops instead of making a second
   failed jobs". The tag stays.
 - **The build fails and the code needs a fix:** get the fix ready in a pull request, keeping
   the version. Just before merging it, delete the tag (admins only):
-  `git push --delete origin vX.Y.Z`, and `git tag -d vX.Y.Z` if you have it. Merging then tags
+  `git push --delete origin vX.Y.Z`, and `git tag -d vX.Y.Z` if you have it. Merge nothing else in
+  between, or that merge gets the tag. Merging the fix then tags
   the fixed commit and starts again. If you merged first, delete the tag and re-run that
   merge's "Tag release" job.
 - **The draft is wrong:** delete the draft, then do the same as above.
