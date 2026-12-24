@@ -15,7 +15,8 @@
 // stencil masks of black-and-white scans, which the writer skips, along.
 //
 // Then the package is tidied (tidyWordPackage): font sizes in a Word file are written with
-// decimals, which the format doesn't allow and Word can refuse; pictures have no size in a
+// decimals, which the format doesn't allow and Word can refuse; line breaks in a Word file are
+// written inside the text, where the format doesn't allow them either; pictures have no size in a
 // Word file and the wrong one in an OpenDocument file, so each gets the size its PNG's
 // resolution gives (its size on the PDF page, fitted to a page); an OpenDocument file has
 // Word's own markup for line breaks and alignment in its text, which makes it invalid XML, so
@@ -435,6 +436,22 @@ export function wholeFontSizes(xml: string): string {
   });
 }
 
+/**
+ * `<w:t>one<w:br/>two</w:t>` → `<w:t>one</w:t><w:br/><w:t>two</w:t>`: MuPDF's writer puts line
+ * breaks inside the text, but the format only allows them beside it, in the same run.
+ * LibreOffice leaves out the ones inside, which runs lines together.
+ */
+export function breaksOutsideText(xml: string): string {
+  return xml.replace(
+    /(<w:t(?:\s[^>]*)?>)([^<]*(?:<w:br\/>[^<]*)+)<\/w:t>/g,
+    (_text, open, inside) =>
+      (inside as string)
+        .split("<w:br/>")
+        .map((line) => (line ? `${open}${line}</w:t>` : ""))
+        .join("<w:br/>"),
+  );
+}
+
 /** A PNG's size in pixels, and its resolution in pixels per metre (0 when it doesn't say). */
 export function pngSize(png: Uint8Array): { w: number; h: number; ppmX: number; ppmY: number } {
   const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
@@ -597,7 +614,8 @@ async function byRelationship(
  * Small fixes to the package MuPDF's writer makes, which is also the check that it's
  * complete (the writer reports nothing when writing fails):
  * - Pictures get their size on the page, made to fit (addPictureSizes, fixFrameSizes).
- * - Word: whole font sizes in the text part (wholeFontSizes).
+ * - Word: whole font sizes in the text part (wholeFontSizes), and line breaks beside the text
+ *   instead of inside it (breaksOutsideText).
  * - OpenDocument: no Word markup in the text part (withoutWordMarkup).
  * - Paragraphs read from right to left are marked so (wordRtl.ts).
  * - OpenDocument: the `mimetype` part first, uncompressed, so programs can tell what the file
@@ -624,7 +642,10 @@ export async function tidyWordPackage(pkg: Uint8Array, format: WordFormat): Prom
   const sizes = await pictureSizes(parts);
   const xml =
     format === "docx"
-      ? addPictureSizes(rightToLeftWord(wholeFontSizes(text)), await byRelationship(parts, sizes))
+      ? addPictureSizes(
+          breaksOutsideText(rightToLeftWord(wholeFontSizes(text))),
+          await byRelationship(parts, sizes),
+        )
       : fixFrameSizes(rightToLeftOpenDocument(withoutWordMarkup(text)), sizes);
   const fixed = new TextEncoder().encode(xml);
   const deflated = await deflate(fixed);
