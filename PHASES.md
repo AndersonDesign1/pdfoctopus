@@ -1876,6 +1876,10 @@ merged, and fix anything here that changed in review.
   - A form box clicked straight after typing in a field wasn't ticked.
   - "Redact all" now opens Protect, where Apply redactions is.
   - Still open: see Problems found in [TESTING.md](./TESTING.md).
+- **Messages slide in at the side** (`ui/Toast.tsx`) instead of a plain line of text under the
+  top bar, so they're noticed and the page doesn't move. Errors and "Saving…" stay until closed
+  or replaced; the rest leave after a time that depends on their length, and wait while the
+  pointer or the keyboard is on them. Screen readers get them as before.
 - **Next:** a dry run on `main` (the first with the Linux packages), then the tag `v0.1.0`.
 - **Still open:** the weekly fuzz run fails (5 variants each week); see whether any can reach
   users.

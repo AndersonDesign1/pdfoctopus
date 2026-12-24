@@ -176,6 +176,7 @@ import { LazyBoundary } from "./ui/LazyBoundary";
 import { useStuck } from "./ui/stuck";
 import { tabKey } from "./ui/Tabs";
 import { Tips } from "./ui/Tips";
+import { Toast } from "./ui/Toast";
 import { THEMES, type Theme, useTheme } from "./ui/theme";
 import { tourSeen } from "./ui/tourSeen";
 import { percentToScale, scaleToPercent, stepZoom } from "./viewer/layout";
@@ -586,9 +587,8 @@ export function App() {
   const [busy, setBusy] = useState(false);
   /** True while a file is being opened or saved; one operation at a time. */
   const workingRef = useRef(false);
-  /** The status line: what just happened, or an error (announced straight away). */
+  /** The message at the side (ui/Toast.tsx): what just happened, or an error. */
   const [statusMessage, setStatusMessage] = useState({ text: "", alert: false });
-  const status = statusMessage.text;
   const setStatus = useCallback((text: string) => setStatusMessage({ text, alert: false }), []);
   const setAlert = useCallback((text: string) => setStatusMessage({ text, alert: true }), []);
   /** Said to screen readers only: the page shown, or how many pages are selected. */
@@ -3929,7 +3929,6 @@ export function App() {
       <div
         className={
           engine.status !== "ready" ||
-          status ||
           updateReady ||
           recoverable.length > 0 ||
           updateMessage(desktopUpdate)
@@ -3957,17 +3956,9 @@ export function App() {
             </button>
           </div>
         )}
-        <div className="live-status">
-          <p className="status" role="status">
-            {statusMessage.alert ? "" : status}
-          </p>
-          <p className="status status-error" role="alert">
-            {statusMessage.alert ? status : ""}
-          </p>
-          <p className="visually-hidden" aria-live="polite" aria-atomic="true">
-            {announcement}
-          </p>
-        </div>
+        <p className="visually-hidden" aria-live="polite" aria-atomic="true">
+          {announcement}
+        </p>
         {recoverable[0] && (
           <RecoveryNotice
             record={recoverable[0]}
@@ -4069,6 +4060,11 @@ export function App() {
       {doc && signatures && (
         <SignatureBanner state={signatures} onShow={() => setShowSignatures(true)} />
       )}
+
+      {/* After the signature bar, so a message never covers its button. */}
+      <div className="toast-place">
+        <Toast message={statusMessage} />
+      </div>
 
       <main className={doc ? "app-main" : "app-main empty"} id="pdfo-main" tabIndex={-1}>
         {doc ? (

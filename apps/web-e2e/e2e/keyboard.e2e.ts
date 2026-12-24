@@ -404,3 +404,37 @@ test("Dark pages: toggle from the button and the keyboard, remembered, display o
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await expect.poll(async () => (await corner())[0]).toBe(255);
 });
+
+test("a message slides in at the side, can be closed, and stays readable by screen readers", async ({
+  page,
+}) => {
+  await start(page);
+  await openFixture(page, "generated/contract-libreoffice.pdf");
+  await pickJob(page, "Pages");
+  const close = page.getByRole("button", { name: "Close message" });
+  const viewer = page.locator("#pdfo-document");
+  const before = await viewer.boundingBox();
+  await page
+    .getByRole("button", { name: /Rotate.*right/i })
+    .first()
+    .click();
+  await expect(page.getByRole("status")).toHaveText("Rotated 1 page.");
+  await expect(close).toBeVisible();
+  // It lies over the page: nothing moves to make room for it.
+  expect((await viewer.boundingBox())?.y).toBe(before?.y);
+
+  await close.focus();
+  await page.keyboard.press("Enter");
+  await expect(close).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveText("Rotated 1 page.");
+  await expect(viewer).toBeFocused();
+
+  // The same words again are a new message, and it leaves by itself.
+  await page
+    .getByRole("button", { name: /Rotate.*right/i })
+    .first()
+    .click();
+  await expect(close).toBeVisible();
+  await page.mouse.move(5, 400);
+  await expect(close).toHaveCount(0, { timeout: 12_000 });
+});
