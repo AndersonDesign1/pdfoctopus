@@ -409,7 +409,7 @@ describe("PDF to Word", () => {
     markUp(engine, 0);
     engine.addField({ page: 0, kind: "text", rect: [50, 400, 250, 430], name: "name" });
     engine.setFieldValue(0, engine.listFields(0)[0]?.id as number, "Ada Lovelace");
-    const writer = new WordWriter(engine.pagesForConversion([0]), "docx");
+    const writer = new WordWriter(engine.pagesForConversion([0]), "docx", engine.readingTools);
     writer.writePage();
     const parts = readZip(await writer.finish());
     writer.destroy();

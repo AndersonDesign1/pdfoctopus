@@ -11,7 +11,14 @@
 // read from right to left, so they start at the right and punctuation goes on the correct side.
 
 import * as mupdf from "mupdf";
-import { ARABIC, isMark, RTL, readingOrder, unshapeArabic } from "./scripts";
+import type { ReadingTools } from "./scripts";
+
+/** Hebrew, Arabic and the other scripts read from right to left (as RTL in scripts.ts). */
+const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
+/** Arabic letters (as ARABIC in scripts.ts). */
+const ARABIC = /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]/;
+/** Vowel points (as MARK in scripts.ts). */
+const MARK = /[\u0591-\u05c7\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u08d3-\u08ff]/;
 
 /** A glyph as it's drawn, in page space. */
 interface Glyph {
@@ -108,7 +115,7 @@ const charOf = (glyph: Glyph) => {
  * The lines of a page with Hebrew or Arabic in them, in reading order. Undefined for a page
  * without any, which is told quickly.
  */
-export function readingOrderOf(page: mupdf.Page): LineChanges | undefined {
+export function readingOrderOf(page: mupdf.Page, tools: ReadingTools): LineChanges | undefined {
   const structured = page.toStructuredText("");
   try {
     if (!RTL.test(structured.asText())) return undefined;
@@ -158,7 +165,7 @@ export function readingOrderOf(page: mupdf.Page): LineChanges | undefined {
     if (!line.some((p) => RTL.test(charOf(p.glyph)))) continue;
     const all = line.flatMap((p) => [p, ...p.marks]);
     for (const p of all) taken.add(p.index);
-    lines.set(Math.min(...all.map((p) => p.index)), inReadingOrder(line));
+    lines.set(Math.min(...all.map((p) => p.index)), inReadingOrder(line, tools));
   }
   return new LineChanges(taken, lines);
 }
@@ -198,8 +205,8 @@ function linesOf(glyphs: Glyph[]): Placed[][] {
 /** One row of the page as lines: columns and table cells, a wide gap apart, are separate. */
 function splitRow(row: { placed: Placed; size: number }[]): Placed[][] {
   row.sort((p, q) => p.placed.at - q.placed.at || p.placed.index - q.placed.index);
-  const marks = row.filter((p) => isMark(charOf(p.placed.glyph)));
-  const letters = row.filter((p) => !isMark(charOf(p.placed.glyph)));
+  const marks = row.filter((p) => MARK.test(charOf(p.placed.glyph)));
+  const letters = row.filter((p) => !MARK.test(charOf(p.placed.glyph)));
   const lines: Placed[][] = [];
   let line: Placed[] = [];
   let end = 0;
@@ -240,9 +247,60 @@ function splitRow(row: { placed: Placed; size: number }[]): Placed[][] {
   return lines;
 }
 
+/**
+ * The order a line's characters, given as they're drawn from left to right, are read in, for
+ * copying its text out. Unlike `toLogical` it always gives an answer, the likeliest one, and in
+ * a line that starts and ends in left-to-right text it turns only the right-to-left words round.
+ * `order` has positions in `visual`, `chars` the characters there (brackets mirrored), and
+ * `leftToRight` says which positions in `visual` are read from left to right.
+ */
+export function readingOrder(
+  visual: string[],
+  { bidiClass, levels, reorder }: ReadingTools,
+): {
+  order: number[];
+  chars: string[];
+  leftToRight: boolean[];
+} {
+  const order = visual.map((_ch, i) => i);
+  const chars = [...visual];
+  const leftToRight = visual.map(() => true);
+  const strong = order.filter((i) => ["L", "R"].includes(bidiClass(visual[i] as string)));
+  const isRight = (i: number) => bidiClass(visual[i] as string) === "R";
+  const turn = (from: number, to: number) => {
+    const part = visual.slice(from, to);
+    const lv = levels(part);
+    // The positions, reordered as the characters are.
+    const positions = part.map((_ch, i) => String.fromCodePoint(0x10000 + i));
+    const read = reorder(positions, lv).map((p) => (p.codePointAt(0) as number) - 0x10000);
+    reorder(part, lv).forEach((ch, i) => {
+      chars[from + i] = ch;
+      order[from + i] = from + (read[i] as number);
+    });
+    lv.forEach((level, i) => {
+      leftToRight[from + i] = level === 2;
+    });
+  };
+  if (!strong.some(isRight)) return { order, chars, leftToRight };
+  if (isRight(strong[0] as number) || isRight(strong[strong.length - 1] as number)) {
+    turn(0, visual.length);
+  } else {
+    for (let s = 0; s < strong.length; s++) {
+      if (!isRight(strong[s] as number)) continue;
+      const from = strong[s] as number;
+      while (s + 1 < strong.length && isRight(strong[s + 1] as number)) s++;
+      turn(from, (strong[s] as number) + 1);
+    }
+  }
+  return { order, chars, leftToRight };
+}
+
 /** A line's glyphs in the order they're read, laid out from its left end in that order. */
-function inReadingOrder(line: Placed[]): Glyph[] {
-  const { order, chars, leftToRight } = readingOrder(line.map((p) => charOf(p.glyph)));
+function inReadingOrder(line: Placed[], tools: ReadingTools): Glyph[] {
+  const { order, chars, leftToRight } = readingOrder(
+    line.map((p) => charOf(p.glyph)),
+    tools,
+  );
   const get = (i: number) => line[i] as Placed;
   /** The space between a glyph and the one to its right. */
   const gap = (i: number) => {
@@ -276,7 +334,7 @@ function inReadingOrder(line: Placed[]): Glyph[] {
 }
 
 /** The letters themselves, not the shapes they take in a word, which a word processor picks. */
-const plainLetters = (ch: string) => (ARABIC.test(ch) ? unshapeArabic(ch).normalize("NFKC") : ch);
+const plainLetters = (ch: string) => (ARABIC.test(ch) ? ch.normalize("NFKC") : ch);
 
 // ---------------------------------------------------------------------------------------------
 // The document

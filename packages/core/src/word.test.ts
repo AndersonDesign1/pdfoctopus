@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import * as mupdf from "mupdf";
 import { describe, expect, it } from "vitest";
-import { readingOrder } from "./scripts";
+import { READING_TOOLS } from "./scripts";
 import {
   addPictureSizes,
   fixFrameSizes,
@@ -22,7 +22,7 @@ import {
   wholeFontSizes,
   withoutWordMarkup,
 } from "./word";
-import { rightToLeftWord } from "./wordRtl";
+import { readingOrder, rightToLeftWord } from "./wordRtl";
 import { inflatePart, readZip, zipFiles } from "./zip";
 
 function fixture(name: string): Uint8Array {
@@ -30,7 +30,7 @@ function fixture(name: string): Uint8Array {
 }
 
 async function convert(pdf: Uint8Array, format: WordFormat): Promise<Uint8Array> {
-  const writer = new WordWriter(pdf, format);
+  const writer = new WordWriter(pdf, format, READING_TOOLS);
   try {
     while (writer.pagesDone < writer.pageCount) writer.writePage();
     return await writer.finish();
@@ -180,9 +180,9 @@ describe("PDF to Word", () => {
   });
 
   it("refuses a PDF that's still locked", () => {
-    expect(() => new WordWriter(fixture("generated/encrypted-aes256.pdf"), "docx")).toThrow(
-      expect.objectContaining({ code: "password" }),
-    );
+    expect(
+      () => new WordWriter(fixture("generated/encrypted-aes256.pdf"), "docx", READING_TOOLS),
+    ).toThrow(expect.objectContaining({ code: "password" }));
   });
 });
 
@@ -387,7 +387,7 @@ describe("Hebrew and Arabic", () => {
   });
 
   it("turns only the Hebrew round in an English line, and copes with any text", () => {
-    const read = (visual: string) => readingOrder([...visual]).chars.join("");
+    const read = (visual: string) => readingOrder([...visual], READING_TOOLS).chars.join("");
     expect(read("The word םולש means peace")).toBe("The word שלום means peace");
     expect(read("(םולש) 12.5 רפסמ")).toBe("מספר 12.5 (שלום)");
     expect(read("Hello")).toBe("Hello");

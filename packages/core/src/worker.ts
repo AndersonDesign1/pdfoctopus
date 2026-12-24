@@ -177,7 +177,7 @@ async function handle(req: WorkerRequest): Promise<WorkerSuccess> {
       // One conversion at a time; a new one replaces any left unfinished.
       stopWord();
       const { WordWriter } = await import("./word");
-      word = new WordWriter(engine.pagesForConversion(req.pages), req.format);
+      word = new WordWriter(engine.pagesForConversion(req.pages), req.format, engine.readingTools);
       return success(req.id, "wordStart", word.pageCount);
     }
     case "wordPage":
@@ -210,8 +210,10 @@ async function handle(req: WorkerRequest): Promise<WorkerSuccess> {
       return success(req.id, "selectText", engine.selectText(req.page, req.from, req.to));
     case "markForRedaction":
       return success(req.id, "markForRedaction", engine.markForRedaction(req.marks));
-    case "findPattern":
-      return success(req.id, "findPattern", engine.findPattern(req.kind));
+    case "findPattern": {
+      const { findPatternMatches } = await import("./patterns");
+      return success(req.id, "findPattern", engine.findPattern(req.kind, findPatternMatches));
+    }
     case "applyRedactions":
       return success(req.id, "applyRedactions", engine.applyRedactions());
     case "listFields":
