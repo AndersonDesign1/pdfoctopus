@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { READING_TOOLS } from "./scripts";
 import {
   addPictureSizes,
+  breaksOutsideText,
   fixFrameSizes,
   MAX_IMAGE_PIXELS,
   MAX_PICTURE_POINTS,
@@ -179,6 +180,16 @@ describe("PDF to Word", () => {
     expect(after).toMatch(/^\s*<office:body>/);
   });
 
+  it("puts line breaks beside the text in a Word file, never inside it", async () => {
+    for (const name of ["generated/contract-chromium.pdf", "generated/arabic-text.pdf"]) {
+      const xml = await part(await convert(fixture(name), "docx"), "word/document.xml");
+      expect(xmlFault(xml)).toBeUndefined();
+      expect(xml).toContain("</w:t><w:br/>");
+      // Only text inside a text tag.
+      expect(xml.match(/<w:t(?:\s[^>]*)?>[^<]*<(?!\/w:t>)/g)).toBeNull();
+    }
+  });
+
   it("refuses a PDF that's still locked", () => {
     expect(
       () => new WordWriter(fixture("generated/encrypted-aes256.pdf"), "docx", READING_TOOLS),
@@ -305,6 +316,18 @@ describe("the package fixes", () => {
     expect(wholeFontSizes('<w:sz w:val="0.2"/><w:sz w:val="99999.5"/>')).toBe(
       '<w:sz w:val="1"/><w:sz w:val="3276"/>',
     );
+  });
+
+  it("move line breaks out of the text, and leave everything else", () => {
+    const t = '<w:t xml:space="preserve">';
+    expect(breaksOutsideText(`<w:r>${t}one <w:br/>two</w:t></w:r>`)).toBe(
+      `<w:r>${t}one </w:t><w:br/>${t}two</w:t></w:r>`,
+    );
+    expect(breaksOutsideText(`<w:r>${t}<w:br/>a<w:br/><w:br/></w:t></w:r>`)).toBe(
+      `<w:r><w:br/>${t}a</w:t><w:br/><w:br/></w:r>`,
+    );
+    const same = `<w:tbl><w:tr/></w:tbl><w:r>${t}&lt;w:br/&gt;</w:t></w:r><w:r><w:br/><w:t>b</w:t></w:r>`;
+    expect(breaksOutsideText(same)).toBe(same);
   });
 
   it("refuse a package without its text part, or that isn't a package", async () => {

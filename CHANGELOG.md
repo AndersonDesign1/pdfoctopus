@@ -15,6 +15,8 @@ release's notes from its section below (see [RELEASING.md](./RELEASING.md)).
 
 ### Fixed
 
+- **Word export:** line breaks are kept. Before, headings could run into the paragraph below and
+  list items could join up.
 - **Linux package name:** the `.deb` and `.rpm` package is now called `pdfoctopus`. In 0.1.0 it
   was `pd-foctopus` by mistake; installing this version replaces it. If you had made PDFoctopus
   your default PDF app or pinned it, you may need to do that again.
