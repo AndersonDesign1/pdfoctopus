@@ -12,6 +12,10 @@ warn about an unknown publisher. The project plans to apply to the
 accepts projects that have already made a release. This page and the
 [changelog](../CHANGELOG.md) will say so when signed releases start.
 
+Once SignPath accepts the project, this will apply to every signed release: Free code signing
+provided by [SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org).
+
 ## What you can check today
 
 - **Where it came from.** Download the app only from the project's

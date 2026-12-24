@@ -79,6 +79,10 @@ export const faq: { q: string; a: string }[] = [
   },
   { q: "Is it really free?", a: "Yes. No account, no trial and no watermark." },
   {
+    q: "Is this the same as other PDF sites with a similar name?",
+    a: "No. PDFoctopus is the free, open-source app at pdfoctopus.app. It has no paid plan and never asks for a card.",
+  },
+  {
     q: "Does it work offline?",
     a: "Yes. After your first visit, your browser keeps a copy of the app.",
   },
