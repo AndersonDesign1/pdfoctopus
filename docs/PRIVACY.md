@@ -77,8 +77,7 @@ Some details worth knowing:
   web app can't add timestamps at all (browsers aren't allowed to reach these servers).
 - **Updates.** The desktop app asks the first time it starts whether to look for updates, and
   makes no update request before you answer. A check tells GitHub that a computer at your IP
-  address is running PDFoctopus; that's why it's your choice. Updates are only offered once
-  the project's update signing key is set up.
+  address is running PDFoctopus; that's why it's your choice.
 - **Checking signatures.** Signatures in a PDF are checked on your device. PDFoctopus does not
   contact certificate authorities (no OCSP or CRL lookups).
 - **Links.** In the desktop app, the app's own links (Source code, Help, Privacy) open in your

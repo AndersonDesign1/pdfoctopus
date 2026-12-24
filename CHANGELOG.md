@@ -7,8 +7,10 @@ release's notes from its section below (see [RELEASING.md](./RELEASING.md)).
 
 ## [Unreleased]
 
-The first release is still to come. What's in it so far, by phase (details in
-[PHASES.md](./PHASES.md)):
+## [0.1.0] - 2026-12-24
+
+The first release. The Windows installer isn't code-signed yet, so Windows may warn that the
+publisher is unknown (see the [code signing policy](./docs/CODE-SIGNING.md)).
 
 ### Added
 
@@ -41,8 +43,7 @@ The first release is still to come. What's in it so far, by phase (details in
   use of the web app after one visit.
 - **Desktop app for Windows:** a per-user installer that shows the licence, adds a Start menu
   entry and opens PDFs ("Open with"); uninstalling leaves your files alone. The app can look
-  for updates if you agree to it, and only downloads one when you ask. Not yet tried on a
-  real Windows PC; updates work only once the project's updater key is set up.
+  for updates if you agree to it, and only downloads one when you ask.
 - **Word, Excel and PowerPoint to PDF (desktop app on Windows):** open a `.docx`, `.xlsx`,
   `.pptx` (or older or OpenDocument) file and it's converted with the Microsoft Office
   installed on the PC, offline, then opened as a new unsaved PDF. Office runs in the background with

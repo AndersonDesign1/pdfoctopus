@@ -88,7 +88,7 @@ export const faq: { q: string; a: string }[] = [
   },
   {
     q: "Is there a Mac or Linux app?",
-    a: "Not yet. The web app works on any computer with a modern browser.",
+    a: "There's a Linux app, but no Mac app yet. The web app works on any computer with a modern browser.",
   },
   {
     q: "Do you track me?",
