@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// Run by .github/workflows/release.yml (from the repository root), with Bun:
+// Run by .github/workflows/release.yml and tag-release.yml (from the repository root), with Bun:
+//   bun apps/desktop/release/cli.ts tag-plan           prints "action=tag|check|none", "tag=v1.2.3"
+//                                                      and "version=1.2.3" (see tag.ts)
 //   bun apps/desktop/release/cli.ts version [tag]      prints "version=1.2.3"
 //   bun apps/desktop/release/cli.ts notes <version> [--dry-run]
 //   bun apps/desktop/release/cli.ts manifest <version> <tag> <notes file> <.sig file> [<AppImage .sig file>]
 //   bun apps/desktop/release/cli.ts verify <file> <.sig file>   checks the update signature
 //                                                                against tauri.conf.json's key
+//   bun apps/desktop/release/cli.ts collect-linux <version> <bundle folder> <out folder>
+//   bun apps/desktop/release/cli.ts fixed-names <version> <folder>   adds the copies whose
+//                                                                    names never change
 // Errors go to stderr as a GitHub Actions error annotation, with exit code 1.
 
 import { readFileSync } from "node:fs";
+import { addFixedNames, collectLinuxPackages } from "./files";
 import { releaseNotes, updateManifest, verifyUpdateSignature, versionForTag } from "./release";
+import { planTag, readTagState } from "./tag";
 
 function read(path: string): string {
   return readFileSync(path, "utf8");
@@ -79,8 +86,29 @@ function main(args: string[]): string {
       }
       return `${file}: update signature is valid\n`;
     }
+    case "tag-plan": {
+      const version = appVersion();
+      const plan = planTag(version, read("CHANGELOG.md"), readTagState(process.cwd()));
+      process.stderr.write(`::notice::${plan.message}\n`);
+      return `action=${plan.action}\ntag=${plan.tag}\nversion=${version}\n`;
+    }
+    case "collect-linux": {
+      const [version, bundles, out] = rest;
+      if (!version || !bundles || !out) {
+        throw new Error("collect-linux: <version> <bundle folder> <out folder>");
+      }
+      return `${collectLinuxPackages(bundles, version, out).join("\n")}\n`;
+    }
+    case "fixed-names": {
+      const [version, folder] = rest;
+      if (!version || !folder) throw new Error("fixed-names: <version> <folder>");
+      return `${addFixedNames(folder, version).join("\n")}\n`;
+    }
     default:
-      throw new Error(`Unknown command "${command ?? ""}": version, notes, manifest or verify.`);
+      throw new Error(
+        `Unknown command "${command ?? ""}": version, notes, manifest, verify, tag-plan, ` +
+          "collect-linux or fixed-names.",
+      );
   }
 }
 

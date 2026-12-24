@@ -825,6 +825,16 @@ release. See [RELEASING.md](./RELEASING.md). Check the download first:
 `Get-FileHash .\PDFoctopus_X.Y.Z_x64-setup.exe` in PowerShell must match its line in
 `SHA256SUMS.txt`.
 
+**The release itself** (the first one that a merge starts, RELEASING.md):
+
+- [ ] Merging the pull request that raises the version makes the tag and starts the Release run
+      without anyone tagging; the next merge starts nothing
+- [ ] One approval of the `release` environment starts both the Windows and the Linux build
+- [ ] The draft has the four copies with fixed names, and their lines in `SHA256SUMS.txt` match
+      the files with the version
+- [ ] Once published, `releases/latest/download/PDFoctopus-windows-x64-setup.exe` and the three
+      `PDFoctopus-linux-...` addresses each download the new version
+
 **Installing**
 
 - [ ] SmartScreen, **unsigned** installer (until code signing is set up): Edge may say the

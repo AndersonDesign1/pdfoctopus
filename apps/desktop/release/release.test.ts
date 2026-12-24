@@ -156,10 +156,11 @@ describe("the repository's own files", () => {
     expect(isReleaseVersion(version)).toBe(true);
   });
 
-  test("CHANGELOG.md has notes for a dry run of the current version", () => {
-    // Its own section once the version is bumped for a release, the Unreleased one before.
+  test("CHANGELOG.md has a section for the current version", () => {
+    // Merging a raised version starts its release (tag-release.yml), which needs these notes,
+    // so a pull request that raises it without them fails here.
     const version = JSON.parse(read("apps/desktop/package.json")).version;
-    expect(releaseNotes(read("CHANGELOG.md"), version, true)).toBeTruthy();
+    expect(releaseNotes(read("CHANGELOG.md"), version)).toBeTruthy();
   });
 
   test("updates go only to the project's GitHub releases, verified against a key", () => {

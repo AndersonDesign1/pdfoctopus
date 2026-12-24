@@ -1,14 +1,17 @@
 # Releasing the desktop app
 
-How to make a release of PDFoctopus (the Windows installer and the Linux packages). The web app doesn't need this: Cloudflare
-deploys `main` by itself.
+How to make a release of PDFoctopus (the Windows installer and the Linux packages). The web
+app doesn't need this: Cloudflare deploys `main` by itself.
 
-A release is made by `.github/workflows/release.yml` when a tag `vX.Y.Z` is pushed. It only
-goes on if the tagged commit is on `main` (it was merged through a reviewed pull request); a
-tag on any other commit stops the run before anything is built or signed. It runs the same
-checks as every pull request, builds the installer on Windows and the Linux packages on
-Ubuntu, signs them (when signing is set up) and creates a **draft** GitHub Release. Nothing reaches anyone until a
+Merging a pull request that raises the version starts a release. `tag-release.yml` (in
+`.github/workflows`) sees the new version on `main`, makes the tag `vX.Y.Z` on that commit and
+starts `release.yml` for it. That runs the same checks as every pull request, waits for your
+approval, builds the installer on Windows and the Linux packages on Ubuntu, signs them (when
+signing is set up) and creates a **draft** GitHub Release. Nothing reaches anyone until a
 person publishes the draft.
+
+`release.yml` only goes on if the tagged commit is on `main`; a tag on any other commit stops
+the run before anything is built or signed.
 
 ## What a release contains
 
@@ -21,7 +24,22 @@ person publishes the draft.
 | `PDFoctopus_X.Y.Z_amd64.deb`          | The Linux package for Debian, Ubuntu and Mint.                               |
 | `PDFoctopus-X.Y.Z-1.x86_64.rpm`       | The Linux package for Fedora and openSUSE (not GPG-signed).                  |
 | `latest.json`                         | What installed copies read to find this version (only with the signature).   |
-| `SHA256SUMS.txt`                      | SHA-256 checksums of the files above.                                        |
+| `SHA256SUMS.txt`                      | SHA-256 checksums of all the other files, the copies below too.              |
+
+Each download is there a second time under a name that never changes, so the website can link
+to `https://github.com/AndersonDesign1/pdfoctopus/releases/latest/download/NAME` and always
+give the newest version. They're exact copies, with the same checksums:
+
+| Copy                               | Of                                |
+| ---------------------------------- | --------------------------------- |
+| `PDFoctopus-windows-x64-setup.exe` | `PDFoctopus_X.Y.Z_x64-setup.exe`  |
+| `PDFoctopus-linux-x86_64.AppImage` | `PDFoctopus_X.Y.Z_amd64.AppImage` |
+| `PDFoctopus-linux-amd64.deb`       | `PDFoctopus_X.Y.Z_amd64.deb`      |
+| `PDFoctopus-linux-x86_64.rpm`      | `PDFoctopus-X.Y.Z-1.x86_64.rpm`   |
+
+Don't rename or remove them in a draft: the website's download links would stop working once
+it's published. `latest.json` uses the names with the version. (0.1.0 was
+made before this; its copies were added by hand and aren't in its `SHA256SUMS.txt`.)
 
 The release notes are the version's section of [CHANGELOG.md](./CHANGELOG.md).
 
@@ -35,53 +53,94 @@ with a `v`: `v1.2.3`. The workflow stops if they don't match.
 
 ## Cutting a release
 
-1. **A release pull request.** On a new branch:
-   - set `"version"` in `apps/desktop/package.json` (the first release: `0.1.0`);
+1. **A dry run (recommended).** Do this before the release pull request is merged, because
+   merging it starts the real release. Once everything else for the release is on `main`: in
+   GitHub, Actions → Release → Run workflow, on `main` (it refuses any other branch), and
+   approve it. It does everything but publish, and keeps the result as the `release-dry-run`
+   artifact of that run. Download it and install the app on a Windows PC (TESTING.md, "Phase 7:
+   desktop release"). It carries the old version number.
+2. **The release pull request.** Keep it to the version and the notes, so the dry run covered
+   everything else. On a new branch:
+   - set `"version"` in `apps/desktop/package.json`;
    - in `CHANGELOG.md`, move what's under `## [Unreleased]` to a new section
-     `## [X.Y.Z] - YYYY-MM-DD` below it, and leave `## [Unreleased]` empty above it;
+     `## [X.Y.Z] - YYYY-MM-DD` below it, and leave `## [Unreleased]` empty above it (the tests
+     fail if the version has no section);
    - `bun run check`, commit with `git commit -s`, push, and open the pull request.
-     Merge it once every CI job is green.
-2. **A dry run (recommended).** In GitHub: Actions → Release → Run workflow, on `main` (it
-   refuses any other branch). It does everything but publish, and keeps the result as the `release-dry-run` artifact of
-   that run. Download it and install the app on a Windows PC (TESTING.md, "Phase 7: desktop
-   release").
-3. **The tag**, on the merged commit of `main`:
+3. **Merge it** once every CI job is green. The "Tag release" workflow makes the tag and starts
+   the release within a minute or so. While the tag ruleset still has **Restrict creations** on
+   (as it does today; see the setup below), GitHub refuses that tag: push it by hand right after
+   the merge ("Tagging by hand").
+4. **Approve it once.** When the checks have passed, Actions → Release → the run for `vX.Y.Z`
+   waits for the `release` environment: Review deployments → `release` → Approve. The Windows
+   and Linux builds wait together, so one approval covers both.
 
-   ```bash
-   git switch main && git pull
-   git tag -a vX.Y.Z -m "PDFoctopus X.Y.Z"
-   git push origin vX.Y.Z
-   ```
-
-   Pushing a tag doesn't change `main`. The workflow starts by itself (Actions → Release).
-4. **Signing requests.** With SignPath set up, SignPath may ask you to approve two signing
-   requests (the app, then the installer) on signpath.io. The workflow waits up to 30 minutes
-   for each.
+   With SignPath set up, SignPath may also ask you to approve two signing requests (the app,
+   then the installer) on signpath.io. The workflow waits up to 30 minutes for each.
 5. **Check the draft** (Releases → the draft): the files above are there (without the
    updater key there are no `.sig` files or `latest.json`, and the run shows a warning
    saying so), and the notes are right. Download the installer, compare `Get-FileHash` with
    `SHA256SUMS.txt`, install it.
 
-   **Linux.** The run's summary says if the Linux build failed: the draft then has no
-   AppImage, .deb or .rpm and is Windows-only. Fix the Linux build and make a new version, or
-   publish the Windows-only draft knowingly. If the Linux files are there: download the
-   AppImage on an x86-64 Linux machine, `chmod +x` it and run it. If `latest.json` has a
-   `linux-x86_64-appimage` entry, also run an older AppImage with update checks on and
-   confirm it offers this version. (The workflow already checked that every signature in
-   `latest.json` matches the public key in `tauri.conf.json`, and stops if one doesn't.)
-6. **Publish** it, as a normal release (not "pre-release"; installed copies only look at the
-   newest normal release). If the updater key is set up (so the draft has `latest.json`),
-   copies of the app with update checks on are offered this version the next time they
-   start. Without it, people install the new version by hand.
+   **Linux.** Download the AppImage on an x86-64 Linux machine, `chmod +x` it and run it. If
+   `latest.json` has a `linux-x86_64-appimage` entry, also run an older AppImage with update
+   checks on after publishing and confirm it offers this version. (The workflow already checked
+   that every signature in `latest.json` matches the public key in `tauri.conf.json`, and stops
+   if one doesn't.) If the run says the draft is Windows-only, read the next section first.
+6. **Publish** it, as a normal release (not "pre-release"; installed copies and the website's
+   download links only look at the latest normal release). If the updater key is set up (so the
+   draft has `latest.json`), copies of the app with update checks on are offered this version
+   the next time they start. Without it, people install the new version by hand.
+
+### A Windows-only draft
+
+If only the Linux build fails, the draft is still made, without the AppImage, .deb and .rpm,
+and the run says so. **Publishing it as the latest release breaks the website's Linux
+downloads:** they point at the latest release, which then has no such files, so they give
+"Not found". Linux copies aren't offered an update either. The choices, best first:
+
+- **Fix Linux first.** If it was a passing problem (a download that failed, say), delete the
+  draft, then in the run choose "Re-run failed jobs". Otherwise delete the draft and follow "The build fails" below.
+- **Publish it without "Set as the latest release".** The website and the app's updates stay
+  on the version before, so nobody is offered this one; it's only for people you send there.
+- **Publish it as the latest anyway**, for an urgent Windows fix. First change the website's
+  Linux links to the last release that has the files
+  (`releases/download/vX.Y.Z/PDFoctopus-linux-...`), and change them back at the next release.
+
+### Tagging by hand
+
+Only needed if "Tag release" couldn't make the tag. An admin can tag the merged commit of
+`main`; pushing the tag starts the same release:
+
+```bash
+git switch main && git pull
+git tag -a vX.Y.Z -m "PDFoctopus X.Y.Z"
+git push origin vX.Y.Z
+```
+
+If the tag is there but no release started, use Actions → Release → Run workflow and choose
+the tag instead of `main`. A run for a tag is always a release, and a run for `main` is always
+a dry run. A second release of the same version stops instead of making a second draft.
 
 ### If something goes wrong
 
-- **The workflow fails before the draft exists:** fix the problem in a pull request, then
-  move the tag to the fixed commit: `git push --delete origin vX.Y.Z`,
-  `git tag -d vX.Y.Z`, and tag again.
-- **The draft is wrong:** delete the draft release, then the tag as above, and start again.
+- **"Tag release" failed and there's no tag:** its log says why. If the version has no section
+  in `CHANGELOG.md`, or is older than the newest release, fix that in a pull request; merging it
+  tries again. If GitHub refused the tag, check the tag ruleset (below) and re-run the job, or
+  tag by hand.
+- **"Tag release" failed after making the tag:** re-run the job. It starts the release only if
+  it hasn't started.
+- **The build fails for a passing reason** (a download, a busy server): in the run, "Re-run
+  failed jobs". The tag stays.
+- **The build fails and the code needs a fix:** get the fix ready in a pull request, keeping
+  the version. Just before merging it, delete the tag (admins only):
+  `git push --delete origin vX.Y.Z`, and `git tag -d vX.Y.Z` if you have it. Merging then tags
+  the fixed commit and starts again. If you merged first, delete the tag and re-run that
+  merge's "Tag release" job.
+- **The draft is wrong:** delete the draft, then do the same as above.
+- **You raised the version by mistake:** don't approve the run; cancel it, delete the tag, and
+  put the version back in a pull request. Delete the tag again if another merge made it before that.
 - **It was already published:** never move or reuse its tag (people may have the installer).
-  Fix it in a new version, `X.Y.Z+1`.
+  Fix it in a new version.
 
 ## One-time setup (repository owner)
 
@@ -103,12 +162,23 @@ them. Two settings do that:
      ("Environment secrets", "Environment variables"), not in the repository's secrets.
 2. **A tag ruleset.** Settings → Rules → Rulesets → New ruleset → New tag ruleset: name it
    `release tags`, enforcement **Active**, target tags matching `v*`, rules **Restrict
-   creations**, **Restrict updates** and **Restrict deletions**, and under bypass list add
-   only **Repository admin**. Then only admins can create, move or delete a release tag.
+   updates** and **Restrict deletions**, and under bypass list add only **Repository admin**.
+   Then only admins can move or delete a release tag; the workflows can add one but never
+   change it.
+
+   **Restrict creations** is still on today, so "Tag release" can't make the tag and an admin
+   has to. Turning it off is what makes a merge start the release by itself, and is the owner's
+   choice. GitHub
+   refuses its own Actions app on the bypass list of a repository that belongs to a personal
+   account. Without that rule, anyone who can push to this repository can add a `v*` tag, but
+   that isn't enough to sign anything: every build still waits for the approval above. Before
+   approving, check that the run's tag is one you expect.
+3. **Workflow permissions.** Settings → Actions → General → Workflow permissions can stay on
+   "Read repository contents". "Tag release" asks for the two it needs itself.
 
 The workflow also checks by itself that a tag (or a dry run's branch) is on `main` before
-anything that uses a secret runs, so a tag pushed on an unreviewed commit is refused even
-without these settings.
+anything that uses a secret runs. A tag on some other commit runs that commit's copy of the
+workflow, though, so the approval is the protection that counts.
 
 ### The updater key (needed for in-app updates)
 
@@ -204,4 +274,5 @@ into the installer and the installer after.
 ### Recommended repository settings
 
 - The `release` environment and the `v*` tag ruleset above.
-- Watch the first runs: the workflow has never run on GitHub before this was merged.
+- Watch the first release that "Tag release" starts: making the tag and starting the release
+  from a merge can only be tried on GitHub.

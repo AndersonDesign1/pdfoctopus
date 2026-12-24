@@ -4,11 +4,14 @@
 # The Windows installer is required; the Linux packages are optional: if only the Linux build
 # fails, the draft is still made, Windows-only, and the run says so (RELEASING.md).
 #
-# - Pushing a tag vX.Y.Z (the version in apps/desktop/package.json) runs CI's own checks,
+# - A run for a tag vX.Y.Z (the version in apps/desktop/package.json) is a release, whether
+#   tag-release.yml started it (a merge to main that raised the version), someone pushed the
+#   tag, or someone chose the tag in "Run workflow". It runs CI's own checks,
 #   builds the installer and the Linux packages and creates a DRAFT release with them,
 #   SHA-256 checksums, latest.json for the in-app updater (when the installer has an update
-#   signature) and the notes from CHANGELOG.md. Nothing reaches anyone until a person publishes the draft.
-# - Running it by hand (Actions, Release, "Run workflow") is a dry run: the same checks and
+#   signature) and the notes from CHANGELOG.md. The downloads are also there under names that
+#   never change, for the website's links. Nothing reaches anyone until a person publishes the draft.
+# - Running it by hand on main (Actions, Release, "Run workflow") is a dry run: the same checks and
 #   build, with the result kept as the "release-dry-run" workflow artifact. Nothing is
 #   published.
 #
@@ -86,7 +89,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         # A dry run may use the Unreleased notes; a release needs a section of its own.
         run: |
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
             bun apps/desktop/release/cli.ts notes "$VERSION" > release-notes.md
           else
             bun apps/desktop/release/cli.ts notes "$VERSION" --dry-run > release-notes.md
@@ -293,12 +296,10 @@ jobs:
       # "linux-x86_64-appimage" in latest.json and a .deb or .rpm copy finds no entry.
       - name: Build the packages
         run: bun run --cwd apps/desktop tauri build --ci
+      # Under the release's own file names, whatever the bundlers called them.
       - name: Collect the packages
         run: |
-          mkdir -p dist
-          cp "$BUNDLES/appimage/PDFoctopus_${VERSION}_amd64.AppImage" dist/
-          cp "$BUNDLES/deb/PDFoctopus_${VERSION}_amd64.deb" dist/
-          cp "$BUNDLES"/rpm/PDFoctopus-*.rpm dist/
+          bun apps/desktop/release/cli.ts collect-linux "$VERSION" "$BUNDLES" dist
           ls -l dist
       - name: "Update signing: sign the AppImage for the in-app updater"
         env:
@@ -347,8 +348,8 @@ jobs:
         env:
           LINUX_RESULT: ${{ needs.build-linux.result }}
         run: |
-          echo "::warning title=No Linux packages::The Linux build's result was '$LINUX_RESULT', so this draft is Windows-only: no AppImage, .deb or .rpm, and no Linux entry in latest.json. See RELEASING.md."
-          echo "**Windows-only draft:** the Linux build's result was \`$LINUX_RESULT\`, so there is no AppImage, .deb or .rpm and no Linux entry in latest.json (RELEASING.md)." >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning title=No Linux packages::The Linux build's result was '$LINUX_RESULT', so this draft is Windows-only: no AppImage, .deb or .rpm, and no Linux entry in latest.json. Publishing it as the latest release breaks the website's Linux downloads. See RELEASING.md."
+          echo "**Windows-only draft:** the Linux build's result was \`$LINUX_RESULT\`, so there is no AppImage, .deb or .rpm and no Linux entry in latest.json. Publishing it as the latest release breaks the website's Linux downloads (RELEASING.md)." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-notes
@@ -375,6 +376,10 @@ jobs:
           else
             echo "::warning title=No latest.json::The installer has no update signature, so installed copies won't be offered this version."
           fi
+      # The website links to releases/latest/download/NAME, so NAME can't have the version in
+      # it. Copies, made after signing; latest.json keeps the versioned addresses.
+      - name: Add copies with names that never change
+        run: bun apps/desktop/release/cli.ts fixed-names "$VERSION" dist
       - name: SHA-256 checksums
         working-directory: dist
         run: |
@@ -386,18 +391,18 @@ jobs:
         run: cp notes/release-notes.md release-notes.md
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ github.event_name == 'push' && 'release' || 'release-dry-run' }}
+          name: ${{ github.ref_type == 'tag' && 'release' || 'release-dry-run' }}
           path: |
             dist/
             release-notes.md
           if-no-files-found: error
 
-  # Only for a pushed tag: a DRAFT release. A person checks it and publishes it (RELEASING.md);
+  # Only for a tag (prepare refuses any but v*, on main): a DRAFT release. A person checks it and publishes it (RELEASING.md);
   # until then the in-app updater doesn't see it.
   publish:
     # Explicit, because assemble's own condition lets it run after a failed Linux build, and
     # a job that was skipped or failed must never produce a release.
-    if: ${{ !cancelled() && needs.assemble.result == 'success' && github.event_name == 'push' && github.ref_type == 'tag' }}
+    if: ${{ !cancelled() && needs.assemble.result == 'success' && github.ref_type == 'tag' }}
     needs: [prepare, assemble]
     runs-on: ubuntu-latest
     permissions:
@@ -412,7 +417,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: >-
-          gh release create "$TAG" dist/* --draft --verify-tag
-          --repo "$GITHUB_REPOSITORY" --title "PDFoctopus $VERSION"
-          --notes-file release-notes.md
+        # GitHub allows several drafts for one tag, so look first. Runs for the same tag wait
+        # for each other (concurrency, above), so two can't both find nothing.
+        run: |
+          existing="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.tag_name == env.TAG) | .html_url')"
+          if [ -n "$existing" ]; then
+            echo "::error title=$TAG already has a release::$existing. If it's a draft you don't want, delete it and re-run this job. If it's published, make a new version. See RELEASING.md."
+            exit 1
+          fi
+          gh release create "$TAG" dist/* --draft --verify-tag \
+            --repo "$GITHUB_REPOSITORY" --title "PDFoctopus $VERSION" \
+            --notes-file release-notes.md
