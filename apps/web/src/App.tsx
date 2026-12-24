@@ -137,7 +137,6 @@ import { signatureBoxLines, signingTimeText } from "./sign/certificate";
 import { clampRect, formatToday, initialRect, type PageRect, placementKey } from "./sign/ink";
 import { Placement } from "./sign/Placement";
 import { SignDialog } from "./sign/SignDialog";
-import { StampDialog } from "./sign/StampDialog";
 import {
   certificateToStamp,
   dateToStamp,
@@ -245,6 +244,10 @@ let CompressDialog = lazy(loadCompressDialog);
 const loadSecurityDialog = () =>
   import("./security/SecurityDialog").then((m) => ({ default: m.SecurityDialog }));
 let SecurityDialog = lazy(loadSecurityDialog);
+// So is the choice of stamps.
+const loadStampDialog = () =>
+  import("./sign/StampDialog").then((m) => ({ default: m.StampDialog }));
+let StampDialog = lazy(loadStampDialog);
 /** Shortcuts read ⌘K on a Mac and Ctrl K elsewhere. */
 const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -4801,17 +4804,30 @@ export function App() {
         <FlattenDialog onFlatten={flattenFormNow} onCancel={() => setFlattenDialog(false)} />
       )}
       {stampDialog && doc && (
-        <StampDialog
-          onPlace={(chosen) => {
+        <LazyBoundary
+          onError={(err) => {
+            StampDialog = lazy(loadStampDialog);
             setStampDialog(false);
-            startPlacing("stamp", chosen.image, undefined, {
-              text: chosen.text,
-              detail: chosen.detail,
-              color: chosen.color,
-            });
+            setAlert(
+              `Could not open Stamp: ${messageOf(err)}. Check your connection and try again. ` +
+                "Your document is unchanged.",
+            );
           }}
-          onCancel={() => setStampDialog(false)}
-        />
+        >
+          <Suspense fallback={null}>
+            <StampDialog
+              onPlace={(chosen) => {
+                setStampDialog(false);
+                startPlacing("stamp", chosen.image, undefined, {
+                  text: chosen.text,
+                  detail: chosen.detail,
+                  color: chosen.color,
+                });
+              }}
+              onCancel={() => setStampDialog(false)}
+            />
+          </Suspense>
+        </LazyBoundary>
       )}
       {signDialog && doc && (
         <SignDialog
