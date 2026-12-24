@@ -1869,6 +1869,8 @@ export function App() {
     }
     const marks = hits.map((h) => ({ page: h.page, quads: h.quads }));
     if (marks.length === 0) return;
+    // Apply redactions is there: marks left unapplied hide nothing.
+    if (!pickJob("protect")) return;
     const word = searched ?? "the search";
     void runTask("mark the matches for redaction", async (pdf) => {
       const result = await pdf.markForRedaction(marks);
@@ -1884,6 +1886,7 @@ export function App() {
   function redactByPattern(kind: PatternKind) {
     setPatternMenu(false);
     patternMenuRef.current?.querySelector<HTMLElement>(".menu-button")?.focus();
+    if (!pickJob("protect")) return;
     const noun = PATTERNS.find((p) => p.kind === kind)?.plural ?? "matches";
     void runTask(`find the ${noun}`, async (pdf) => {
       const { hits: found, truncated: tooMany, skippedPages } = await pdf.findPattern(kind);
@@ -1948,7 +1951,11 @@ export function App() {
 
   /** Fill in a form field, from its box on the page. */
   function setField(pageIndex: number, field: FormField, value: string | boolean) {
-    void runTask("fill in the form field", (pdf) => fillField(pdf, pageIndex, field, value));
+    void runTask("fill in the form field", async (pdf) => {
+      // Text still being typed in another field goes in first, as its own step.
+      if (formDraft.current?.field.id !== field.id) await commitFormDraft(pdf);
+      await fillField(pdf, pageIndex, field, value);
+    });
   }
 
   /** Put in text still being typed in a form field, if any (part of a running task). */

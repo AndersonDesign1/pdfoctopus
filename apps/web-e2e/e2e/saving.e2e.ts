@@ -89,6 +89,29 @@ test("a ticked form box stays ticked while it's saved", async ({ page }) => {
   expect(await seen(page)).toEqual([false, true]);
 });
 
+test("a box clicked straight after typing in a field is ticked, and the text is kept", async ({
+  page,
+}) => {
+  await start(page);
+  await openFixture(page, "public-domain/irs-form-w9.pdf");
+  await pickJob(page, "Fill");
+  const name = page.getByRole("textbox", { name: "f1_01[0]" });
+  const box = page.getByRole("checkbox", { name: "c1_1[1]" });
+  await name.click();
+  await page.keyboard.type("Test Company");
+  // A real press and release, not Playwright's click, which waits for the box to be ready.
+  const at = await box.boundingBox();
+  if (!at) throw new Error("No box");
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(80);
+  await page.mouse.up();
+  await expect(box).toBeChecked();
+  await expect(name).toHaveValue("Test Company");
+  await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled();
+  await expect(box).toBeChecked();
+});
+
 test("text typed but not applied isn't lost by saving or clicking another line", async ({
   page,
 }) => {

@@ -1866,6 +1866,16 @@ merged, and fix anything here that changed in review.
   [code signing policy](./docs/CODE-SIGNING.md) is linked from every page of the site.
 - **Tests on Windows:** the command line's tests pass there and now run in CI's Windows job.
   `.gitattributes` keeps LF line endings, so `bun run check` works on Windows too.
+- **Tried on a real Windows 11 PC:** installed from a local build, then edited, marked up,
+  signed, redacted, compressed, protected and reopened a 3-page handout, a 178-page slide deck
+  and the W-9 form. Fixed on the way:
+  - Every "are you sure?" question counted as "yes" in the desktop app, because Tauri's dialog
+    plugin makes `window.confirm` return a promise. Use `askUser.ts`; Biome's `noAlert` rule
+    now stops new ones. Closing the window with unsaved changes asks too.
+  - Text typed in a text edit was lost if you saved or moved on before applying it.
+  - A form box clicked straight after typing in a field wasn't ticked.
+  - "Redact all" now opens Protect, where Apply redactions is.
+  - Still open: see Problems found in [TESTING.md](./TESTING.md).
 - **Next:** a dry run on `main` (the first with the Linux packages), then the tag `v0.1.0`.
 - **Still open:** the weekly fuzz run fails (5 variants each week); see whether any can reach
   users.

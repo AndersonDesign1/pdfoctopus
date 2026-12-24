@@ -343,7 +343,8 @@ textarea {
 .search input {
   width: 60px;
   flex: 1 1 60px;
-  min-width: 40px;
+  /* Room to read what's being looked for; the bar wraps when there's no space. */
+  min-width: 130px;
 }
 
 .search-count {

@@ -834,9 +834,9 @@ release. See [RELEASING.md](./RELEASING.md). Check the download first:
       Digital Signatures shows the signer; the UAC or SmartScreen prompt names the publisher.
       A new certificate may still get the SmartScreen warning until it has a reputation;
       write down what it says (the Phase 7 exit criterion is no warning)
-- [ ] The installer runs **without asking for admin rights** and installs into
+- [x] (2026-12-24, Windows 11) The installer runs **without asking for admin rights** and installs into
       `%LOCALAPPDATA%\PDFoctopus`
-- [ ] It shows the licence (the AGPL text) before installing, and the Start menu page
+- [x] (2026-12-24) It shows the licence (the AGPL text) before installing
 - [ ] After installing: **PDFoctopus is in the Start menu**, starts, and shows its icon in the
       taskbar; Settings → Apps lists it with its version and publisher
 - [ ] "Open with" → PDFoctopus on a PDF opens it (and, if chosen as the default, double-click)
@@ -895,7 +895,10 @@ must be published as a normal release before A can see it.
 
 ## Problems found
 
-_None yet._
+- (2026-12-24, desktop app, Windows 11) **The password prompt may not have the keyboard.** Opening
+  a protected PDF with Ctrl+O while another PDF was open showed "Password required", but typing
+  did nothing until the box was clicked. Seen once. In Chrome the box has the focus straight
+  away, so it may be the window's focus after the Windows file picker closes. Not fixed.
 
 ## Follow-ups (not bugs)
 
