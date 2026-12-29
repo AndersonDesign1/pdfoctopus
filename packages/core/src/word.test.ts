@@ -40,6 +40,19 @@ async function convert(pdf: Uint8Array, format: WordFormat): Promise<Uint8Array>
   }
 }
 
+describe("ligatures", () => {
+  // LaTeX draws "ff" as one glyph, whose second letter used to leave a gap: "diff erence".
+  it.each(["004-pdflatex-4-pages_pdflatex-4-pages", "006-pdflatex-outline_pdflatex-outline"])(
+    "leave no gap inside words: %s",
+    async (name) => {
+      const pkg = await convert(fixture(`third-party/py-pdf/${name}.pdf`), "docx");
+      const text = (await part(pkg, "word/document.xml")).replace(/<[^>]+>/g, "");
+      expect(text).toContain("difference");
+      expect(text).not.toContain("diff erence");
+    },
+  );
+});
+
 async function part(pkg: Uint8Array, name: string): Promise<string> {
   const found = readZip(pkg).find((p) => p.name === name);
   if (!found) throw new Error(`no ${name}`);

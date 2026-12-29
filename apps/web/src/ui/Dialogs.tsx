@@ -8,6 +8,7 @@ import {
   splitSingle,
 } from "@pdfoctopus/core";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { takeKeyboard } from "../windowFocus";
 import {
   alreadyThere,
   formatBytes,
@@ -102,6 +103,10 @@ export function PasswordDialog({
   useEffect(() => {
     if (wrong && !checking) inputRef.current?.focus();
   }, [wrong, checking]);
+  // It often opens straight after the file picker, which can keep the keyboard (Windows).
+  useEffect(() => {
+    void takeKeyboard();
+  }, []);
   return (
     <Modal title="Password required" onClose={onCancel}>
       <form

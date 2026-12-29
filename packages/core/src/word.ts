@@ -36,6 +36,7 @@ import {
   readingOrderOf,
   rightToLeftOpenDocument,
   rightToLeftWord,
+  withLigaturesClosed,
 } from "./wordRtl";
 import { crc32, deflate, inflatePart, readZip, type ZipEntry, zipFiles } from "./zip";
 
@@ -173,14 +174,14 @@ function toWordDevice(target: mupdf.Device, outcome: Outcome, changes?: LineChan
       outcome.error ??= err instanceof Error ? err.message : String(err);
     }
   };
-  /** Passes on a text, or what `changes` has instead of it. */
+  /** Passes on a text, or what `changes` has instead of it, with its ligatures closed up. */
   const passText = (
     text: mupdf.Text,
     ctm: mupdf.Matrix,
     call: (text: mupdf.Text, ctm: mupdf.Matrix) => void,
   ) =>
     pass(() => {
-      const changed = changes?.apply(text, ctm);
+      const changed = changes?.apply(text, ctm) ?? withLigaturesClosed(text, ctm);
       if (!changed) return call(text, ctm);
       try {
         call(changed, mupdf.Matrix.identity);
