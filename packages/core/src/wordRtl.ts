@@ -92,14 +92,39 @@ function show(text: mupdf.Text, glyph: Glyph): void {
 /**
  * A text with ligatures in it, in page space, with their other characters at their far ends (see
  * show); undefined for a text without any. PDFs from LaTeX draw "ff" as one glyph, and
- * "difference" came out as "diff erence". The caller destroys it.
+ * "difference" came out as "diff erence". Also undefined when the font's widths aren't the ones the
+ * text was set with (see setWithFontWidths): it's then written as it was. The caller destroys it.
  */
 export function withLigaturesClosed(text: mupdf.Text, ctm: mupdf.Matrix): mupdf.Text | undefined {
   const glyphs = glyphsOf(text, ctm);
   if (!glyphs.some((glyph) => glyph.chars.length > 1)) return undefined;
+  if (!setWithFontWidths(glyphs)) return undefined;
   const closed = new mupdf.Text();
   for (const glyph of glyphs) show(closed, glyph);
   return closed;
+}
+
+/** How far a glyph's width may be from the room it was given, in font sizes. */
+const WIDTH_SLACK = 0.01;
+
+/**
+ * Whether a text's glyphs are as far apart as their font's own widths say. The writer finds the
+ * spaces between words from each glyph's width in the PDF, which MuPDF.js can't read or pass on: a
+ * text made again gets the font's instead. Where the two differ (a font that isn't in the file and
+ * was replaced, say) words would run together or split. Most pairs must agree, not all: kerning
+ * and the gaps between words move some.
+ */
+function setWithFontWidths(glyphs: readonly Glyph[]): boolean {
+  const off: number[] = [];
+  glyphs.forEach(({ font, trm, gid, wmode }, i) => {
+    const next = glyphs[i + 1];
+    const size = Math.hypot(trm[0], trm[1]);
+    if (!next || gid < 0 || wmode !== 0 || size === 0) return;
+    const along = ((next.trm[4] - trm[4]) * trm[0] + (next.trm[5] - trm[5]) * trm[1]) / size ** 2;
+    off.push(Math.abs(along - font.advanceGlyph(gid, 0)));
+  });
+  off.sort((a, b) => a - b);
+  return off.length > 0 && (off[Math.floor(off.length / 2)] as number) <= WIDTH_SLACK;
 }
 
 /** (MuPDF.js hands out one object for a font used by many glyphs, so none is destroyed here.) */
