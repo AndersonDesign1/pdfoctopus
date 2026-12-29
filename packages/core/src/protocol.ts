@@ -203,8 +203,7 @@ export type WorkerSuccess<K extends RequestType = RequestType> = K extends Reque
   : never;
 
 export type WorkerResponse =
-  | WorkerSuccess
-  | { id: number; ok: false; code: PdfErrorCode; error: string };
+  WorkerSuccess | { id: number; ok: false; code: PdfErrorCode; error: string };
 
 /** Progress of the one-off MuPDF WebAssembly download. */
 export interface LoadProgress {

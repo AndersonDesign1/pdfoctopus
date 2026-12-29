@@ -8,13 +8,7 @@ import type * as mupdf from "mupdf";
 import { copyDirect } from "./annotationObjects";
 
 export type FieldKind =
-  | "text"
-  | "checkbox"
-  | "radio"
-  | "combobox"
-  | "listbox"
-  | "signature"
-  | "button";
+  "text" | "checkbox" | "radio" | "combobox" | "listbox" | "signature" | "button";
 
 /** What PDFoctopus calls each of MuPDF's field types. */
 export function fieldKind(widget: mupdf.PDFWidget): FieldKind {
