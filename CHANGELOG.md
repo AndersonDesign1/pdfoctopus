@@ -22,6 +22,8 @@ release's notes from its section below (see [RELEASING.md](./RELEASING.md)).
   saying what's wrong. One side effect: a file whose contents are linked in a very long chain, such
   as more than about 6,000 bookmarks on one level, can't be compressed, redacted or given a
   password. Ordinary saving still works.
+- **Linux app:** pressing or letting go of a key at the moment the app closes, as with Alt+F4, could
+  crash it. Files that were already saved weren't affected.
 
 ## [0.1.1] - 2026-12-24
 
