@@ -10,6 +10,7 @@
 // incrementally follows no references, so it isn't affected.
 
 import type * as mupdf from "mupdf";
+import { MAX_OBJECT_NESTING } from "./nesting";
 
 /**
  * Longest chain allowed, counting each object and each array or dictionary in it: 6,000 linked
@@ -17,9 +18,6 @@ import type * as mupdf from "mupdf";
  * overflowed at 12,000. Bookmarks on one level are such a chain.
  */
 export const MAX_LINK_DEPTH = 12_000;
-
-/** Files with fewer objects than this aren't measured: their chains can't be long enough. */
-const MIN_OBJECTS = 1_000;
 
 export const LINKED_TOO_DEEPLY =
   "This PDF can't be rewritten: its contents are linked in too long a chain (the file may be damaged or made to crash PDF readers)";
@@ -44,7 +42,8 @@ function references(object: mupdf.PDFObject): { num: number; inside: number }[] 
 /** Whether following every reference, in the order MuPDF does, goes too deep. */
 export function linkedTooDeeply(pdf: mupdf.PDFDocument, limit = MAX_LINK_DEPTH): boolean {
   const count = pdf.countObjects();
-  if (count < MIN_OBJECTS) return false;
+  // Too few objects to go that deep, however much each one nests: no need to measure.
+  if (count * (MAX_OBJECT_NESTING + 1) <= limit) return false;
   const seen = new Uint8Array(count);
   /** The objects being followed: their references, the next one, and how deep they are. */
   const path = [{ refs: references(pdf.getTrailer()), next: 0, depth: 0 }];

@@ -285,6 +285,24 @@ describe("objects linked in a long chain", () => {
     stillWorks(engine);
   });
 
+  // Few objects, but each reference is inside 60 arrays, which MuPDF follows one by one too.
+  it("refuses a chain of fewer objects with deep contents", () => {
+    const deep = (n: number) => `<</Next ${"[".repeat(60)}${n} 0 R${"]".repeat(60)}>>`;
+    const engine = new PdfEngine();
+    engine.open(
+      rawPdf([
+        "<</Type /Catalog /Pages 2 0 R /Chain 4 0 R>>",
+        PAGES,
+        "<</Type /Page /Parent 2 0 R /MediaBox [0 0 100 100]>>",
+        ...Array.from({ length: 900 }, (_, i) => deep(i < 899 ? i + 5 : 4)),
+      ]),
+    );
+    expect(() => engine.save({ incremental: false })).toThrow(LINKED_TOO_DEEPLY);
+    expect(engine.renderPage(0, 1).width).toBe(100);
+    engine.close();
+    stillWorks(engine);
+  });
+
   it("rewrites one with 5,000", () => {
     const engine = new PdfEngine();
     engine.open(chain(5_000));
