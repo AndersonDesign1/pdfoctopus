@@ -908,8 +908,11 @@ must be published as a normal release before A can see it.
 ## Problems found
 
 - (2026-12-24, AppImage 0.1.0, Fedora 45 under WSL) **The app crashed twice while closing**, after
-  the file was saved. It didn't happen again in 23 more tries, and never with the `.rpm`. Cause
-  unknown. Not fixed.
+  the file was saved. It didn't happen again in 23 more tries, and never with the `.rpm`.
+  Cause of the first (2026-12-29): a key pressed or let go in the few milliseconds while the app
+  exits, on X11, with the AppImage and the `.rpm` alike. Fixed in the app (#99). The second is
+  probably WebKit's page process crashing in the same few milliseconds, after the window has
+  closed and the file is saved: that was seen again, isn't the app's own code, and isn't fixed.
 
 - (2026-12-24, desktop app, Windows 11) **The password prompt may not have the keyboard.** Opening
   a protected PDF with Ctrl+O while another PDF was open showed "Password required", but typing
