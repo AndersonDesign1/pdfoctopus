@@ -28,8 +28,15 @@ body:
       options:
         - Web app
         - Desktop app (Windows)
+        - Desktop app (Linux)
     validations:
       required: true
+  - type: input
+    id: linux-details
+    attributes:
+      label: Linux system and package (desktop app on Linux only)
+      description: Which Linux system you use, and which package you installed.
+      placeholder: e.g. Ubuntu 24.04, AppImage / .deb / .rpm
   - type: input
     id: version
     attributes:
