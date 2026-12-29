@@ -15,6 +15,8 @@ release's notes from its section below (see [RELEASING.md](./RELEASING.md)).
   opens, so you should be able to type straight after choosing a file.
 - **Typed signatures:** the previews no longer cut off the edges of the letters.
 - **Linux packages:** the largest icon is installed in the right folder.
+- **Find an action:** the outline around the search box now follows the rounded corners of its
+  window instead of being cut off.
 
 ## [0.1.1] - 2026-12-24
 
