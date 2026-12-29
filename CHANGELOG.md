@@ -17,6 +17,11 @@ release's notes from its section below (see [RELEASING.md](./RELEASING.md)).
 - **Linux packages:** the largest icon is installed in the right folder.
 - **Find an action:** the outline around the search box now follows the rounded corners of its
   window instead of being cut off.
+- **Damaged PDFs:** several kinds of damaged or deliberately broken files could crash or freeze the
+  PDF engine while showing a page, undoing or saving. They now open safely, or you get a message
+  saying what's wrong. One side effect: a file whose contents are linked in a very long chain, such
+  as more than about 6,000 bookmarks on one level, can't be compressed, redacted or given a
+  password. Ordinary saving still works.
 
 ## [0.1.1] - 2026-12-24
 
