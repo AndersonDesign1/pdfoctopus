@@ -57,8 +57,7 @@ export interface AnnotateLayerProps {
 type Drag = { start: PagePoint; current: PagePoint; points: PagePoint[]; pointer: number };
 
 export type Editor =
-  | { kind: "note"; at: PagePoint }
-  | { kind: "text"; rect: [number, number, number, number] };
+  { kind: "note"; at: PagePoint } | { kind: "text"; rect: [number, number, number, number] };
 
 export function AnnotateLayer({
   pageIndex,

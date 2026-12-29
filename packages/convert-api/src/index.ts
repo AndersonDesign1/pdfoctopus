@@ -60,11 +60,7 @@ export function isReason(value: unknown): value is Reason {
  * (couldn't be reached, or failed itself: either way not counted).
  */
 export type FailedDetail =
-  | "password"
-  | "corrupt"
-  | "output_too_large"
-  | "unpacks_too_large"
-  | "server";
+  "password" | "corrupt" | "output_too_large" | "unpacks_too_large" | "server";
 
 /** The body of every error answer. */
 export interface ErrorBody {
