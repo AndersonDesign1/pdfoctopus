@@ -17,6 +17,12 @@ them.
 | Word and OpenDocument writer    | No                                                                | Yes (for PDF to Word)                                            |
 | Function names (`name` section) | Yes                                                               | No                                                               |
 
+**Fixes to MuPDF** are in `patches/`, which `build.sh` applies:
+
+- `structure-tree.patch`: when a tagged PDF's structure tree is damaged, MuPDF repairs it while
+  drawing. If the repair failed, it freed the same memory twice, and the engine crashed later; and
+  elements that are each other's parents made it loop for ever. Found by fuzzing (issue 98).
+
 Everything else is as in MuPDF's build: no JavaScript in PDFs, Brotli, XPS, SVG documents,
 hyphenation, OCR or barcodes, and the Base 14 fonts built in.
 
@@ -43,7 +49,7 @@ MuPDF uses, and replaces `built/` (with `SHA256SUMS`). Commit `built/`. The buil
 reproducible, and CI's `mupdf` job rebuilds it whenever this folder changes and fails if the
 result isn't what's committed.
 
-To update MuPDF: change `MUPDF_VERSION` and `MUPDF_SHA256`, and the Emscripten, TypeScript
+To update MuPDF: drop the patches the new version no longer needs, change `MUPDF_VERSION` and `MUPDF_SHA256`, and the Emscripten, TypeScript
 and Terser versions to the ones in the new release's `platform/wasm/tools/build.sh` and
 `package.json`. Then rebuild and run `bun run check` and the browser tests. MuPDF isn't on
 Dependabot's list any more, so check for new releases by hand.

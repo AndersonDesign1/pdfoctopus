@@ -917,7 +917,9 @@ must be published as a normal release before A can see it.
 - (2026-12-24, desktop app, Windows 11) **The password prompt may not have the keyboard.** Opening
   a protected PDF with Ctrl+O while another PDF was open showed "Password required", but typing
   did nothing until the box was clicked. Seen once. In Chrome the box has the focus straight
-  away, so it may be the window's focus after the Windows file picker closes. Not fixed.
+  away, so it may be the window's focus after the Windows file picker closes.
+  Reproduced (2026-12-29): the keyboard did nothing after choosing any file, until a click. Fixed
+  (#100), and checked in the Windows app with ordinary and protected files, and after Cancel.
 
 ## Follow-ups (not bugs)
 

@@ -114,7 +114,6 @@ import {
   type SignatureFieldInfo,
 } from "./signatureField";
 import { checkStampText, MAX_STAMP_DETAIL, MAX_STAMP_TEXT, stampName } from "./stampRules";
-import { mendParentTree } from "./structureTree";
 import {
   analysePage,
   contentLines,
@@ -606,12 +605,6 @@ export class PdfEngine {
   private drawable = new Map<number, string | null>();
   /** Whether the page tree was checked (pageTree.ts) since the file was opened. */
   private pageTreeChecked = false;
-  /**
-   * How much trouble MuPDF had reported when the structure tree was last mended
-   * (structureTree.ts), or -1. More since then can mean it repaired the file, which brings
-   * the file's own objects back, so it's looked at again.
-   */
-  private structureMendedAt = -1;
   /** See `documentGeneration`. */
   private generation = 0;
 
@@ -1307,7 +1300,6 @@ export class PdfEngine {
     this.signedBytes = null;
     this.password = null;
     this.pageTreeChecked = false;
-    this.structureMendedAt = -1;
     // MuPDF keeps decoded pictures and fonts for reuse: let the next file have that memory. (WebAssembly memory never shrinks, so it's reused rather than given back.)
     mupdf.emptyStore();
   }
@@ -3328,10 +3320,6 @@ export class PdfEngine {
   private drawingBlocker(index: number): string | null {
     const pdf = this.doc?.asPDF();
     if (!pdf || !Number.isInteger(index) || index < 0 || index >= pdf.countPages()) return null;
-    if (this.structureMendedAt !== troubles) {
-      mendParentTree(pdf);
-      this.structureMendedAt = troubles;
-    }
     let problem = this.drawable.get(index);
     if (problem === undefined) {
       problem = drawingProblem(pdf.findPage(index));

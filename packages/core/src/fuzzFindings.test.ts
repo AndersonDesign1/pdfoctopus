@@ -13,7 +13,6 @@ import { expand } from "./fuzz/corpus";
 import { craftedPdfs } from "./fuzz/crafted";
 import { type RawObject, rawPdf, stream } from "./fuzz/rawPdf";
 import { LINKED_TOO_DEEPLY, linkedTooDeeply, MAX_LINK_DEPTH } from "./linkDepth";
-import { mendParentTree } from "./structureTree";
 
 const CATALOG = "<</Type /Catalog /Pages 2 0 R>>";
 const PAGES = "<</Type /Pages /Kids [3 0 R] /Count 1>>";
@@ -213,7 +212,7 @@ describe("a label tree that comes back", () => {
 
 describe("a structure tree MuPDF can't repair", () => {
   /** A tagged page with an element that has no parent, and `entry` in its parent tree. */
-  const tagged = (entry: string) =>
+  const tagged = (entry: string, more: RawObject[] = []) =>
     rawPdf([
       "<</Type /Catalog /Pages 2 0 R /StructTreeRoot 6 0 R /MarkInfo <</Marked true>>>>",
       PAGES,
@@ -227,28 +226,36 @@ describe("a structure tree MuPDF can't repair", () => {
       "<</Type /StructElem /S /P /P 6 0 R /K 0 /Pg 3 0 R>>",
       "<</Type /StructElem /S /P /K 1 /Pg 3 0 R>>",
       `<</Nums [0 [7 0 R 8 0 R ${entry}]]>>`,
+      ...more,
     ]);
 
-  // Variant 528: the repair fails on the entry, and MuPDF frees the same memory twice.
-  it.each(["99 0 R", "5", "[7 0 R]"])("is mended first (entry %s)", (entry) => {
-    const pdf = openRaw(tagged(entry));
-    expect(mendParentTree(pdf)).toBe(1);
-    expect(mendParentTree(pdf)).toBe(0);
-    pdf.destroy();
+  // Variants 528 and 2256: when the repair failed, MuPDF freed the same memory twice, and
+  // crashed later (packages/mupdf/patches/structure-tree.patch). "null" is a sound file.
+  it.each(["99 0 R", "5", "[7 0 R]", "null"])("doesn't damage the engine (entry %s)", (entry) => {
     const engine = new PdfEngine();
     for (let i = 0; i < 20; i++) {
       engine.open(tagged(entry));
       engine.renderPage(0, 0.1);
       expect(engine.listTextLines(0).lines.map((l) => l.text)).toEqual(["ab"]);
+      expect(engine.save({ incremental: false }).length).toBeGreaterThan(0);
       engine.close();
     }
     stillWorks(engine);
   });
 
-  it("is left alone when it's sound", () => {
-    const pdf = openRaw(tagged("null"));
-    expect(mendParentTree(pdf)).toBe(0);
-    pdf.destroy();
+  // Elements that are each other's parents: the repair followed them for ever.
+  it("doesn't loop on parents that lead back to each other", () => {
+    const engine = new PdfEngine();
+    engine.open(
+      tagged("10 0 R", [
+        "<</Type /StructElem /S /P /P 11 0 R>>",
+        "<</Type /StructElem /S /P /P 10 0 R>>",
+      ]),
+    );
+    expect(engine.renderPage(0, 0.1).width).toBe(10);
+    expect(engine.listTextLines(0).lines.map((l) => l.text)).toEqual(["ab"]);
+    engine.close();
+    stillWorks(engine);
   });
 });
 
