@@ -89,6 +89,19 @@ function show(text: mupdf.Text, glyph: Glyph): void {
   });
 }
 
+/**
+ * A text with ligatures in it, in page space, with their other characters at their far ends (see
+ * show); undefined for a text without any. PDFs from LaTeX draw "ff" as one glyph, and
+ * "difference" came out as "diff erence". The caller destroys it.
+ */
+export function withLigaturesClosed(text: mupdf.Text, ctm: mupdf.Matrix): mupdf.Text | undefined {
+  const glyphs = glyphsOf(text, ctm);
+  if (!glyphs.some((glyph) => glyph.chars.length > 1)) return undefined;
+  const closed = new mupdf.Text();
+  for (const glyph of glyphs) show(closed, glyph);
+  return closed;
+}
+
 /** (MuPDF.js hands out one object for a font used by many glyphs, so none is destroyed here.) */
 function glyphsOf(text: mupdf.Text, ctm: mupdf.Matrix): Glyph[] {
   const glyphs: Glyph[] = [];

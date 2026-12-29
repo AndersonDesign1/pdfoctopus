@@ -1505,6 +1505,9 @@ textarea {
 }
 
 .pdfo-font-sample {
+  /* Handwriting letters lean past the space they're given: room for them, or the first and last
+     are cut off. */
+  padding: 0 0.5em 0 0.42em;
   font-size: 2rem;
   line-height: 1.4;
   overflow: hidden;

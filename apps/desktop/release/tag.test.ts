@@ -64,7 +64,8 @@ test("an annotated tag counts as its commit, not as the tag object", () => {
   expect(parseRemoteTags("")).toEqual(new Map());
 });
 
-describe("reading a clone", () => {
+// Each runs git about twenty times, which is slow on Windows while the other tests run.
+describe("reading a clone", { timeout: 30_000 }, () => {
   let dir: string;
   let clone: string;
   const git = (...args: string[]) =>
