@@ -131,9 +131,7 @@ export function dropHint(apps: OfficeAvailability, picture: boolean): string {
 
 /** What opening a file means: open it, convert it first, or tell the user why not. */
 export type OpenRoute =
-  | { kind: "pdf" }
-  | { kind: "convert"; app: OfficeApp }
-  | { kind: "refuse"; message: string };
+  { kind: "pdf" } | { kind: "convert"; app: OfficeApp } | { kind: "refuse"; message: string };
 
 /**
  * The desktop app's native side converts (or explains why not); in the browser the

@@ -256,10 +256,7 @@ export function resizeRect(
 
 /** What a key does to a stamp being placed. */
 export type PlacementKeyAction =
-  | { type: "change"; rect: PageRect }
-  | { type: "apply" }
-  | { type: "cancel" }
-  | null;
+  { type: "change"; rect: PageRect } | { type: "apply" } | { type: "cancel" } | null;
 
 /**
  * The keyboard controls for a stamp being placed: arrows move it (Shift for 10-point steps),

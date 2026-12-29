@@ -13,9 +13,7 @@ import { Modal } from "../ui/Dialogs";
 import { status as fetchStatus, resetPhrase, ServerConvertError, type TimeOptions } from "./client";
 
 export type ConsentState =
-  | { kind: "loading" }
-  | { kind: "ready"; status: Status }
-  | { kind: "error"; message: string };
+  { kind: "loading" } | { kind: "ready"; status: Status } | { kind: "error"; message: string };
 
 /** What the dialog says will be sent: "Budget.xlsx", or "3 pages of Report.pdf". */
 export interface ConsentRequest {
