@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use tauri::ipc::{InvokeBody, Request, Response};
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 use office::{Conversions, OfficeError};
 
@@ -156,6 +156,29 @@ fn updates_possible(key_set: bool, os_is_linux: bool, appimage: Option<&OsStr>) 
     key_set && (!os_is_linux || appimage.is_some_and(|path| !path.is_empty()))
 }
 
+/// The folder the save dialogs should start in: only for an AppImage (`appimage` is the
+/// runtime's `APPIMAGE`), the first of `folders` that exists. Dialogs start in the folder the
+/// app runs in, and an AppImage has to run in its own `usr` folder, under /tmp: that is
+/// read-only, or, when it was unpacked to run, writable but thrown away.
+fn save_folder_for(appimage: Option<&OsStr>, folders: &[Option<PathBuf>]) -> Option<PathBuf> {
+    appimage.filter(|path| !path.is_empty())?;
+    folders
+        .iter()
+        .flatten()
+        .find(|folder| folder.is_dir())
+        .cloned()
+}
+
+/// Where the save dialogs should start (see `save_folder_for`): Documents, else the home
+/// folder. None where the system's own choice is right.
+#[tauri::command]
+fn save_folder(app: AppHandle) -> Option<PathBuf> {
+    save_folder_for(
+        std::env::var_os("APPIMAGE").as_deref(),
+        &[app.path().document_dir().ok(), app.path().home_dir().ok()],
+    )
+}
+
 /// Which Office apps can convert files on this PC (all false except on Windows), read from the
 /// registry without starting any of them.
 #[tauri::command]
@@ -286,6 +309,7 @@ pub fn run() {
             read_startup_file,
             timestamp_request,
             updates_configured,
+            save_folder,
             office_apps,
             convert_office,
             cancel_office_conversion
@@ -348,6 +372,18 @@ mod tests {
         assert!(!updater_key_is_set(Some("dW50cnVzdGVkIGNvbW1lbnQ6")));
         // Valid base64 of something that isn't a key.
         assert!(!updater_key_is_set(Some("aGVsbG8gd29ybGQK")));
+    }
+
+    #[test]
+    fn only_an_appimage_chooses_where_saving_starts() {
+        let appimage = Some(OsStr::new("/home/me/PDFoctopus.AppImage"));
+        let exists = std::env::temp_dir();
+        let missing = exists.join("pdfoctopus-no-such-folder");
+        let folders = [None, Some(missing.clone()), Some(exists.clone())];
+        assert_eq!(save_folder_for(appimage, &folders), Some(exists));
+        assert_eq!(save_folder_for(appimage, &[Some(missing), None]), None);
+        assert_eq!(save_folder_for(None, &folders), None);
+        assert_eq!(save_folder_for(Some(OsStr::new("")), &folders), None);
     }
 
     #[test]

@@ -16,6 +16,7 @@
     "allow-read-startup-file",
     "allow-timestamp-request",
     "allow-updates-configured",
+    "allow-save-folder",
     "allow-office-apps",
     "allow-convert-office",
     "allow-cancel-office-conversion",

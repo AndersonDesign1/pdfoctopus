@@ -920,6 +920,10 @@ must be published as a normal release before A can see it.
   away, so it may be the window's focus after the Windows file picker closes.
   Reproduced (2026-12-29): the keyboard did nothing after choosing any file, until a click. Fixed
   (#100), and checked in the Windows app with ordinary and protected files, and after Cancel.
+- (2026-12-30, Linux AppImage, Debian 13) **Save started inside the app's own folder** under /tmp:
+  saving there failed ("Read-only file system"), or, with an AppImage unpacked to run, wrote a
+  file nobody would find. Fixed: it starts in Documents, else the home folder, then wherever was
+  last saved to. Checked both ways with the AppImage's own files and the fixed program.
 
 ## Follow-ups (not bugs)
 

@@ -8,6 +8,7 @@ fn main() {
             "read_startup_file",
             "timestamp_request",
             "updates_configured",
+            "save_folder",
             "office_apps",
             "convert_office",
             "cancel_office_conversion",

@@ -12,7 +12,7 @@
 // `writeToDestination`), because browsers only show their pickers right after a click: the
 // caller asks first, then does the slow work in the worker, then writes.
 
-import { isTauri } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 
 export type SaveResult = "saved" | "downloaded" | "cancelled";
 
@@ -72,6 +72,23 @@ function baseName(path: string): string {
   return path.split(/[\\/]/).pop() || path;
 }
 
+/** The folder last chosen in a dialog (saved to or not), for an AppImage's next dialog. */
+let lastFolder: string | undefined;
+
+/**
+ * The folder a desktop dialog should start in, or undefined to leave it to the system. Only an
+ * AppImage needs one: its dialogs would start inside the app itself (`save_folder` in lib.rs).
+ */
+async function startFolder(): Promise<string | undefined> {
+  if (lastFolder !== undefined) return lastFolder;
+  try {
+    return (await invoke<string | null>("save_folder")) ?? undefined;
+  } catch (err) {
+    console.error("Couldn't find a folder to start saving in", err);
+    return undefined;
+  }
+}
+
 async function tauriWrite(path: string, bytes: Uint8Array): Promise<void> {
   const { writeFile } = await import("@tauri-apps/plugin-fs");
   await writeFile(path, bytes);
@@ -128,11 +145,15 @@ export async function chooseDestination(
   }
   if (isTauri()) {
     const { save } = await import("@tauri-apps/plugin-dialog");
+    const folder = await startFolder();
     const path = await save({
-      defaultPath: suggestedName,
+      defaultPath:
+        folder === undefined ? suggestedName : `${folder.replace(/\/$/, "")}/${suggestedName}`,
       filters: [{ name: fileKind.label, extensions: [fileKind.extension] }],
     });
     if (!path) return null;
+    // Only on Linux, where a file's name can have a backslash in it (so not `baseName`).
+    if (folder !== undefined) lastFolder = path.slice(0, path.lastIndexOf("/")) || "/";
     return { kind: "target", target: { kind: "path", path }, fileName: baseName(path), mime };
   }
   const fsWindow = window as FileSystemAccessWindow;
@@ -213,8 +234,15 @@ export type Folder =
 export async function chooseFolder(): Promise<Folder | null> {
   if (isTauri()) {
     const { open } = await import("@tauri-apps/plugin-dialog");
-    const path = await open({ directory: true, title: "Choose a folder for the new files" });
-    return typeof path === "string" ? { kind: "path", path } : null;
+    const folder = await startFolder();
+    const path = await open({
+      directory: true,
+      title: "Choose a folder for the new files",
+      defaultPath: folder,
+    });
+    if (typeof path !== "string") return null;
+    if (folder !== undefined) lastFolder = path;
+    return { kind: "path", path };
   }
   const fsWindow = window as FileSystemAccessWindow;
   if (!fsWindow.showDirectoryPicker) return { kind: "download" };
