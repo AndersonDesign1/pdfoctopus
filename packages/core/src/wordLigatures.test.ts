@@ -78,9 +78,6 @@ it("closes up a ligature set with the font's widths", async () => {
   expect(await wordText(line(1))).toContain("the difference now to Wilma the other one");
 });
 
-it.each([0.8, 0.9, 0.95, 0.98, 1.02, 1.05])(
-  "keeps words apart with widths × %s",
-  async (scale) => {
-    expect(await wordText(line(scale))).toMatch(/the diff ?erence now to Wilma the other one/);
-  },
-);
+it.each([0.8, 0.9, 0.95, 0.98, 1.02, 1.05])("keeps words apart with widths × %s", async (scale) => {
+  expect(await wordText(line(scale))).toMatch(/the diff ?erence now to Wilma the other one/);
+});
