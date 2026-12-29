@@ -11,12 +11,19 @@ release's notes from its section below (see [RELEASING.md](./RELEASING.md)).
 
 - **Word export:** words with joined letters, like "difference" in PDFs made with LaTeX, no longer
   get a gap in the middle.
-- **Password-protected files (Windows app):** the password box now asks for the keyboard when it
-  opens, so you should be able to type straight after choosing a file.
+- **Keyboard after choosing a file (Windows app):** you can type a password or use shortcuts straight
+  after picking a file. Before, the keyboard could do nothing until you clicked in the window.
 - **Typed signatures:** the previews no longer cut off the edges of the letters.
 - **Linux packages:** the largest icon is installed in the right folder.
 - **Find an action:** the outline around the search box now follows the rounded corners of its
   window instead of being cut off.
+- **Damaged PDFs:** several kinds of damaged or deliberately broken files could crash or freeze the
+  PDF engine while showing a page, undoing or saving. They now open safely, or you get a message
+  saying what's wrong. One side effect: a file whose contents are linked in a very long chain, such
+  as more than about 6,000 bookmarks on one level, can't be compressed, redacted or given a
+  password. Ordinary saving still works.
+- **Linux app:** pressing or letting go of a key at the moment the app closes, as with Alt+F4, could
+  crash it. Files that were already saved weren't affected.
 
 ## [0.1.1] - 2026-12-24
 

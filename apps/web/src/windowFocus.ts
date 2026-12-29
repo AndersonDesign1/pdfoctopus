@@ -17,3 +17,18 @@ export async function takeKeyboard(): Promise<void> {
     console.error("The page couldn't take the keyboard focus", err);
   }
 }
+
+/** How long the picker's window gets to close before the keyboard is taken back, in ms. */
+const PICKER_CLOSES = 150;
+
+/** Give the page the keyboard back whenever a file picker closes, with a file or without. */
+export function takeKeyboardAfterFilePicker(): void {
+  if (!isTauri()) return;
+  const closed = ({ target }: Event) => {
+    if (target instanceof HTMLInputElement && target.type === "file") {
+      setTimeout(takeKeyboard, PICKER_CLOSES);
+    }
+  };
+  document.addEventListener("change", closed, true);
+  document.addEventListener("cancel", closed, true);
+}

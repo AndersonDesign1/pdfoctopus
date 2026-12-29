@@ -6,7 +6,7 @@
 
 import * as mupdf from "mupdf";
 import { describe, expect, it } from "vitest";
-import { MAX_STREAMS, namesIn } from "./drawingDepth";
+import { MAX_STREAMS, namesUsed } from "./drawingDepth";
 import { createBlankPdf, engineTroubles, onEngineTrouble, PdfEngine } from "./engine";
 import { errorMessage } from "./errors";
 import { onePage, type RawObject, rawPdf, stream } from "./fuzz/rawPdf";
@@ -188,7 +188,7 @@ describe("drawings nested too deeply for MuPDF", () => {
 
   it("reads names with escapes", () => {
     const bytes = new TextEncoder().encode("/A#20B Do (/notaname) /Pattern cs /P1 scn");
-    expect([...namesIn(bytes)]).toEqual(["A B", "notaname", "Pattern", "P1"]);
+    expect([...namesUsed(bytes).keys()]).toEqual(["A B", "notaname", "Pattern", "P1"]);
   });
 });
 

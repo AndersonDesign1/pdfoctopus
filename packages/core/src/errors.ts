@@ -69,6 +69,10 @@ export function errorCode(err: unknown): PdfErrorCode {
   if (typeof WebAssembly !== "undefined" && err instanceof WebAssembly.RuntimeError) {
     return "engine-crashed";
   }
+  // The stack ran out, most likely inside MuPDF, which was then left part-way through its work.
+  if (err instanceof Error && /call stack|too much recursion/i.test(err.message)) {
+    return "engine-crashed";
+  }
   return "unknown";
 }
 

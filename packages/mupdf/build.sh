@@ -8,7 +8,7 @@
 #   EMSDK=/path/to/emsdk bash packages/mupdf/build.sh
 #
 # Needs: an emsdk checkout (https://github.com/emscripten-core/emsdk; this installs the
-# version below into it), make, curl, sha256sum, node and npm.
+# version below into it), make, patch, curl, sha256sum, node and npm.
 set -euo pipefail
 
 MUPDF_VERSION=1.28.1
@@ -49,6 +49,10 @@ fi
 echo "$MUPDF_SHA256  $TARBALL" | sha256sum -c --quiet -
 rm -rf "$SRC"
 tar xzf "$TARBALL" -C "$WORK"
+# Our fixes to MuPDF itself (README.md says what each is for).
+for patch in "$HERE"/patches/*.patch; do
+  patch -d "$SRC" -p1 --fuzz=0 < "$patch"
+done
 
 export EMSDK_QUIET=1
 "$EMSDK/emsdk" install "$EMSDK_VERSION" >/dev/null

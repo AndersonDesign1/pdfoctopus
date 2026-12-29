@@ -1,0 +1,29 @@
+--- a/source/pdf/pdf-op-run.c
++++ b/source/pdf/pdf-op-run.c
+@@ -2072,6 +2072,7 @@
+ 			{
+ 				fz_free(ctx, line_a);
+ 				fz_free(ctx, line_b);
++				line_a = line_b = NULL; /* or fz_always frees them again if anything below throws */
+ 				(void)pdf_check_structure_tree(ctx, doc);
+ 				goto repaired;
+ 			}
+--- a/source/pdf/pdf-struct.c
++++ b/source/pdf/pdf-struct.c
+@@ -121,6 +121,7 @@
+ check_num(fz_context *ctx, pdf_obj *str, pdf_obj *num)
+ {
+ 	pdf_obj *p;
++	int depth = 0;
+ 
+ 	if (num == NULL)
+ 		return 0;
+@@ -141,6 +142,8 @@
+ 			return PDF_STRUCT_FIXED;
+ 		}
+ 		num = p;
++		if (++depth > 10000) /* parents that lead back to each other */
++			return PDF_STRUCT_BROKEN | PDF_STRUCT_HAS_CYCLE;
+ 	}
+ 
+ 	return 0;
