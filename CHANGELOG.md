@@ -7,6 +7,11 @@ release's notes from its section below (see [RELEASING.md](./RELEASING.md)).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Find an action:** the outline around the search box now follows the rounded corners of its
+  window instead of being cut off.
+
 ## [0.1.1] - 2026-12-24
 
 ### Changed

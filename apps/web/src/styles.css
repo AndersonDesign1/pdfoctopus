@@ -2886,6 +2886,9 @@ textarea.pdfo-form-text {
   padding: 16px 18px;
   border: 0;
   border-bottom: 1px solid var(--border);
+  /* The dialog's 18px corners less its 1px border, so the focus ring follows them instead of
+     being cut off, and meets the list with square ones. */
+  border-radius: 17px 17px 0 0;
   background: transparent;
   color: var(--fg);
   font: inherit;
