@@ -3,6 +3,7 @@
   "productName": "pdfoctopus",
   "bundle": {
     "targets": ["appimage", "deb", "rpm"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/256x256.png"],
     "linux": {
       "appimage": {
         "bundleMediaFramework": false
