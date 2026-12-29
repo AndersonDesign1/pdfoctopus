@@ -11,8 +11,8 @@ release's notes from its section below (see [RELEASING.md](./RELEASING.md)).
 
 - **Word export:** words with joined letters, like "difference" in PDFs made with LaTeX, no longer
   get a gap in the middle.
-- **Password-protected files (Windows app):** the password box now asks for the keyboard when it
-  opens, so you should be able to type straight after choosing a file.
+- **Keyboard after choosing a file (Windows app):** you can type a password or use shortcuts straight
+  after picking a file. Before, the keyboard could do nothing until you clicked in the window.
 - **Typed signatures:** the previews no longer cut off the edges of the letters.
 - **Linux packages:** the largest icon is installed in the right folder.
 - **Find an action:** the outline around the search box now follows the rounded corners of its

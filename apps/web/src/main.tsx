@@ -6,6 +6,7 @@ import { App } from "./App";
 import { openExternalLinksInBrowser } from "./externalLinks";
 import "./styles.css";
 import { loadFonts } from "./ui/fonts";
+import { takeKeyboardAfterFilePicker } from "./windowFocus";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
@@ -15,6 +16,9 @@ loadFonts();
 
 // Desktop app only: links to web pages open in the default browser (externalLinks.ts).
 openExternalLinksInBrowser();
+
+// Desktop app only: shortcuts and typing work straight after choosing a file (windowFocus.ts).
+takeKeyboardAfterFilePicker();
 
 // The service worker is registered once a PDF engine has loaded successfully, not on a
 // failed load (see serviceWorker.ts and startEngine in App.tsx).
