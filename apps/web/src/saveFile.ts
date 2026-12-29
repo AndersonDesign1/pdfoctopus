@@ -72,7 +72,7 @@ function baseName(path: string): string {
   return path.split(/[\\/]/).pop() || path;
 }
 
-/** The folder last saved to, where the save dialogs don't start in the right place alone. */
+/** The folder last chosen in a dialog (saved to or not), for an AppImage's next dialog. */
 let lastFolder: string | undefined;
 
 /**
@@ -152,7 +152,8 @@ export async function chooseDestination(
       filters: [{ name: fileKind.label, extensions: [fileKind.extension] }],
     });
     if (!path) return null;
-    if (folder !== undefined) lastFolder = path.slice(0, -baseName(path).length - 1) || "/";
+    // Only on Linux, where a file's name can have a backslash in it (so not `baseName`).
+    if (folder !== undefined) lastFolder = path.slice(0, path.lastIndexOf("/")) || "/";
     return { kind: "target", target: { kind: "path", path }, fileName: baseName(path), mime };
   }
   const fsWindow = window as FileSystemAccessWindow;
@@ -233,12 +234,15 @@ export type Folder =
 export async function chooseFolder(): Promise<Folder | null> {
   if (isTauri()) {
     const { open } = await import("@tauri-apps/plugin-dialog");
+    const folder = await startFolder();
     const path = await open({
       directory: true,
       title: "Choose a folder for the new files",
-      defaultPath: await startFolder(),
+      defaultPath: folder,
     });
-    return typeof path === "string" ? { kind: "path", path } : null;
+    if (typeof path !== "string") return null;
+    if (folder !== undefined) lastFolder = path;
+    return { kind: "path", path };
   }
   const fsWindow = window as FileSystemAccessWindow;
   if (!fsWindow.showDirectoryPicker) return { kind: "download" };

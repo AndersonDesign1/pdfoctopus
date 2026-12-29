@@ -18,7 +18,7 @@ beforeEach(async () => {
 const startedIn = (dialog: typeof desktop.save) =>
   dialog.mock.calls.map(([options]) => options.defaultPath);
 
-it("starts an AppImage in Documents, then in the folder last saved to", async () => {
+it("starts an AppImage in Documents, then in the folder last chosen", async () => {
   desktop.invoke.mockResolvedValue("/home/me/Documents");
   desktop.save.mockResolvedValueOnce(null);
   expect(await files.chooseDestination("a.pdf")).toBeNull();
@@ -36,14 +36,27 @@ it("starts an AppImage in Documents, then in the folder last saved to", async ()
   expect(startedIn(desktop.open)).toEqual(["/"]);
 });
 
+it("remembers the folder chosen for several files, and one whose file has a backslash", async () => {
+  desktop.invoke.mockResolvedValue("/home/me/Documents");
+  desktop.open.mockResolvedValueOnce("/home/me/Split").mockResolvedValueOnce(null);
+  desktop.save.mockResolvedValueOnce("/home/me/Work/draft\\v2.pdf");
+  expect(await files.chooseFolder()).toEqual({ kind: "path", path: "/home/me/Split" });
+  await files.chooseDestination("a.pdf");
+  expect(await files.chooseFolder()).toBeNull();
+  expect(startedIn(desktop.save)).toEqual(["/home/me/Split/a.pdf"]);
+  expect(startedIn(desktop.open)).toEqual(["/home/me/Documents", "/home/me/Work"]);
+});
+
 it("leaves the folder to the system everywhere else", async () => {
   desktop.invoke.mockResolvedValue(null);
   desktop.save.mockResolvedValue("C:\\Work\\a.pdf");
   await files.chooseDestination("a.pdf");
   await files.chooseDestination("b.pdf");
+  desktop.open.mockResolvedValue("C:\\Split");
+  await files.chooseFolder();
   await files.chooseFolder();
   expect(startedIn(desktop.save)).toEqual(["a.pdf", "b.pdf"]);
-  expect(startedIn(desktop.open)).toEqual([undefined]);
+  expect(startedIn(desktop.open)).toEqual([undefined, undefined]);
 });
 
 it("still asks where to save when the folder can't be found out", async () => {
