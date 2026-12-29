@@ -65,6 +65,7 @@ import {
   restoreField,
   snapshotField,
 } from "./forms";
+import { checkLinkDepth } from "./linkDepth";
 import { nestingProblem } from "./nesting";
 import { addExtras, copyPages, entriesForExtras, noExtras } from "./pageCopy";
 import {
@@ -113,6 +114,7 @@ import {
   type SignatureFieldInfo,
 } from "./signatureField";
 import { checkStampText, MAX_STAMP_DETAIL, MAX_STAMP_TEXT, stampName } from "./stampRules";
+import { mendParentTree } from "./structureTree";
 import {
   analysePage,
   contentLines,
@@ -604,6 +606,12 @@ export class PdfEngine {
   private drawable = new Map<number, string | null>();
   /** Whether the page tree was checked (pageTree.ts) since the file was opened. */
   private pageTreeChecked = false;
+  /**
+   * How much trouble MuPDF had reported when the structure tree was last mended
+   * (structureTree.ts), or -1. More since then can mean it repaired the file, which brings
+   * the file's own objects back, so it's looked at again.
+   */
+  private structureMendedAt = -1;
   /** See `documentGeneration`. */
   private generation = 0;
 
@@ -766,6 +774,7 @@ export class PdfEngine {
   sizeSource(): { bytes: Uint8Array; password: string } {
     const pdf = this.requirePdf();
     if (this.redacted || this.securityChange || !pdf.canBeSavedIncrementally()) {
+      checkLinkDepth(pdf);
       const buffer = pdf.saveToBuffer("garbage,compress,encrypt=none");
       try {
         return { bytes: buffer.asUint8Array().slice(), password: "" };
@@ -804,6 +813,7 @@ export class PdfEngine {
     }
     // A plain, unencrypted copy to work on, so the open document isn't touched. Its bytes are
     // copied out of MuPDF's memory, which moves as it grows (opening the copy grows it).
+    checkLinkDepth(pdf);
     const plain = pdf.saveToBuffer("encrypt=none");
     let copy: mupdf.Document | null = null;
     try {
@@ -1254,6 +1264,7 @@ export class PdfEngine {
         : change?.kind === "remove"
           ? ",encrypt=none"
           : "";
+    if (!incremental) checkLinkDepth(pdf);
     const buffer = pdf.saveToBuffer(
       incremental ? "incremental,compress" : `garbage,compress${security}`,
     );
@@ -1296,6 +1307,7 @@ export class PdfEngine {
     this.signedBytes = null;
     this.password = null;
     this.pageTreeChecked = false;
+    this.structureMendedAt = -1;
     // MuPDF keeps decoded pictures and fonts for reuse: let the next file have that memory. (WebAssembly memory never shrinks, so it's reused rather than given back.)
     mupdf.emptyStore();
   }
@@ -1480,6 +1492,7 @@ export class PdfEngine {
       const extras = noExtras();
       copyPages(out, pdf, pages, extras);
       addExtras(out, extras, ensureForm);
+      checkLinkDepth(out);
       const buffer = out.saveToBuffer("garbage");
       try {
         return buffer.asUint8Array().slice();
@@ -3315,6 +3328,10 @@ export class PdfEngine {
   private drawingBlocker(index: number): string | null {
     const pdf = this.doc?.asPDF();
     if (!pdf || !Number.isInteger(index) || index < 0 || index >= pdf.countPages()) return null;
+    if (this.structureMendedAt !== troubles) {
+      mendParentTree(pdf);
+      this.structureMendedAt = troubles;
+    }
     let problem = this.drawable.get(index);
     if (problem === undefined) {
       problem = drawingProblem(pdf.findPage(index));
@@ -3377,6 +3394,9 @@ export class PdfEngine {
    */
   private removePages(indices: readonly number[]): PageEntry[] {
     const pdf = this.requirePdf();
+    // Again here, not only when a step is first done: MuPDF can repair a damaged file later
+    // (while saving it, say), which brings the file's own label tree back before an undo.
+    simplifyLabelTree(pdf);
     const entries = indices.map((index) => {
       const object = pdf.findPage(index);
       flattenInherited(object);
@@ -3389,6 +3409,7 @@ export class PdfEngine {
   /** Put pages back into the page tree. Entries must be in ascending index order. */
   private insertPages(entries: readonly PageEntry[]): void {
     const pdf = this.requirePdf();
+    simplifyLabelTree(pdf); // See removePages.
     for (const { index, object } of entries) {
       pdf.insertPage(index >= pdf.countPages() ? -1 : index, object);
     }

@@ -8,6 +8,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import * as mupdf from "mupdf";
+import { nestingProblem } from "../nesting";
 import { craftedPdfs } from "./crafted";
 import { mutate } from "./mutate";
 import { Rng } from "./random";
@@ -67,11 +68,17 @@ const expanded = new Map<string, Uint8Array | null>();
 /**
  * The file rewritten with every stream decompressed and no object streams, so that text-level
  * mutations can reach fonts, images, content and the objects themselves. Null if MuPDF can't
- * rewrite it (it's encrypted, or too broken).
+ * rewrite it (it's encrypted, or too broken), or the app would never give it the file: one
+ * nested too deeply damages MuPDF's memory just by being read (see nesting.ts), which then
+ * showed up as "engine-broken" in a variant that had done nothing wrong.
  */
 export function expand(seed: Seed): Uint8Array | null {
   if (expanded.has(seed.name)) return expanded.get(seed.name) ?? null;
   let out: Uint8Array | null = null;
+  if (nestingProblem(seed.bytes)) {
+    expanded.set(seed.name, out);
+    return out;
+  }
   try {
     const doc = mupdf.Document.openDocument(seed.bytes, "application/pdf");
     try {
