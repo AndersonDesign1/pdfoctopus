@@ -7,6 +7,8 @@ release's notes from its section below (see [RELEASING.md](./RELEASING.md)).
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-30
+
 ### Fixed
 
 - **Word export:** words with joined letters, like "difference" in PDFs made with LaTeX, no longer
