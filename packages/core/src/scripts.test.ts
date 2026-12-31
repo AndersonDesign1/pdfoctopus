@@ -22,7 +22,7 @@ import {
   toVisual,
   unshapeArabic,
 } from "./scripts";
-import type { TextLineInfo } from "./textEdit";
+import type { TextLineInfo } from "./textMatch";
 
 const fixtures = join(import.meta.dirname, "..", "..", "..", "fixtures");
 const fixture = (name: string) => new Uint8Array(readFileSync(join(fixtures, name)));

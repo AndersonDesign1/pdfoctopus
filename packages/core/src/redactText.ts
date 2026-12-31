@@ -5,7 +5,7 @@
 // 3) whose letters are stretched with horizontal scaling (Tz), for one. The letters stay in the
 // file, invisible, under the black box, and a text search finds them.
 //
-// This follows the page's drawing instructions the way text editing does (textEdit.ts), which
+// This follows the page's drawing instructions the way text editing does (textWalk.ts), which
 // knows every text state (font size, Tz, Tc, Tw, rise, the transformation), works out where each
 // glyph really lands, and rewrites each text-showing operator that has a glyph in a redacted
 // area as a TJ array with those glyphs replaced by a move the width of the glyph. The text
@@ -14,8 +14,13 @@
 
 import type * as mupdf from "mupdf";
 import { ContentStreamError, parseContentStreams } from "./contentStream";
-import type { EditMap, Item, Marked, Matrix6, Rect4, ShowOp } from "./textEdit";
-import { addEdit, linePrefix, readStreams, showItems, splice, Unreadable, Walk } from "./textEdit";
+import { readStreams } from "./textAnalysis";
+import type { EditMap } from "./textDraw";
+import { addEdit, linePrefix, showItems } from "./textDraw";
+import type { Matrix6, Rect4 } from "./textGeometry";
+import type { Item, Marked, ShowOp } from "./textWalk";
+import { Unreadable, Walk } from "./textWalk";
+import { splice } from "./textWrite";
 
 /** How far a glyph's box reaches above and below its baseline, in font sizes. */
 const ASCENT = 0.85;

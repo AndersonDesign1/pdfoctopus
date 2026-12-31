@@ -10,7 +10,7 @@ import { nestingProblem } from "../nesting";
 import type { PasswordSpec } from "../security";
 import type { SignaturePlaceholders } from "../signature";
 import { signedFields } from "../signatureCheck";
-import type { PageAnalysis } from "../textEdit";
+import type { PageAnalysis } from "../textAnalysis";
 import { documentInfo } from "./info";
 import { lastStartxref } from "./saving";
 import type { DocumentInfo, EditResult, HistoryState, OpenResult } from "./types";

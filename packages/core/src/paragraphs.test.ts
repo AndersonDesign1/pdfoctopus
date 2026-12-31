@@ -14,8 +14,8 @@ import { PdfEngine } from "./engine";
 import { lineAnalysis } from "./engine/textEditing";
 import type { ParagraphInfo } from "./paragraphs";
 import { joinLines, paragraphEditLooksRight } from "./paragraphs";
-import type { TextLineInfo } from "./textEdit";
 import { standardFontInfo } from "./textFonts";
+import type { TextLineInfo } from "./textMatch";
 
 const fixtures = join(import.meta.dirname, "..", "..", "..", "fixtures");
 const fixture = (name: string) => new Uint8Array(readFileSync(join(fixtures, name)));

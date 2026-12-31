@@ -17,34 +17,21 @@
 
 import { formatNumber } from "./contentStream";
 import { BIDI_CONTROL, breakUnits, CJK, joinsWithoutSpace } from "./scripts";
-import type {
-  EditMap,
-  EditPlan,
-  Glyph,
-  LineSetup,
-  PageAnalysis,
-  PageLine,
-  Rect4,
-} from "./textEdit";
-import {
-  checkClips,
-  checkDirection,
-  drawnOrder,
-  drawRuns,
-  encode,
-  finishEdits,
-  freeFontName,
-  lineReplacements,
-  missingError,
-  mul,
-  pickFonts,
-  prepareLine,
-  rectToFrame,
-  toFrame,
-  VERTICAL_REASON,
-} from "./textEdit";
+import type { PageAnalysis } from "./textAnalysis";
+import type { EditMap } from "./textDraw";
+import { drawRuns, encode, finishEdits, lineReplacements } from "./textDraw";
+import type { EditPlan } from "./textEdit";
+import { checkDirection, drawnOrder } from "./textEdit";
 import { readableFontName } from "./textFonts";
+import type { Rect4 } from "./textGeometry";
+import { mul, rectToFrame, toFrame } from "./textGeometry";
 import { MAX_PARAGRAPH_TEXT } from "./textLimits";
+import type { LineSetup } from "./textLineSetup";
+import { checkClips, missingError, pickFonts, prepareLine } from "./textLineSetup";
+import { VERTICAL_REASON } from "./textMatch";
+import type { PageLine } from "./textPage";
+import type { Glyph } from "./textWalk";
+import { freeFontName } from "./textWrite";
 
 /** A paragraph on a page, as the Edit text tool shows it. */
 export interface ParagraphInfo {

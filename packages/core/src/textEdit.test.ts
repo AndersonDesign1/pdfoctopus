@@ -11,8 +11,9 @@ import * as mupdf from "mupdf";
 import { afterEach, describe, expect, it } from "vitest";
 import type { TextEditResult } from "./engine";
 import { PdfEngine } from "./engine";
-import type { TextLineInfo } from "./textEdit";
-import { contentLines, uprightRectangle } from "./textEdit";
+import { uprightRectangle } from "./textGeometry";
+import type { TextLineInfo } from "./textMatch";
+import { contentLines } from "./textPage";
 
 const fixtures = join(import.meta.dirname, "..", "..", "..", "fixtures");
 const fixture = (name: string) => new Uint8Array(readFileSync(join(fixtures, name)));

@@ -6,7 +6,8 @@ import type { FieldKind } from "../forms";
 import type { ParagraphEditCheck, ParagraphInfo } from "../paragraphs";
 import type { SecurityInfo } from "../security";
 import type { ByteRange } from "../signature";
-import type { TextEditCheck, TextLineInfo } from "../textEdit";
+import type { TextEditCheck } from "../textEdit";
+import type { TextLineInfo } from "../textMatch";
 
 /** A rendered page as raw, non-premultiplied RGBA pixels (ready for `ImageData`). */
 export interface RenderedPage {

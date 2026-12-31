@@ -14,9 +14,12 @@
 // never touches. That keeps the comparison to one cheap render each way.
 
 import * as mupdf from "mupdf";
-import type { PageAnalysis, PageChar, PageLine, Rect4 } from "./textEdit";
-import { partnerless, quoteList, replacementReadback } from "./textEdit";
+import type { PageAnalysis } from "./textAnalysis";
+import type { Rect4 } from "./textGeometry";
 import { EDIT_REFUSED_PREFIX } from "./textLimits";
+import { quoteList } from "./textLineSetup";
+import type { PageChar, PageLine } from "./textPage";
+import { partnerless, replacementReadback } from "./textReadback";
 
 /** The page's content (no annotations) drawn on white at one pixel a point. */
 export interface ContentPixels {

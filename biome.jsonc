@@ -169,8 +169,7 @@
         "packages/core/src/fuzz/crafted.ts",
         "packages/core/src/paragraphs.ts",
         "packages/core/src/signatureCheck.ts",
-        "packages/core/src/textEdit.test.ts",
-        "packages/core/src/textEdit.ts"
+        "packages/core/src/textEdit.test.ts"
       ],
       "linter": { "rules": { "style": { "noExcessiveLinesPerFile": "off" } } }
     },
