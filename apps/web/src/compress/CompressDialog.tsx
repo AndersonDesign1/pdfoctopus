@@ -242,34 +242,37 @@ export function CompressDialog({
           {edited ? " (before your unsaved changes, which the copy includes)" : ""}. The file you
           have open isn't changed: the smaller copy is saved as a new file.
         </p>
-        {ready && outcome.target && !outcome.target.reached && (
-          <p className="pdfo-compress-result" role="status">
-            Couldn't reach {formatSize(outcome.target.bytes)}. The smallest copy is{" "}
-            <strong>{formatSize(outcome.size)}</strong>, {formatSize(outcome.target.over)} over
-            {saving >= 1 ? `, and ${saving}% smaller than now` : ""}.
-          </p>
-        )}
-        {ready && !(outcome.target && !outcome.target.reached) && (
-          <p className="pdfo-compress-result" role="status">
-            {smaller ? (
-              <>
-                Compressed: <strong>{formatSize(outcome.size)}</strong>,{" "}
-                {saving >= 1 ? `${saving}% smaller` : "a little smaller"}
-                {outcome.target ? ` (${describeSetting(outcome.target.setting)})` : ""}
-                {outcome.images > 0
-                  ? ` (${outcome.images} ${outcome.images === 1 ? "picture" : "pictures"} made smaller)`
-                  : ""}
-                .
-              </>
-            ) : (
-              <>
-                This file can't be made smaller this way (the copy would be{" "}
-                {formatSize(outcome.size)}).
-                {!outcome.target && preset !== "smallest" ? " Try Smallest." : ""}
-              </>
-            )}
-          </p>
-        )}
+        {/* Always here: a screen reader only announces what changes inside it. */}
+        <div role="status" className="pdfo-compress-status">
+          {ready && outcome.target && !outcome.target.reached && (
+            <p className="pdfo-compress-result">
+              Couldn't reach {formatSize(outcome.target.bytes)}. The smallest copy is{" "}
+              <strong>{formatSize(outcome.size)}</strong>, {formatSize(outcome.target.over)} over
+              {saving >= 1 ? `, and ${saving}% smaller than now` : ""}.
+            </p>
+          )}
+          {ready && !(outcome.target && !outcome.target.reached) && (
+            <p className="pdfo-compress-result">
+              {smaller ? (
+                <>
+                  Compressed: <strong>{formatSize(outcome.size)}</strong>,{" "}
+                  {saving >= 1 ? `${saving}% smaller` : "a little smaller"}
+                  {outcome.target ? ` (${describeSetting(outcome.target.setting)})` : ""}
+                  {outcome.images > 0
+                    ? ` (${outcome.images} ${outcome.images === 1 ? "picture" : "pictures"} made smaller)`
+                    : ""}
+                  .
+                </>
+              ) : (
+                <>
+                  This file can't be made smaller this way (the copy would be{" "}
+                  {formatSize(outcome.size)}).
+                  {!outcome.target && preset !== "smallest" ? " Try Smallest." : ""}
+                </>
+              )}
+            </p>
+          )}
+        </div>
         {error && (
           <p className="pdfo-error" role="alert">
             {error}

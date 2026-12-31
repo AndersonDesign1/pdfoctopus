@@ -53,7 +53,8 @@ The project is licensed under **AGPL-3.0-or-later**. Start every new source file
 ## Code structure
 
 Lint rules come from [Ultracite](https://www.ultracite.ai)'s presets on Biome (`biome.jsonc`, which
-says why a rule is off). Rust uses rustfmt and Clippy. Some of the rules below are adapted from
+says why a rule is off). [Outtrue](https://interfaces.dev/lint-rules)'s rules for interfaces run on
+Oxlint after it (`.oxlintrc.json`, the same way). Rust uses rustfmt and Clippy. Some of the rules below are adapted from
 [pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT).
 
 - **One job per file, 800 lines at most.** The lint enforces it, with no exceptions.

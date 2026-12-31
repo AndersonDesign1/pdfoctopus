@@ -311,6 +311,7 @@ export function InsertPdfDialog({
                 {needsPasswords && (
                   <input
                     type="password"
+                    autoComplete="off"
                     placeholder="Password, if it has one"
                     aria-label={`Password for ${item.file.name}`}
                     value={item.password}

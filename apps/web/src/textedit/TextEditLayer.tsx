@@ -41,6 +41,31 @@ export function isChanged(draft: TextDraft): boolean {
 /** Room around a line's box, in points, so small text is easy to click. */
 const PAD = 1.5;
 
+/** Says that a line getting longer won't wrap, and what to do about it. */
+function LongLineHint({
+  shown,
+  canReflow,
+  style,
+}: {
+  shown: boolean;
+  /** Its paragraph can be edited as a whole instead. */
+  canReflow: boolean;
+  style: CSSProperties;
+}) {
+  return (
+    // Here before there's a hint: a screen reader only announces what changes inside it.
+    <div role="status">
+      {shown && (
+        <div className="pdfo-text-hint" style={style}>
+          {canReflow
+            ? "Only this line changes, so words won't wrap to the next line. Press Edit paragraph to let them flow."
+            : "Only this line changes, so words won't wrap to the next line, and this paragraph can't be reflowed (hover over Edit paragraph to see why)."}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function TextEditLayer({
   scale,
   busy,
@@ -355,12 +380,12 @@ export function TextEditLayer({
           Edit paragraph
         </button>
       )}
-      {editing && !paragraph && longer && (
-        <div className="pdfo-text-hint" role="status" style={hintStyle(editing.line, scale)}>
-          {lineParagraph?.editable
-            ? "Only this line changes, so words won't wrap to the next line. Press Edit paragraph to let them flow."
-            : "Only this line changes, so words won't wrap to the next line, and this paragraph can't be reflowed (hover over Edit paragraph to see why)."}
-        </div>
+      {editing && !paragraph && (
+        <LongLineHint
+          shown={longer}
+          canReflow={lineParagraph?.editable ?? false}
+          style={hintStyle(editing.line, scale)}
+        />
       )}
       {editing && paragraph && (
         <button

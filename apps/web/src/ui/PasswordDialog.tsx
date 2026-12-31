@@ -51,6 +51,8 @@ export function PasswordDialog({
           <input
             ref={inputRef}
             type="password"
+            // The file's password, not one for this site.
+            autoComplete="off"
             value={password}
             disabled={checking}
             onChange={(e) => {

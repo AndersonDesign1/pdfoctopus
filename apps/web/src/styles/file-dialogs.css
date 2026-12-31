@@ -73,6 +73,11 @@
   gap: 2px;
 }
 
+/* Empty until there's a result, and then it shouldn't take up a gap in the form. */
+.pdfo-compress-status:empty {
+  position: absolute;
+}
+
 .pdfo-compress-result {
   margin: 0;
   padding: 8px 12px;

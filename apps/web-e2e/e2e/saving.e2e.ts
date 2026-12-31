@@ -135,7 +135,11 @@ test("text typed but not applied isn't lost by saving or clicking another line",
   let downloads = 0;
   page.on("download", () => downloads++);
   await page.keyboard.press("Control+s");
-  await expect(page.getByRole("status")).toHaveText(/^Finish the text you're editing first/);
+  // Not the status by the line, which says when it gets too long.
+  const message = page
+    .getByRole("status")
+    .filter({ hasText: /^Finish the text you're editing first/ });
+  await expect(message).toBeVisible();
   await page.getByRole("button", { name: "Edit line “Date: 3 November 2026”" }).click();
   await expect(box).toHaveValue("VOICE");
   // Back in the text, so Enter does what the message says.
