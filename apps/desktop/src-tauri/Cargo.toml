@@ -36,6 +36,8 @@ tauri-plugin-updater = "2"
 base64 = "0.23"
 minisign-verify = "0.3"
 tauri-plugin-opener = "2"
+# Handing files to the app that is already running (src/single_instance.rs).
+tauri-plugin-single-instance = "2"
 # Paths without `..` and links, spelled the usual way on Windows (src/files). Tauri uses it too.
 dunce = "1"
 # Code shared with the web app's conversion server (crates/convert), so both give the same

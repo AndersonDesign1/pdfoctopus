@@ -10,6 +10,7 @@ mod appimage;
 mod exit;
 mod files;
 pub mod office;
+mod single_instance;
 mod timestamp;
 mod updates;
 
@@ -41,7 +42,12 @@ pub fn run() {
         std::env::args_os().skip(1),
         &launch::this_launch_folder(),
     ));
-    let mut builder = tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    // Not in development, or it would only bring an installed copy to the front.
+    if !tauri::is_dev() {
+        builder = builder.plugin(single_instance::plugin());
+    }
+    builder = builder
         .manage(opened)
         .manage(files::recent::Recent::default())
         .manage(Arc::new(Conversions::default()))

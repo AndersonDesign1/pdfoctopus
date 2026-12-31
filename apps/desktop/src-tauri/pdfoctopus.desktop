@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Launcher for the .deb and .rpm packages. %f, not %F: the app opens one file per process,
-# so the desktop starts one window for each PDF chosen with "Open with".
+# Launcher for the .deb and .rpm packages. %F, not %f: the app takes several files, so the desktop
+# starts it once with all the PDFs chosen with "Open with".
 # The name is written out: on Linux productName is "pdfoctopus" (tauri.linux.conf.json), because
 # Tauri makes the package's name from it and would turn "PDFoctopus" into "pd-foctopus".
 [Desktop Entry]
@@ -8,7 +8,7 @@ Categories={{categories}}
 {{#if comment}}
 Comment={{comment}}
 {{/if}}
-Exec={{exec}} %f
+Exec={{exec}} %F
 StartupWMClass={{exec}}
 Icon={{icon}}
 Name=PDFoctopus
