@@ -1916,7 +1916,8 @@ merged, and fix anything here that changed in review.
 
 - **Structure.** `App.tsx`, `styles.css`, the engine and the desktop app's Rust files were each split by
   job, and the lint now stops a file at 800 lines. CONTRIBUTING.md, "Code structure", says where things
-  go. Ultracite's rules are on in `biome.jsonc`; Clippy runs with `pedantic` lints.
+  go. Entries above name files as they were then: what was in `engine.ts` is in `engine/`, and `textEdit.ts`,
+  `paragraphs.ts` and `signatureCheck.ts` have their parts beside them. Ultracite's rules are on in `biome.jsonc`; Clippy runs with `pedantic` lints.
 - **State outside React.** `session/documentSession.ts` holds one open document with its own engine;
   `session/documentTabs.ts` holds the tabs. Both are an `Observable` that components follow. A hidden
   tab stays mounted in React's `<Activity>`, keeps its page and zoom, and gives back its drawn pages.

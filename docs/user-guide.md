@@ -147,8 +147,8 @@ system's print window.
 - Pages print on white, also when you're viewing them dark.
 - A file that doesn't allow printing asks for its permissions password first. One that only allows
   low-quality printing is printed that way.
-- Long documents take a while to get ready; **Stop** ends it and prints nothing. On Linux a very
-  long one has to be printed in parts, and the app says how many pages fit.
+- Long documents take a while to get ready; **Stop** ends it and prints nothing. In the
+  Linux app and in Safari, a very long one (over about 180 A4 pages) has to be printed in parts, and the app says how many pages fit.
 
 ## Pages
 

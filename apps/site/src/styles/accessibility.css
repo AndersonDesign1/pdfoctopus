@@ -1,0 +1,54 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Long words and addresses break instead of running past the edge on narrow screens. */
+.prose,
+.fc a,
+.chg li,
+.uct h2,
+.pgh h1 {
+  overflow-wrap: anywhere;
+}
+
+/* Accessibility. A link to jump past the bar, hidden until it gets keyboard focus. */
+.skip {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-160%);
+}
+.skip:focus-visible {
+  transform: none;
+}
+/* Text for screen readers only. */
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* The focus ring stays visible on the violet card and the dark section. */
+.ctac :focus-visible {
+  outline-color: #fff;
+}
+.why :focus-visible {
+  outline-color: #b9a5ff;
+}
+/* The "?" buttons look 20px but take taps across 32px, above the 24px minimum. */
+.q {
+  position: relative;
+}
+.q::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+}

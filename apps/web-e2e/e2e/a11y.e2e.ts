@@ -27,6 +27,7 @@ const THEMES = ["light", "dark"] as const;
 const OPENS: Record<string, Job | "File"> = {
   Properties: "File",
   Export: "File",
+  Print: "File",
   Compress: "Pages",
   Password: "Protect",
   Split: "Pages",

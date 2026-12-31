@@ -1,0 +1,97 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* the guide, folded: an introduction, then each section as a soft card that opens on its own,
+   so the page starts as a short list of topics */
+.fold {
+  max-width: 860px;
+}
+.fold .fi {
+  margin-bottom: 40px;
+  color: var(--mute);
+}
+.fs {
+  border-radius: 20px;
+  background: var(--stage);
+  transition: background-color 200ms var(--out);
+}
+.fs + .fs {
+  margin-top: 10px;
+}
+.fs[open] {
+  background: #fafafc;
+}
+/* Opening a section grows it to its height, like the home page's questions. Browsers without
+   these properties open it at once. */
+.fold {
+  interpolate-size: allow-keywords;
+}
+.fs::details-content {
+  block-size: 0;
+  overflow: clip;
+  transition:
+    block-size 300ms var(--out),
+    content-visibility 300ms allow-discrete;
+}
+.fs[open]::details-content {
+  block-size: auto;
+}
+.fs summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 24px 28px;
+  list-style: none;
+  cursor: pointer;
+  border-radius: 20px;
+}
+.fs summary::-webkit-details-marker {
+  display: none;
+}
+.fs summary h2 {
+  font: 600 clamp(19px, 1.8vw, 22px) / 1.25 var(--disp);
+  letter-spacing: -0.02em;
+  transition: color 160ms var(--out);
+}
+.fs[open] .pl {
+  transform: rotate(180deg);
+}
+.fs[open] .pl::after {
+  transform: translate(-50%, -50%) rotate(0deg);
+}
+@media (hover: hover) and (pointer: fine) {
+  .fs summary:hover h2 {
+    color: var(--violet);
+  }
+}
+.fs .prose {
+  max-width: none;
+  padding: 0 28px 32px;
+  font-size: 16.5px;
+  line-height: 1.8;
+}
+.fs .prose p,
+.fs .prose ul,
+.fs .prose ol,
+.fs .prose table {
+  margin-bottom: 22px;
+}
+.fs .prose li {
+  margin: 12px 0;
+}
+.fs .prose h3 {
+  margin-top: 36px;
+}
+.fs .prose tbody tr:nth-child(odd) {
+  background: #fff;
+}
+.fs .prose code {
+  background: #fff;
+}
+@media (max-width: 600px) {
+  .fs summary {
+    padding: 20px;
+  }
+  .fs .prose {
+    padding: 0 20px 24px;
+  }
+}

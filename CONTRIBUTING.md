@@ -56,8 +56,9 @@ Lint rules come from [Ultracite](https://www.ultracite.ai)'s presets on Biome (`
 says why a rule is off). Rust uses rustfmt and Clippy. Some of the rules below are adapted from
 [pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT).
 
-- **One job per file, 800 lines at most.** The lint enforces it. Files that were already longer are
-  listed in `biome.jsonc`: take files off that list by splitting them, never add one.
+- **One job per file, 800 lines at most.** The lint enforces it, with no exceptions.
+- **Short functions.** The lint stops one that's too complex. Files with older ones are listed in
+  `biome.jsonc`: take files off that list by breaking those up, never add one.
 - **Each piece of state has one owner.** What belongs to one open document lives with that document,
   not in the app. If two things can change the same state, separate them before adding a lock.
 - **Decisions in plain functions, React and Tauri around them.** Work out what to do in a module
