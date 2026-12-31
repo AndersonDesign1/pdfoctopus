@@ -7,7 +7,7 @@ import type { Printing } from "@pdfoctopus/core";
 import { useId, useState } from "react";
 import type { PageChoice } from "../export/ExportDialog";
 import { chosenPages } from "../export/ExportDialog";
-import { Modal } from "../ui/Dialogs";
+import { Modal } from "../ui/Modal";
 
 export interface PrintProgress {
   done: number;

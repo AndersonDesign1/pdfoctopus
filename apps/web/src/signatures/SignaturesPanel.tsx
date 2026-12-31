@@ -4,7 +4,7 @@
 // each signature with whether it's intact and what was changed after it. Who signed is shown
 // as the certificate says; it isn't checked against a trust list (the browser has none).
 
-import { Modal } from "../ui/Dialogs";
+import { Modal } from "../ui/Modal";
 import type { CheckedSignature, Tone } from "./summary";
 import { bannerFor, coverageOf, signerName, statusOf, timestampOf } from "./summary";
 

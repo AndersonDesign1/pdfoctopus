@@ -7,7 +7,7 @@
 
 import type { PasswordSpec, Permissions, SecurityInfo } from "@pdfoctopus/core";
 import { useState } from "react";
-import { Modal } from "../ui/Dialogs";
+import { Modal } from "../ui/Modal";
 
 const PERMISSION_LABELS: { key: keyof Permissions; label: string }[] = [
   { key: "print", label: "Print" },

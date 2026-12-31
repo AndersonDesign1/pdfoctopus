@@ -15,10 +15,22 @@ tasks needed to finish it and the **exit criteria** that must be true before we 
 
 ## Next up
 
-Start here if you're picking the project up. Do these in order, and update this list in the
-same PR that changes it. Last updated: 2026-12-19, after the December feature PRs (#80 to
-#86: dark pages, crash recovery, the command line and MCP server, compress to a target size,
-redaction and text edits that check themselves, and the Linux desktop app).
+Start here if you're picking the project up. Last updated: 2026-12-31, for 0.1.3 (#36 below).
+
+**What's left is in the [open issues](https://github.com/AndersonDesign1/pdfoctopus/issues).** After
+0.1.3, these need a person, a real PC or someone else's answer:
+
+- [#99](https://github.com/AndersonDesign1/pdfoctopus/issues/99): a rare crash in WebKit while the
+  Linux app closes. Try it on a real Fedora desktop with core dumps on.
+- [#104](https://github.com/AndersonDesign1/pdfoctopus/issues/104): sign the Windows installer, once
+  SignPath answers.
+- [#105](https://github.com/AndersonDesign1/pdfoctopus/issues/105): make the `.rpm` signing key
+  ([RELEASING.md](./RELEASING.md)). The release workflow signs with it once it's there.
+- [#106](https://github.com/AndersonDesign1/pdfoctopus/issues/106): hand checks on Windows with
+  Office, GNOME and KDE, and in Adobe Acrobat Reader. [TESTING.md](./TESTING.md) has the steps.
+- [#120](https://github.com/AndersonDesign1/pdfoctopus/issues/120): send the reports to MuPDF.
+
+The entries below are the record of what was built and why, the oldest first.
 
 ### 0. Keep `main` green (2026-11-18)
 
@@ -1649,8 +1661,10 @@ look after, no tunnel token, and nothing reachable except through the Worker:
   built app). `bun run build && bun run e2e`.
 - **Viewer:** `apps/web/src/viewer`. Layout maths is in `layout.ts` (unit-tested), render
   scheduling in `renderQueue.ts`, and the bitmap cache in `renderer.ts`.
-- **App shell, toolbar and shortcuts:** `apps/web/src/App.tsx`. Dialogs:
-  `apps/web/src/ui/Dialogs.tsx`.
+- **App shell** (settings, opening files, updates): `apps/web/src/App.tsx` and `src/shell`.
+  **What a document is** (engine, history, opening, saving, recovery copies; no React):
+  `src/session`. **What's done to it** (a hook and components for each job, dialogs, shortcuts):
+  `src/workspace`. Styles: a file for each part in `src/styles`.
 - **Desktop:** `apps/desktop/src-tauri` (Tauri v2; the Rust commands are in `src/lib.rs`).
   Releases: `.github/workflows/release.yml`, its helpers in `apps/desktop/release`, and
   [RELEASING.md](./RELEASING.md). Updates in the app: `apps/web/src/desktopUpdate.ts`.
@@ -1897,6 +1911,28 @@ merged, and fix anything here that changed in review.
   the next version is its first real try.
 - **Still open:** the AppImage crash on Fedora (TESTING.md, Problems found), the AppImage updating
   itself, GNOME and KDE desktops, printing, a GPG signature for the `.rpm`, and code signing.
+
+### 36. 0.1.3: tabs, recent files, printing and smaller files (2026-12-31)
+
+- **Structure.** `App.tsx`, `styles.css`, the engine and the desktop app's Rust files were each split by
+  job, and the lint now stops a file at 800 lines. CONTRIBUTING.md, "Code structure", says where things
+  go. Ultracite's rules are on in `biome.jsonc`; Clippy runs with `pedantic` lints.
+- **State outside React.** `session/documentSession.ts` holds one open document with its own engine;
+  `session/documentTabs.ts` holds the tabs. Both are an `Observable` that components follow. A hidden
+  tab stays mounted in React's `<Activity>`, keeps its page and zoom, and gives back its drawn pages.
+- **Tabs (#123).** The strip shows with two or more. A file already open is found by its place or by
+  name, size and date. Ids in the page get the tab's number (`ui/tabScope.ts`).
+- **Recent files (#124, `apps/web/src/recent/`).** Desktop: `recent-files.json` in the app's data folder,
+  kept by the Rust side, on by default. Web: file handles in IndexedDB, off by default, offered when
+  `showOpenFilePicker` exists.
+- **Opening and saving by place.** The page only gets places the user opened or chose, as records from
+  `files/opened.rs`. A second start hands its files to the app that's running. `files/replace.rs` writes
+  the new file beside the old one, then swaps them.
+- **Printing (#116, `apps/web/src/print/`).** The engine draws each page for the printer, at 300 dpi, or less
+  for long documents, into a hidden frame that's handed to the print window.
+- **Save by itself (#117, `session/autosave.ts`).** Off by default. The rules on what waits for the user are
+  at the top of that file.
+- **Long chains (#121).** Rewriting them is safe with our MuPDF patch `mark-chains.patch`.
 
 ## Overview
 
@@ -2291,8 +2327,8 @@ Containers behind a Worker (2026-12-07, Next up #31).
 - [ ] PDF → Excel tables
 - [ ] PDF/A (archival) output
 - [ ] Batch processing
-- [ ] Command-line tool
-- [ ] macOS and Linux desktop builds
+- [x] Command-line tool (2026-12-19, Next up #33)
+- [ ] macOS desktop build (Linux: done, #86)
 - [ ] Our own WebAssembly build with DOCX output (removes the server for web DOCX). Moved up:
       Next up #32, steps 2 and 3
 - [ ] Translations / non-English UI
@@ -2300,6 +2336,6 @@ Containers behind a Worker (2026-12-07, Next up #31).
 ## Open questions
 
 - [ ] Monetisation later? (donations, GitHub Sponsors, paid support for businesses)
-- [ ] macOS/Linux desktop builds in v1 or later?
+- [ ] macOS desktop build in v1 or later?
 - [ ] Translations in v1?
 - [ ] Telemetry: none, or opt-in anonymous crash reports only?

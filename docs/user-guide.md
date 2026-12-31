@@ -11,7 +11,10 @@ PDFoctopus is an early release, so some things may change. Buttons are named bel
 
 - [Getting started](#getting-started)
 - [Opening and viewing](#opening-and-viewing)
+- [Tabs](#tabs)
+- [Recent files](#recent-files)
 - [Saving](#saving)
+- [Printing](#printing)
 - [Pages](#pages)
 - [Signing](#signing)
 - [Annotating](#annotating)
@@ -36,8 +39,9 @@ The first visit downloads the PDF engine (about 2 MB compressed); after that it 
 ## Opening and viewing
 
 - **Open a PDF:** click the drop area on the start screen, press **Ctrl+O**, or drag a file
-  onto the window. In the
-  desktop app you can also use "Open with → PDFoctopus" on a PDF in File Explorer.
+  onto the window. You can choose or drop several at once; each opens in its own
+  [tab](#tabs). In the desktop app you can also use "Open with → PDFoctopus" on a PDF in your file
+  manager. If the app is already running, the file opens as a tab there.
 - **Open a Word, Excel or PowerPoint file (desktop app on Windows, with Microsoft Office
   installed; not on Linux yet):** open it the same way, and it's converted to PDF first. See
   [Converting Word, Excel and PowerPoint files](#converting-word-excel-and-powerpoint-files).
@@ -55,7 +59,8 @@ The first visit downloads the PDF engine (about 2 MB compressed); after that it 
 - **Find an action:** **Ctrl+K** (**⌘K** on a Mac), or **Find an action** in the top bar. Type
   what you want to do, like "rotate" or "compress", pick it with the arrow keys and press
   **Enter**.
-- **More** (the ⋯ button in the top bar) has Open, New, Save as, Export and Properties. On a
+- **More** (the ⋯ button in the top bar) has Open, New, Save as, Export, Print,
+  Save by itself, Properties and Close. On a
   narrow window or a phone it also holds Redo, Find in document, the theme and the tour, which
   otherwise sit in the top bar.
 - **Hover tips:** rest the pointer on a control, or reach it with Tab, to see what it's called,
@@ -70,19 +75,55 @@ The first visit downloads the PDF engine (about 2 MB compressed); after that it 
   valid. **Signatures** shows each one: who signed, when, and whether the file was changed
   afterwards.
 
+## Tabs
+
+With two or more documents open, a row of tabs shows above them. Each document has its own undo
+history, page, zoom and unsaved changes.
+
+- **Switch** by clicking a tab, or with **Ctrl+Tab** and **Ctrl+Shift+Tab**.
+- **Close** one with its ✕, a click of the mouse wheel, **Ctrl+W**, or **Close** under **More**. You're asked
+  first if it has unsaved changes; a dot marks the tabs that do.
+- **New tab** (the + button, or **Ctrl+T**) shows the start screen.
+- In a browser tab, Ctrl+Tab, Ctrl+W and Ctrl+T belong to the browser. They work for documents in
+  the desktop app, and in the web app when it's installed as an app.
+- Opening a file that's already open goes to its tab.
+- If a damaged file stops the PDF engine, only its own tab is affected.
+
+## Recent files
+
+The start screen can list the files you opened lately. The list says where files are, not what's in
+them, and never leaves your device (see [Privacy](./PRIVACY.md)).
+
+- **Desktop app:** the list is there from the start. **Turn off** empties it and stops it.
+- **Web app:** choose **Keep a list of recent files** on the start screen. It's offered in browsers that can open a file
+  again: Chrome, Edge and most other browsers built on Chromium (Brave has this turned off unless
+  you change its settings). Firefox and Safari can't do it. Your browser may ask whether the app
+  can see the file again; that question is the browser's own.
+- **Pin** keeps a file at the top, **Remove** takes it off the list, and **Clear** empties the list.
+  Your files aren't touched.
+- A file that was moved, renamed or deleted says so, and you can take it off the list.
+- A file dropped on the window in the desktop app isn't listed: the app isn't told where it is.
+
 ## Saving
 
 - **Save** (Ctrl+S) and **Save as** (Ctrl+Shift+S). A dot on Save means there are unsaved
-  changes, and the app warns you before you close the tab or open another file.
-- In the desktop app and in Chrome or Edge, you pick where the file goes, and later saves go
-  back to the same file. Other browsers download a copy instead.
+  changes, and the app warns you before you close the document.
+- **In the desktop app**, Save writes to the file you opened, and Save as makes a copy. Save asks where
+  to put the file when it's new, when it was dropped on the window, or when saving would replace the whole file (after
+  redacting, changing a password or repairing a damaged file) the first time.
+- **In Chrome, Edge and other browsers built on Chromium**, you pick where the file goes the first
+  time, and later saves go back to the same file. Other browsers download a copy instead.
+- **Save by itself** (under **More**) saves your changes a few seconds after you make them. It's off
+  until you turn it on, and then it's on for every document. The time of the last save shows next to the
+  file's name. These still wait for you to press Save: a document you haven't saved yet (except one
+  opened in the desktop app), a file with digital signatures, redactions, password changes, and
+  damaged files. If a save fails, you're told, and your changes stay.
 - **Recovering unsaved changes.** While you have unsaved changes, the app keeps a recovery copy
   in your browser's private storage on this device (never sent anywhere, never written to your
-  file). Each tab keeps its own copy, so two tabs with the same file don't overwrite each
+  file). Each document keeps its own copy, so two with the same file don't overwrite each
   other. After a crash or a closed tab, the next start offers it: **Restore** opens it as an
-  unsaved document (and protects it until you save), **Discard** deletes it. Saving deletes
-  the copy of the tab you saved in, and so does opening another file in place of a document
-  with unsaved changes; copies that were offered and not restored stay until you choose
+  unsaved document (and protects it until you save), **Discard** deletes it. Saving a document deletes
+  its copy, and so does closing it without saving; copies that were offered and not restored stay until you choose
   **Discard**, the browser evicts them, or you clear the site's data. Not kept: password-protected
   files and files over 256 MiB. While a redaction has been applied or a password change is
   pending, the copy stops being updated (an earlier copy may remain, without those changes).
@@ -93,6 +134,19 @@ The first visit downloads the PDF engine (about 2 MB compressed); after that it 
   or asked first.
 - **Undo / redo:** the undo and redo buttons in the top bar (Redo is under **More** in a
   narrow window or on a phone), or Ctrl+Z and Ctrl+Y.
+
+## Printing
+
+**Print** (under **More**, or **Ctrl+P**) prints the document as it is now, with your unsaved changes,
+annotations, form answers and signatures. Choose all pages, the page you're on, the selected ones, or
+type some, such as `1-3, 5`. Then pick the printer, the paper and the number of copies in your browser's or
+system's print window.
+
+- Pages print on white, also when you're viewing them dark.
+- A file that doesn't allow printing asks for its permissions password first. One that only allows
+  low-quality printing is printed that way.
+- Long documents take a while to get ready; **Stop** ends it and prints nothing. On Linux a very
+  long one has to be printed in parts, and the app says how many pages fit.
 
 ## Pages
 
@@ -313,6 +367,9 @@ On a Mac, use Cmd instead of Ctrl.
 | Ctrl+O                              | Open a PDF                                                              |
 | Ctrl+S                              | Save                                                                    |
 | Ctrl+Shift+S                        | Save as                                                                 |
+| Ctrl+P                              | Print                                                                   |
+| Ctrl+Tab / Ctrl+Shift+Tab           | Next / previous document (desktop, or installed as an app)              |
+| Ctrl+T / Ctrl+W                     | New tab / close the document (desktop, or installed as an app)          |
 | Ctrl+Z                              | Undo                                                                    |
 | Ctrl+Y or Ctrl+Shift+Z              | Redo                                                                    |
 | Ctrl+F                              | Find in document                                                        |

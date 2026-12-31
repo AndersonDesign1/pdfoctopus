@@ -1,0 +1,89 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* The open documents, a tab for each. */
+
+/* Not a box of its own: what's in it is laid out by the app's column. */
+.tab-panel {
+  display: contents;
+}
+
+.tab-panel[hidden] {
+  display: none;
+}
+
+.doc-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 14px 0;
+  background: var(--surface);
+}
+
+.doc-tab-list {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.doc-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 220px;
+  min-width: 112px;
+  height: 34px;
+  padding: 0 6px 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.doc-tab[aria-selected="true"] {
+  background: var(--surface-2);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+/* Inside the tab: the list would cut a ring around it off. */
+.doc-tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.doc-tab-name {
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-tab-close {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+@media (hover: hover) {
+  .doc-tab:hover {
+    color: var(--fg);
+  }
+
+  .doc-tab-close:hover {
+    background: var(--surface-3);
+  }
+}
+
+/* In a new tab, until its file is open. */
+.tab-opening {
+  margin: 18vh auto 0;
+  color: var(--muted);
+  font-size: 1rem;
+  font-weight: 500;
+}

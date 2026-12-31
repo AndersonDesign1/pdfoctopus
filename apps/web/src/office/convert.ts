@@ -137,7 +137,7 @@ export type OpenRoute =
 
 /**
  * The desktop app's native side converts (or explains why not); in the browser the
- * conversion server does, once the user agrees (App.tsx asks first).
+ * conversion server does, once the user agrees (session/opening.ts asks first).
  */
 export function routeFile(fileName: string, type: string): OpenRoute {
   if (isPdfName(fileName, type)) {
@@ -164,7 +164,7 @@ export function convertingMessage(fileName: string, app: OfficeApp, server = fal
   return `Converting ${fileName} to PDF with ${converterName(app, server)}…`;
 }
 
-/** Codes the desktop app's errors carry (OfficeError::code in office/mod.rs). */
+/** Codes the desktop app's errors carry (OfficeError::code in office/error.rs). */
 export type ConversionErrorCode =
   | "not-supported"
   | "unknown-type"

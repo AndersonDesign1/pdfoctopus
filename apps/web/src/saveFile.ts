@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // Write files to the user's disk:
-// - Desktop (Tauri): the native "Save as" dialog, then a direct write to the chosen path.
+// - Desktop (Tauri): the native "Save as" dialog, then a write to the chosen path.
 // - Browsers with the File System Access API (Chrome, Edge): the browser's "Save as" dialog.
 // - Other browsers: a normal download.
 //
@@ -13,14 +13,23 @@
 // caller asks first, then does the slow work in the worker, then writes.
 
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { fileCommand } from "./desktop/openedFiles";
 
 export type SaveResult = "saved" | "downloaded" | "cancelled";
 
 interface WritableFile {
   createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
 }
-interface FileHandle extends WritableFile {
+interface HandleAccess {
+  mode: "read" | "readwrite";
+}
+export interface FileHandle extends WritableFile {
+  readonly kind: "file" | "directory";
   readonly name: string;
+  getFile(): Promise<File>;
+  queryPermission(access: HandleAccess): Promise<PermissionState>;
+  requestPermission(access: HandleAccess): Promise<PermissionState>;
+  isSameEntry(other: FileHandle): Promise<boolean>;
 }
 export interface DirectoryHandle {
   /** Rejects with a "NotFoundError" DOMException when the file doesn't exist and !create. */
@@ -29,6 +38,10 @@ export interface DirectoryHandle {
 
 // Not yet in TypeScript's DOM types.
 interface FileSystemAccessWindow {
+  showOpenFilePicker?: (options: {
+    multiple: boolean;
+    types: { description: string; accept: Record<string, string[]> }[];
+  }) => Promise<FileHandle[]>;
   showSaveFilePicker?: (options: {
     suggestedName?: string;
     types?: { description: string; accept: Record<string, string[]> }[];
@@ -77,7 +90,7 @@ let lastFolder: string | undefined;
 
 /**
  * The folder a desktop dialog should start in, or undefined to leave it to the system. Only an
- * AppImage needs one: its dialogs would start inside the app itself (`save_folder` in lib.rs).
+ * AppImage needs one: its dialogs would start inside the app itself (`save_folder` in appimage.rs).
  */
 async function startFolder(): Promise<string | undefined> {
   if (lastFolder !== undefined) {
@@ -91,9 +104,14 @@ async function startFolder(): Promise<string | undefined> {
   }
 }
 
-async function tauriWrite(path: string, bytes: Uint8Array): Promise<void> {
-  const { writeFile } = await import("@tauri-apps/plugin-fs");
-  await writeFile(path, bytes);
+/**
+ * Write a file in the desktop app, which replaces one that's there only once the new contents
+ * are safe on the disk (files/replace.rs). Throws an OpenedFileError.
+ */
+function tauriWrite(path: string, bytes: Uint8Array): Promise<void> {
+  return fileCommand("save_file", bytes, {
+    headers: { "x-file-path": encodeURIComponent(path) },
+  });
 }
 
 async function handleWrite(
@@ -200,6 +218,28 @@ export async function writeToDestination(
     await handleWrite(target.handle, bytes, destination.mime);
   }
   return { result: "saved", target, fileName: destination.fileName };
+}
+
+/**
+ * Browsers only: files to open, with their handles, so they can be opened again another time.
+ * Resolves to an empty list if the user cancelled. Rejects where the browser has no such picker.
+ */
+export async function chooseHandles(extensions: string[]): Promise<FileHandle[]> {
+  const fsWindow = window as FileSystemAccessWindow;
+  if (!fsWindow.showOpenFilePicker) {
+    throw new Error("This browser can't open files again.");
+  }
+  try {
+    return await fsWindow.showOpenFilePicker({
+      multiple: true,
+      types: [{ description: "Documents", accept: { "application/pdf": extensions } }],
+    });
+  } catch (err) {
+    if (isAbort(err)) {
+      return [];
+    }
+    throw err;
+  }
 }
 
 /** Choose a destination and write to it in one go, for bytes that are already at hand. */

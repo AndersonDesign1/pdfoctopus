@@ -13,7 +13,7 @@ import {
   parsePageRanges,
 } from "@pdfoctopus/core";
 import { useState } from "react";
-import { Modal } from "../ui/Dialogs";
+import { Modal } from "../ui/Modal";
 import type { WordFormat } from "./word";
 import { WORD_KINDS, WORD_LABEL, WORD_NOTE, wordFileName } from "./word";
 

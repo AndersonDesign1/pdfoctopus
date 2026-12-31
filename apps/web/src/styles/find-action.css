@@ -1,0 +1,93 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* Find an action (Ctrl+K). */
+
+.pdfo-commands {
+  box-sizing: border-box;
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: 12vh auto auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: 0 24px 70px rgb(17 17 24 / 0.3);
+  overflow: hidden;
+}
+
+.pdfo-commands[open] {
+  animation: pdfo-pop-in 0.2s var(--spring);
+}
+
+.pdfo-commands::backdrop {
+  background: rgb(17 17 24 / 0.32);
+}
+
+.pdfo-commands-box {
+  display: flex;
+  flex-direction: column;
+  max-height: min(480px, calc(100dvh - 34px));
+}
+
+.pdfo-commands-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 16px 18px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  /* The dialog's 18px corners less its 1px border, so the focus ring follows them instead of
+     being cut off, and meets the list with square ones. */
+  border-radius: 17px 17px 0 0;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 1.05rem;
+}
+
+.pdfo-commands-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.pdfo-commands-list {
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.pdfo-command {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.pdfo-command[aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.pdfo-command[aria-disabled="true"] {
+  color: var(--muted);
+  cursor: default;
+}
+
+.pdfo-command-group {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* On the tinted row, the muted grey falls short of 4.5:1: the full text colour instead. */
+.pdfo-command[aria-selected="true"] .pdfo-command-group {
+  color: var(--fg);
+}
+
+.pdfo-commands-empty {
+  margin: 0;
+  padding: 16px 18px;
+  color: var(--muted);
+}

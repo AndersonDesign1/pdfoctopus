@@ -7,6 +7,37 @@ release's notes from its section below (see [RELEASING.md](./RELEASING.md)).
 
 ## [Unreleased]
 
+### Added
+
+- **Several documents at once, in tabs:** open more than one PDF and each gets a tab, with its own
+  undo history, page and zoom. Choose or drop several files together, or open one while another is
+  open. The tabs only show when there are two or more. In the desktop app, a PDF you double-click
+  opens as a tab in the window that's already there.
+- **Recent files** on the start screen: open them again, pin the ones you use most, or remove them.
+  The list keeps where files are, never what's in them, and stays on your device. It's on in the
+  desktop app, with an off switch. In the browser it's off until you turn it on, and offered only
+  where the browser can open a file again: Chrome, Edge and most other browsers built on Chromium,
+  not Firefox or Safari.
+- **Print** (under More, or Ctrl+P): the document as it is now, unsaved changes too, with all pages,
+  this page, or the ones you type.
+- **Save by itself** (under More), off until you turn it on: changes are saved a few seconds after
+  you make them, to a file you've already saved or opened. Signed files, redactions and passwords
+  still wait for you to press Save.
+
+### Changed
+
+- **Save in the desktop app writes to the file you opened**, without asking where. **Save as** makes
+  a copy. It still asks when saving would replace the whole file, as after redacting.
+- **Safer saving in the desktop app:** the new file is written in full before it takes the old one's
+  place, so a crash or a full disk while saving can't damage your file.
+
+### Fixed
+
+- **Files with very long chains**, such as more than about 6,000 bookmarks on one level, can be
+  compressed, redacted and given a password again.
+- **Linux AppImage:** a PDF given by a relative path on the command line opens. Before, you got the
+  start screen.
+
 ## [0.1.2] - 2026-12-30
 
 ### Fixed

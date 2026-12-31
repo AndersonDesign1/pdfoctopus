@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Octopus } from "./icons";
+import { findInTab } from "./tabScope";
 import { markSeen } from "./tourSeen";
 import "./Tour.css";
 
@@ -33,7 +34,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     demo: "dock",
   },
   {
-    target: "#pdfo-thumbs",
+    target: ".pdfo-thumbs",
     title: "Drag pages to sort them",
     body: "Select pages here, then rotate, move or split them from the Pages job.",
     demo: "pages",
@@ -97,9 +98,7 @@ function place(hole: Box | null, vw: number, vh: number): { top: number; left: n
 export function Tour({ onClose }: { onClose(): void }) {
   // Steps whose target isn't on screen (the page list is hidden on phones, say) are skipped.
   const [steps] = useState(() =>
-    TOUR_STEPS.filter(
-      (s) => !s.target || document.querySelector(s.target)?.getClientRects().length,
-    ),
+    TOUR_STEPS.filter((s) => !s.target || findInTab(s.target)?.getClientRects().length),
   );
   // Where the focus was, to hand it back when the tour closes.
   const [opener] = useState(() => document.activeElement);
@@ -125,7 +124,7 @@ export function Tour({ onClose }: { onClose(): void }) {
         opener.isConnected &&
         !opener.matches('input[type="file"]')
           ? opener
-          : document.getElementById("pdfo-document");
+          : findInTab(".pdfo-scroller");
       back?.focus();
     }
     onClose();
@@ -134,7 +133,7 @@ export function Tour({ onClose }: { onClose(): void }) {
   useLayoutEffect(() => {
     const measure = () => {
       setViewport({ vw: window.innerWidth, vh: window.innerHeight });
-      const el = step?.target ? document.querySelector(step.target) : null;
+      const el = step?.target ? findInTab(step.target) : null;
       if (el) {
         const r = el.getBoundingClientRect();
         setHole({

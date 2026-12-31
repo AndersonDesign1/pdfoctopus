@@ -4,7 +4,7 @@
 // will then rewrite the whole file (the project's rule: never rewrite without the user's
 // agreement) and what that means for digital signatures.
 
-import { Modal } from "../ui/Dialogs";
+import { Modal } from "../ui/Modal";
 
 export function RedactDialog({
   marks,

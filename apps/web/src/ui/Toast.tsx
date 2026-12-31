@@ -7,6 +7,7 @@
 
 import { useEffect, useState } from "react";
 import { Icon } from "./icons";
+import { focusDocument } from "./tabScope";
 import type { ToastMessage } from "./toastTime";
 import { isOngoing, toastTime } from "./toastTime";
 
@@ -35,8 +36,7 @@ export function Toast({ message }: { message: ToastMessage }) {
     setFocused(false);
     setClosed(message);
     // The button goes away: don't leave the keyboard nowhere (no document: the start screen).
-    const next = document.getElementById("pdfo-document") ?? document.getElementById("pdfo-main");
-    next?.focus({ preventScroll: true });
+    focusDocument();
   }
 
   const tone = alert ? "error" : isOngoing(text) ? "ongoing" : "done";

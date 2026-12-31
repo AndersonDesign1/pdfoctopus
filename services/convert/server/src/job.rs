@@ -92,7 +92,7 @@ pub async fn run(mut command: Command, limit: Duration) -> Result<ExitStatus, Ru
         .spawn()
         .map_err(|e| RunError::Start(e.to_string()))?;
     let mut guard = GroupGuard {
-        pgid: child.id().map(|id| id as i32),
+        pgid: child.id().and_then(|id| i32::try_from(id).ok()),
     };
     match tokio::time::timeout(limit, child.wait()).await {
         Ok(Ok(status)) => {

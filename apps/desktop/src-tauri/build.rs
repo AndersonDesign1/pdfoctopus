@@ -4,8 +4,17 @@ fn main() {
     // capabilities/default.json, like the plugins' commands, instead of being open to any window.
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
-            "startup_file_name",
-            "read_startup_file",
+            "read_opened_file",
+            "take_opened_files",
+            "pick_files",
+            "recent_list",
+            "recent_note",
+            "recent_open",
+            "recent_pin",
+            "recent_remove",
+            "recent_clear",
+            "recent_set_enabled",
+            "save_file",
             "timestamp_request",
             "updates_configured",
             "save_folder",

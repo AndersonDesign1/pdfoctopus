@@ -6,7 +6,7 @@
 import type { SignatureFieldInfo } from "@pdfoctopus/core";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Modal } from "../ui/Dialogs";
+import { Modal } from "../ui/Modal";
 import { TabList, tabId } from "../ui/Tabs";
 import type { CertificateChoice } from "./CertificatePanel";
 import { CertificatePanel } from "./CertificatePanel";

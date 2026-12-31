@@ -9,7 +9,7 @@
 import type { Status } from "@pdfoctopus/convert-api";
 import { LOW_LEFT, leftToday } from "@pdfoctopus/convert-api";
 import { useEffect, useId, useState } from "react";
-import { Modal } from "../ui/Dialogs";
+import { Modal } from "../ui/Modal";
 import type { TimeOptions } from "./client";
 import { status as fetchStatus, resetPhrase, ServerConvertError } from "./client";
 

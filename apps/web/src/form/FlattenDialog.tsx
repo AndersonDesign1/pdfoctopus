@@ -3,7 +3,7 @@
 // The confirmation before a form is flattened: its fields become ordinary page content, so
 // what was filled in can no longer be changed (until undone).
 
-import { Modal } from "../ui/Dialogs";
+import { Modal } from "../ui/Modal";
 
 export function FlattenDialog({ onFlatten, onCancel }: { onFlatten(): void; onCancel(): void }) {
   return (

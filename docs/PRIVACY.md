@@ -2,8 +2,8 @@
 
 # Privacy
 
-_Last updated: 2026-12-07. This describes what the code does today, in the web app and the
-Windows desktop app._
+_Last updated: 2026-12-31. This describes what the code does today, in the web app and the
+desktop app for Windows and Linux._
 
 **In short:** your files never leave your device unless you agree, for that file, to convert
 it on PDFoctopus's conversion server (web app only; see
@@ -31,23 +31,38 @@ in the desktop app, a few kinds of link inside that file that PDFoctopus can't s
   - the light or dark theme you picked;
   - which timestamp server you chose last (see below);
   - desktop app only: your answer to "Look for updates when PDFoctopus starts?";
-  - whether you turned off the "Need a hand?" card.
+  - whether you turned off the "Need a hand?" card;
+  - whether you turned on **Save by itself**.
 
-  There is no list of recent files. Clearing the site's data
-  in your browser removes all of this. Uninstalling the desktop app keeps it unless you tick
-  **Delete the application data**.
+  Clearing the site's data
+  in your browser removes all of this. Uninstalling the desktop app keeps it unless, on Windows,
+  you tick **Delete the application data**.
+
+- **The list of recent files**, on the start screen. It holds each file's name, size, place, when
+  you last opened it and whether you pinned it: never its contents, a picture of its pages or its
+  password. It is never sent anywhere.
+  - **Desktop app:** on until you turn it off, in a file in the app's own data folder.
+  - **Web app:** off until you choose **Keep a list of recent files**. The browser then keeps a
+    link to each file (a "file handle") in its storage for this site. The link only works in your
+    browser on this device, and the browser may ask you before the app can read the file again.
+  - **Remove** takes one file off the list, **Clear** empties it, and **Turn off** empties it and
+    stops keeping it. None of them touch the files themselves.
 
 - **Recovery copies of unsaved work.** While you have unsaved changes, the app keeps a copy of
   the document (your file plus your edits) in your browser's private storage on this device, so
   a crash or a closed tab doesn't lose them. It is never sent anywhere and never written to your
-  own file. Each open tab keeps its own copy, so two tabs with the same file don't overwrite
-  each other. A tab's copy is deleted when that tab saves, discards its changes or opens another
-  file (it replaces the document the copy belongs to). Copies that were offered after a crash and
+  own file. Each open document keeps its own copy, so two with the same file don't overwrite
+  each other. The copy is deleted when you save the document or close it without saving.
+  Copies that were offered after a crash and
   not restored stay until you choose **Discard**, the browser evicts them, or you clear the
   site's data in your browser. Only the five most recent documents are kept. Nothing is kept for
   password-protected files or files over 256 MiB. Once a redaction has been applied or a
   password change is pending, the copy stops being updated: an earlier copy may remain, but
   it won't have those changes.
+
+- **Printing.** The pages are made ready on your device and handed to your browser's or system's
+  print window. What happens then is up to your printer: a network or cloud printer gets the pages
+  as from any other program.
 
 - **The web app's offline copy.** After your first visit the browser keeps a copy of the app's
   own files (not your PDFs) so it works offline. Clearing the site's data removes it.

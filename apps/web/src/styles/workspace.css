@@ -1,0 +1,179 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* The page list and the pages. */
+
+.app-main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.app-main.empty {
+  background: var(--surface);
+}
+
+.workspace {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+/* On a small screen (or zoomed in a long way: 200% of 1280 × 720 is 640 × 360), the toolbars
+   can fill the whole window. Then the window scrolls up and down instead, and the document
+   keeps most of the window's height to itself. */
+@media (max-width: 720px), (max-height: 480px) {
+  .app {
+    height: auto;
+    min-height: 100%;
+  }
+
+  .app-main {
+    flex: none;
+    height: 85dvh;
+  }
+
+  /* With a document, the pages themselves keep 85% of the height, under the view bar. */
+  .app-main:has(.view-area) {
+    height: auto;
+  }
+
+  .view-area > .pdfo-scroller {
+    flex: none;
+    height: 85dvh;
+  }
+}
+
+.empty-state {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 48px 24px;
+  border: 2px dashed var(--border);
+  border-radius: 16px;
+  text-align: center;
+}
+
+.empty-title {
+  font-size: 1.3rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.pdfo-scroller {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  position: relative;
+  /* Let the browser scroll, but leave two-finger pinch to the app. */
+  touch-action: pan-x pan-y;
+  outline: none;
+}
+
+.pdfo-scroller:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
+
+.pdfo-column {
+  position: relative;
+}
+
+.pdfo-page {
+  position: absolute;
+  background: #fff;
+  box-shadow: var(--page-shadow);
+}
+
+.pdfo-page canvas {
+  display: block;
+}
+
+/* Dark pages (display only): the paper is the dark theme's raised surface until the page is
+   drawn. Overlays are drawn for a dark ground: search hits can't multiply (that would vanish on
+   dark paper), and the selection uses a light violet that stands out on it. */
+.pdfo-page.dark {
+  background: #1a1a23;
+}
+
+.pdfo-page.dark .pdfo-hit {
+  mix-blend-mode: normal;
+  background: rgb(255 214 0 / 0.38);
+}
+
+.pdfo-page.dark .pdfo-hit.current {
+  background: rgb(255 140 0 / 0.55);
+  outline-color: #ffb347;
+}
+
+.pdfo-page.dark .pdfo-selection-box {
+  border-color: #b39bff;
+  background: rgb(179 155 255 / 0.16);
+}
+
+.pdfo-page.dark .pdfo-selection-box:focus-visible {
+  outline-color: #b39bff;
+}
+
+.pdfo-hit {
+  position: absolute;
+  background: var(--hit);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+  border-radius: 2px;
+}
+
+.pdfo-hit.current {
+  background: var(--hit-current);
+  outline: 2px solid rgb(255 120 0);
+}
+
+.pdfo-thumbs {
+  width: 152px;
+  flex: none;
+  overflow-y: auto;
+  background: var(--surface);
+}
+
+.pdfo-thumb {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8rem;
+}
+
+.pdfo-thumb-label {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pdfo-thumb-canvas {
+  display: block;
+  background: #fff;
+  box-shadow: var(--page-shadow);
+}
+
+.pdfo-thumb.current {
+  background: var(--surface-2);
+  color: var(--fg);
+  box-shadow: inset 0 0 0 2px var(--link);
+}
+
+.pdfo-thumb:focus-visible {
+  outline: 2px solid var(--link);
+}

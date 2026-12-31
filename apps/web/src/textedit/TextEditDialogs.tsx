@@ -3,7 +3,7 @@
 // Dialogs for the Edit text tool: the warnings before a change is made, and what can and
 // can't be edited.
 
-import { Modal } from "../ui/Dialogs";
+import { Modal } from "../ui/Modal";
 
 export function TextEditConfirm({
   warnings,

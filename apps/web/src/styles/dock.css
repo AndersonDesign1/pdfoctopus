@@ -1,0 +1,154 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* The dock: the jobs, and the tray with the picked job's tools. */
+
+/* Room under the last page, so the dock never covers it. */
+.app-main .pdfo-column {
+  margin-bottom: var(--dock-room, 150px);
+}
+
+.dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 16px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  pointer-events: none;
+}
+
+.dock > * {
+  pointer-events: auto;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.dock-tray {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--float) 92%, transparent);
+  backdrop-filter: blur(20px) saturate(1.6);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow: var(--float-shadow);
+  animation: pdfo-tray 0.2s var(--ease-out);
+}
+
+.dock-tray .tool[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-fg);
+  box-shadow: none;
+}
+
+.dock-jobs {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  padding: 5px;
+  border-radius: 20px;
+  background: rgb(17 17 24 / 0.9);
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow: 0 14px 40px rgb(0 0 0 / 0.28);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.dock-pill {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 84px;
+  height: 40px;
+  border-radius: 15px;
+  background: #fff;
+  transform: translateX(calc(var(--job, 0) * 86px));
+  transition: transform 0.42s var(--spring);
+}
+
+.dock-job {
+  position: relative;
+  flex: none;
+  width: 84px;
+  height: 40px;
+  border: 0;
+  border-radius: 15px;
+  background: transparent;
+  color: #d6d6e0;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* The picked job's label darkens as the pill arrives; the one it leaves lightens at once. */
+.dock-job[aria-selected="true"] {
+  color: #111118;
+  transition: color 0.25s;
+}
+
+.dock-job:focus-visible {
+  outline: 2px solid #b39bff;
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .dock-job:not([aria-selected="true"]):hover {
+    color: #fff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-tray,
+  .menu-list,
+  .pdfo-tip {
+    animation: none;
+  }
+
+  .dock-pill,
+  .dock-job[aria-selected="true"],
+  .button,
+  .tool,
+  .start-drop,
+  .start-chip,
+  .find-action {
+    transition: none;
+  }
+}
+
+/* Phones: the jobs sit in a 3 by 2 grid that fits any width, so nothing scrolls sideways. */
+@media (max-width: 720px) {
+  .dock {
+    bottom: 8px;
+    gap: 6px;
+    padding: 0 8px;
+  }
+
+  .dock-jobs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    width: 100%;
+    max-width: 360px;
+    overflow: visible;
+  }
+
+  .dock-pill {
+    display: none;
+  }
+
+  .dock-job {
+    width: auto;
+    height: 36px;
+  }
+
+  .dock-job[aria-selected="true"] {
+    background: #fff;
+  }
+}

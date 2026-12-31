@@ -33,6 +33,15 @@ http-body = "1"
 # Writing a small Word file for the Office to PDF test (already built for crates/convert).
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
+# Clippy's everyday and stricter checks. CI fails on any warning; say why when allowing one.
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Rustdoc advice for libraries other people use: nothing here is published.
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+
 [profile.release]
 strip = true
 lto = "thin"

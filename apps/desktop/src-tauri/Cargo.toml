@@ -23,7 +23,7 @@ tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# Timestamp requests to the two public timestamp servers (src/lib.rs). The HTTP client the
+# Timestamp requests to the two public timestamp servers (src/timestamp.rs). The HTTP client the
 # updater already brings in (same features, rustls with the system's root certificates), so the
 # app carries one HTTP and TLS stack instead of two. Rustls's crypto is ring, as the updater's.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
@@ -32,10 +32,14 @@ rustls = { version = "0.23", default-features = false, features = ["ring"] }
 # desktopUpdate.ts). Every update is checked against the public key in tauri.conf.json.
 tauri-plugin-updater = "2"
 # Checking that the updater's public key in tauri.conf.json is a real one, decoded as the
-# updater decodes it (src/lib.rs). Both are already used by the updater plugin.
+# updater decodes it (src/updates.rs). Both are already used by the updater plugin.
 base64 = "0.23"
 minisign-verify = "0.3"
 tauri-plugin-opener = "2"
+# Handing files to the app that is already running (src/single_instance.rs).
+tauri-plugin-single-instance = "2"
+# Paths without `..` and links, spelled the usual way on Windows (src/files). Tauri uses it too.
+dunce = "1"
 # Code shared with the web app's conversion server (crates/convert), so both give the same
 # results: cleaning the temporary copy of a Word, Excel or PowerPoint file of links before
 # Office opens it (`ooxml`).
@@ -44,9 +48,14 @@ pdfoctopus-convert = { path = "../../../crates/convert" }
 # Converting Word, Excel and PowerPoint files with the Microsoft Office installed on the PC,
 # through COM automation (src/office/com.rs). Microsoft's own bindings, the version Tauri and
 # WebView2 already bring in.
+# Keeping a file's access lists when it's saved (src/files/replace.rs). The updater uses it too.
+[target.'cfg(unix)'.dependencies]
+xattr = "1"
+
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [
   "Win32_Foundation",
+  "Win32_Storage_FileSystem",
   "Win32_System_Com",
   "Win32_System_Diagnostics_ToolHelp",
   "Win32_System_Ole",
@@ -60,6 +69,17 @@ windows = { version = "0.62", features = [
 # updater, so nothing new is built.
 [dev-dependencies]
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+
+# Clippy's everyday and stricter checks. CI fails on any warning; say why when allowing one.
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Rustdoc advice for libraries other people use: nothing here is published.
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+# Tauri hands commands their arguments (State, AppHandle, strings) by value.
+needless_pass_by_value = "allow"
 
 # The installer is the first thing people get, so the app is built for size. The PDF work runs
 # in the web app's engine, not in Rust, so optimising for size costs nothing anyone would

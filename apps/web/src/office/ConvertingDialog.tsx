@@ -7,7 +7,7 @@
 // has started, it never starts, and a PDF that arrives afterwards is dropped.
 
 import { useId, useState } from "react";
-import { Modal } from "../ui/Dialogs";
+import { Modal } from "../ui/Modal";
 import type { OfficeApp } from "./convert";
 import { convertingMessage, OFFICE_APP_NAMES } from "./convert";
 

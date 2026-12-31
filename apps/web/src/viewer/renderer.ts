@@ -202,6 +202,12 @@ export class PageRenderer {
     this.queue.retain((job) => !job.key.startsWith(`${kind}:`) || keep(job.index, job.scale));
   }
 
+  /** Free the pages drawn, but not the thumbnails, while the document isn't shown. */
+  release(): void {
+    this.queue.clear();
+    this.caches.page.clear();
+  }
+
   /** Forget everything, e.g. when the document changes. */
   dispose(): void {
     this.disposed = true;

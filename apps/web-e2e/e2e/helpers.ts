@@ -54,7 +54,7 @@ export async function openFileMenu(page: Page): Promise<void> {
   if ((await file.getAttribute("aria-expanded")) !== "true") {
     await file.click();
   }
-  await expect(page.locator("#pdfo-file-menu")).toBeVisible();
+  await expect(page.locator('[id^="pdfo-file-menu"]')).toBeVisible();
 }
 
 /** Bring out the find box (the view bar's search button), unless it's out already. */
