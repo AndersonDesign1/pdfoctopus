@@ -21,6 +21,9 @@ const hasMod = (e: KeyboardEvent) => e.ctrlKey || e.metaKey;
 /** Takes the key and says so by returning true; false leaves it to the next group. */
 type KeyGroup = (e: KeyboardEvent, ws: Workspace) => boolean;
 
+const isPrint = (e: KeyboardEvent) =>
+  hasMod(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "p";
+
 /** Open a file, find an action: with or without a document. */
 const appKeys: KeyGroup = (e, { app, view, dialogs }) => {
   if (!hasMod(e)) {
@@ -30,6 +33,12 @@ const appKeys: KeyGroup = (e, { app, view, dialogs }) => {
   if (key === "o") {
     e.preventDefault();
     app.chooseFile();
+    return true;
+  }
+  if (isPrint(e)) {
+    if (view.doc && !view.locked) {
+      dialogs.open({ kind: "print" });
+    }
     return true;
   }
   if (key === "k" && !view.drafting && view.textDraft === null) {
@@ -228,6 +237,9 @@ export function useShortcuts(workspace: Workspace): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const ws = latest.current;
+      if (isPrint(e)) {
+        e.preventDefault(); // Always, or the browser prints the app's own window.
+      }
       // No shortcuts while a dialog is open: it has the user's attention (and its own keys).
       if (dialogOpen() || ws.dialogs.current || appKeys(e, ws) || tabKeys(e, ws) || !ws.view.doc) {
         return;

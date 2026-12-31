@@ -7,6 +7,7 @@ import type { FormField, NewFieldKind, SignatureFieldInfo, SizeBreakdown } from 
 import { useCallback, useState } from "react";
 import type { CompressOutcome } from "../compress/CompressDialog";
 import type { ExportProgress } from "../export/ExportDialog";
+import type { PrintProgress } from "../print/PrintDialog";
 import type { InsertPosition } from "../ui/Dialogs";
 
 export type Dialog =
@@ -39,6 +40,8 @@ export type Dialog =
     }
   /** Export: how far it has got, or the last error. */
   | { kind: "export"; progress?: ExportProgress; error?: string }
+  /** Print: how many pages are ready, or the last error. */
+  | { kind: "print"; progress?: PrintProgress; error?: string }
   /**
    * Making a signature or initials. `fields`: the empty signature fields a digital ID could
    * sign, or null while they're being looked up.

@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Job } from "../jobs";
 import type { DocumentSession } from "../session/documentSession";
 import { messageOf } from "../session/messages";
+import { useObserved } from "../session/observable";
 import { saveDocument } from "../session/saving";
 import type { AppShell } from "../shell/appShell";
 import { useStuck } from "../ui/stuck";
@@ -24,6 +25,7 @@ import { useExport } from "./useExport";
 import { useFind } from "./useFind";
 import { useForms } from "./useForms";
 import { usePageTools } from "./usePageTools";
+import { usePrinting } from "./usePrinting";
 import { useProtect } from "./useProtect";
 import { useStamping } from "./useStamping";
 import { useTextEditing } from "./useTextEditing";
@@ -74,6 +76,7 @@ export function useWorkspace(app: AppShell, session: DocumentSession) {
   const dialogs = useDialogs();
   const context: WorkspaceContext = { app, session, view, dialogs };
   const { state, doc, pick } = view;
+  const { on: autosave } = useObserved(app.autosave);
 
   /** Switch jobs, putting down any tool from the last one; false when it can't now. */
   function pickJob(next: Job): boolean {
@@ -101,6 +104,7 @@ export function useWorkspace(app: AppShell, session: DocumentSession) {
   const protect = useProtect(context);
   const compress = useCompress(context);
   const exports = useExport(context);
+  const printing = usePrinting(context);
   const find = useFind(context, () => pickJob("protect"));
 
   /** The Details panel, for the selected annotation. It goes with the selection. */
@@ -150,6 +154,20 @@ export function useWorkspace(app: AppShell, session: DocumentSession) {
     session.say(app.darkPages ? "Dark pages off." : "Dark pages on.");
   }
 
+  /** Saving by itself, on or off, and what that means for this document. */
+  function toggleAutosave() {
+    app.autosave.toggle();
+    if (!app.autosave.state.on) {
+      session.say("Changes wait for you to press Save again.");
+    } else if (state.signatures) {
+      session.say("Changes save by themselves now, but not to this file: it's signed. Press Save.");
+    } else if (doc?.saveTarget) {
+      session.say("Changes save by themselves now, a few seconds after you make them.");
+    } else {
+      session.say("Changes save by themselves now, once you've saved this document yourself.");
+    }
+  }
+
   /** Make a new PDF, and open it. */
   async function create(spec: CreateSpec, name: string) {
     const bytes = await session.exclusive(async () => {
@@ -184,6 +202,7 @@ export function useWorkspace(app: AppShell, session: DocumentSession) {
     protect,
     compress,
     exports,
+    printing,
     find,
     details: details && view.selectedAnnot !== null,
     setDetails,
@@ -194,6 +213,9 @@ export function useWorkspace(app: AppShell, session: DocumentSession) {
     announcement: useAnnouncement(view),
     undoOrRedo,
     toggleDarkPages,
+    /** Whether documents save by themselves. */
+    autosave,
+    toggleAutosave,
     create,
     save: useCallback((as = false) => void saveDocument(session, as), [session]),
     pictureInput,

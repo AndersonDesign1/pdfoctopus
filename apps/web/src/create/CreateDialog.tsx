@@ -6,7 +6,7 @@
 import type { CreateSpec, PaperSize, TextKind } from "@pdfoctopus/core";
 import { useId, useRef, useState } from "react";
 import { pictureToImage } from "../sign/stampImage";
-import { Modal } from "../ui/Dialogs";
+import { Modal } from "../ui/Modal";
 import { TabList, tabId } from "../ui/Tabs";
 
 const PAPERS: { id: PaperSize; label: string }[] = [

@@ -6,7 +6,7 @@
 import { ConsentDialog } from "../convertServer/ConsentDialog";
 import { ConvertingDialog } from "../office/ConvertingDialog";
 import type { DocumentSession, PasswordPrompt } from "../session/documentSession";
-import { PasswordDialog } from "../ui/Dialogs";
+import { PasswordDialog } from "../ui/PasswordDialog";
 import type { Workspace } from "./useWorkspace";
 
 /** Try a password. Resolves to whether the dialog is done with. */

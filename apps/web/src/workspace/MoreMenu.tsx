@@ -43,7 +43,7 @@ export function MoreMenu({ ws }: { ws: Workspace }) {
         type="button"
         className="tool icon menu-button"
         aria-label="More"
-        title="Open, New, Save as, Export and Properties"
+        title="Open, New, Save as, Export, Print and Properties"
         aria-expanded={menu.open}
         aria-controls={menu.open ? tabName("pdfo-file-menu") : undefined}
         onClick={menu.toggle}
@@ -66,6 +66,17 @@ export function MoreMenu({ ws }: { ws: Workspace }) {
           {item("Export", () => dialogs.open({ kind: "export" }), {
             disabled: locked,
             title: "Save pages as pictures, SVG drawings, text, a web page or a Word document",
+          })}
+          {item("Print", () => dialogs.open({ kind: "print" }), {
+            disabled: locked,
+            title: "Print the document as it is now, unsaved changes too",
+            keys: "Control+P Meta+P",
+          })}
+          {item("Save by itself", ws.toggleAutosave, {
+            title:
+              "Save changes a few seconds after you make them, to a file you've saved before. " +
+              "Signed files, and changes that rewrite the whole file, still wait for you",
+            pressed: ws.autosave,
           })}
           {item("Properties", () => dialogs.open({ kind: "properties" }))}
           {item("Close", () => void app.tabs.close(ws.session), {

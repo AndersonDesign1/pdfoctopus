@@ -9,6 +9,7 @@ import type { RecentFiles } from "../recent/recentFiles";
 import type { RecoveryRecord } from "../recovery/recoveryStore";
 import type { SaveTarget } from "../saveFile";
 import { dialogOpen } from "../ui/tabScope";
+import { AutosaveSetting } from "./autosave";
 import type { FileStamp, OpenDocument, SessionHost } from "./documentSession";
 import { DocumentSession } from "./documentSession";
 import { Observable } from "./observable";
@@ -60,10 +61,12 @@ export class DocumentTabs extends Observable<TabsState> {
   constructor(
     readonly recovery: RecoveryOffers,
     readonly recent: RecentFiles,
+    autosave = new AutosaveSetting(null),
     private readonly newSession = (...args: ConstructorParameters<typeof DocumentSession>) =>
       new DocumentSession(...args),
   ) {
     const host: SessionHost = {
+      autosave,
       keyInUse: (key, session) => this.keyInUse(key, session),
       savedTo: (place, file) => void recent.note(place, file),
     };

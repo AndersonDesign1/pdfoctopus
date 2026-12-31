@@ -21,6 +21,7 @@ import {
 } from "./office/convert";
 import { RecentFiles } from "./recent/recentFiles";
 import { holdTabLock } from "./recovery/recoveryTab";
+import { AutosaveSetting } from "./session/autosave";
 import { DocumentTabs } from "./session/documentTabs";
 import { messageOf } from "./session/messages";
 import { useObserved } from "./session/observable";
@@ -54,7 +55,8 @@ function useOfficeApps(): OfficeAvailability {
 
 export function App() {
   const [recovery] = useState(() => new RecoveryOffers());
-  const [tabs] = useState(() => new DocumentTabs(recovery, new RecentFiles()));
+  const [autosave] = useState(() => new AutosaveSetting());
+  const [tabs] = useState(() => new DocumentTabs(recovery, new RecentFiles(), autosave));
   const { checked } = useObserved(recovery);
   const { tabs: sessions, active, unsaved } = useObserved(tabs);
 
@@ -112,6 +114,7 @@ export function App() {
     officeOnThisPc: isTauri() && canConvertOffice(officeApps),
     dropHint: (picture) => dropHint(openable, picture),
     recovery,
+    autosave,
     updates,
     chooseFile: picker.choose,
     tabs,

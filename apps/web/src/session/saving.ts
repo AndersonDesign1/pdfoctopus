@@ -11,6 +11,7 @@ import { chooseDestination, writeToDestination } from "../saveFile";
 import { UNAPPLIED_TEXT } from "../textedit/TextEditLayer";
 import type { DocumentSession, OpenDocument } from "./documentSession";
 import { NO_HISTORY } from "./documentSession";
+import { noteSaved } from "./saved";
 
 /**
  * Save the document. "Save" writes back to where it was last saved when the platform
@@ -111,43 +112,16 @@ async function chooseAndSave(session: DocumentSession, saveAs: boolean): Promise
     return;
   }
   const { bytes } = made;
-  const savedBytes = bytes.byteLength;
+  const { editVersion } = session.state;
+  // An automatic save may be writing to the same file.
+  await session.autosave.settled();
+  const size = bytes.byteLength;
   const outcome = await writeToDestination(destination, bytes);
-  const current = session.doc;
-  if (current?.id === doc.id) {
-    session.showDocument({
-      ...current,
-      fileName: outcome.fileName ?? current.fileName,
-      fileSize: savedBytes,
-      // What was opened may be out of date, or another file.
-      openedFrom: undefined,
-      // A "Save as" that fell back to a download leaves no file to write to again:
-      // forget the old one, so the next Save asks instead of overwriting it.
-      originalUntouched: false,
-      saveTarget: outcome.target ?? (saveAs ? undefined : current.saveTarget),
-    });
-  }
-  if (outcome.target) {
-    session.host.savedTo(outcome.target, {
-      name: outcome.fileName ?? doc.fileName,
-      size: savedBytes,
-    });
-  }
-  session.update({ dirty: false });
-  // Saved: the recovery copy has done its job.
-  const forgotten = session.snapshots.forget(doc.recoveryKey);
-  // Its notice would offer a copy that no longer exists.
-  session.recovery.withdraw((r) => r.key === doc.recoveryKey);
+  session.autosave.savedByUser();
   // The engine drops the history after saving a redacted file, so it can't be undone.
   if (redacted) {
     session.update({ history: NO_HISTORY });
   }
   session.say(savedMessage(outcome, { doc, redacted, password }));
-  // The old bytes (maybe without the password or the redactions just saved) must not
-  // linger: wait until they are confirmed deleted, or marked so they are never offered.
-  if (!(await forgotten)) {
-    session.alert(
-      "The recovery copy of this document could not be deleted yet. It will not be offered again, and is deleted as soon as possible.",
-    );
-  }
+  await noteSaved(session, { doc, editVersion, outcome, bytes: size, byUser: true });
 }

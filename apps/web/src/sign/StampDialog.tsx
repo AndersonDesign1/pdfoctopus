@@ -7,7 +7,7 @@ import type { RgbColor } from "@pdfoctopus/core";
 import { cleanStampText, MAX_STAMP_DETAIL, MAX_STAMP_TEXT } from "@pdfoctopus/core";
 import { useMemo, useState } from "react";
 import { cssColor } from "../annotate/tools";
-import { Modal } from "../ui/Dialogs";
+import { Modal } from "../ui/Modal";
 import { formatToday } from "./ink";
 import type { StampImage } from "./stampImage";
 import {

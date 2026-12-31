@@ -26,6 +26,7 @@ import { registerServiceWorker } from "../serviceWorker";
 import type { SignaturesState } from "../signatures/SignaturesPanel";
 import type { ToastMessage } from "../ui/toastTime";
 import { PageRenderer } from "../viewer/renderer";
+import { Autosave, AutosaveSetting } from "./autosave";
 import { messageOf } from "./messages";
 import { Observable } from "./observable";
 import type { RecoveryOffers } from "./recoveryOffers";
@@ -45,6 +46,8 @@ export interface OpenDocument {
   renderer: PageRenderer;
   /** Where the file was last saved, so "Save" can write there again without asking. */
   saveTarget?: SaveTarget;
+  /** When it was last saved here (milliseconds since 1970). */
+  savedAt?: number;
   /**
    * `saveTarget` is the file that was opened (desktop app), not saved from here yet. Adding
    * changes to its end is what Save is for; replacing all of it takes a "Save as".
@@ -120,13 +123,18 @@ export interface SessionState {
 
 /** What a session needs to know of, or tell, the app around it. */
 export interface SessionHost {
+  autosave: AutosaveSetting;
   /** Whether a recovery copy's key belongs to another document that's open. */
   keyInUse(key: string, session: DocumentSession): boolean;
   /** The document was saved to this place. */
   savedTo(place: SaveTarget, file: { name: string; size: number }): void;
 }
 
-const ALONE: SessionHost = { keyInUse: () => false, savedTo: () => {} };
+const ALONE: SessionHost = {
+  autosave: new AutosaveSetting(null),
+  keyInUse: () => false,
+  savedTo: () => {},
+};
 
 let nextSessionId = 1;
 
@@ -141,6 +149,9 @@ export class DocumentSession extends Observable<SessionState> {
   private signaturesGeneration = 0;
   /** The recovery copies of this document's unsaved work. */
   readonly snapshots: Snapshots;
+  readonly autosave: Autosave;
+  /** The latest look for signatures (`checkSignatures`), for what must know whether there are any. */
+  signaturesLooked: Promise<void> = Promise.resolve();
   /** Kept out of the state, as it changes with every key typed. */
   formDraft: FormDraft | null = null;
   /** Puts `formDraft` in the document; the form's code sets it. */
@@ -171,6 +182,7 @@ export class DocumentSession extends Observable<SessionState> {
       converting: undefined,
     });
     this.snapshots = new Snapshots(this);
+    this.autosave = new Autosave(this);
   }
 
   get doc(): OpenDocument | undefined {
@@ -411,6 +423,7 @@ export class DocumentSession extends Observable<SessionState> {
   /** Close for good: the engine goes, and with it the document. */
   dispose(): void {
     this.disposed = true;
+    this.autosave.stop();
     void this.snapshots.cancel();
     this.dropDocument();
     this.client?.terminate();
@@ -421,7 +434,12 @@ export class DocumentSession extends Observable<SessionState> {
    * Look for signatures in the open file and check them: the worker reads them and works out
    * what was changed after each, and the hashes and signatures are checked here with WebCrypto.
    */
-  async checkSignatures(): Promise<void> {
+  checkSignatures(): Promise<void> {
+    this.signaturesLooked = this.lookForSignatures();
+    return this.signaturesLooked;
+  }
+
+  private async lookForSignatures(): Promise<void> {
     const generation = ++this.signaturesGeneration;
     const show = (signatures: SignaturesState | undefined) => {
       if (this.signaturesGeneration === generation) {

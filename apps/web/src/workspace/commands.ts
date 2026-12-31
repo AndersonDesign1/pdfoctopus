@@ -61,7 +61,7 @@ function openCommands({ app, view, dialogs }: Workspace): Command[] {
   ]);
 }
 
-function fileCommands({ view, dialogs, save }: Workspace): Command[] {
+function fileCommands({ view, dialogs, save, autosave, toggleAutosave }: Workspace): Command[] {
   const disabled = view.locked;
   return group("File", [
     ["save", "Save", () => save(), { keywords: "download", disabled }],
@@ -71,6 +71,13 @@ function fileCommands({ view, dialogs, save }: Workspace): Command[] {
       "Export",
       () => dialogs.open({ kind: "export" }),
       { keywords: "image png jpg jpeg svg text html picture", disabled },
+    ],
+    ["print", "Print", () => dialogs.open({ kind: "print" }), { keywords: "paper", disabled }],
+    [
+      "autosave",
+      autosave ? "Stop saving by itself" : "Save by itself",
+      toggleAutosave,
+      { keywords: "autosave automatic automatically" },
     ],
     [
       "properties",

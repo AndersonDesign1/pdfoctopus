@@ -6,7 +6,7 @@
 
 import type { FieldChanges, FieldKind, FormField, NewFieldKind } from "@pdfoctopus/core";
 import { useState } from "react";
-import { Modal } from "../ui/Dialogs";
+import { Modal } from "../ui/Modal";
 import { FIELD_KIND_NAMES } from "./fieldKinds";
 
 export interface FieldProperties {

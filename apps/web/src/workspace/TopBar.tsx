@@ -3,6 +3,7 @@
 // The bar at the top: the file's name, finding an action, undo, the More menu and Save; or,
 // with nothing open, the app's name and Open.
 
+import type { OpenDocument } from "../session/documentSession";
 import { Icon, Octopus } from "../ui/icons";
 import { useTabName } from "../ui/tabScope";
 import { MoreMenu } from "./MoreMenu";
@@ -145,6 +146,19 @@ function DocumentEnd({ ws }: { ws: Workspace }) {
   );
 }
 
+/** Whether the document is saved, and when that was. */
+function docState({ autosave, view }: Workspace, doc: OpenDocument): string {
+  const { dirty, signatures } = view.state;
+  if (dirty) {
+    // It doesn't save this one by itself (session/autosave.ts).
+    const waits = autosave && (signatures || !doc.saveTarget);
+    return waits ? "Unsaved changes: press Save" : "Unsaved changes";
+  }
+  return doc.savedAt === undefined
+    ? "No unsaved changes"
+    : `Saved at ${new Date(doc.savedAt).toLocaleTimeString(undefined, { timeStyle: "short" })}`;
+}
+
 export function TopBar({ ws }: { ws: Workspace }) {
   const tabName = useTabName();
   const { app, view } = ws;
@@ -176,7 +190,7 @@ export function TopBar({ ws }: { ws: Workspace }) {
                 {doc.fileName}
               </span>
               <span className="doc-state" aria-hidden="true">
-                {view.state.dirty ? "Unsaved changes" : "No unsaved changes"}
+                {docState(ws, doc)}
               </span>
             </p>
           )}

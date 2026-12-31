@@ -28,6 +28,7 @@ const COMPRESS_DIALOG = dialogCode(() =>
 const SECURITY_DIALOG = dialogCode(() =>
   import("../security/SecurityDialog").then((m) => m.SecurityDialog),
 );
+const PRINT_DIALOG = dialogCode(() => import("../print/PrintDialog").then((m) => m.PrintDialog));
 const STAMP_DIALOG = dialogCode(() => import("../sign/StampDialog").then((m) => m.StampDialog));
 
 interface DialogProps<K extends DialogKind> {
@@ -84,6 +85,24 @@ const DOCUMENT_DIALOGS: Dialogs = {
       onExportWord={ws.exports.exportWord}
       onStop={ws.exports.stop}
       onClose={endings(ws, "export").close}
+    />
+  ),
+  print: ({ ws, doc, dialog }) => (
+    <LazyDialog
+      code={PRINT_DIALOG}
+      onFailed={endings(ws, "print", "Print").failed}
+      props={{
+        pageCount: doc.info.pageCount,
+        current: ws.view.page,
+        selected: ws.view.selection.pages,
+        printing: doc.info.security.printing,
+        progress: dialog.progress,
+        error: dialog.error,
+        onPrint: ws.printing.print,
+        onStop: ws.printing.stop,
+        onUnlock: () => ws.dialogs.open({ kind: "password" }),
+        onClose: endings(ws, "print").close,
+      }}
     />
   ),
   password: ({ ws, doc, dialog }) => (

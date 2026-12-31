@@ -6,7 +6,7 @@
 import type { CompressPreset, CompressSetting, SizeBreakdown } from "@pdfoctopus/core";
 import { MAX_ATTEMPTS } from "@pdfoctopus/core";
 import { useState } from "react";
-import { Modal } from "../ui/Dialogs";
+import { Modal } from "../ui/Modal";
 import { formatSize } from "./formatSize";
 
 export { formatSize };

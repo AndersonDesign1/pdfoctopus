@@ -6,6 +6,7 @@
 import type { RgbColor } from "@pdfoctopus/core";
 import type { ToolId } from "../annotate/tools";
 import type { Job } from "../jobs";
+import type { AutosaveSetting } from "../session/autosave";
 import type { DocumentTabs } from "../session/documentTabs";
 import type { RecoveryOffers } from "../session/recoveryOffers";
 import type { Theme } from "../ui/theme";
@@ -31,6 +32,7 @@ export interface AppShell {
   /** What to say while files are dragged over the app. */
   dropHint(picture: boolean): string;
   recovery: RecoveryOffers;
+  autosave: AutosaveSetting;
   updates: Updates;
   /** Open the file picker; a start card passes the job the file should open in. */
   chooseFile(job?: Job): void;
