@@ -75,7 +75,8 @@ export {
 export type { FieldChanges, NewField, NewFieldKind } from "./formBuild";
 export type { FieldKind } from "./forms";
 export { describePages, parsePageRanges, splitEvery, splitSingle } from "./pageRanges";
-export type { ParagraphEditCheck, ParagraphInfo } from "./paragraphs";
+export type { ParagraphEditCheck } from "./paragraphEdit";
+export type { ParagraphInfo } from "./paragraphs";
 export { findPatternMatches, PATTERNS, type PatternKind, type PatternMatch } from "./patterns";
 export {
   LOW_PRINT_DPI,

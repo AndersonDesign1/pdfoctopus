@@ -12,8 +12,9 @@ import * as mupdf from "mupdf";
 import { afterEach, describe, expect, it } from "vitest";
 import { PdfEngine } from "./engine";
 import { lineAnalysis } from "./engine/textEditing";
+import { paragraphEditLooksRight } from "./paragraphReadback";
 import type { ParagraphInfo } from "./paragraphs";
-import { joinLines, paragraphEditLooksRight } from "./paragraphs";
+import { joinLines } from "./paragraphs";
 import { standardFontInfo } from "./textFonts";
 import type { TextLineInfo } from "./textMatch";
 

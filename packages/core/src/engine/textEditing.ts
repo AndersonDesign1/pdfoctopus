@@ -2,8 +2,10 @@
 //
 // Editing text in place (see textEdit.ts). One line or paragraph at a time, in the page's own content.
 
-import type { ParagraphEditCheck } from "../paragraphs";
-import { paragraphEditLooksRight, paragraphsOf, planParagraphEdit } from "../paragraphs";
+import type { ParagraphEditCheck } from "../paragraphEdit";
+import { planParagraphEdit } from "../paragraphEdit";
+import { paragraphEditLooksRight } from "../paragraphReadback";
+import { paragraphsOf } from "../paragraphs";
 import { signedFields } from "../signatureCheck";
 import type { PageAnalysis } from "../textAnalysis";
 import { analysePage, drawnGlyphs } from "../textAnalysis";

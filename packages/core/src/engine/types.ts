@@ -3,7 +3,8 @@
 // What the engine takes and gives back.
 
 import type { FieldKind } from "../forms";
-import type { ParagraphEditCheck, ParagraphInfo } from "../paragraphs";
+import type { ParagraphEditCheck } from "../paragraphEdit";
+import type { ParagraphInfo } from "../paragraphs";
 import type { SecurityInfo } from "../security";
 import type { ByteRange } from "../signature";
 import type { TextEditCheck } from "../textEdit";
