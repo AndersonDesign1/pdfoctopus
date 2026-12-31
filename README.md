@@ -64,11 +64,13 @@ subscriptions. PDFoctopus aims to fix that.
   saving and exporting to Word. Editing, signing, redacting, compressing and passwords were tried by
   hand before 0.1.0.
 - **Linux:** the 0.1.1 packages were installed over 0.1.0 and checked on Ubuntu 24.04, Debian 13,
-  Fedora 45 and openSUSE Tumbleweed, running under WSL on Windows.
+  Fedora 45 and openSUSE Tumbleweed, running under WSL on Windows. For 0.1.2, closing the app and the
+  AppImage's Save window were checked there too.
 
-Not tested yet: printing from the desktop app, full GNOME and KDE desktops, and Word, Excel and
-PowerPoint files on a PC with Office. The AppImage has crashed twice while closing on Fedora, after
-the file was saved; the `.rpm` hasn't. [TESTING.md](./TESTING.md) has the full list. If something
+Not tested yet: full GNOME and KDE desktops, and Word, Excel and PowerPoint files on a PC with
+Office. The Linux app could crash while closing, after the file was saved. 0.1.2 fixed the cause we
+could reproduce; a rarer one, inside WebKit, may remain
+([#99](https://github.com/AndersonDesign1/pdfoctopus/issues/99)). [TESTING.md](./TESTING.md) has the full list. If something
 breaks for you, please [open an issue](https://github.com/AndersonDesign1/pdfoctopus/issues).
 
 ## Who it's for
