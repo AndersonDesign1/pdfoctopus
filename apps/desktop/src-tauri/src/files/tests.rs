@@ -49,8 +49,12 @@ fn a_path_is_written_one_way() {
         &file
     );
     // Not there: left for opening it to say so.
-    let gone = dir.join("no-such-folder").join("..").join("a.pdf");
-    assert_eq!(tidy(&gone), gone);
+    let gone = dir.join("sub").join("..").join("gone.pdf");
+    assert_eq!(tidy(&gone).as_os_str(), &gone);
+    // Windows takes `..` off the path before it looks at the disk, so this opens a.pdf there.
+    let past_nothing = dir.join("no-such-folder").join("..").join("a.pdf");
+    let expected = if cfg!(windows) { &file } else { &past_nothing };
+    assert_eq!(tidy(&past_nothing).as_os_str(), expected);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
