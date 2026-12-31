@@ -9,7 +9,8 @@ import { describe, expect, it } from "vitest";
 import { MAX_STREAMS, namesUsed } from "./drawingDepth";
 import { createBlankPdf, engineTroubles, onEngineTrouble, PdfEngine } from "./engine";
 import { errorMessage } from "./errors";
-import { onePage, type RawObject, rawPdf, stream } from "./fuzz/rawPdf";
+import type { RawObject } from "./fuzz/rawPdf";
+import { onePage, rawPdf, stream } from "./fuzz/rawPdf";
 import {
   MAX_OBJECT_NESTING,
   MAX_OBJECT_STREAM_BYTES,

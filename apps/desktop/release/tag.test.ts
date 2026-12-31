@@ -5,7 +5,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { parseRemoteTags, planTag, readTagState, type TagState } from "./tag";
+import type { TagState } from "./tag";
+import { parseRemoteTags, planTag, readTagState } from "./tag";
 
 const CHANGELOG = "# Changelog\n\n## [Unreleased]\n\n## [0.10.0] - 2027-02-01\n\n- Something.\n";
 const HERE = "a".repeat(40);

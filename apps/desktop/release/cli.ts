@@ -45,7 +45,9 @@ function main(args: string[]): string {
     }
     case "notes": {
       const [version, flag] = rest;
-      if (!version) throw new Error("notes: which version?");
+      if (!version) {
+        throw new Error("notes: which version?");
+      }
       return `${releaseNotes(read("CHANGELOG.md"), version, flag === "--dry-run")}\n`;
     }
     case "manifest": {
@@ -65,7 +67,9 @@ function main(args: string[]): string {
     }
     case "verify": {
       const [file, sigFile] = rest;
-      if (!file || !sigFile) throw new Error("verify: <file> <.sig file>");
+      if (!file || !sigFile) {
+        throw new Error("verify: <file> <.sig file>");
+      }
       const conf = JSON.parse(read("apps/desktop/src-tauri/tauri.conf.json")) as {
         plugins?: { updater?: { pubkey?: string } };
       };
@@ -101,7 +105,9 @@ function main(args: string[]): string {
     }
     case "fixed-names": {
       const [version, folder] = rest;
-      if (!version || !folder) throw new Error("fixed-names: <version> <folder>");
+      if (!version || !folder) {
+        throw new Error("fixed-names: <version> <folder>");
+      }
       return `${addFixedNames(folder, version).join("\n")}\n`;
     }
     default:

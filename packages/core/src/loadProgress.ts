@@ -40,7 +40,9 @@ export function withWasmProgress(
 ): Fetch {
   return async (input, init) => {
     const response = await baseFetch(input, init);
-    if (!isWasmRequest(input) || !response.ok || !response.body) return response;
+    if (!isWasmRequest(input) || !response.ok || !response.body) {
+      return response;
+    }
 
     const total = expectedBodySize(response.headers, expectedSize);
     let loaded = 0;

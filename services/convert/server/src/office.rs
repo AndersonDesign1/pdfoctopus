@@ -54,7 +54,7 @@ pub fn is_encrypted_ooxml(bytes: &[u8]) -> bool {
     }
     let name: Vec<u8> = "EncryptionInfo"
         .encode_utf16()
-        .flat_map(|unit| unit.to_le_bytes())
+        .flat_map(u16::to_le_bytes)
         .collect();
     bytes.windows(name.len()).any(|window| window == name)
 }
@@ -402,11 +402,7 @@ mod tests {
         let mut cfb = vec![0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
         cfb.extend(vec![0; 100]);
         assert!(!is_encrypted_ooxml(&cfb));
-        cfb.extend(
-            "EncryptionInfo"
-                .encode_utf16()
-                .flat_map(|unit| unit.to_le_bytes()),
-        );
+        cfb.extend("EncryptionInfo".encode_utf16().flat_map(u16::to_le_bytes));
         assert!(is_encrypted_ooxml(&cfb));
         assert!(!is_encrypted_ooxml(b"PK\x03\x04EncryptionInfo"));
     }
@@ -451,11 +447,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(err.reason, "unsupported");
         let mut protected = vec![0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
-        protected.extend(
-            "EncryptionInfo"
-                .encode_utf16()
-                .flat_map(|u| u.to_le_bytes()),
-        );
+        protected.extend("EncryptionInfo".encode_utf16().flat_map(u16::to_le_bytes));
         let err = to_pdf("/no/soffice", "docx", protected, Duration::from_secs(5))
             .await
             .unwrap_err();

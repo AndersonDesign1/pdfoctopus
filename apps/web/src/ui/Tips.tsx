@@ -33,7 +33,9 @@ const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator
 /** "Control+Shift+S Meta+Shift+S" → "Ctrl+Shift+S" (or "⌘⇧S" on a Mac): the first one. */
 export function formatKeys(shortcuts: string | null, onMac = mac): string {
   const first = shortcuts?.trim().split(/\s+/)[0];
-  if (!first) return "";
+  if (!first) {
+    return "";
+  }
   // Split on the pluses between keys, keeping a plus that is itself the key ("Control++").
   const parts = first.split(/\+(?=.)/).filter(Boolean);
   if (onMac) {
@@ -51,10 +53,14 @@ export function tipBody(name: string, title: string): string {
 
 function nameOf(el: Element): string {
   const label = el.getAttribute("aria-label");
-  if (label) return label;
+  if (label) {
+    return label;
+  }
   // Its own words, without the parts hidden from screen readers (a shortcut shown on it).
   const copy = el.cloneNode(true) as Element;
-  for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+  for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) {
+    hidden.remove();
+  }
   return (copy.textContent ?? "").replace(/\s+/g, " ").trim();
 }
 
@@ -73,8 +79,11 @@ export function Tips() {
       const ids = (el?.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
       if (el && ids.includes("pdfo-tip")) {
         const rest = ids.filter((id) => id !== "pdfo-tip");
-        if (rest.length) el.setAttribute("aria-describedby", rest.join(" "));
-        else el.removeAttribute("aria-describedby");
+        if (rest.length) {
+          el.setAttribute("aria-describedby", rest.join(" "));
+        } else {
+          el.removeAttribute("aria-describedby");
+        }
       }
       current.current = null;
       setTip(null);
@@ -83,7 +92,9 @@ export function Tips() {
     const show = (el: Element, focused: boolean) => {
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => {
-        if (!el.isConnected) return;
+        if (!el.isConnected) {
+          return;
+        }
         // The browser's own tooltip would show too: keep its words, drop the attribute.
         const title = el.getAttribute("title");
         if (title) {
@@ -94,16 +105,21 @@ export function Tips() {
         const body = tipBody(name, el.getAttribute("data-tip") ?? "");
         const keys = formatKeys(el.getAttribute("aria-keyshortcuts"));
         // A control whose own words already say it all, with nothing to add, gets no card.
-        if (!body && !keys && (el.textContent ?? "").trim() && !el.getAttribute("data-tip")) return;
-        if (!name && !body) return;
+        if (!body && !keys && (el.textContent ?? "").trim() && !el.getAttribute("data-tip")) {
+          return;
+        }
+        if (!name && !body) {
+          return;
+        }
         const r = el.getBoundingClientRect();
         // Below, unless that's off the bottom of the window (the dock): then above.
         const below = r.bottom + 96 < window.innerHeight;
         current.current = el;
         if (focused) {
           const ids = (el.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
-          if (!ids.includes("pdfo-tip"))
+          if (!ids.includes("pdfo-tip")) {
             el.setAttribute("aria-describedby", [...ids, "pdfo-tip"].join(" "));
+          }
         }
         setTip({
           id: nextId++,
@@ -120,31 +136,47 @@ export function Tips() {
     const target = (e: Event) => {
       const el = (e.target as Element | null)?.closest?.(TARGET);
       // Not on a disabled control, and not on the pages themselves (they say what they are).
-      if (!el || el.closest(".pdfo-scroller .pdfo-page")) return null;
+      if (!el || el.closest(".pdfo-scroller .pdfo-page")) {
+        return null;
+      }
       return el;
     };
 
     const onOver = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse") return;
+      if (e.pointerType !== "mouse") {
+        return;
+      }
       const el = target(e);
-      if (el === current.current) return;
+      if (el === current.current) {
+        return;
+      }
       hide();
-      if (el) show(el, false);
+      if (el) {
+        show(el, false);
+      }
     };
     const onOut = (e: PointerEvent) => {
       const to = e.relatedTarget as Element | null;
       const el = target(e);
-      if (el && to && el.contains(to)) return;
-      if (el && (el === current.current || !current.current)) hide();
+      if (el && to && el.contains(to)) {
+        return;
+      }
+      if (el && (el === current.current || !current.current)) {
+        hide();
+      }
     };
     const onFocus = (e: FocusEvent) => {
       const el = target(e);
       hide();
-      if (el && (e.target as Element).matches(":focus-visible")) show(el, true);
+      if (el && (e.target as Element).matches(":focus-visible")) {
+        show(el, true);
+      }
     };
     const onKey = (e: KeyboardEvent) => {
       // Also before the tip shows, so a dismissed one doesn't pop up a moment later.
-      if (e.key === "Escape") hide();
+      if (e.key === "Escape") {
+        hide();
+      }
     };
 
     document.addEventListener("pointerover", onOver);
@@ -168,7 +200,9 @@ export function Tips() {
     };
   }, []);
 
-  if (!tip) return null;
+  if (!tip) {
+    return null;
+  }
   return (
     <div
       key={tip.id}

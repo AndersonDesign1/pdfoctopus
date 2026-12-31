@@ -1,0 +1,60 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* Everything about a file's signatures, one after the other. */
+
+.pdfo-dialog:has(.sig-dialog) {
+  width: min(640px, calc(100vw - 32px));
+}
+
+.sig-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+  max-height: min(60vh, 560px);
+  overflow-y: auto;
+}
+
+.sig-item {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.sig-item-head {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.sig-item-title {
+  font-weight: 600;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.sig-item-status {
+  font-weight: 600;
+}
+
+.sig-item-detail {
+  margin: 2px 0 0;
+}
+
+.sig-notes {
+  margin: 8px 0 0;
+  padding-left: 2.6em;
+}
+
+.sig-details {
+  font-size: 0.9rem;
+}
+
+.sig-hint {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin: 12px 0 0;
+}

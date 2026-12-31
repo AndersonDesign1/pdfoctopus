@@ -42,10 +42,14 @@ export function changelogSection(changelog: string, name: string): string | null
   const lines = changelog.replace(/\r\n?/g, "\n").split("\n");
   const wanted = `## [${name.toLowerCase()}]`;
   const start = lines.findIndex((line) => line.trim().toLowerCase().startsWith(wanted));
-  if (start < 0) return null;
+  if (start < 0) {
+    return null;
+  }
   const body: string[] = [];
   for (const line of lines.slice(start + 1)) {
-    if (/^## /.test(line) || /^\[[^\]]+\]:\s/.test(line)) break;
+    if (/^## /.test(line) || /^\[[^\]]+\]:\s/.test(line)) {
+      break;
+    }
     body.push(line);
   }
   const text = body.join("\n").trim();
@@ -58,10 +62,14 @@ export function changelogSection(changelog: string, name: string): string | null
  */
 export function releaseNotes(changelog: string, version: string, dryRun = false): string {
   const own = changelogSection(changelog, version);
-  if (own) return own;
+  if (own) {
+    return own;
+  }
   if (dryRun) {
     const unreleased = changelogSection(changelog, "Unreleased");
-    if (unreleased) return `Dry run: these are the Unreleased notes.\n\n${unreleased}`;
+    if (unreleased) {
+      return `Dry run: these are the Unreleased notes.\n\n${unreleased}`;
+    }
   }
   throw new Error(
     `CHANGELOG.md has no "## [${version}]" section with notes. Move the Unreleased notes ` +
@@ -104,9 +112,13 @@ export interface ManifestInput {
  * signed app isn't changed afterwards). Both are the same installer.
  */
 export function updateManifest(input: ManifestInput): string {
-  if (!isReleaseVersion(input.version)) throw new Error(`Not a release version: ${input.version}`);
+  if (!isReleaseVersion(input.version)) {
+    throw new Error(`Not a release version: ${input.version}`);
+  }
   const signature = input.signature.trim();
-  if (!signature) throw new Error("The installer's updater signature is empty.");
+  if (!signature) {
+    throw new Error("The installer's updater signature is empty.");
+  }
   const url =
     `https://github.com/${input.repository}/releases/download/` +
     `${encodeURIComponent(input.tag)}/${installerName(input.version)}`;
@@ -143,14 +155,18 @@ export function updateManifest(input: ManifestInput): string {
 /** Decodes standard base64 strictly (no stray characters), or throws with `what` in the message. */
 function base64Bytes(text: string, what: string): Uint8Array {
   const clean = text.trim();
-  if (!clean || !/^[A-Za-z0-9+/]+={0,2}$/.test(clean)) throw new Error(`${what} isn't base64.`);
+  if (!clean || !/^[A-Za-z0-9+/]+={0,2}$/.test(clean)) {
+    throw new Error(`${what} isn't base64.`);
+  }
   return new Uint8Array(Buffer.from(clean, "base64"));
 }
 
 /** The bytes of a minisign file's base64 line, checked to be `length` bytes long. */
 function minisignLine(line: string | undefined, what: string, length: number): Uint8Array {
   const bytes = base64Bytes(line ?? "", what);
-  if (bytes.length !== length) throw new Error(`${what} has the wrong length.`);
+  if (bytes.length !== length) {
+    throw new Error(`${what} has the wrong length.`);
+  }
   return bytes;
 }
 
@@ -195,7 +211,9 @@ export function verifyUpdateSignature(file: Uint8Array, sigFile: string, pubkey:
   }
   const globalSignature = minisignLine(lines[3], "The signature's global signature", 64);
   const alg = Buffer.from(sigBytes.subarray(0, 2)).toString("latin1");
-  if (alg !== "ED" && alg !== "Ed") throw new Error(`Unknown signature algorithm "${alg}".`);
+  if (alg !== "ED" && alg !== "Ed") {
+    throw new Error(`Unknown signature algorithm "${alg}".`);
+  }
   if (hex(sigBytes.subarray(2, 10)) !== hex(keyId)) {
     throw new Error("The signature was made with a different key than the updater public key.");
   }

@@ -47,9 +47,13 @@ export const TOO_COMPLEX_MESSAGE =
   "This file can't be opened safely: its compressed objects are too large or unusual to check (it may be damaged, or made to crash PDF readers)";
 
 const WHITESPACE = new Uint8Array(256);
-for (const c of [0, 9, 10, 12, 13, 32]) WHITESPACE[c] = 1;
+for (const c of [0, 9, 10, 12, 13, 32]) {
+  WHITESPACE[c] = 1;
+}
 const DELIMITER = new Uint8Array(256);
-for (const c of "()<>[]{}/%") DELIMITER[c.charCodeAt(0)] = 1;
+for (const c of "()<>[]{}/%") {
+  DELIMITER[c.charCodeAt(0)] = 1;
+}
 const isRegular = (c: number) => !WHITESPACE[c] && !DELIMITER[c];
 
 const ASCII = (s: string) => Array.from(s, (c) => c.charCodeAt(0));
@@ -57,15 +61,23 @@ const STREAM = ASCII("stream");
 const ENDSTREAM = ASCII("endstream");
 
 function matchesAt(bytes: Uint8Array, at: number, word: number[]): boolean {
-  if (at + word.length > bytes.length) return false;
-  for (let i = 0; i < word.length; i++) if (bytes[at + i] !== word[i]) return false;
+  if (at + word.length > bytes.length) {
+    return false;
+  }
+  for (let i = 0; i < word.length; i++) {
+    if (bytes[at + i] !== word[i]) {
+      return false;
+    }
+  }
   return true;
 }
 
 function indexOf(bytes: Uint8Array, word: number[], from: number): number {
   const first = word[0] as number;
   for (let i = bytes.indexOf(first, from); i >= 0; i = bytes.indexOf(first, i + 1)) {
-    if (matchesAt(bytes, i, word)) return i;
+    if (matchesAt(bytes, i, word)) {
+      return i;
+    }
   }
   return -1;
 }
@@ -76,9 +88,13 @@ function skipString(bytes: Uint8Array, at: number): number {
   let i = at;
   for (; i < bytes.length; i++) {
     const c = bytes[i];
-    if (c === 0x5c /* \ */) i++;
-    else if (c === 0x28) parens++;
-    else if (c === 0x29 && --parens === 0) return i + 1;
+    if (c === 0x5c /* \ */) {
+      i++;
+    } else if (c === 0x28) {
+      parens++;
+    } else if (c === 0x29 && --parens === 0) {
+      return i + 1;
+    }
   }
   return i;
 }
@@ -101,7 +117,9 @@ export function objectNesting(bytes: Uint8Array, limit = MAX_OBJECT_NESTING): nu
     if (WHITESPACE[c]) {
       i++;
     } else if (c === 0x25 /* % */) {
-      while (i < n && bytes[i] !== 10 && bytes[i] !== 13) i++;
+      while (i < n && bytes[i] !== 10 && bytes[i] !== 13) {
+        i++;
+      }
     } else if (c === 0x28 /* ( */) {
       i = skipString(bytes, i);
     } else if (c === 0x3c /* < */) {
@@ -109,29 +127,39 @@ export function objectNesting(bytes: Uint8Array, limit = MAX_OBJECT_NESTING): nu
         i += 2;
         deepest = Math.max(deepest, ++depth);
       } else {
-        while (i < n && bytes[i] !== 0x3e) i++;
+        while (i < n && bytes[i] !== 0x3e) {
+          i++;
+        }
         i++;
       }
     } else if (c === 0x3e /* > */) {
       i += bytes[i + 1] === 0x3e ? 2 : 1;
-      if (depth > 0) depth--;
+      if (depth > 0) {
+        depth--;
+      }
     } else if (c === 0x5b /* [ */) {
       i++;
       deepest = Math.max(deepest, ++depth);
     } else if (c === 0x5d /* ] */) {
       i++;
-      if (depth > 0) depth--;
+      if (depth > 0) {
+        depth--;
+      }
     } else if (c === 0x2f /* / */) {
       // A name: everything up to the next delimiter, whatever it spells.
       i++;
-      while (i < n && isRegular(bytes[i] as number)) i++;
+      while (i < n && isRegular(bytes[i] as number)) {
+        i++;
+      }
     } else if (DELIMITER[c]) {
       // "{" or "}": not object syntax, a single character.
       i++;
     } else {
       // A keyword or a number: the whole token.
       const start = i;
-      while (i < n && isRegular(bytes[i] as number)) i++;
+      while (i < n && isRegular(bytes[i] as number)) {
+        i++;
+      }
       const length = i - start;
       if (length === STREAM.length && matchesAt(bytes, start, STREAM)) {
         const end = indexOf(bytes, ENDSTREAM, i);
@@ -161,20 +189,34 @@ function objectStreams(bytes: Uint8Array): RawObjectStream[] | null {
   const out: RawObjectStream[] = [];
   const marker = ASCII("/ObjStm");
   for (let at = indexOf(bytes, marker, 0); at >= 0; at = indexOf(bytes, marker, at + 1)) {
-    if (out.length >= MAX_OBJECT_STREAMS) return null;
+    if (out.length >= MAX_OBJECT_STREAMS) {
+      return null;
+    }
     const start = indexOf(bytes, STREAM, at);
-    if (start < 0) break;
+    if (start < 0) {
+      break;
+    }
     // The dictionary: back from the marker to its "<<".
     let open = at;
     const floor = Math.max(0, at - 4096);
-    while (open > floor && !(bytes[open] === 0x3c && bytes[open + 1] === 0x3c)) open--;
+    while (open > floor && !(bytes[open] === 0x3c && bytes[open + 1] === 0x3c)) {
+      open--;
+    }
     let dict = "";
-    for (let i = open; i < start; i++) dict += String.fromCharCode(bytes[i] as number);
+    for (let i = open; i < start; i++) {
+      dict += String.fromCharCode(bytes[i] as number);
+    }
     let dataStart = start + STREAM.length;
-    if (bytes[dataStart] === 13) dataStart++;
-    if (bytes[dataStart] === 10) dataStart++;
+    if (bytes[dataStart] === 13) {
+      dataStart++;
+    }
+    if (bytes[dataStart] === 10) {
+      dataStart++;
+    }
     let end = indexOf(bytes, ENDSTREAM, dataStart);
-    if (end < 0) end = bytes.length;
+    if (end < 0) {
+      end = bytes.length;
+    }
     out.push({ dict: dict.trim(), data: bytes.subarray(dataStart, end) });
     at = end;
   }
@@ -184,9 +226,13 @@ function objectStreams(bytes: Uint8Array): RawObjectStream[] | null {
 /** The filters a stream dictionary's text names, or null if they can't be read plainly. */
 function filtersOf(dict: string): string[] | null {
   const match = /\/Filter\s*(\[[^\]]*\]|\/[^\s/<>[\]()]+|\d+\s+\d+\s+R)?/.exec(dict);
-  if (!match) return [];
+  if (!match) {
+    return [];
+  }
   const value = match[1] ?? "";
-  if (/R$/.test(value) || value === "") return null;
+  if (/R$/.test(value) || value === "") {
+    return null;
+  }
   return [...value.matchAll(/\/([^\s/<>[\]()]+)/g)].map((m) => m[1] as string);
 }
 
@@ -220,7 +266,9 @@ function decompressedNesting(dict: string, data: Uint8Array): number | null {
   try {
     doc = mupdf.Document.openDocument(file, "application/pdf");
     const pdf = doc.asPDF();
-    if (!pdf) return null;
+    if (!pdf) {
+      return null;
+    }
     const buffer = pdf.newIndirect(1).readStream();
     try {
       // Scanned in place, without a copy, before the buffer is freed.
@@ -240,9 +288,13 @@ function decompressedNesting(dict: string, data: Uint8Array): number | null {
  * or unusual to check), or null.
  */
 export function nestingProblem(bytes: Uint8Array): string | null {
-  if (objectNesting(bytes) > MAX_OBJECT_NESTING) return TOO_DEEP_MESSAGE;
+  if (objectNesting(bytes) > MAX_OBJECT_NESTING) {
+    return TOO_DEEP_MESSAGE;
+  }
   const streams = objectStreams(bytes);
-  if (!streams) return TOO_COMPLEX_MESSAGE;
+  if (!streams) {
+    return TOO_COMPLEX_MESSAGE;
+  }
   let total = 0;
   for (const { dict, data } of streams) {
     if (objectNesting(Uint8Array.from(dict, (c) => c.charCodeAt(0) & 0xff)) > MAX_OBJECT_NESTING) {
@@ -261,7 +313,9 @@ export function nestingProblem(bytes: Uint8Array): string | null {
       return TOO_COMPLEX_MESSAGE;
     }
     const depth = decompressedNesting(dict, data);
-    if (depth !== null && depth > MAX_OBJECT_NESTING) return TOO_DEEP_MESSAGE;
+    if (depth !== null && depth > MAX_OBJECT_NESTING) {
+      return TOO_DEEP_MESSAGE;
+    }
   }
   return null;
 }

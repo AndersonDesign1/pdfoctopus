@@ -5,11 +5,13 @@
 // again when the app's look changes: build the web app first (`bun run build`), then
 // `bun run --cwd apps/web-e2e readme-image`. PLAYWRIGHT_CHROMIUM_PATH works here as in the tests.
 
-import { type ChildProcess, spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type Browser, chromium } from "@playwright/test";
+import type { Browser } from "@playwright/test";
+import { chromium } from "@playwright/test";
 
 const file = (path: string) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
 const PORT = 4176;
@@ -91,14 +93,17 @@ async function serve(): Promise<ChildProcess> {
     stdio: "ignore",
   });
   for (let i = 0; i < 60; i++) {
-    if (server.exitCode !== null) break;
+    if (server.exitCode !== null) {
+      break;
+    }
     if (
       await fetch(APP).then(
         (r) => r.ok,
         () => false,
       )
-    )
+    ) {
       return server;
+    }
     await new Promise((done) => setTimeout(done, 250));
   }
   server.kill();

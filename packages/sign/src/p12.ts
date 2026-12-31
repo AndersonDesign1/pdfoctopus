@@ -11,6 +11,7 @@
 import * as asn1js from "asn1js";
 import * as pkijs from "pkijs";
 import { BadPaddingError } from "./legacyCiphers";
+import type { PbeParams } from "./pkcs12Pbe";
 import {
   bmpPassword,
   checkPkcs12Mac,
@@ -18,7 +19,6 @@ import {
   legacyPbeDecrypt,
   MAX_ITERATIONS,
   macHashName,
-  type PbeParams,
   UnsupportedPbeError,
 } from "./pkcs12Pbe";
 
@@ -115,9 +115,13 @@ export function displayName(name: pkijs.RelativeDistinguishedNames): string {
 /** Whether a certificate may sign documents: digitalSignature or nonRepudiation, if it says. */
 function keyUsageAllowsSigning(cert: pkijs.Certificate): boolean {
   const ext = cert.extensions?.find((e) => e.extnID === OID.keyUsage);
-  if (!ext) return true;
+  if (!ext) {
+    return true;
+  }
   const bits = asn1js.fromBER(ext.extnValue.valueBlock.valueHexView);
-  if (bits.offset === -1 || !(bits.result instanceof asn1js.BitString)) return true;
+  if (bits.offset === -1 || !(bits.result instanceof asn1js.BitString)) {
+    return true;
+  }
   const first = bits.result.valueBlock.valueHexView[0] ?? 0;
   // Bit 0 (0x80) is digitalSignature, bit 1 (0x40) nonRepudiation.
   return (first & 0xc0) !== 0;
@@ -125,7 +129,9 @@ function keyUsageAllowsSigning(cert: pkijs.Certificate): boolean {
 
 /** The bytes of an OCTET STRING, joined up if it's in pieces (BER). */
 function octets(value: unknown): Uint8Array {
-  if (!(value instanceof asn1js.OctetString)) throw new Error("Not an OCTET STRING");
+  if (!(value instanceof asn1js.OctetString)) {
+    throw new Error("Not an OCTET STRING");
+  }
   return new Uint8Array(value.getValue());
 }
 
@@ -163,16 +169,22 @@ async function decryptWithPassword(
 ): Promise<Uint8Array> {
   const oid = algorithm.algorithmId;
   try {
-    if (oid === OID.pbes2) return await pbes2();
+    if (oid === OID.pbes2) {
+      return await pbes2();
+    }
     if (LEGACY_PBE[oid]) {
       return await legacyPbeDecrypt(oid, pbeParams(algorithm), passwords.bmp, data);
     }
   } catch (err) {
-    if (err instanceof DigitalIdError) throw err;
+    if (err instanceof DigitalIdError) {
+      throw err;
+    }
     if (err instanceof UnsupportedPbeError) {
       throw new DigitalIdError(UNSUPPORTED_ENCRYPTION, "unsupported");
     }
-    if (err instanceof BadPaddingError) throw new DigitalIdError(WRONG_PASSWORD, "password");
+    if (err instanceof BadPaddingError) {
+      throw new DigitalIdError(WRONG_PASSWORD, "password");
+    }
     const message = err instanceof Error ? err.message : String(err);
     if (/Unknown|Unsupported|not supported/i.test(message)) {
       throw new DigitalIdError(UNSUPPORTED_ENCRYPTION, "unsupported");
@@ -194,9 +206,13 @@ async function checkIntegrity(
   passwords: Passwords,
 ): Promise<boolean> {
   const mac = pfx.macData;
-  if (!mac) return true;
+  if (!mac) {
+    return true;
+  }
   const hashOid = mac.mac.digestAlgorithm.algorithmId;
-  if (!macHashName(hashOid)) throw new DigitalIdError(UNSUPPORTED_ENCRYPTION, "unsupported");
+  if (!macHashName(hashOid)) {
+    throw new DigitalIdError(UNSUPPORTED_ENCRYPTION, "unsupported");
+  }
   const iterations = mac.iterations ?? 1;
   if (!Number.isSafeInteger(iterations) || iterations < 1 || iterations > MAX_ITERATIONS) {
     throw new DigitalIdError(UNSUPPORTED_ENCRYPTION, "unsupported");
@@ -205,7 +221,9 @@ async function checkIntegrity(
   const expected = new Uint8Array(mac.mac.digest.valueBlock.valueHexView);
   const check = (password: Uint8Array) =>
     checkPkcs12Mac(hashOid, password, salt, iterations, content, expected);
-  if (await check(passwords.bmp)) return true;
+  if (await check(passwords.bmp)) {
+    return true;
+  }
   // With no password, some programs use nothing at all rather than two zero bytes.
   return passwords.bmp.length === 2 && check(new Uint8Array(0));
 }
@@ -220,7 +238,9 @@ export async function loadDigitalId(file: Uint8Array, password: string): Promise
   let pfx: pkijs.PFX;
   let content: Uint8Array;
   try {
-    if (asn.offset === -1) throw new Error("not DER");
+    if (asn.offset === -1) {
+      throw new Error("not DER");
+    }
     pfx = new pkijs.PFX({ schema: asn.result });
     if (pfx.authSafe.contentType !== OID.data) {
       throw new DigitalIdError(
@@ -230,7 +250,9 @@ export async function loadDigitalId(file: Uint8Array, password: string): Promise
     }
     content = octets(pfx.authSafe.content);
   } catch (err) {
-    if (err instanceof DigitalIdError) throw err;
+    if (err instanceof DigitalIdError) {
+      throw err;
+    }
     throw new DigitalIdError(NOT_P12, "not-p12");
   }
   const passwords: Passwords = {
@@ -255,10 +277,14 @@ async function readDigitalId(
   try {
     intact = await checkIntegrity(pfx, content, passwords);
   } catch (err) {
-    if (err instanceof DigitalIdError) throw err;
+    if (err instanceof DigitalIdError) {
+      throw err;
+    }
     throw new DigitalIdError(UNSUPPORTED_ENCRYPTION, "unsupported");
   }
-  if (!intact) throw new DigitalIdError(WRONG_PASSWORD, "password");
+  if (!intact) {
+    throw new DigitalIdError(WRONG_PASSWORD, "password");
+  }
 
   let authenticated: pkijs.AuthenticatedSafe;
   try {
@@ -315,9 +341,13 @@ async function readDigitalId(
     for (const bag of safe.safeBags) {
       if (bag.bagId === OID.certBag) {
         const certBag = bag.bagValue as pkijs.CertBag;
-        if (certBag.certId !== OID.x509Certificate) continue;
+        if (certBag.certId !== OID.x509Certificate) {
+          continue;
+        }
         const value = certBag.certValue;
-        if (!(value instanceof asn1js.OctetString)) continue;
+        if (!(value instanceof asn1js.OctetString)) {
+          continue;
+        }
         const der = view(value.valueBlock.valueHexView).slice();
         certificates.push({
           certificate: pkijs.Certificate.fromBER(der),
@@ -344,7 +374,9 @@ async function readDigitalId(
     );
   }
   if (keys.length > 1) {
-    for (const k of keys.slice(1)) k.der.fill(0);
+    for (const k of keys.slice(1)) {
+      k.der.fill(0);
+    }
   }
 
   let imported: { key: CryptoKey; params: RsaHashedImportParams | EcKeyImportParams };
@@ -418,7 +450,9 @@ async function decryptKeyBag(
     passwords,
     async () => {
       await pki.parseInternalValues({ password: passwords.utf8 }, crypto);
-      if (!shrouded.parsedValue) throw new Error("No key");
+      if (!shrouded.parsedValue) {
+        throw new Error("No key");
+      }
       parsed = shrouded.parsedValue;
       return new Uint8Array(0);
     },
@@ -509,6 +543,8 @@ export function identityProblem(identity: SigningIdentity, now = new Date()): st
   if (now < identity.notBefore) {
     return `This certificate isn't valid until ${day(identity.notBefore)}.`;
   }
-  if (!identity.canSign) return "This certificate isn't meant for signing documents.";
+  if (!identity.canSign) {
+    return "This certificate isn't meant for signing documents.";
+  }
   return null;
 }

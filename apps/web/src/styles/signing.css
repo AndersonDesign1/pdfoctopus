@@ -1,0 +1,105 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* Placing a signature on a page, and the colours to pick from. */
+
+.pdfo-colours {
+  display: flex;
+  gap: 6px;
+}
+
+.pdfo-colour {
+  display: inline-flex;
+  cursor: pointer;
+}
+
+.pdfo-colour input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pdfo-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  /* A muted ring, so the black swatch still shows on the dark theme. */
+  box-shadow: 0 0 0 1px var(--muted);
+}
+
+.pdfo-colour input:checked + .pdfo-swatch {
+  box-shadow: 0 0 0 2px var(--link);
+}
+
+.pdfo-colour input:focus-visible + .pdfo-swatch {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+.pdfo-page.placing {
+  cursor: copy;
+}
+
+.pdfo-placement {
+  position: absolute;
+  z-index: 2;
+}
+
+.pdfo-placement-box {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 1.5px dashed var(--accent);
+  border-radius: 2px;
+  background: rgb(107 60 245 / 0.06);
+  cursor: move;
+  touch-action: none;
+}
+
+.pdfo-placement-box:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.pdfo-placement-box img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+}
+
+.pdfo-placement-handle {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.pdfo-placement-actions {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  display: flex;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.pdfo-placement-actions .button {
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
+}
+
+.pdfo-placement-actions.above {
+  top: auto;
+  bottom: calc(100% + 10px);
+}
+
+.pdfo-placement-actions .button.secondary {
+  background: var(--surface);
+}

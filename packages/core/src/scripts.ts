@@ -30,16 +30,37 @@ type Bidi = "R" | "L" | "EN" | "ES" | "ET" | "CS" | "WS" | "ON" | "NSM";
 
 function bidiClass(ch: string): Bidi {
   const cp = ch.codePointAt(0) as number;
-  if (MARK.test(ch)) return "NSM";
-  if ((cp >= 0x30 && cp <= 0x39) || (cp >= 0x660 && cp <= 0x669) || (cp >= 0x6f0 && cp <= 0x6f9))
+  if (MARK.test(ch)) {
+    return "NSM";
+  }
+  if (
+    (cp >= 0x30 && cp <= 0x39) ||
+    (cp >= 0x6_60 && cp <= 0x6_69) ||
+    (cp >= 0x6_f0 && cp <= 0x6_f9)
+  ) {
     return "EN";
-  if (cp === 0x66b || cp === 0x66c) return "CS";
-  if (HEBREW.test(ch) || ARABIC.test(ch)) return "R";
-  if (ch === "+" || ch === "-" || ch === "−") return "ES";
-  if (ch === "," || ch === "." || ch === ":" || ch === "/" || ch === " ") return "CS";
-  if (/[#$%°¢£¤¥±‰′″₠-⃏]/.test(ch)) return "ET";
-  if (/\s/.test(ch)) return "WS";
-  if (/[\p{L}\p{M}]/u.test(ch)) return "L";
+  }
+  if (cp === 0x6_6b || cp === 0x6_6c) {
+    return "CS";
+  }
+  if (HEBREW.test(ch) || ARABIC.test(ch)) {
+    return "R";
+  }
+  if (ch === "+" || ch === "-" || ch === "−") {
+    return "ES";
+  }
+  if (ch === "," || ch === "." || ch === ":" || ch === "/" || ch === " ") {
+    return "CS";
+  }
+  if (/[#$%°¢£¤¥±‰′″₠-⃏]/.test(ch)) {
+    return "ET";
+  }
+  if (/\s/.test(ch)) {
+    return "WS";
+  }
+  if (/[\p{L}\p{M}]/u.test(ch)) {
+    return "L";
+  }
   return "ON";
 }
 
@@ -66,7 +87,9 @@ function levels(chars: string[]): number[] {
   const types: Bidi[] = chars.map(bidiClass);
   // W1: a mark takes the type of the character before it.
   for (let i = 0; i < types.length; i++) {
-    if (types[i] === "NSM") types[i] = i > 0 ? (types[i - 1] as Bidi) : "R";
+    if (types[i] === "NSM") {
+      types[i] = i > 0 ? (types[i - 1] as Bidi) : "R";
+    }
   }
   // W4: one separator between two numbers joins them ("1,250", "12.5").
   for (let i = 1; i + 1 < types.length; i++) {
@@ -77,25 +100,38 @@ function levels(chars: string[]): number[] {
   }
   // W5: currency and percent signs next to a number go with it.
   for (let i = 0; i < types.length; i++) {
-    if (types[i] !== "ET") continue;
+    if (types[i] !== "ET") {
+      continue;
+    }
     let j = i;
-    while (j < types.length && types[j] === "ET") j++;
+    while (j < types.length && types[j] === "ET") {
+      j++;
+    }
     const next = types[j];
     const prev = types[i - 1];
-    if (prev === "EN" || next === "EN") for (let k = i; k < j; k++) types[k] = "EN";
+    if (prev === "EN" || next === "EN") {
+      for (let k = i; k < j; k++) {
+        types[k] = "EN";
+      }
+    }
     i = j - 1;
   }
   // W6: other separators are neutral.
   for (let i = 0; i < types.length; i++) {
     const t = types[i];
-    if (t === "ES" || t === "ET" || t === "CS") types[i] = "ON";
+    if (t === "ES" || t === "ET" || t === "CS") {
+      types[i] = "ON";
+    }
   }
   // W7: a number after left-to-right text is left-to-right.
   let strong: Bidi = "R";
   for (let i = 0; i < types.length; i++) {
     const t = types[i];
-    if (t === "L" || t === "R") strong = t;
-    else if (t === "EN" && strong === "L") types[i] = "L";
+    if (t === "L" || t === "R") {
+      strong = t;
+    } else if (t === "EN" && strong === "L") {
+      types[i] = "L";
+    }
   }
   const dir = (t: Bidi | undefined) => (t === "L" ? "L" : t === "R" || t === "EN" ? "R" : null);
   // N0: a pair of brackets goes one way, both ends alike. Right to left if there's right-to-left
@@ -109,9 +145,13 @@ function levels(chars: string[]): number[] {
         inside = "R";
         break;
       }
-      if (d === "L") inside = "L";
+      if (d === "L") {
+        inside = "L";
+      }
     }
-    if (inside === null) continue;
+    if (inside === null) {
+      continue;
+    }
     let resolved: Bidi = "R";
     if (inside === "L") {
       let before: "L" | "R" = "R";
@@ -130,18 +170,26 @@ function levels(chars: string[]): number[] {
   // N1, N2: neutrals between two left-to-right characters are left-to-right; others go with the
   // paragraph (right to left). Numbers count as right-to-left here.
   for (let i = 0; i < types.length; i++) {
-    if (dir(types[i]) !== null) continue;
+    if (dir(types[i]) !== null) {
+      continue;
+    }
     let j = i;
-    while (j < types.length && dir(types[j]) === null) j++;
+    while (j < types.length && dir(types[j]) === null) {
+      j++;
+    }
     const before = i > 0 ? dir(types[i - 1]) : "R";
     const after = j < types.length ? dir(types[j]) : "R";
     const resolved: Bidi = before === "L" && after === "L" ? "L" : "R";
-    for (let k = i; k < j; k++) types[k] = resolved;
+    for (let k = i; k < j; k++) {
+      types[k] = resolved;
+    }
     i = j - 1;
   }
   // L1: spaces at the end of the line are at the paragraph's level.
   const out = types.map((t) => (t === "L" || t === "EN" ? 2 : 1));
-  for (let i = out.length - 1; i >= 0 && /\s/.test(chars[i] as string); i--) out[i] = 1;
+  for (let i = out.length - 1; i >= 0 && /\s/.test(chars[i] as string); i--) {
+    out[i] = 1;
+  }
   return out;
 }
 
@@ -158,14 +206,20 @@ function bracketPairs(chars: string[], types: Bidi[]): [number, number][] {
   const pairs: [number, number][] = [];
   for (let i = 0; i < chars.length; i++) {
     const ch = chars[i] as string;
-    if (types[i] !== "ON") continue;
+    if (types[i] !== "ON") {
+      continue;
+    }
     const close = OPENING[ch];
     if (close) {
-      if (stack.length >= MAX_BRACKET_DEPTH) break;
+      if (stack.length >= MAX_BRACKET_DEPTH) {
+        break;
+      }
       stack.push({ at: i, close });
     } else if (CLOSING.has(ch)) {
       for (let s = stack.length - 1; s >= 0; s--) {
-        if ((stack[s] as { close: string }).close !== ch) continue;
+        if ((stack[s] as { close: string }).close !== ch) {
+          continue;
+        }
         pairs.push([(stack[s] as { at: number }).at, i]);
         stack.length = s;
         break;
@@ -184,9 +238,13 @@ export function rightToLeftLevels(text: string): number[] {
 function reorder(chars: string[], lv: number[]): string[] {
   const out = [...chars];
   for (let i = 0; i < out.length; i++) {
-    if ((lv[i] as number) < 2) continue;
+    if ((lv[i] as number) < 2) {
+      continue;
+    }
     let j = i;
-    while (j < out.length && (lv[j] as number) >= 2) j++;
+    while (j < out.length && (lv[j] as number) >= 2) {
+      j++;
+    }
     const run = out.slice(i, j).reverse();
     out.splice(i, j - i, ...run);
     i = j - 1;
@@ -210,10 +268,16 @@ export function toVisual(logical: string): string {
  */
 export function toLogical(visual: string): string | null {
   const chars = [...visual];
-  if (BIDI_CONTROL.test(visual)) return null;
+  if (BIDI_CONTROL.test(visual)) {
+    return null;
+  }
   const strong = chars.map(bidiClass).filter((t) => t === "L" || t === "R");
-  if (!strong.includes("R")) return null;
-  if (strong[0] === "L" && strong[strong.length - 1] === "L") return null;
+  if (!strong.includes("R")) {
+    return null;
+  }
+  if (strong[0] === "L" && strong.at(-1) === "L") {
+    return null;
+  }
   const logical = reorder(chars, levels(chars)).join("");
   return toVisual(logical) === visual ? logical : null;
 }
@@ -224,64 +288,68 @@ export function toLogical(visual: string): string | null {
 /** Each letter's forms: isolated, final, initial, medial (the last two for letters that join on
  * both sides). From Arabic Presentation Forms-A and -B. */
 const FORMS: Record<string, readonly number[]> = {
-  ء: [0xfe80],
-  آ: [0xfe81, 0xfe82],
-  أ: [0xfe83, 0xfe84],
-  ؤ: [0xfe85, 0xfe86],
-  إ: [0xfe87, 0xfe88],
-  ئ: [0xfe89, 0xfe8a, 0xfe8b, 0xfe8c],
-  ا: [0xfe8d, 0xfe8e],
-  ب: [0xfe8f, 0xfe90, 0xfe91, 0xfe92],
-  ة: [0xfe93, 0xfe94],
-  ت: [0xfe95, 0xfe96, 0xfe97, 0xfe98],
-  ث: [0xfe99, 0xfe9a, 0xfe9b, 0xfe9c],
-  ج: [0xfe9d, 0xfe9e, 0xfe9f, 0xfea0],
-  ح: [0xfea1, 0xfea2, 0xfea3, 0xfea4],
-  خ: [0xfea5, 0xfea6, 0xfea7, 0xfea8],
-  د: [0xfea9, 0xfeaa],
-  ذ: [0xfeab, 0xfeac],
-  ر: [0xfead, 0xfeae],
-  ز: [0xfeaf, 0xfeb0],
-  س: [0xfeb1, 0xfeb2, 0xfeb3, 0xfeb4],
-  ش: [0xfeb5, 0xfeb6, 0xfeb7, 0xfeb8],
-  ص: [0xfeb9, 0xfeba, 0xfebb, 0xfebc],
-  ض: [0xfebd, 0xfebe, 0xfebf, 0xfec0],
-  ط: [0xfec1, 0xfec2, 0xfec3, 0xfec4],
-  ظ: [0xfec5, 0xfec6, 0xfec7, 0xfec8],
-  ع: [0xfec9, 0xfeca, 0xfecb, 0xfecc],
-  غ: [0xfecd, 0xfece, 0xfecf, 0xfed0],
-  ف: [0xfed1, 0xfed2, 0xfed3, 0xfed4],
-  ق: [0xfed5, 0xfed6, 0xfed7, 0xfed8],
-  ك: [0xfed9, 0xfeda, 0xfedb, 0xfedc],
-  ل: [0xfedd, 0xfede, 0xfedf, 0xfee0],
-  م: [0xfee1, 0xfee2, 0xfee3, 0xfee4],
-  ن: [0xfee5, 0xfee6, 0xfee7, 0xfee8],
-  ه: [0xfee9, 0xfeea, 0xfeeb, 0xfeec],
-  و: [0xfeed, 0xfeee],
-  ى: [0xfeef, 0xfef0],
-  ي: [0xfef1, 0xfef2, 0xfef3, 0xfef4],
-  پ: [0xfb56, 0xfb57, 0xfb58, 0xfb59],
-  چ: [0xfb7a, 0xfb7b, 0xfb7c, 0xfb7d],
-  ژ: [0xfb8a, 0xfb8b],
-  ک: [0xfb8e, 0xfb8f, 0xfb90, 0xfb91],
-  گ: [0xfb92, 0xfb93, 0xfb94, 0xfb95],
-  ی: [0xfbfc, 0xfbfd, 0xfbfe, 0xfbff],
+  ء: [0xfe_80],
+  آ: [0xfe_81, 0xfe_82],
+  أ: [0xfe_83, 0xfe_84],
+  ؤ: [0xfe_85, 0xfe_86],
+  إ: [0xfe_87, 0xfe_88],
+  ئ: [0xfe_89, 0xfe_8a, 0xfe_8b, 0xfe_8c],
+  ا: [0xfe_8d, 0xfe_8e],
+  ب: [0xfe_8f, 0xfe_90, 0xfe_91, 0xfe_92],
+  ة: [0xfe_93, 0xfe_94],
+  ت: [0xfe_95, 0xfe_96, 0xfe_97, 0xfe_98],
+  ث: [0xfe_99, 0xfe_9a, 0xfe_9b, 0xfe_9c],
+  ج: [0xfe_9d, 0xfe_9e, 0xfe_9f, 0xfe_a0],
+  ح: [0xfe_a1, 0xfe_a2, 0xfe_a3, 0xfe_a4],
+  خ: [0xfe_a5, 0xfe_a6, 0xfe_a7, 0xfe_a8],
+  د: [0xfe_a9, 0xfe_aa],
+  ذ: [0xfe_ab, 0xfe_ac],
+  ر: [0xfe_ad, 0xfe_ae],
+  ز: [0xfe_af, 0xfe_b0],
+  س: [0xfe_b1, 0xfe_b2, 0xfe_b3, 0xfe_b4],
+  ش: [0xfe_b5, 0xfe_b6, 0xfe_b7, 0xfe_b8],
+  ص: [0xfe_b9, 0xfe_ba, 0xfe_bb, 0xfe_bc],
+  ض: [0xfe_bd, 0xfe_be, 0xfe_bf, 0xfe_c0],
+  ط: [0xfe_c1, 0xfe_c2, 0xfe_c3, 0xfe_c4],
+  ظ: [0xfe_c5, 0xfe_c6, 0xfe_c7, 0xfe_c8],
+  ع: [0xfe_c9, 0xfe_ca, 0xfe_cb, 0xfe_cc],
+  غ: [0xfe_cd, 0xfe_ce, 0xfe_cf, 0xfe_d0],
+  ف: [0xfe_d1, 0xfe_d2, 0xfe_d3, 0xfe_d4],
+  ق: [0xfe_d5, 0xfe_d6, 0xfe_d7, 0xfe_d8],
+  ك: [0xfe_d9, 0xfe_da, 0xfe_db, 0xfe_dc],
+  ل: [0xfe_dd, 0xfe_de, 0xfe_df, 0xfe_e0],
+  م: [0xfe_e1, 0xfe_e2, 0xfe_e3, 0xfe_e4],
+  ن: [0xfe_e5, 0xfe_e6, 0xfe_e7, 0xfe_e8],
+  ه: [0xfe_e9, 0xfe_ea, 0xfe_eb, 0xfe_ec],
+  و: [0xfe_ed, 0xfe_ee],
+  ى: [0xfe_ef, 0xfe_f0],
+  ي: [0xfe_f1, 0xfe_f2, 0xfe_f3, 0xfe_f4],
+  پ: [0xfb_56, 0xfb_57, 0xfb_58, 0xfb_59],
+  چ: [0xfb_7a, 0xfb_7b, 0xfb_7c, 0xfb_7d],
+  ژ: [0xfb_8a, 0xfb_8b],
+  ک: [0xfb_8e, 0xfb_8f, 0xfb_90, 0xfb_91],
+  گ: [0xfb_92, 0xfb_93, 0xfb_94, 0xfb_95],
+  ی: [0xfb_fc, 0xfb_fd, 0xfb_fe, 0xfb_ff],
 };
 /** Lam followed by an alef: one glyph, isolated or final. */
 const LAM_ALEF: Record<string, readonly [number, number]> = {
-  آ: [0xfef5, 0xfef6],
-  أ: [0xfef7, 0xfef8],
-  إ: [0xfef9, 0xfefa],
-  ا: [0xfefb, 0xfefc],
+  آ: [0xfe_f5, 0xfe_f6],
+  أ: [0xfe_f7, 0xfe_f8],
+  إ: [0xfe_f9, 0xfe_fa],
+  ا: [0xfe_fb, 0xfe_fc],
 };
 const TATWEEL = "ـ";
 
 const BASE = new Map<string, string>();
 for (const [letter, forms] of Object.entries(FORMS)) {
-  for (const f of forms) BASE.set(String.fromCodePoint(f), letter);
+  for (const f of forms) {
+    BASE.set(String.fromCodePoint(f), letter);
+  }
 }
 for (const [alef, forms] of Object.entries(LAM_ALEF)) {
-  for (const f of forms) BASE.set(String.fromCodePoint(f), `ل${alef}`);
+  for (const f of forms) {
+    BASE.set(String.fromCodePoint(f), `ل${alef}`);
+  }
 }
 
 /** Whether a character is an Arabic letter that changes shape (so needs its forms to write). */
@@ -310,7 +378,9 @@ export function isolatedLetter(ch: string): string | null {
 /** Presentation forms back to the letters they stand for (as people type them). */
 export function unshapeArabic(text: string): string {
   let out = "";
-  for (const ch of text) out += BASE.get(ch) ?? ch;
+  for (const ch of text) {
+    out += BASE.get(ch) ?? ch;
+  }
   return out;
 }
 
@@ -395,7 +465,9 @@ export function breakUnits(word: string): string[] {
     }
     current += ch;
   }
-  if (current) units.push(current);
+  if (current) {
+    units.push(current);
+  }
   return units;
 }
 

@@ -15,7 +15,9 @@ export function isOngoing(text: string): boolean {
 
 /** Milliseconds to show a message, or null to keep it until it's closed or replaced. */
 export function toastTime({ text, alert }: ToastMessage): number | null {
-  if (alert || isOngoing(text)) return null;
+  if (alert || isOngoing(text)) {
+    return null;
+  }
   // Time to notice it, then to read it slowly.
-  return Math.min(20_000, 4_000 + text.length * 80);
+  return Math.min(20_000, 4000 + text.length * 80);
 }

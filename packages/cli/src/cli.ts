@@ -2,18 +2,11 @@
 //
 // The command line: parse arguments, call the matching operation, print the result.
 
-import { bool, checkOptions, num, type Parsed, parseArgs, str, wantsJson } from "./args";
+import type { Parsed } from "./args";
+import { bool, checkOptions, num, parseArgs, str, wantsJson } from "./args";
 import { createConfiner } from "./confine";
-import {
-  type AnnotateParams,
-  annotate,
-  compress,
-  editText,
-  form,
-  pages,
-  password,
-  redact,
-} from "./editOps";
+import type { AnnotateParams } from "./editOps";
+import { annotate, compress, editText, form, pages, password, redact } from "./editOps";
 import { asCliError, EXIT, usageError } from "./errors";
 import { HELP, human } from "./format";
 import { info, render, search, text } from "./readOps";
@@ -35,7 +28,9 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
   const json = wantsJson(argv.slice(1));
   try {
     const result = await dispatch(argv, io);
-    if (result === null) return EXIT.ok;
+    if (result === null) {
+      return EXIT.ok;
+    }
     io.stdout(json ? `${JSON.stringify(result)}\n` : `${human(result)}\n`);
     return EXIT.ok;
   } catch (err) {
@@ -46,7 +41,9 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
       );
     } else {
       io.stderr(`pdfoctopus: ${error.message}\n`);
-      if (error.exitCode === EXIT.usage && !argv.length) io.stderr(HELP);
+      if (error.exitCode === EXIT.usage && !argv.length) {
+        io.stderr(HELP);
+      }
     }
     return error.exitCode;
   }
@@ -71,7 +68,9 @@ async function dispatch(argv: readonly string[], io: Io): Promise<Result | null>
   const ctx: Ctx = { confine: createConfiner([]) };
   const needFile = (n = 1) => {
     const files = args.positional.slice(0, n);
-    if (files.length < n) throw usageError(`${command} needs a file`);
+    if (files.length < n) {
+      throw usageError(`${command} needs a file`);
+    }
     return files;
   };
   const pw = await passwords(args, io);
@@ -93,7 +92,9 @@ async function dispatch(argv: readonly string[], io: Io): Promise<Result | null>
     }
     case "render": {
       const file = needFile()[0] as string;
-      if (!out.output) throw usageError("render needs -o <file.png>");
+      if (!out.output) {
+        throw usageError("render needs -o <file.png>");
+      }
       const { result } = render(ctx, {
         file,
         page: num(args, "page") ?? 1,
@@ -107,7 +108,9 @@ async function dispatch(argv: readonly string[], io: Io): Promise<Result | null>
     }
     case "pages": {
       const [action, file, ...more] = args.positional;
-      if (!action || !file) throw usageError("pages needs an action and a file");
+      if (!action || !file) {
+        throw usageError("pages needs an action and a file");
+      }
       return pages(ctx, {
         action: action as never,
         file,
@@ -123,7 +126,9 @@ async function dispatch(argv: readonly string[], io: Io): Promise<Result | null>
     }
     case "annotate": {
       const [kind, file] = args.positional;
-      if (!kind || !file) throw usageError("annotate needs a kind and a file");
+      if (!kind || !file) {
+        throw usageError("annotate needs a kind and a file");
+      }
       return annotate(ctx, {
         kind: kind as AnnotateParams["kind"],
         file,
@@ -150,7 +155,9 @@ async function dispatch(argv: readonly string[], io: Io): Promise<Result | null>
       const values: Record<string, string> = Object.create(null);
       for (const pair of pairs) {
         const eq = pair.indexOf("=");
-        if (eq < 1) throw usageError(`"${pair}" isn't name=value`);
+        if (eq < 1) {
+          throw usageError(`"${pair}" isn't name=value`);
+        }
         values[pair.slice(0, eq)] = pair.slice(eq + 1);
       }
       return form(ctx, { action, file, values, flatten: bool(args, "flatten"), ...pw, ...out });
@@ -199,8 +206,9 @@ async function dispatch(argv: readonly string[], io: Io): Promise<Result | null>
     case "edit-text": {
       // Without this check a forgotten --text would delete the line.
       const newText = str(args, "text");
-      if (newText === undefined)
+      if (newText === undefined) {
         throw usageError('edit-text needs --text (use --text "" to delete the line)');
+      }
       return editText(ctx, {
         file: needFile()[0] as string,
         page: num(args, "page") ?? Number.NaN,
@@ -219,7 +227,9 @@ async function dispatch(argv: readonly string[], io: Io): Promise<Result | null>
 /** A flag the parser keeps as a list, where the command wants exactly one. */
 function single(args: Parsed, name: string): string | undefined {
   const all = args.repeated.get(name) ?? [];
-  if (all.length > 1) throw usageError(`--${name} can be given only once here`);
+  if (all.length > 1) {
+    throw usageError(`--${name} can be given only once here`);
+  }
   return all[0];
 }
 
@@ -230,9 +240,13 @@ function rootsFrom(argv: readonly string[]): string[] {
     const a = argv[i] as string;
     if (a === "--root") {
       const v = argv[++i];
-      if (v === undefined) throw usageError("--root needs a folder");
+      if (v === undefined) {
+        throw usageError("--root needs a folder");
+      }
       roots.push(v);
-    } else if (a.startsWith("--root=")) roots.push(a.slice(7));
+    } else if (a.startsWith("--root=")) {
+      roots.push(a.slice(7));
+    }
   }
   return roots;
 }

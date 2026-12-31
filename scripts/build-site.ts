@@ -17,7 +17,9 @@ const dist = join(root, "dist");
 const site = join(root, "apps/site/dist");
 const APP = "/app/";
 
-if (!existsSync(site)) throw new Error("apps/site/dist is missing: run `turbo run build` first");
+if (!existsSync(site)) {
+  throw new Error("apps/site/dist is missing: run `turbo run build` first");
+}
 
 rmSync(dist, { recursive: true, force: true });
 cpSync(site, dist, { recursive: true });

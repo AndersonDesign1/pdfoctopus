@@ -13,14 +13,15 @@ import { describe, expect, it } from "vitest";
 import { PdfEngine } from "./engine";
 import { FIXTURES_DIR, loadSeeds, makeVariant } from "./fuzz/corpus";
 import { craftedPdfs } from "./fuzz/crafted";
-import { driveDocument, type Problem } from "./fuzz/drive";
+import type { Problem } from "./fuzz/drive";
+import { driveDocument } from "./fuzz/drive";
 import { variantSeed } from "./fuzz/random";
 
 /** Generous, for slow CI machines: a call that hangs takes far longer. */
 const BUDGET_MS = 15_000;
 
 /** The run seed and size of the fixed corpus. */
-const RUN_SEED = 20261127;
+const RUN_SEED = 20_261_127;
 const VARIANTS = 160;
 const BATCH = 20;
 

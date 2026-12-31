@@ -26,12 +26,17 @@ export function warnBeforeClosing(onCantAsk: () => void): () => void {
           // Saved a moment ago, while this was being taken down: nothing to ask. If the question
           // can't be shown, the window stays open: text still being typed isn't in the
           // recovery copy. Once the changes are saved it closes without asking.
-          if (!stopped && !(await askUser(QUESTION, onCantAsk))) event.preventDefault();
+          if (!stopped && !(await askUser(QUESTION, onCantAsk))) {
+            event.preventDefault();
+          }
         }),
       )
       .then((stop) => {
-        if (stopped) stop();
-        else unlisten = stop;
+        if (stopped) {
+          stop();
+        } else {
+          unlisten = stop;
+        }
       })
       .catch((err) => console.error("Closing won't ask about unsaved changes", err));
   }

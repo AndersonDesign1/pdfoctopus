@@ -48,16 +48,22 @@ function realInOrder(path: string): string {
   const queue = path.slice(root.length).split(SEPARATORS);
   while (queue.length > 0) {
     const part = queue.shift() as string;
-    if (part === "" || part === ".") continue;
+    if (part === "" || part === ".") {
+      continue;
+    }
     if (part === "..") {
       current = dirname(current);
       continue;
     }
     const next = join(current, part);
     if (lstatSync(next).isSymbolicLink()) {
-      if (++links > MAX_LINKS) throw new Error("too many levels of symbolic links");
+      if (++links > MAX_LINKS) {
+        throw new Error("too many levels of symbolic links");
+      }
       const target = readlinkSync(next);
-      if (isAbsolute(target)) current = parse(target).root;
+      if (isAbsolute(target)) {
+        current = parse(target).root;
+      }
       queue.unshift(
         ...target.slice(isAbsolute(target) ? parse(target).root.length : 0).split(SEPARATORS),
       );
@@ -108,7 +114,7 @@ export function createConfiner(rootPaths: readonly string[], cwd = process.cwd()
       // Find the deepest part that exists and resolve that for real; what's left is new names.
       const rest: string[] = [];
       let current = raw;
-      for (;;) {
+      while (true) {
         try {
           const real = realInOrder(current);
           if (rest.includes("..")) {
@@ -116,13 +122,17 @@ export function createConfiner(rootPaths: readonly string[], cwd = process.cwd()
           }
           return check(join(real, ...rest), path);
         } catch (err) {
-          if (err instanceof ConfinementError) throw err;
+          if (err instanceof ConfinementError) {
+            throw err;
+          }
           // A link that points nowhere would be followed by the write: refuse it.
           if (lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) {
             throw new ConfinementError(`${path} goes through a link that points nowhere`);
           }
           const parent = dirname(current);
-          if (parent === current) throw new ConfinementError(`${path} can't be resolved`);
+          if (parent === current) {
+            throw new ConfinementError(`${path} can't be resolved`);
+          }
           rest.unshift(basename(current));
           current = parent;
         }

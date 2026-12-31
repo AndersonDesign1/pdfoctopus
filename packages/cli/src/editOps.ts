@@ -7,23 +7,17 @@
 
 import { mkdirSync, readFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
-import { type CompressPreset, describePages, PasswordRequiredError } from "@pdfoctopus/core";
-import {
-  type AnnotationSpec,
-  type FormField,
-  type PagePoint,
-  PdfEngine,
-  type RotationDelta,
-} from "@pdfoctopus/core/engine";
+import type { CompressPreset } from "@pdfoctopus/core";
+import { describePages, PasswordRequiredError } from "@pdfoctopus/core";
+import type { AnnotationSpec, FormField, PagePoint, RotationDelta } from "@pdfoctopus/core/engine";
+import { PdfEngine } from "@pdfoctopus/core/engine";
 import { fileError, passwordError, usageError } from "./errors";
 import { onePage, pageGroups, selectPages } from "./pages";
+import type { Ctx, OutputParams, PasswordParams } from "./session";
 import {
-  type Ctx,
   chooseTarget,
   editPdf,
   isSameFile,
-  type OutputParams,
-  type PasswordParams,
   readPassword,
   withPdf,
   writeAll,
@@ -49,11 +43,15 @@ const NAMED_COLORS: Record<string, [number, number, number]> = {
 export function parseColor(value: string | number[] | undefined, fallback: string) {
   const v = value ?? fallback;
   if (Array.isArray(v)) {
-    if (v.length !== 3) throw usageError("A colour is three numbers from 0 to 1");
+    if (v.length !== 3) {
+      throw usageError("A colour is three numbers from 0 to 1");
+    }
     return v as [number, number, number];
   }
   const named = NAMED_COLORS[v.toLowerCase()];
-  if (named) return named;
+  if (named) {
+    return named;
+  }
   const hex = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(v.trim());
   if (hex?.[1]) {
     const h = hex[1].length === 3 ? [...hex[1]].map((c) => c + c).join("") : hex[1];
@@ -113,7 +111,9 @@ export function pages(ctx: Ctx, p: PagesParams) {
     case "move":
     case "merge":
       return editPdf(ctx, schema, p.file, p, ({ engine, info }) => {
-        if (p.action === "merge") return merge(ctx, engine, p);
+        if (p.action === "merge") {
+          return merge(ctx, engine, p);
+        }
         const chosen = selectPages(p.pages, info.pageCount, p.action === "move");
         if (p.pages === undefined && p.action !== "rotate") {
           throw usageError("Say which pages with --pages");
@@ -141,7 +141,9 @@ export function pages(ctx: Ctx, p: PagesParams) {
 }
 
 function merge(ctx: Ctx, engine: PdfEngine, p: PagesParams) {
-  if (!p.more?.length) throw usageError("merge needs at least two files");
+  if (!p.more?.length) {
+    throw usageError("merge needs at least two files");
+  }
   // Same password as the main file, whether it came inline or from --password-file.
   const password = readPassword(ctx, p) ?? undefined;
   const sources = p.more.map((file) => ({ bytes: readSource(ctx, file), password }));
@@ -158,7 +160,9 @@ function merge(ctx: Ctx, engine: PdfEngine, p: PagesParams) {
 
 /** extract and split make new files and leave the original alone. */
 function extractOrSplit(ctx: Ctx, schema: string, p: PagesParams) {
-  if (p.in_place) throw usageError(`${p.action} makes new files; it can't work in place`);
+  if (p.in_place) {
+    throw usageError(`${p.action} makes new files; it can't work in place`);
+  }
   if (!p.output) {
     throw usageError(
       p.action === "split" ? "Say the folder to write to: --output <dir>" : "Say --output <file>",
@@ -179,9 +183,13 @@ function extractOrSplit(ctx: Ctx, schema: string, p: PagesParams) {
     const base = { schema, ok: true, file: p.file, dry_run: !!p.dry_run, save_mode: "rewrite" };
     if (p.action === "extract") {
       const chosen = selectPages(p.pages, info.pageCount, true);
-      if (p.pages === undefined) throw usageError("Say which pages with --pages");
+      if (p.pages === undefined) {
+        throw usageError("Say which pages with --pages");
+      }
       const bytes = engine.extractPages(chosen);
-      if (!p.dry_run) writeNew(out, bytes, p.force);
+      if (!p.dry_run) {
+        writeNew(out, bytes, p.force);
+      }
       return {
         ...base,
         output: out,
@@ -191,15 +199,21 @@ function extractOrSplit(ctx: Ctx, schema: string, p: PagesParams) {
       };
     }
     let groups: number[][];
-    if (p.ranges) groups = pageGroups(p.ranges, info.pageCount);
-    else if (p.every) groups = everyN(p.every, info.pageCount);
-    else throw usageError('split needs --ranges "1-3,4-" or --every <n>');
+    if (p.ranges) {
+      groups = pageGroups(p.ranges, info.pageCount);
+    } else if (p.every) {
+      groups = everyN(p.every, info.pageCount);
+    } else {
+      throw usageError('split needs --ranges "1-3,4-" or --every <n>');
+    }
     const stem = basename(p.file, extname(p.file));
     const used = new Set<string>();
     // Every name is worked out and checked against the input before anything is written.
     const files = groups.map((group, i) => {
       let name = `${stem}-${describePages(group)}.pdf`;
-      if (used.has(name)) name = `${stem}-${i + 1}-${describePages(group)}.pdf`;
+      if (used.has(name)) {
+        name = `${stem}-${i + 1}-${describePages(group)}.pdf`;
+      }
       used.add(name);
       return { name, path: checkedOutput(join(out, name)), pages: group.map((n) => n + 1) };
     });
@@ -223,7 +237,9 @@ function extractOrSplit(ctx: Ctx, schema: string, p: PagesParams) {
 }
 
 function everyN(n: number, count: number): number[][] {
-  if (!Number.isInteger(n) || n < 1) throw usageError("--every must be 1 or more");
+  if (!Number.isInteger(n) || n < 1) {
+    throw usageError("--every must be 1 or more");
+  }
   const groups: number[][] = [];
   for (let s = 0; s < count; s += n) {
     groups.push(Array.from({ length: Math.min(n, count - s) }, (_, i) => s + i));
@@ -283,10 +299,12 @@ export function annotate(ctx: Ctx, p: AnnotateParams) {
             );
           }
           const hits = found.hits.filter((h) => h.page === index);
-          if (hits.length === 0) throw usageError(`"${p.search}" isn't on page ${p.page}`);
+          if (hits.length === 0) {
+            throw usageError(`"${p.search}" isn't on page ${p.page}`);
+          }
           for (const hit of hits) {
             const first = hit.quads[0] as number[];
-            const last = hit.quads[hit.quads.length - 1] as number[];
+            const last = hit.quads.at(-1) as number[];
             // Just inside the first and last letters, halfway up the line.
             specs.push({
               kind: p.kind,
@@ -307,7 +325,9 @@ export function annotate(ctx: Ctx, p: AnnotateParams) {
         }
         break;
       case "note":
-        if (!p.text) throw usageError("A note needs --text");
+        if (!p.text) {
+          throw usageError("A note needs --text");
+        }
         specs.push({ kind: "note", page, at: point(p.at, "--at"), text: p.text, color });
         break;
       case "rectangle":
@@ -326,7 +346,9 @@ export function annotate(ctx: Ctx, p: AnnotateParams) {
         });
         break;
       case "text":
-        if (!p.text) throw usageError("A text box needs --text");
+        if (!p.text) {
+          throw usageError("A text box needs --text");
+        }
         specs.push({
           kind: "text",
           page,
@@ -339,7 +361,9 @@ export function annotate(ctx: Ctx, p: AnnotateParams) {
       default:
         throw usageError("Unknown annotation kind");
     }
-    for (const spec of specs) engine.addAnnotation(spec);
+    for (const spec of specs) {
+      engine.addAnnotation(spec);
+    }
     return { result: { kind: p.kind, page: p.page, added: specs.length } };
   });
 }
@@ -370,7 +394,9 @@ export const fieldView = (page: number, f: FormField) => ({
 function allFields(engine: PdfEngine, pageCount: number) {
   const out: { page: number; field: FormField }[] = [];
   for (let page = 0; page < pageCount; page++) {
-    for (const field of engine.listFields(page)) out.push({ page, field });
+    for (const field of engine.listFields(page)) {
+      out.push({ page, field });
+    }
   }
   return out;
 }
@@ -390,8 +416,9 @@ export function form(ctx: Ctx, p: FormParams) {
     });
   }
   const values = Object.entries(p.values ?? {});
-  if (values.length === 0 && !p.flatten)
+  if (values.length === 0 && !p.flatten) {
     throw usageError("Give at least one name=value, or --flatten");
+  }
   return editPdf(ctx, "pdfoctopus.form-fill/1", p.file, p, ({ engine, info }) => {
     const fields = allFields(engine, info.pageCount);
     const filled: { name: string; value: string | boolean }[] = [];
@@ -418,7 +445,9 @@ export function form(ctx: Ctx, p: FormParams) {
       }
       filled.push({ name, value });
     }
-    if (p.flatten) engine.flattenForm();
+    if (p.flatten) {
+      engine.flattenForm();
+    }
     return { result: { filled, flattened: !!p.flatten } };
   });
 }
@@ -437,7 +466,9 @@ export interface RedactParams extends Edit {
 const MAX_REDACT_ROUNDS = 100;
 
 export function redact(ctx: Ctx, p: RedactParams) {
-  if (!p.rects?.length && !p.search) throw usageError("Give --rect and/or --search");
+  if (!p.rects?.length && !p.search) {
+    throw usageError("Give --rect and/or --search");
+  }
   return editPdf(ctx, "pdfoctopus.redact/1", p.file, p, ({ engine, info }) => {
     const before = pageTexts(engine, info.pageCount);
     for (const entry of p.rects ?? []) {
@@ -463,7 +494,9 @@ export function redact(ctx: Ctx, p: RedactParams) {
       // fresh search finds nothing. A cap on rounds stops a match that won't go away.
       for (let round = 0; ; round++) {
         const { hits, truncated } = engine.search(p.search);
-        if (hits.length === 0) break;
+        if (hits.length === 0) {
+          break;
+        }
         if (round >= MAX_REDACT_ROUNDS) {
           throw fileError(
             `"${p.search}" still has matches after ${MAX_REDACT_ROUNDS} rounds of redaction. Nothing was written`,
@@ -472,12 +505,18 @@ export function redact(ctx: Ctx, p: RedactParams) {
         matches += hits.length;
         engine.markForRedaction(hits);
         apply();
-        if (!truncated) break;
+        if (!truncated) {
+          break;
+        }
       }
     }
     // Area marks (and any left over) are applied too.
-    if (engine.info().redactionMarks > 0) apply();
-    if (marked === 0) throw usageError(`Nothing to redact: "${p.search}" wasn't found`);
+    if (engine.info().redactionMarks > 0) {
+      apply();
+    }
+    if (marked === 0) {
+      throw usageError(`Nothing to redact: "${p.search}" wasn't found`);
+    }
     // The file is rebuilt in full. Read it back as anyone opening the saved file would.
     const saved = engine.save({ incremental: false });
     return {
@@ -530,7 +569,7 @@ function checkRedacted(ctx: Ctx, saved: Uint8Array, before: string[] | null, p: 
       characters_before: was,
       characters_after: now,
       text_removed: was !== null && now !== null ? now < was : null,
-      ...(remaining !== null ? { remaining_matches: remaining, text_gone: remaining === 0 } : {}),
+      ...(remaining === null ? {} : { remaining_matches: remaining, text_gone: remaining === 0 }),
     };
   } finally {
     engine.close();
@@ -586,7 +625,9 @@ export function password(ctx: Ctx, p: PasswordCmdParams) {
       assemble: true,
     };
     for (const name of p.deny ?? []) {
-      if (!(name in permissions)) throw usageError(`Unknown permission "${name}"`);
+      if (!(name in permissions)) {
+        throw usageError(`Unknown permission "${name}"`);
+      }
       permissions[name as keyof typeof permissions] = false;
     }
     engine.setPassword({ openPassword: open, permissionsPassword: owner, permissions });

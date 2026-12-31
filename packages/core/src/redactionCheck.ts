@@ -49,10 +49,14 @@ export function findLeftovers(page: mupdf.Page, areas: readonly Box[]): Leftover
       onChar(_c, _origin, _font, _size, quad) {
         const x = (quad[0] + quad[2] + quad[4] + quad[6]) / 4;
         const y = (quad[1] + quad[3] + quad[5] + quad[7]) / 4;
-        if (areas.some((a) => inside(a, x, y))) found.characters++;
+        if (areas.some((a) => inside(a, x, y))) {
+          found.characters++;
+        }
       },
       onImageBlock(bbox, transform, image) {
-        if (!touches(bbox, areas)) return;
+        if (!touches(bbox, areas)) {
+          return;
+        }
         found.imagesChecked++;
         found.pixels += unblankedPixels(image, transform, areas);
       },
@@ -85,7 +89,9 @@ function unblankedPixels(image: mupdf.Image, t: mupdf.Matrix, areas: readonly Bo
     let count = 0;
     // Only the pixels that can fall in an area: the area's corners mapped back into the picture.
     const det = a * d - b * c;
-    if (!det) return 0;
+    if (!det) {
+      return 0;
+    }
     for (const area of areas) {
       let minI = w;
       let maxI = -1;
@@ -109,13 +115,19 @@ function unblankedPixels(image: mupdf.Image, t: mupdf.Matrix, areas: readonly Bo
           // Where the middle of this pixel lands on the page.
           const u = (i + 0.5) / w;
           const v = (j + 0.5) / h;
-          if (!inside(area, a * u + c * v + e, b * u + d * v + f)) continue;
+          if (!inside(area, a * u + c * v + e, b * u + d * v + f)) {
+            continue;
+          }
           const at = j * rowBytes + i * n;
-          if (alphaAt >= 0 && samples[at + alphaAt] === 0) continue;
+          if (alphaAt >= 0 && samples[at + alphaAt] === 0) {
+            continue;
+          }
           // A stencil (/ImageMask) has no colours, only coverage: a pixel that is still
           // visible there is content that was not removed.
           if (colours === 0) {
-            if (alphaAt >= 0) count++;
+            if (alphaAt >= 0) {
+              count++;
+            }
             continue;
           }
           for (let k = 0; k < colours; k++) {

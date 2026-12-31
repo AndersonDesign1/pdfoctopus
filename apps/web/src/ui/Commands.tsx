@@ -22,16 +22,24 @@ export interface Command {
 /** How well a command matches what was typed: 0 for no match, higher is better. */
 export function score(command: Command, query: string): number {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return 1;
+  if (!words.length) {
+    return 1;
+  }
   const name = command.name.toLowerCase();
   const rest = `${command.group} ${command.keywords ?? ""}`.toLowerCase();
   let total = 0;
   for (const word of words) {
-    if (name.startsWith(word)) total += 4;
-    else if (name.split(/\s+/).some((w) => w.startsWith(word))) total += 3;
-    else if (name.includes(word)) total += 2;
-    else if (rest.split(/\s+/).some((w) => w.startsWith(word))) total += 1;
-    else return 0;
+    if (name.startsWith(word)) {
+      total += 4;
+    } else if (name.split(/\s+/).some((w) => w.startsWith(word))) {
+      total += 3;
+    } else if (name.includes(word)) {
+      total += 2;
+    } else if (rest.split(/\s+/).some((w) => w.startsWith(word))) {
+      total += 1;
+    } else {
+      return 0;
+    }
   }
   return total;
 }
@@ -57,16 +65,22 @@ export function Commands({ commands, onClose }: { commands: Command[]; onClose()
   useEffect(() => {
     const dialog = ref.current;
     const opener = document.activeElement;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+    }
     input.current?.focus();
     return () => {
       // Back to what had the focus, unless the command moved it on (to a dialog, say).
       const focus = document.activeElement;
-      if (focus && focus !== document.body && !dialog?.contains(focus)) return;
+      if (focus && focus !== document.body && !dialog?.contains(focus)) {
+        return;
+      }
       if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected) {
         requestAnimationFrame(() => {
           const now = document.activeElement;
-          if (!now || now === document.body) opener.focus();
+          if (!now || now === document.body) {
+            opener.focus();
+          }
         });
       }
     };
@@ -74,12 +88,16 @@ export function Commands({ commands, onClose }: { commands: Command[]; onClose()
 
   // Keep the highlighted option in view as the arrow keys move it.
   useEffect(() => {
-    if (!current) return;
+    if (!current) {
+      return;
+    }
     document.getElementById(`${listId}-${current.id}`)?.scrollIntoView({ block: "nearest" });
   }, [current, listId]);
 
   const run = (command: Command | undefined) => {
-    if (!command || command.disabled) return;
+    if (!command || command.disabled) {
+      return;
+    }
     onClose();
     // After the palette has gone, so a dialog the command opens gets the focus.
     requestAnimationFrame(() => command.run());
@@ -96,7 +114,9 @@ export function Commands({ commands, onClose }: { commands: Command[]; onClose()
       }}
       onClick={(e) => {
         // A click on the backdrop (the dialog itself, outside its box) closes it.
-        if (e.target === ref.current) onClose();
+        if (e.target === ref.current) {
+          onClose();
+        }
       }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
@@ -123,12 +143,19 @@ export function Commands({ commands, onClose }: { commands: Command[]; onClose()
           }}
           onKeyDown={(e) => {
             const last = found.length - 1;
-            if (e.key === "ArrowDown") setActive((i) => (i >= last ? 0 : i + 1));
-            else if (e.key === "ArrowUp") setActive((i) => (i <= 0 ? last : i - 1));
-            else if (e.key === "Home" && e.ctrlKey) setActive(0);
-            else if (e.key === "End" && e.ctrlKey) setActive(last);
-            else if (e.key === "Enter" && !e.nativeEvent.isComposing) run(current);
-            else return;
+            if (e.key === "ArrowDown") {
+              setActive((i) => (i >= last ? 0 : i + 1));
+            } else if (e.key === "ArrowUp") {
+              setActive((i) => (i <= 0 ? last : i - 1));
+            } else if (e.key === "Home" && e.ctrlKey) {
+              setActive(0);
+            } else if (e.key === "End" && e.ctrlKey) {
+              setActive(last);
+            } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              run(current);
+            } else {
+              return;
+            }
             e.preventDefault();
           }}
         />

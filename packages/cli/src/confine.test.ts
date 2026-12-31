@@ -22,7 +22,9 @@ beforeAll(() => {
   writeFileSync(join(root, "a.pdf"), "x");
   writeFileSync(join(outside, "secret.pdf"), "x");
   linkFolder(outside, join(root, "link-to-outside"));
-  if (!fileLinks) return;
+  if (!fileLinks) {
+    return;
+  }
   symlinkSync(join(outside, "secret.pdf"), join(root, "file-link.pdf"));
   symlinkSync(join(outside, "not-there.pdf"), join(root, "dangling.pdf"));
   symlinkSync(join(root, "a.pdf"), join(root, "inside-link.pdf"));

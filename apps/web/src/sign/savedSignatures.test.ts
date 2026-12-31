@@ -1,14 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it } from "vitest";
-import {
-  addSaved,
-  type KeyValueStore,
-  loadSaved,
-  MAX_PER_KIND,
-  removeSaved,
-  STORAGE_KEY,
-} from "./savedSignatures";
+import type { KeyValueStore } from "./savedSignatures";
+import { addSaved, loadSaved, MAX_PER_KIND, removeSaved, STORAGE_KEY } from "./savedSignatures";
 
 function memoryStore(): KeyValueStore & { data: Map<string, string> } {
   const data = new Map<string, string>();
@@ -43,7 +37,9 @@ describe("saved signatures", () => {
 
   it("keeps only the newest few of each kind", () => {
     const store = memoryStore();
-    for (let i = 0; i < MAX_PER_KIND + 3; i++) addSaved(item(), store, i);
+    for (let i = 0; i < MAX_PER_KIND + 3; i++) {
+      addSaved(item(), store, i);
+    }
     addSaved(item("initials"), store, 100);
     const list = loadSaved(store);
     expect(list.filter((s) => s.kind === "signature")).toHaveLength(MAX_PER_KIND);
@@ -61,12 +57,16 @@ describe("saved signatures", () => {
 
   it("forgets the oldest ones when storage is full, to make room for the new one", () => {
     const store = memoryStore();
-    for (let i = 0; i < 4; i++) addSaved(item(), store, i);
+    for (let i = 0; i < 4; i++) {
+      addSaved(item(), store, i);
+    }
     // Storage that only fits three entries from now on.
     const limited: KeyValueStore = {
       getItem: store.getItem,
       setItem: (k, v) => {
-        if ((JSON.parse(v) as unknown[]).length > 3) throw new Error("QuotaExceededError");
+        if ((JSON.parse(v) as unknown[]).length > 3) {
+          throw new Error("QuotaExceededError");
+        }
         store.setItem(k, v);
       },
     };

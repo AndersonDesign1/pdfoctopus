@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, test, vi } from "vitest";
+import type { AvailableUpdate, UpdaterBackend, UpdateState } from "./desktopUpdate";
 import {
-  type AvailableUpdate,
   releaseNoteBlocks,
   savedUpdateChecks,
   saveUpdateChecks,
   tauriUpdater,
   UpdateController,
-  type UpdaterBackend,
-  type UpdateState,
   updateAnnouncement,
   updateMessage,
   whyNotNow,

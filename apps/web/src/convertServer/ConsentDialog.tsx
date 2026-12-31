@@ -9,8 +9,9 @@
 import type { Status } from "@pdfoctopus/convert-api";
 import { LOW_LEFT, leftToday } from "@pdfoctopus/convert-api";
 import { useEffect, useId, useState } from "react";
-import { Modal } from "../ui/Dialogs";
-import { status as fetchStatus, resetPhrase, ServerConvertError, type TimeOptions } from "./client";
+import { Modal } from "../ui/Modal";
+import type { TimeOptions } from "./client";
+import { status as fetchStatus, resetPhrase, ServerConvertError } from "./client";
 
 export type ConsentState =
   { kind: "loading" } | { kind: "ready"; status: Status } | { kind: "error"; message: string };
@@ -39,7 +40,9 @@ export function ConsentDialog({
   const [state, setState] = useState<ConsentState>(initial ?? { kind: "loading" });
   const descriptionId = useId();
   useEffect(() => {
-    if (initial) return;
+    if (initial) {
+      return;
+    }
     let current = true;
     loadStatus().then(
       (status) => current && setState({ kind: "ready", status }),
@@ -107,8 +110,12 @@ export function statusLine(
   left: number | null,
   time: TimeOptions = {},
 ): string {
-  if (state.kind === "loading") return "Checking the conversion server…";
-  if (state.kind === "error") return `${state.message} Nothing was sent.`;
+  if (state.kind === "loading") {
+    return "Checking the conversion server…";
+  }
+  if (state.kind === "error") {
+    return `${state.message} Nothing was sent.`;
+  }
   const { status } = state;
   if (!status.enabled) {
     return "Conversions on PDFoctopus's server are switched off right now. Nothing was sent.";

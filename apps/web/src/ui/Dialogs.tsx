@@ -1,14 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {
-  type DocumentInfo,
-  describePages,
-  parsePageRanges,
-  splitEvery,
-  splitSingle,
-} from "@pdfoctopus/core";
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
-import { takeKeyboard } from "../windowFocus";
+import type { DocumentInfo } from "@pdfoctopus/core";
+import { describePages, parsePageRanges, splitEvery, splitSingle } from "@pdfoctopus/core";
+import { useId, useMemo, useState } from "react";
 import {
   alreadyThere,
   formatBytes,
@@ -17,145 +11,7 @@ import {
   formatRanges,
   movePosition,
 } from "./format";
-
-/**
- * A native modal <dialog>: focus moves to its first control (the password field, say), or to
- * one marked `data-autofocus`, stays inside while it's open, and Escape closes it. When it closes, focus goes
- * back to what had it before (usually the button that opened it), so keyboard users carry on
- * where they were.
- */
-export function Modal({
-  title,
-  onClose,
-  describedBy,
-  children,
-}: {
-  title: string;
-  onClose(): void;
-  /** The id of the text that says what the dialog is for, read out when it opens. */
-  describedBy?: string;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  useEffect(() => {
-    const dialog = ref.current;
-    // What had the focus before the dialog opened (the dialog itself is not shown yet).
-    const opener = document.activeElement;
-    if (dialog && !dialog.open) dialog.showModal();
-    // The browser focuses the first control; a dialog can mark a better one (React doesn't
-    // write `autofocus` into the page, so the dialog can't see that).
-    dialog?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
-    return () => {
-      // Removing an open dialog leaves the focus nowhere: give it back, unless it has already
-      // moved on (to another dialog, say), or what had it is gone.
-      const focus = document.activeElement;
-      if (focus && focus !== document.body && !dialog?.contains(focus)) return;
-      if (!(opener instanceof HTMLElement) || opener === document.body) return;
-      // After this render. The button may be disabled for a moment by what the dialog started
-      // (a page move, say): wait for it, for up to two seconds, unless the focus moves on.
-      let tries = 0;
-      const giveBack = () => {
-        const now = document.activeElement;
-        if ((now && now !== document.body) || !opener.isConnected) return;
-        if ((opener as HTMLButtonElement).disabled && tries++ < 40) {
-          setTimeout(giveBack, 50);
-          return;
-        }
-        opener.focus();
-      };
-      requestAnimationFrame(giveBack);
-    };
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      className="pdfo-dialog"
-      aria-labelledby={titleId}
-      aria-describedby={describedBy}
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
-    >
-      <h2 id={titleId}>{title}</h2>
-      {children}
-    </dialog>
-  );
-}
-
-export function PasswordDialog({
-  fileName,
-  onSubmit,
-  onCancel,
-}: {
-  fileName: string;
-  /** Resolves to false if the password was wrong. */
-  onSubmit(password: string): Promise<boolean>;
-  onCancel(): void;
-}) {
-  const [password, setPassword] = useState("");
-  const [wrong, setWrong] = useState(false);
-  const [checking, setChecking] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-  // The field is disabled during the check, which drops focus; put it back after a wrong
-  // password so the user can simply type again.
-  useEffect(() => {
-    if (wrong && !checking) inputRef.current?.focus();
-  }, [wrong, checking]);
-  // It often opens straight after the file picker, which can keep the keyboard (Windows).
-  useEffect(() => {
-    void takeKeyboard();
-  }, []);
-  return (
-    <Modal title="Password required" onClose={onCancel}>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setChecking(true);
-          const ok = await onSubmit(password);
-          setChecking(false);
-          if (!ok) {
-            setWrong(true);
-            setPassword("");
-          }
-        }}
-      >
-        <p>
-          <strong>{fileName}</strong> is protected. Enter its password to open it.
-        </p>
-        <label className="pdfo-field">
-          Password
-          <input
-            ref={inputRef}
-            type="password"
-            value={password}
-            disabled={checking}
-            onChange={(e) => {
-              setPassword(e.target.value);
-              setWrong(false);
-            }}
-            aria-invalid={wrong}
-            aria-describedby={wrong ? "pdfo-password-error" : undefined}
-          />
-        </label>
-        {wrong && (
-          <p id="pdfo-password-error" className="pdfo-error" role="alert">
-            That password isn't right. Try again.
-          </p>
-        )}
-        <div className="pdfo-dialog-actions">
-          <button type="button" className="button secondary" onClick={onCancel}>
-            Cancel
-          </button>
-          <button type="submit" className="button" disabled={checking || password === ""}>
-            Open
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
+import { Modal } from "./Modal";
 
 export function PropertiesDialog({
   fileName,
@@ -238,8 +94,12 @@ export function SplitDialog({
 
   const plan = useMemo((): { groups: number[][] } | { error: string } => {
     try {
-      if (mode === "ranges") return { groups: parsePageRanges(ranges, pageCount) };
-      if (mode === "every") return { groups: splitEvery(Number(every), pageCount) };
+      if (mode === "ranges") {
+        return { groups: parsePageRanges(ranges, pageCount) };
+      }
+      if (mode === "every") {
+        return { groups: splitEvery(Number(every), pageCount) };
+      }
       return { groups: splitSingle(pageCount) };
     } catch (err) {
       return { error: err instanceof Error ? err.message : String(err) };
@@ -252,7 +112,9 @@ export function SplitDialog({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (groups.length) onSplit(groups, groups.map(describePages));
+          if (groups.length) {
+            onSplit(groups, groups.map(describePages));
+          }
         }}
       >
         <fieldset className="pdfo-fieldset">
@@ -369,7 +231,9 @@ export function InsertPdfDialog({
 
   const move = (from: number, to: number) =>
     setFiles((list) => {
-      if (to < 0 || to >= list.length) return list;
+      if (to < 0 || to >= list.length) {
+        return list;
+      }
       const next = [...list];
       const [item] = next.splice(from, 1);
       next.splice(to, 0, item as ChosenPdf);
@@ -378,7 +242,9 @@ export function InsertPdfDialog({
 
   // Adding can't be stopped half-way, so the dialog can't be closed while it runs.
   const cancel = () => {
-    if (!busy) onCancel();
+    if (!busy) {
+      onCancel();
+    }
   };
 
   return (
@@ -386,7 +252,9 @@ export function InsertPdfDialog({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (files.length && !busy) onInsert(files, position);
+          if (files.length && !busy) {
+            onInsert(files, position);
+          }
         }}
       >
         <label className="button secondary">
@@ -443,6 +311,7 @@ export function InsertPdfDialog({
                 {needsPasswords && (
                   <input
                     type="password"
+                    autoComplete="off"
                     placeholder="Password, if it has one"
                     aria-label={`Password for ${item.file.name}`}
                     value={item.password}
@@ -512,7 +381,9 @@ export function MovePagesDialog({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (typeof result === "number" && !already) onMove(result);
+          if (typeof result === "number" && !already) {
+            onMove(result);
+          }
         }}
       >
         <p id={descriptionId}>

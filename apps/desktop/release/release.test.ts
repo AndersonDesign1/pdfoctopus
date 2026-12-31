@@ -183,7 +183,9 @@ describe("the repository's own files", () => {
     // show up when someone tries to update.
     const source = read("apps/web/src/desktopUpdate.ts");
     const calls = new Set<string>();
-    if (/\bawait check\(/.test(source)) calls.add("check");
+    if (/\bawait check\(/.test(source)) {
+      calls.add("check");
+    }
     for (const [, name] of source.matchAll(/\bupdate\.(download|install|downloadAndInstall)\(/g)) {
       calls.add(name ?? "");
     }
@@ -220,16 +222,14 @@ describe("the repository's own files", () => {
       lib.indexOf("generate_handler!["),
       lib.indexOf("])", lib.indexOf("generate_handler![")),
     );
-    const handled = [...handler.matchAll(/\b([a-z_]+)\b/g)]
-      .map(([, name]) => name ?? "")
-      .filter((name) => name !== "generate_handler")
-      .sort();
+    // The command's name is the last part of its path (files::recent::recent_list).
+    const handled = [...handler.matchAll(/(\w+),?$/gm)].map(([, name]) => name ?? "").sort();
     expect(handled).toEqual(commands);
   });
 
   test("files dropped on the window reach the web app", () => {
     // On Windows, Tauri's own drag and drop handling would keep dropped files from the page
-    // (App.tsx's drop handler opens PDFs and converts Office files).
+    // (workspace/useFileDrop.ts opens PDFs and converts Office files).
     const config = JSON.parse(read("apps/desktop/src-tauri/tauri.conf.json"));
     expect(config.app.windows[0].dragDropEnabled).toBe(false);
   });

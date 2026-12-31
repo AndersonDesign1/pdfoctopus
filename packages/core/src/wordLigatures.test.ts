@@ -65,9 +65,13 @@ function line(scale: number): Uint8Array {
 async function wordText(pdf: Uint8Array): Promise<string> {
   const writer = new WordWriter(pdf, "docx", READING_TOOLS);
   try {
-    while (writer.pagesDone < writer.pageCount) writer.writePage();
+    while (writer.pagesDone < writer.pageCount) {
+      writer.writePage();
+    }
     const main = readZip(await writer.finish()).find((p) => p.name === "word/document.xml");
-    if (!main) throw new Error("no text");
+    if (!main) {
+      throw new Error("no text");
+    }
     return new TextDecoder().decode(await inflatePart(main)).replace(/<[^>]+>/g, "");
   } finally {
     writer.destroy();

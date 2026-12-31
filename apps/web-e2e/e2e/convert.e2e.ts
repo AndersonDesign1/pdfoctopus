@@ -6,7 +6,8 @@
 // dialog passes axe.
 
 import { readFileSync } from "node:fs";
-import { expect, type Page, type Request, test } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { audit, fixture, report, serious, start } from "./helpers";
 
 const DOCX = Buffer.from("PK\u0003\u0004 a Word file, as far as the fake server cares");

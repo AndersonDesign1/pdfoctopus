@@ -3,7 +3,8 @@
 // Promise-based client for the PDF worker. Use this from the UI thread.
 
 import type { CompressSetting } from "./compress";
-import { compressToTarget, type TargetOptions, type TargetResult } from "./compressTarget";
+import type { TargetOptions, TargetResult } from "./compressTarget";
+import { compressToTarget } from "./compressTarget";
 import type { CreateSpec } from "./create";
 import type {
   AnnotationChange,
@@ -32,7 +33,10 @@ import type { PasswordSpec } from "./security";
 import type { SizeBreakdown } from "./sizeBreakdown";
 import type { WordFormat } from "./word";
 
-type Pending = { resolve: (value: unknown) => void; reject: (reason: Error) => void };
+interface Pending {
+  resolve: (value: unknown) => void;
+  reject: (reason: Error) => void;
+}
 type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;
 
 export interface PdfWorkerClientOptions {
@@ -93,15 +97,23 @@ export class PdfWorkerClient {
       // Any message shows the worker is alive: the stall clock starts again.
       this.restartStallTimer();
       if ("event" in msg) {
-        if (msg.event === "troubled") this.isTroubled = true;
-        else if (msg.event === "memory") this.engineMemory = msg.bytes;
-        else options.onLoadProgress?.(msg.progress);
+        if (msg.event === "troubled") {
+          this.isTroubled = true;
+        } else if (msg.event === "memory") {
+          this.engineMemory = msg.bytes;
+        } else {
+          options.onLoadProgress?.(msg.progress);
+        }
         return;
       }
       const p = this.pending.get(msg.id);
-      if (!p) return;
+      if (!p) {
+        return;
+      }
       this.pending.delete(msg.id);
-      if (this.pending.size === 0) this.stopStallTimer();
+      if (this.pending.size === 0) {
+        this.stopStallTimer();
+      }
       if (msg.ok) {
         p.resolve(msg.result);
         return;
@@ -162,7 +174,9 @@ export class PdfWorkerClient {
   private fail(error: Error) {
     const first = this.fatal === null;
     this.terminateWith(error);
-    if (!first) return;
+    if (!first) {
+      return;
+    }
     try {
       this.onFatalError?.(error);
     } catch (callbackError) {
@@ -174,7 +188,9 @@ export class PdfWorkerClient {
   /** (Re)start the stall clock while requests are waiting; stop it when none are. */
   private restartStallTimer() {
     this.stopStallTimer();
-    if (this.fatal || this.pending.size === 0 || this.stallTimeoutMs <= 0) return;
+    if (this.fatal || this.pending.size === 0 || this.stallTimeoutMs <= 0) {
+      return;
+    }
     this.stallTimer = setTimeout(() => {
       this.stallTimer = null;
       this.fail(new EngineCrashedError("The PDF engine stopped responding"));
@@ -182,7 +198,9 @@ export class PdfWorkerClient {
   }
 
   private stopStallTimer() {
-    if (this.stallTimer !== null) clearTimeout(this.stallTimer);
+    if (this.stallTimer !== null) {
+      clearTimeout(this.stallTimer);
+    }
     this.stallTimer = null;
   }
 
@@ -190,7 +208,9 @@ export class PdfWorkerClient {
     this.stopStallTimer();
     this.worker.terminate();
     this.fatal ??= error;
-    for (const p of this.pending.values()) p.reject(error);
+    for (const p of this.pending.values()) {
+      p.reject(error);
+    }
     this.pending.clear();
   }
 
@@ -198,7 +218,9 @@ export class PdfWorkerClient {
     req: DistributiveOmit<Extract<WorkerRequest, { type: T }>, "id">,
     transfer: Transferable[] = [],
   ): Promise<WorkerResults[T]> {
-    if (this.fatal) return Promise.reject(this.fatal);
+    if (this.fatal) {
+      return Promise.reject(this.fatal);
+    }
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       try {
@@ -211,7 +233,9 @@ export class PdfWorkerClient {
       }
       this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
       // Requests are answered in order, so the clock only starts when the first one waits.
-      if (this.stallTimer === null) this.restartStallTimer();
+      if (this.stallTimer === null) {
+        this.restartStallTimer();
+      }
     });
   }
 
@@ -322,17 +346,22 @@ export class PdfWorkerClient {
     let finished = false;
     try {
       for (let done = 0; done < total; ) {
-        if (shouldStop?.()) return undefined;
+        if (shouldStop?.()) {
+          return undefined;
+        }
         done = await this.call<"wordPage">({ type: "wordPage" });
         onPage?.(done, total);
       }
-      if (shouldStop?.()) return undefined;
+      if (shouldStop?.()) {
+        return undefined;
+      }
       finished = true;
       return await this.call<"wordFinish">({ type: "wordFinish" });
     } finally {
       // Dropped when stopped or failed (wordFinish drops it itself). Not if the worker is gone.
-      if (!finished && !this.crashed)
+      if (!finished && !this.crashed) {
         await this.call<"wordStop">({ type: "wordStop" }).catch(() => {});
+      }
     }
   }
 
@@ -465,6 +494,14 @@ export class PdfWorkerClient {
   /** One page (0-based) as a picture, SVG, text or HTML (UTF-8), with unsaved changes. */
   exportPage(page: number, options: ExportOptions) {
     return this.call<"exportPage">({ type: "exportPage", page, options });
+  }
+
+  /**
+   * One page (0-based) as a picture for a printer, with unsaved changes. Refused when the file
+   * doesn't allow printing, and at a lower resolution when it only allows low quality.
+   */
+  printPage(page: number, dpi: number) {
+    return this.call<"printPage">({ type: "printPage", page, dpi });
   }
 
   /** A smaller copy of the document; the open document isn't changed. */

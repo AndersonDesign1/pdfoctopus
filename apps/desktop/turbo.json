@@ -2,6 +2,8 @@
   "$schema": "https://turborepo.com/schema.json",
   "extends": ["//"],
   "tasks": {
-    "test": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/site/src/data.ts"] }
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/site/src/data.ts"]
+    }
   }
 }

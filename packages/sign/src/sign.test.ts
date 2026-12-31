@@ -5,13 +5,13 @@ import { PdfEngine } from "@pdfoctopus/core/engine";
 import * as asn1js from "asn1js";
 import * as pkijs from "pkijs";
 import { describe, expect, test } from "vitest";
+import type { SigningIdentity } from "./index";
 import {
   DigitalIdError,
   displayName,
   identityProblem,
   loadDigitalId,
   rangeBytes,
-  type SigningIdentity,
   signatureSizeFor,
   signPdfBytes,
 } from "./index";
@@ -68,7 +68,9 @@ const caCert = pkijs.Certificate.fromBER(
 
 /** Check a signature with PKI.js: the CMS verifies over the range, and chains to the test CA. */
 async function verify(bytes: Uint8Array, sig: Sig | undefined) {
-  if (!sig) throw new Error("No signature");
+  if (!sig) {
+    throw new Error("No signature");
+  }
   const content = pkijs.ContentInfo.fromBER(new Uint8Array(sig.cms));
   const signed = new pkijs.SignedData({ schema: content.content });
   // The file as it was when this signature was made (later ones were appended after it).
@@ -173,7 +175,9 @@ describe("loading a digital ID", () => {
     const bytes = testId("3des").slice();
     const des3 = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x0c, 0x01, 0x03];
     for (let i = 0; i + des3.length <= bytes.length; i++) {
-      if (des3.every((b, j) => bytes[i + j] === b)) bytes[i + 9] = 0x01;
+      if (des3.every((b, j) => bytes[i + j] === b)) {
+        bytes[i + 9] = 0x01;
+      }
     }
     const pfx = asn1js.fromBER(bytes).result as asn1js.Sequence;
     pfx.valueBlock.value.splice(2, 1);
@@ -234,7 +238,9 @@ describe("signing a PDF", () => {
     const attr = signerInfo.signedAttrs?.attributes.find(
       (a) => a.type === OID_SIGNING_CERTIFICATE_V2,
     );
-    if (!attr) throw new Error("No signingCertificateV2");
+    if (!attr) {
+      throw new Error("No signingCertificateV2");
+    }
     const certs = (attr.values[0] as asn1js.Sequence).valueBlock.value[0] as asn1js.Sequence;
     const first = (certs.valueBlock.value[0] as asn1js.Sequence).valueBlock.value[0];
     const hash = new Uint8Array(
@@ -248,8 +254,9 @@ describe("signing a PDF", () => {
     ]);
     // Saving without changes gives back the signed file as it is.
     expect(engine.save()).toEqual(bytes);
-    if (process.env.PDFOCTOPUS_SIGNED_OUT)
+    if (process.env.PDFOCTOPUS_SIGNED_OUT) {
       writeFileSync(`${process.env.PDFOCTOPUS_SIGNED_OUT}/one.pdf`, bytes);
+    }
   });
 
   test("a second signature leaves the first one valid", async () => {
@@ -262,15 +269,18 @@ describe("signing a PDF", () => {
     expect(second.subarray(0, first.length)).toEqual(first);
     const sigs = signaturesIn(second);
     expect(sigs).toHaveLength(2);
-    for (const sig of sigs) expect((await verify(second, sig)).ok).toBe(true);
+    for (const sig of sigs) {
+      expect((await verify(second, sig)).ok).toBe(true);
+    }
     // The first signature covers exactly the file as it was after the first signing.
     expect((sigs[0]?.range[2] ?? 0) + (sigs[0]?.range[3] ?? 0)).toBe(first.length);
     expect(engine.signatureFields().map((f) => [f.name, f.signed])).toEqual([
       ["Signature1", true],
       ["Signature2", true],
     ]);
-    if (process.env.PDFOCTOPUS_SIGNED_OUT)
+    if (process.env.PDFOCTOPUS_SIGNED_OUT) {
       writeFileSync(`${process.env.PDFOCTOPUS_SIGNED_OUT}/two.pdf`, second);
+    }
   });
 
   test("changes made before signing are signed with it; ones after are appended", async () => {

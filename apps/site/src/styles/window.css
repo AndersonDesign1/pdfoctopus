@@ -1,0 +1,140 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* product window */
+.frame {
+  background: #fff;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px rgba(17, 17, 24, 0.06),
+    0 1px 2px rgba(17, 17, 24, 0.04),
+    0 28px 56px -32px rgba(17, 17, 24, 0.32);
+}
+.chrome {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  background: #fafafc;
+  font: 500 12px var(--sans);
+  color: var(--mute);
+}
+.dots {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+.dots i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #dcdce4;
+}
+.xf {
+  position: relative;
+  aspect-ratio: 1360 / 860;
+  background: #fff;
+}
+.xf img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+  transition: opacity 260ms var(--out);
+}
+.xf img.off {
+  opacity: 0;
+}
+
+/* sliding selection */
+.thumb {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  transition: transform 260ms var(--out);
+}
+
+/* content swaps: out fast, in a touch slower */
+.swap {
+  transition:
+    opacity 260ms var(--out),
+    filter 260ms var(--out),
+    transform 260ms var(--out);
+}
+.swap.fading {
+  opacity: 0;
+  filter: blur(3px);
+  transition-duration: 110ms;
+}
+
+/* steps, from version 3 */
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 12px;
+  font-size: 15px;
+  counter-reset: s;
+}
+.steps li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  counter-increment: s;
+}
+.steps li::before {
+  content: counter(s);
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--hl);
+  color: var(--violet);
+  font: 600 13px / 24px var(--sans);
+  text-align: center;
+}
+.steps b {
+  font-weight: 600;
+}
+.local {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font: 500 13px var(--mono);
+  color: var(--mute);
+}
+.local div {
+  display: flex;
+  gap: 6px;
+}
+.local dt::after {
+  content: ":";
+}
+.local dd {
+  margin: 0;
+  color: #17803d;
+}
+.note {
+  color: var(--mute);
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .in {
+    animation: none;
+  }
+  .thumb,
+  .bar,
+  .b,
+  .ba {
+    transition: none;
+  }
+  .swap,
+  .swap.fading {
+    transform: none;
+    filter: none;
+  }
+}

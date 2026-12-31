@@ -4,7 +4,8 @@
 // the connection drops before the app is cached) from taking the editor down with it. Without
 // one, React unmounts the whole tree, and unsaved work is lost.
 
-import { Component, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { Component } from "react";
 
 interface Props {
   /** Called once, with the error, when the children fail to load or render. */

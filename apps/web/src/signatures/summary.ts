@@ -90,7 +90,9 @@ export function bannerFor(
   signatures: CheckedSignature[],
   skipped = 0,
 ): { tone: Tone; text: string } | null {
-  if (signatures.length === 0) return null;
+  if (signatures.length === 0) {
+    return null;
+  }
   const states = signatures.map((s) => ({ s, state: statusOf(s) }));
   const worst = states.reduce((a, b) =>
     TONE_RANK[b.state.tone] > TONE_RANK[a.state.tone] ? b : a,
@@ -141,10 +143,13 @@ export function timestampOf(
   formatTime: (ms: number) => string,
 ): string | undefined {
   const ts = s.check.timestamp;
-  if (!ts) return undefined;
+  if (!ts) {
+    return undefined;
+  }
   const when = formatTime(ts.time);
-  if (!ts.valid)
+  if (!ts.valid) {
     return `Timestamped by ${ts.authority} at ${when}, but the timestamp doesn't check out.`;
+  }
   if (!ts.trusted) {
     return `A timestamp from ${ts.authority} at ${when} is present, but not verified against a trust list.`;
   }
@@ -153,9 +158,13 @@ export function timestampOf(
 
 /** What part of the file the signature covers. */
 export function coverageOf(s: CheckedSignature): string {
-  if (!s.byteRange || s.status === "broken") return "";
+  if (!s.byteRange || s.status === "broken") {
+    return "";
+  }
   const pages =
     s.signedPages === null ? "" : `, ${s.signedPages} page${s.signedPages === 1 ? "" : "s"}`;
-  if (s.coversWholeFile) return `The whole file${pages}.`;
+  if (s.coversWholeFile) {
+    return `The whole file${pages}.`;
+  }
   return `Version ${s.revision} of ${s.revisions} of the file${pages}. The later versions were added after signing.`;
 }

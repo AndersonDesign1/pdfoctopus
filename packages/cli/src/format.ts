@@ -109,7 +109,7 @@ function info(r: Result): string {
       .filter(([, v]) => v)
       .map(([k, v]) => `  ${k}: ${v}`),
     `  password: ${r.encrypted ? r.encryption : "none"}`,
-    `  form fields: ${form.fields}${form.xfa !== "none" ? ` (XFA ${form.xfa})` : ""}`,
+    `  form fields: ${form.fields}${form.xfa === "none" ? "" : ` (XFA ${form.xfa})`}`,
     `  signatures: ${sigs.signed} signed of ${sigs.fields} fields`,
   ];
   return lines.join("\n");

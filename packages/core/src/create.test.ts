@@ -5,7 +5,8 @@
 
 import * as mupdf from "mupdf";
 import { describe, expect, it } from "vitest";
-import { createPdf, PAPER_SIZES, type PictureSpec } from "./create";
+import type { PictureSpec } from "./create";
+import { createPdf, PAPER_SIZES } from "./create";
 
 /** Open a made PDF (checking it's sound), and read its pages' sizes and text. */
 function read(bytes: Uint8Array) {

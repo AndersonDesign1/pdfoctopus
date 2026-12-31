@@ -70,15 +70,19 @@ export function markdownToHtml(markdown: string): string {
   const nextFilled: number[] = new Array(lines.length);
   for (let i = lines.length - 1, next = -1; i >= 0; i--) {
     nextFilled[i] = next;
-    if ((lines[i] ?? "").trim() !== "") next = i;
+    if ((lines[i] ?? "").trim() !== "") {
+      next = i;
+    }
   }
 
   const flushParagraph = () => {
-    if (paragraph.length) out.push(`<p>${paragraph.map(inline).join("\n")}</p>`);
+    if (paragraph.length) {
+      out.push(`<p>${paragraph.map(inline).join("\n")}</p>`);
+    }
     paragraph = [];
   };
   const closeLists = (toIndent = -1) => {
-    while (lists.length && (lists[lists.length - 1]?.indent ?? 0) > toIndent) {
+    while (lists.length && (lists.at(-1)?.indent ?? 0) > toIndent) {
       out.push(`</li></${lists.pop()?.tag}>`);
     }
   };
@@ -106,7 +110,9 @@ export function markdownToHtml(markdown: string): string {
       if (lists.length) {
         const n = nextFilled[i] ?? -1;
         const next = n >= 0 ? (lines[n] ?? "") : "";
-        if (!LIST_ITEM.test(next) && !/^\s{2,}\S/.test(next)) closeLists();
+        if (!LIST_ITEM.test(next) && !/^\s{2,}\S/.test(next)) {
+          closeLists();
+        }
       }
       continue;
     }
@@ -163,13 +169,13 @@ export function markdownToHtml(markdown: string): string {
       flushParagraph();
       const indent = (item[1] ?? "").replace(/\t/g, "    ").length;
       const tag = /\d/.test(item[2] ?? "") ? "ol" : "ul";
-      const top = lists[lists.length - 1];
+      const top = lists.at(-1);
       if (!top || indent > top.indent) {
         out.push(`<${tag}><li>`);
         lists.push({ indent, tag });
       } else {
         closeLists(indent);
-        const current = lists[lists.length - 1];
+        const current = lists.at(-1);
         if (current && current.tag !== tag) {
           out.push(`</li></${lists.pop()?.tag}><${tag}><li>`);
           lists.push({ indent, tag });

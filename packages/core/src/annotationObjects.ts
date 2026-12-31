@@ -67,9 +67,13 @@ const TEXT_TYPES = new Set(["Text", "FreeText"]);
 /** Whether an annotation is one a person can select, move or delete. */
 export function isListed(object: mupdf.PDFObject): boolean {
   const type = object.get("Subtype");
-  if (!type.isName() || HIDDEN_TYPES.has(type.asName())) return false;
+  if (!type.isName() || HIDDEN_TYPES.has(type.asName())) {
+    return false;
+  }
   const flags = object.get("F");
-  if (flags.isNumber() && (flags.asNumber() & ANNOT_FLAG_HIDDEN) !== 0) return false;
+  if (flags.isNumber() && (flags.asNumber() & ANNOT_FLAG_HIDDEN) !== 0) {
+    return false;
+  }
   return object.isIndirect() && object.get("Rect").isArray();
 }
 
@@ -102,7 +106,9 @@ export function describe(object: mupdf.PDFObject): string {
       if (ends.isArray()) {
         for (let i = 0; i < ends.length; i++) {
           const end = ends.get(i);
-          if (end.isName() && end.asName() !== "None" && end.asName() !== "Butt") arrow = true;
+          if (end.isName() && end.asName() !== "None" && end.asName() !== "Butt") {
+            arrow = true;
+          }
         }
       }
       return arrow ? "arrow" : "line";
@@ -149,7 +155,9 @@ function isWhiteout(object: mupdf.PDFObject): boolean {
 export function canResize(object: mupdf.PDFObject): boolean {
   const type = subtype(object);
   // A redaction mark of an area can be resized; one over words (quads) can only be moved.
-  if (type === "Redact") return !object.get("QuadPoints").isArray();
+  if (type === "Redact") {
+    return !object.get("QuadPoints").isArray();
+  }
   return RESIZABLE.has(type);
 }
 
@@ -186,10 +194,16 @@ export function readColor(object: mupdf.PDFObject): [number, number, number] | n
     return da.isString() ? textColor(da.asString()) : null;
   }
   const c = object.get("C");
-  if (!c.isArray()) return null;
+  if (!c.isArray()) {
+    return null;
+  }
   const v = Array.from({ length: c.length }, (_, i) => c.get(i).asNumber());
-  if (v.length === 3) return [v[0] as number, v[1] as number, v[2] as number];
-  if (v.length === 1) return [v[0] as number, v[0] as number, v[0] as number];
+  if (v.length === 3) {
+    return [v[0] as number, v[1] as number, v[2] as number];
+  }
+  if (v.length === 1) {
+    return [v[0] as number, v[0] as number, v[0] as number];
+  }
   return null;
 }
 
@@ -204,10 +218,14 @@ export function textColor(da: string): [number, number, number] | null {
   tokens.forEach((token, i) => {
     if (token === "rg") {
       const [r, g, b] = [num(tokens[i - 3]), num(tokens[i - 2]), num(tokens[i - 1])];
-      if ([r, g, b].every(Number.isFinite)) color = [r, g, b];
+      if ([r, g, b].every(Number.isFinite)) {
+        color = [r, g, b];
+      }
     } else if (token === "g") {
       const v = num(tokens[i - 1]);
-      if (Number.isFinite(v)) color = [v, v, v];
+      if (Number.isFinite(v)) {
+        color = [v, v, v];
+      }
     }
   });
   return color;
@@ -232,7 +250,9 @@ export function transformPoint(m: Matrix6, x: number, y: number): [number, numbe
 export function invert(m: Matrix6): Matrix6 {
   const [a, b, c, d, e, f] = m;
   const det = a * d - b * c;
-  if (det === 0) throw new Error("The page has an unusable transform");
+  if (det === 0) {
+    throw new Error("The page has an unusable transform");
+  }
   return [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det];
 }
 
@@ -254,7 +274,9 @@ export function transformRect(
 
 function numberArray(pdf: mupdf.PDFDocument, values: readonly number[]): mupdf.PDFObject {
   const array = pdf.newArray();
-  for (const v of values) array.push(v);
+  for (const v of values) {
+    array.push(v);
+  }
   return array;
 }
 
@@ -285,7 +307,9 @@ export function shiftAnnotation(
 ): void {
   for (const key of POINT_KEYS) {
     const list = object.get(key);
-    if (list.isArray()) object.put(key, shiftPairs(pdf, list, dx, dy));
+    if (list.isArray()) {
+      object.put(key, shiftPairs(pdf, list, dx, dy));
+    }
   }
   const ink = object.get("InkList");
   if (ink.isArray()) {
@@ -312,7 +336,9 @@ export function putRect(
  * (an appearance is replaced by a new stream, see `editAnnotation`).
  */
 export function copyDirect(pdf: mupdf.PDFDocument, value: mupdf.PDFObject): mupdf.PDFObject {
-  if (value.isIndirect()) return value;
+  if (value.isIndirect()) {
+    return value;
+  }
   if (value.isArray()) {
     const copy = pdf.newArray();
     value.forEach((item) => {
@@ -336,10 +362,14 @@ export function copyDirect(pdf: mupdf.PDFDocument, value: mupdf.PDFObject): mupd
  * would.
  */
 export function copyContainer(pdf: mupdf.PDFDocument, value: mupdf.PDFObject): mupdf.PDFObject {
-  if (!value.isIndirect()) return copyDirect(pdf, value);
+  if (!value.isIndirect()) {
+    return copyDirect(pdf, value);
+  }
   // A stream (page content) is shared, never copied: its data can't be copied this way, and
   // changes to content replace the stream rather than editing it.
-  if (value.isStream()) return value;
+  if (value.isStream()) {
+    return value;
+  }
   const resolved = value.resolve();
   if (resolved.isArray()) {
     const copy = pdf.newArray();
@@ -372,8 +402,11 @@ export function snapshot(pdf: mupdf.PDFDocument, object: mupdf.PDFObject): Snaps
 
 export function restore(pdf: mupdf.PDFDocument, object: mupdf.PDFObject, snap: Snapshot): void {
   for (const [key, value] of snap) {
-    if (value === null) object.delete(key);
-    else object.put(key, copyDirect(pdf, value));
+    if (value === null) {
+      object.delete(key);
+    } else {
+      object.put(key, copyDirect(pdf, value));
+    }
   }
 }
 
@@ -388,6 +421,8 @@ export function insertAt(array: mupdf.PDFObject, index: number, value: mupdf.PDF
     return;
   }
   array.push(array.get(array.length - 1));
-  for (let i = array.length - 2; i > at; i--) array.put(i, array.get(i - 1));
+  for (let i = array.length - 2; i > at; i--) {
+    array.put(i, array.get(i - 1));
+  }
   array.put(at, value);
 }

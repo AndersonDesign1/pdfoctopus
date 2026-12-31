@@ -3,7 +3,8 @@
 import type { APIRoute, GetStaticPaths } from "astro";
 import changelog from "../../../../../CHANGELOG.md?raw";
 import { summarize } from "../../lib/changelog";
-import { render, type Share } from "../../lib/og";
+import type { Share } from "../../lib/og";
+import { render } from "../../lib/og";
 
 // The changelog's picture shows the newest release, like the top of the page.
 const latest = summarize(changelog).find((r) => r.name !== "Unreleased");
@@ -42,6 +43,8 @@ export const getStaticPaths = (() =>
 
 export const GET: APIRoute = async ({ params }) => {
   const share = shares[params.page ?? ""];
-  if (!share) return new Response(null, { status: 404 });
+  if (!share) {
+    return new Response(null, { status: 404 });
+  }
   return new Response(await render(share), { headers: { "Content-Type": "image/png" } });
 };

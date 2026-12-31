@@ -1,0 +1,200 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Stand-ins drawn from Arial with Inter's and Outfit's measurements, so text takes the same
+   room before and after the real fonts arrive and nothing moves when they swap in. The numbers
+   come from the fonts' own metrics (@capsizecss/metrics), not by eye. */
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial"), local("ArialMT"), local("Helvetica");
+  size-adjust: 107.12%;
+  ascent-override: 90.44%;
+  descent-override: 22.52%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Outfit Fallback";
+  src: local("Arial"), local("ArialMT"), local("Helvetica");
+  size-adjust: 99.82%;
+  ascent-override: 100.18%;
+  descent-override: 26.05%;
+  line-gap-override: 0%;
+}
+/* The landing page's styles. Motion: custom ease-out, 150 to 300ms for UI, press scale .97,
+   hover only on devices that hover, CSS transitions so every change can be interrupted, and
+   movement off under reduced motion. */
+:root {
+  color-scheme: light;
+  --violet: #6b3cf5;
+  --violet-2: #5a2fe0;
+  --ink: #111118;
+  --mute: #6b6b7b;
+  --hl: #ece6ff;
+  --stage: #f4f4f7;
+  --track: #e8e8ee;
+  --out: cubic-bezier(0.23, 1, 0.32, 1);
+  --disp: "Outfit Variable", Outfit, "Outfit Fallback", system-ui, sans-serif;
+  --sans: "Inter Variable", Inter, "Inter Fallback", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  scroll-padding-top: 16px;
+}
+body {
+  margin: 0;
+  background: #fff;
+  color: var(--ink);
+  font: 16px / 1.55 var(--sans);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+/* Taps act at once (no wait for a double tap), and a long press on a control doesn't select
+   its label. Text that is content stays selectable. */
+a,
+button,
+summary {
+  touch-action: manipulation;
+}
+button,
+summary,
+.b,
+.tab {
+  -webkit-user-select: none;
+  user-select: none;
+}
+a {
+  color: inherit;
+}
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+/* Side padding also clears the notch when a phone is turned sideways (viewport-fit=cover). */
+.pad {
+  padding-left: max(5vw, 16px, calc(env(safe-area-inset-left, 0px) + 16px));
+  padding-right: max(5vw, 16px, calc(env(safe-area-inset-right, 0px) + 16px));
+}
+.wrap {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.nav {
+  padding-block: 18px;
+}
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 600 18px var(--disp);
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+.logo svg {
+  flex: none;
+}
+.links {
+  display: flex;
+  gap: 24px;
+  margin-left: auto;
+  font-size: 15px;
+}
+.links a {
+  text-decoration: none;
+  color: var(--mute);
+  transition: color 160ms var(--out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .links a:hover {
+    color: var(--ink);
+  }
+}
+
+/* the address bar from version 3 */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  background: var(--ink);
+  color: #fff;
+  border-radius: 14px;
+  padding: 6px 6px 6px 18px;
+  text-decoration: none;
+  font: 500 14px / 1 var(--mono);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 12px 28px -16px rgba(17, 17, 24, 0.7);
+  transition: transform 160ms var(--out);
+}
+.bar .u {
+  flex: 1;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bar .u .p {
+  color: #8d8d9e;
+}
+.bar:active {
+  transform: scale(0.98);
+}
+/* on the violet card */
+.bar-light {
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 10px 30px -12px rgba(30, 8, 90, 0.55);
+}
+.bar-light .u .p {
+  color: var(--mute);
+}
+@media (hover: hover) and (pointer: fine) {
+  .bar:hover .b-primary {
+    background: var(--violet-2);
+  }
+  .bar:hover .ba {
+    transform: translateX(2px);
+  }
+}
+
+/* entrance: rise, sharpen, settle. Each piece sets its own start (--d) and how far it rises
+   (--y): the title and subtitle start together as one beat, the title travelling furthest;
+   the rest follow close behind and move less. */
+.in {
+  animation: rise 620ms var(--out) both;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--y, 12px));
+    filter: blur(var(--b, 6px));
+  }
+}
+/* small parts only fade */
+.in.fade {
+  --y: 0px;
+  --b: 0px;
+}

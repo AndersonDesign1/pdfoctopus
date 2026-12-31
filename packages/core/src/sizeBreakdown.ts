@@ -47,7 +47,9 @@ export function sizeBreakdown(bytes: Uint8Array, password = ""): SizeBreakdown {
       throw new Error("The file's password is needed to see its size breakdown");
     }
     const pdf = doc.asPDF();
-    if (!pdf) throw new Error("Not a PDF document");
+    if (!pdf) {
+      throw new Error("Not a PDF document");
+    }
     return measure(bytes, pdf);
   } finally {
     doc.destroy();
@@ -88,7 +90,9 @@ function measure(bytes: Uint8Array, pdf: mupdf.PDFDocument): SizeBreakdown {
     const raw = object.readRawStream();
     const length = raw.getLength();
     raw.destroy();
-    if (name === "ObjStm") objectStreamBytes += length;
+    if (name === "ObjStm") {
+      objectStreamBytes += length;
+    }
     // A cross-reference stream is bookkeeping: left to overhead.
     else if (name !== "XRef") {
       sums[bucket] += length + body.toString(true).length + OBJECT_WRAPPER + STREAM_WRAPPER;
@@ -143,8 +147,12 @@ function real(object: mupdf.PDFObject): mupdf.PDFObject {
 }
 
 function valuesOf(object: mupdf.PDFObject): mupdf.PDFObject[] {
-  if (object.isArray()) return Array.from({ length: object.length }, (_, i) => object.get(i));
-  if (!object.isDictionary()) return [];
+  if (object.isArray()) {
+    return Array.from({ length: object.length }, (_, i) => object.get(i));
+  }
+  if (!object.isDictionary()) {
+    return [];
+  }
   const keys: string[] = [];
   object.forEach((_, key) => {
     keys.push(String(key));
@@ -161,50 +169,74 @@ function classify(pdf: mupdf.PDFDocument): Map<number, Bucket> {
   const kinds = new Map<number, Bucket>();
   /** The first claim on an object wins, so an annotation's picture counts as a form. */
   const claim = (object: mupdf.PDFObject, bucket: Bucket) => {
-    if (!object.isIndirect()) return;
+    if (!object.isIndirect()) {
+      return;
+    }
     const n = object.asIndirect();
-    if (!kinds.has(n)) kinds.set(n, bucket);
+    if (!kinds.has(n)) {
+      kinds.set(n, bucket);
+    }
   };
   const claimAll = (object: mupdf.PDFObject, bucket: Bucket) => {
     claim(object, bucket);
     const body = real(object);
-    for (const item of valuesOf(body)) claim(item, bucket);
+    for (const item of valuesOf(body)) {
+      claim(item, bucket);
+    }
   };
 
   // Forms and annotations: the field tree, each page's annotations, and their appearances.
   const seen = new Set<number>();
   const appearances = (ap: mupdf.PDFObject) => {
     const body = real(ap);
-    if (!body.isDictionary()) return;
+    if (!body.isDictionary()) {
+      return;
+    }
     for (const key of ["N", "R", "D"]) {
       const entry = body.get(key);
       const resolved = real(entry);
-      if (entry.isIndirect() && entry.isStream()) claim(entry, "forms");
-      else if (resolved.isDictionary())
-        for (const state of valuesOf(resolved)) claim(state, "forms");
+      if (entry.isIndirect() && entry.isStream()) {
+        claim(entry, "forms");
+      } else if (resolved.isDictionary()) {
+        for (const state of valuesOf(resolved)) {
+          claim(state, "forms");
+        }
+      }
     }
   };
   const field = (object: mupdf.PDFObject, depth: number) => {
-    if (depth > 64) return;
+    if (depth > 64) {
+      return;
+    }
     if (object.isIndirect()) {
-      if (seen.has(object.asIndirect())) return;
+      if (seen.has(object.asIndirect())) {
+        return;
+      }
       seen.add(object.asIndirect());
     }
     claim(object, "forms");
     const body = real(object);
-    if (!body.isDictionary()) return;
+    if (!body.isDictionary()) {
+      return;
+    }
     appearances(body.get("AP"));
     const kids = real(body.get("Kids"));
-    for (const kid of valuesOf(kids)) field(kid, depth + 1);
+    for (const kid of valuesOf(kids)) {
+      field(kid, depth + 1);
+    }
   };
   const form = real(pdf.getTrailer().get("Root").get("AcroForm"));
   if (form.isDictionary()) {
     const fields = real(form.get("Fields"));
-    for (const f of valuesOf(fields)) field(f, 0);
+    for (const f of valuesOf(fields)) {
+      field(f, 0);
+    }
   }
   for (let p = 0; p < pdf.countPages(); p++) {
     const annots = real(pdf.findPage(p).get("Annots"));
-    for (const annot of valuesOf(annots)) field(annot, 0);
+    for (const annot of valuesOf(annots)) {
+      field(annot, 0);
+    }
   }
 
   // Fonts: the font, its descriptor, the font program and the character maps. Then pictures,
@@ -214,11 +246,16 @@ function classify(pdf: mupdf.PDFDocument): Map<number, Bucket> {
     const object = real(ref);
     if (ref.isStream()) {
       const subtype = nameOf(object, "Subtype");
-      if (subtype === "Image") claim(ref, "images");
-      else if (subtype === "Form") claim(ref, "content");
+      if (subtype === "Image") {
+        claim(ref, "images");
+      } else if (subtype === "Form") {
+        claim(ref, "content");
+      }
       continue;
     }
-    if (!object.isDictionary()) continue;
+    if (!object.isDictionary()) {
+      continue;
+    }
     const type = nameOf(object, "Type");
     if (type === "Font" || type === "FontDescriptor") {
       claim(ref, "fonts");
@@ -229,7 +266,9 @@ function classify(pdf: mupdf.PDFDocument): Map<number, Bucket> {
       claim(object.get("Encoding"), "fonts");
       claimAll(object.get("DescendantFonts"), "fonts");
       const procs = real(object.get("CharProcs"));
-      for (const proc of valuesOf(procs)) claim(proc, "fonts");
+      for (const proc of valuesOf(procs)) {
+        claim(proc, "fonts");
+      }
     } else if (type === "Page" || type === "Pages") {
       claim(ref, "content");
       claimAll(object.get("Contents"), "content");
@@ -248,9 +287,13 @@ function endOfString(part: string, at: number): number {
   let depth = 0;
   for (let i = at; i < part.length; i++) {
     const c = part[i];
-    if (c === "\\") i++;
-    else if (c === "(") depth++;
-    else if (c === ")" && --depth === 0) return i + 1;
+    if (c === "\\") {
+      i++;
+    } else if (c === "(") {
+      depth++;
+    } else if (c === ")" && --depth === 0) {
+      return i + 1;
+    }
   }
   return part.length;
 }
@@ -266,9 +309,13 @@ function nextKeyword(part: string, from: number): { word: "stream" | "endobj"; a
     if (c === "(") {
       i = endOfString(part, i) - 1;
     } else if (c === "%") {
-      while (i + 1 < part.length && part[i + 1] !== "\n" && part[i + 1] !== "\r") i++;
+      while (i + 1 < part.length && part[i + 1] !== "\n" && part[i + 1] !== "\r") {
+        i++;
+      }
     } else if (c === "/") {
-      while (i + 1 < part.length && !SPACE_OR_DELIMITER.test(part[i + 1] as string)) i++;
+      while (i + 1 < part.length && !SPACE_OR_DELIMITER.test(part[i + 1] as string)) {
+        i++;
+      }
     } else if (c === "s" || c === "e") {
       const word = c === "s" ? "stream" : "endobj";
       const after = part[i + 6];
@@ -298,26 +345,38 @@ export function* scanObjects(part: string): Generator<{ number: number; size: nu
     const start = m.index + m[0].indexOf(m[1] as string);
     const bodyAt = m.index + m[0].length;
     const keyword = nextKeyword(part, bodyAt);
-    if (!keyword) return;
+    if (!keyword) {
+      return;
+    }
     let stop = keyword.at;
     if (keyword.word === "stream") {
       // A stream object: its data may hold anything, "endobj" included.
       let data = keyword.at + 6;
-      if (part[data] === "\r") data++;
-      if (part[data] === "\n") data++;
+      if (part[data] === "\r") {
+        data++;
+      }
+      if (part[data] === "\n") {
+        data++;
+      }
       const length = /\/Length\s+(\d+)(?!\s+\d+\s+R)/.exec(part.slice(bodyAt, keyword.at));
       let after = -1;
       if (length) {
         const claimed = data + Number(length[1]);
-        if (/^\s*endstream/.test(part.slice(claimed, claimed + 20))) after = claimed;
+        if (/^\s*endstream/.test(part.slice(claimed, claimed + 20))) {
+          after = claimed;
+        }
       }
       if (after < 0) {
         const found = part.indexOf("endstream", data);
-        if (found < 0) return;
+        if (found < 0) {
+          return;
+        }
         after = found;
       }
       const end = nextKeyword(part, after + 9);
-      if (!end) return;
+      if (!end) {
+        return;
+      }
       stop = end.at;
     }
     yield { number: Number(m[1]), size: stop + 6 - start };
@@ -345,7 +404,9 @@ function revisions(bytes: Uint8Array, gone: Set<number>): { updates: number; sup
   // A linearized file also has a cross-reference section for its first page at the start. Its
   // `startxref 0` is skipped above, so it adds no version; a real update after it still counts.
   const updates = Math.max(0, ends.length - 1);
-  if (updates === 0) return { updates, superseded: 0 };
+  if (updates === 0) {
+    return { updates, superseded: 0 };
+  }
 
   const versions: Map<number, number>[] = [];
   const latest = new Map<number, number>();
@@ -363,9 +424,13 @@ function revisions(bytes: Uint8Array, gone: Set<number>): { updates: number; sup
   // Only versions before the last can be superseded.
   let superseded = 0;
   for (const [index, objects] of versions.entries()) {
-    if (index === versions.length - 1) break;
+    if (index === versions.length - 1) {
+      break;
+    }
     for (const [number, size] of objects) {
-      if (index < (latest.get(number) ?? index) || gone.has(number)) superseded += size;
+      if (index < (latest.get(number) ?? index) || gone.has(number)) {
+        superseded += size;
+      }
     }
   }
   return { updates, superseded };

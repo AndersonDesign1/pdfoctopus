@@ -3,13 +3,8 @@
 // A picture of a text stamp ("APPROVED") for the dialog and for placing it. The engine draws
 // the real stamp as vector graphics with the same layout; this only has to look the same.
 
-import {
-  cleanStampText,
-  layoutStamp,
-  type RgbColor,
-  STAMP_BORDER,
-  STAMP_RADIUS,
-} from "@pdfoctopus/core";
+import type { RgbColor } from "@pdfoctopus/core";
+import { cleanStampText, layoutStamp, STAMP_BORDER, STAMP_RADIUS } from "@pdfoctopus/core";
 import { cssColor } from "../annotate/tools";
 import type { StampImage } from "./stampImage";
 
@@ -45,9 +40,13 @@ export function textStampPreview(text: string, detail: string, color: RgbColor):
   // Cleaned up exactly as the engine does, so the stamp doesn't change on Apply.
   const main = cleanStampText(text);
   const second = cleanStampText(detail);
-  if (!main) return null;
+  if (!main) {
+    return null;
+  }
   const measure = document.createElement("canvas").getContext("2d");
-  if (!measure) return null;
+  if (!measure) {
+    return null;
+  }
   measure.font = BOLD;
   const mainWidth = measure.measureText(main).width / 100;
   measure.font = REGULAR;
@@ -58,7 +57,9 @@ export function textStampPreview(text: string, detail: string, color: RgbColor):
   canvas.width = Math.ceil(layout.width * SCALE);
   canvas.height = Math.ceil(layout.height * SCALE);
   const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
+  if (!ctx) {
+    return null;
+  }
   ctx.scale(SCALE, SCALE);
   const css = cssColor(color);
   ctx.strokeStyle = css;
@@ -84,7 +85,9 @@ export function textStampPreview(text: string, detail: string, color: RgbColor):
   const dataUrl = canvas.toDataURL("image/png");
   const binary = atob(dataUrl.slice(dataUrl.indexOf(",") + 1));
   const png = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) png[i] = binary.charCodeAt(i);
+  for (let i = 0; i < binary.length; i++) {
+    png[i] = binary.charCodeAt(i);
+  }
   return { png, dataUrl, width: canvas.width, height: canvas.height };
 }
 

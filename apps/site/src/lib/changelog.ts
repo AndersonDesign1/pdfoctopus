@@ -19,13 +19,20 @@ const inline = new Marked();
 const html = (md: string) =>
   inline.parseInline(md.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1"), { async: false });
 
+/**
+ * The releases, newest first. Sections with nothing in them are left out: `[Unreleased]` is
+ * empty right after a release. A version is listed from the moment its release pull request is
+ * merged, which is a little before it's published (RELEASING.md, "Merge it").
+ */
 export function summarize(markdown: string): Release[] {
   const releases: Release[] = [];
   let release: Release | undefined;
   let group: Release["groups"][number] | undefined;
   let item: string[] | undefined;
   const flush = () => {
-    if (!item || !group) return;
+    if (!item || !group) {
+      return;
+    }
     const text = item.join(" ");
     // The bold name when the item has one, otherwise the whole item.
     const m = /^\*\*(.+?):?\*\*/.exec(text);
@@ -54,5 +61,7 @@ export function summarize(markdown: string): Release[] {
     }
   }
   flush();
-  return releases;
+  return releases
+    .map((r) => ({ ...r, groups: r.groups.filter((g) => g.items.length > 0) }))
+    .filter((r) => r.groups.length > 0);
 }

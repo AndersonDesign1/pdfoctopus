@@ -7,7 +7,9 @@ const KEY = "pdfoctopus.tour";
 
 /** Whether the tour has been seen (or can't be remembered, so it doesn't open every time). */
 export function tourSeen(): boolean {
-  if (seenThisSession) return true;
+  if (seenThisSession) {
+    return true;
+  }
   try {
     return localStorage.getItem(KEY) === "done";
   } catch {

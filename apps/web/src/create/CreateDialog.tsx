@@ -6,7 +6,7 @@
 import type { CreateSpec, PaperSize, TextKind } from "@pdfoctopus/core";
 import { useId, useRef, useState } from "react";
 import { pictureToImage } from "../sign/stampImage";
-import { Modal } from "../ui/Dialogs";
+import { Modal } from "../ui/Modal";
 import { TabList, tabId } from "../ui/Tabs";
 
 const PAPERS: { id: PaperSize; label: string }[] = [
@@ -32,8 +32,12 @@ export function defaultPaper(
 
 /** The kind of text a file holds, from its name. */
 export function textKindOf(name: string): TextKind {
-  if (/\.(md|markdown|mdown)$/i.test(name)) return "markdown";
-  if (/\.(html?|xhtml)$/i.test(name)) return "html";
+  if (/\.(md|markdown|mdown)$/i.test(name)) {
+    return "markdown";
+  }
+  if (/\.(html?|xhtml)$/i.test(name)) {
+    return "html";
+  }
   return "text";
 }
 
@@ -82,15 +86,21 @@ export function CreateDialog({
   const working = busy || preparing || reading;
 
   const close = () => {
-    if (!working) onCancel();
+    if (!working) {
+      onCancel();
+    }
   };
 
   const move = (from: number, to: number) => {
     setPictures((list) => {
-      if (to < 0 || to >= list.length) return list;
+      if (to < 0 || to >= list.length) {
+        return list;
+      }
       const next = list.slice();
       const [item] = next.splice(from, 1);
-      if (item) next.splice(to, 0, item);
+      if (item) {
+        next.splice(to, 0, item);
+      }
       return next;
     });
   };
@@ -104,33 +114,47 @@ export function CreateDialog({
     setReading(true);
     try {
       const contents = await file.text();
-      if (read !== readCount.current) return;
+      if (read !== readCount.current) {
+        return;
+      }
       setText(contents);
       setTextKind(textKindOf(file.name));
       setTextName(file.name.replace(/\.[^.]+$/, ""));
       setProblem(null);
     } catch {
-      if (read === readCount.current) setProblem("That file couldn't be read.");
+      if (read === readCount.current) {
+        setProblem("That file couldn't be read.");
+      }
     } finally {
-      if (read === readCount.current) setReading(false);
+      if (read === readCount.current) {
+        setReading(false);
+      }
     }
   };
 
   const create = async () => {
-    if (working) return;
+    if (working) {
+      return;
+    }
     setProblem(null);
     const format = { paper, landscape };
     if (tab === "blank") {
-      if (!(pages >= 1 && pages <= 1000)) return setProblem("Choose 1 to 1000 pages.");
+      if (!(pages >= 1 && pages <= 1000)) {
+        return setProblem("Choose 1 to 1000 pages.");
+      }
       onCreate({ kind: "blank", format, pages }, "Untitled");
       return;
     }
     if (tab === "text") {
-      if (!text.trim()) return setProblem("Type or paste some text, or open a file.");
+      if (!text.trim()) {
+        return setProblem("Type or paste some text, or open a file.");
+      }
       onCreate({ kind: "text", source: text, textKind, format }, textName || "Untitled");
       return;
     }
-    if (pictures.length === 0) return setProblem("Choose one or more pictures.");
+    if (pictures.length === 0) {
+      return setProblem("Choose one or more pictures.");
+    }
     // Each picture is read (and turned the right way up) here; big ones are scaled down.
     setPreparing(true);
     try {
@@ -355,7 +379,9 @@ export function CreateDialog({
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   e.target.value = "";
-                  if (file) void loadText(file);
+                  if (file) {
+                    void loadText(file);
+                  }
                 }}
               />
               <label className="pdfo-field">

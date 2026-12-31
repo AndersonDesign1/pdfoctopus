@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { type Command, matching } from "./Commands";
+import type { Command } from "./Commands";
+import { matching } from "./Commands";
 
 const command = (name: string, group: string, keywords?: string): Command => ({
   id: name,

@@ -9,7 +9,9 @@ import { loadFonts } from "./ui/fonts";
 import { takeKeyboardAfterFilePicker } from "./windowFocus";
 
 const root = document.getElementById("root");
-if (!root) throw new Error("Missing #root element");
+if (!root) {
+  throw new Error("Missing #root element");
+}
 
 // Inter and Outfit, as on the landing page (ui/fonts.ts).
 loadFonts();
@@ -21,7 +23,7 @@ openExternalLinksInBrowser();
 takeKeyboardAfterFilePicker();
 
 // The service worker is registered once a PDF engine has loaded successfully, not on a
-// failed load (see serviceWorker.ts and startEngine in App.tsx).
+// failed load (see serviceWorker.ts and startEngine in session/documentSession.ts).
 createRoot(root).render(
   <StrictMode>
     <App />

@@ -2,14 +2,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRecoveryController, snapshotBlocker } from "./recoveryController";
-import {
-  combineStores,
-  createRecoveryStore,
-  documentKey,
-  type RecoveryBackend,
-  type RecoveryRecord,
-  type RecoveryStore,
-} from "./recoveryStore";
+import type { RecoveryBackend, RecoveryRecord, RecoveryStore } from "./recoveryStore";
+import { combineStores, createRecoveryStore, documentKey } from "./recoveryStore";
 
 /** An in-memory backend that can be told to fail, like a full disk or a crash. */
 function fakeBackend() {
@@ -34,19 +28,27 @@ function fakeBackend() {
       failingRemove = name;
     },
     async put(name, bytes) {
-      if (failing?.test(name)) throw new Error("disk full");
+      if (failing?.test(name)) {
+        throw new Error("disk full");
+      }
       files.set(name, bytes.slice());
     },
     async get(name) {
-      if (failingGet?.test(name)) throw new Error("I/O error");
+      if (failingGet?.test(name)) {
+        throw new Error("I/O error");
+      }
       return files.get(name)?.slice() ?? null;
     },
     async size(name) {
-      if (failingGet?.test(name)) throw new Error("I/O error");
+      if (failingGet?.test(name)) {
+        throw new Error("I/O error");
+      }
       return files.get(name)?.length ?? null;
     },
     async remove(name) {
-      if (failingRemove?.test(name)) throw new Error("I/O error");
+      if (failingRemove?.test(name)) {
+        throw new Error("I/O error");
+      }
       files.delete(name);
     },
     async names() {
@@ -78,7 +80,7 @@ describe("documentKey", () => {
     head[10] = (head[10] ?? 0) ^ 1;
     expect(await documentKey(file, head)).not.toBe(base);
     const tail = original.slice();
-    tail[tail.length - 10] = (tail[tail.length - 10] ?? 0) ^ 1;
+    tail[tail.length - 10] = (tail.at(-10) ?? 0) ^ 1;
     expect(await documentKey(file, tail)).not.toBe(base);
   });
 
@@ -104,7 +106,9 @@ describe("recovery store", () => {
   /** The bytes of a tab's snapshot of a document, as Restore would read them. */
   async function bytesOf(key: string, owner = "tab-1") {
     const record = (await store.list()).find((r) => r.key === key && r.owner === owner);
-    if (!record) return null;
+    if (!record) {
+      return null;
+    }
     const read = await store.read(record);
     return read.status === "ok" ? [...read.bytes] : null;
   }
@@ -438,11 +442,23 @@ describe("two tabs sharing one backend", () => {
   function slow(backend: RecoveryBackend): RecoveryBackend {
     const tick = () => new Promise<void>((r) => setTimeout(r, 1));
     return {
-      put: async (n, b) => (await tick(), backend.put(n, b)),
-      get: async (n) => (await tick(), backend.get(n)),
+      put: async (n, b) => {
+        await tick();
+        return backend.put(n, b);
+      },
+      get: async (n) => {
+        await tick();
+        return backend.get(n);
+      },
       size: (n) => backend.size(n),
-      remove: async (n) => (await tick(), backend.remove(n)),
-      names: async () => (await tick(), backend.names()),
+      remove: async (n) => {
+        await tick();
+        return backend.remove(n);
+      },
+      names: async () => {
+        await tick();
+        return backend.names();
+      },
     };
   }
   /** A lock like navigator.locks: one holder at a time, across both stores. */
@@ -572,7 +588,9 @@ describe("recovery controller", () => {
   function busyApp() {
     const app = { busy: false };
     const untilIdle = async () => {
-      while (app.busy) await new Promise((r) => setTimeout(r, 100));
+      while (app.busy) {
+        await new Promise((r) => setTimeout(r, 100));
+      }
     };
     return { app, untilIdle };
   }
@@ -645,7 +663,9 @@ describe("recovery controller", () => {
       store: async () => store,
       owner: "tab-1",
       whenIdle: async () => {
-        while (busy) await new Promise((r) => setTimeout(r, 100));
+        while (busy) {
+          await new Promise((r) => setTimeout(r, 100));
+        }
       },
     });
     c.noteEdit(doc, take);

@@ -10,8 +10,10 @@ import { isTauri } from "@tauri-apps/api/core";
  * `onFailed` is then called, for when the user should be told why nothing happened.
  */
 export async function askUser(question: string, onFailed?: () => void): Promise<boolean> {
-  // biome-ignore lint/suspicious/noAlert: the browser's own question, only used on the web
-  if (!isTauri()) return window.confirm(question);
+  if (!isTauri()) {
+    // biome-ignore lint/suspicious/noAlert: the browser's own question, only used on the web
+    return window.confirm(question);
+  }
   try {
     const { ask } = await import("@tauri-apps/plugin-dialog");
     return await ask(question, { title: "PDFoctopus", kind: "warning" });

@@ -12,6 +12,9 @@ first. The rules below are the ones that have been broken before.
   `convert` and `signatures`). A red `main` is fixed before any other work.
 - **Run `bun run check` before every push.** It runs lint (Biome formats Markdown too),
   typecheck and tests. `bun run format` fixes formatting.
+- Follow "Code structure" in CONTRIBUTING.md: 800 lines per file at most, and never add a file to
+  the exceptions in `biome.jsonc`. Read the diff after a lint auto-fix: "safe" fixes have changed
+  behaviour before.
 - Sign off every commit: `git commit -s`.
 - Start new source files with `SPDX-License-Identifier: AGPL-3.0-or-later`.
 - Saving must stay incremental unless the user agreed to a rewrite, and files never leave the

@@ -9,18 +9,18 @@ import { PdfEngine } from "@pdfoctopus/core/engine";
 import * as asn1js from "asn1js";
 import * as pkijs from "pkijs";
 import { describe, expect, test } from "vitest";
+import type { SigningIdentity, TimestampOptions } from "./index";
 import {
   checkSignatures,
   fetchTransport,
   loadDigitalId,
-  type SigningIdentity,
   signatureSizeFor,
   signWithRoom,
   TimestampError,
-  type TimestampOptions,
 } from "./index";
 import { readFixture, TEST_ID_PASSWORD, testId } from "./testIds";
-import { makeTsaIdentity, type TsaFault, testTsa, testTsaRoot } from "./testTsa";
+import type { TsaFault } from "./testTsa";
+import { makeTsaIdentity, testTsa, testTsaRoot } from "./testTsa";
 import { canTimestamp, OID, timestampRequest, verifyTimestampToken } from "./timestamp";
 import { tsaRoots } from "./tsaRoots";
 
@@ -66,7 +66,9 @@ async function signInvoice(
   const signed = engine.finishSignature(cms);
   const inspection = engine.inspectSignatures();
   engine.close();
-  if (!inspection.file) throw new Error("No signatures");
+  if (!inspection.file) {
+    throw new Error("No signatures");
+  }
   const [checked] = await checkSignatures(inspection.file, inspection.signatures, checkRoots);
   return { cms, bytes: signed.bytes, checked };
 }
@@ -78,7 +80,11 @@ function signerInfoOf(cms: Uint8Array): pkijs.SignerInfo {
 
 function contains(haystack: Uint8Array, needle: Uint8Array): boolean {
   outer: for (let i = 0; i + needle.length <= haystack.length; i++) {
-    for (let j = 0; j < needle.length; j++) if (haystack[i + j] !== needle[j]) continue outer;
+    for (let j = 0; j < needle.length; j++) {
+      if (haystack[i + j] !== needle[j]) {
+        continue outer;
+      }
+    }
     return true;
   }
   return false;

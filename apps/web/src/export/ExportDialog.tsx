@@ -4,18 +4,18 @@
 // document (beta). Pictures and drawings are one file per page, in a ZIP when there are
 // several; the others are one file. Everything happens on this device (Word: export/word.ts).
 
+import type { ExportFormat, ExportOptions } from "@pdfoctopus/core";
 import {
   DEFAULT_EXPORT_DPI,
   DEFAULT_JPEG_QUALITY,
-  type ExportFormat,
-  type ExportOptions,
   exportFileName,
   filePerPage,
   parsePageRanges,
 } from "@pdfoctopus/core";
 import { useState } from "react";
-import { Modal } from "../ui/Dialogs";
-import { WORD_KINDS, WORD_LABEL, WORD_NOTE, type WordFormat, wordFileName } from "./word";
+import { Modal } from "../ui/Modal";
+import type { WordFormat } from "./word";
+import { WORD_KINDS, WORD_LABEL, WORD_NOTE, wordFileName } from "./word";
 
 /** What the dialog offers: the engine's own formats, or a Word document. */
 type Choice = ExportFormat | "word";
@@ -65,10 +65,15 @@ export function chosenPages(
 ): number[] {
   const { pageCount, current, selected, range } = options;
   let pages: number[];
-  if (choice === "all") pages = Array.from({ length: pageCount }, (_, i) => i);
-  else if (choice === "current") pages = [current];
-  else if (choice === "selected") pages = [...selected].sort((a, b) => a - b);
-  else pages = parsePageRanges(range, pageCount).flat();
+  if (choice === "all") {
+    pages = Array.from({ length: pageCount }, (_, i) => i);
+  } else if (choice === "current") {
+    pages = [current];
+  } else if (choice === "selected") {
+    pages = [...selected].sort((a, b) => a - b);
+  } else {
+    pages = parsePageRanges(range, pageCount).flat();
+  }
   return [...new Set(pages)].filter((p) => p >= 0 && p < pageCount);
 }
 
@@ -133,11 +138,19 @@ export function ExportDialog({
       : null;
 
   const exportNow = () => {
-    if (working) return;
-    if (choice === "range" && rangeProblem) return setProblem(rangeProblem);
-    if (pages.length === 0) return setProblem("Choose at least one page.");
+    if (working) {
+      return;
+    }
+    if (choice === "range" && rangeProblem) {
+      return setProblem(rangeProblem);
+    }
+    if (pages.length === 0) {
+      return setProblem("Choose at least one page.");
+    }
     setProblem(null);
-    if (format === "word") return onExportWord(wordFormat, pages);
+    if (format === "word") {
+      return onExportWord(wordFormat, pages);
+    }
     onExport(
       {
         format,
@@ -154,7 +167,9 @@ export function ExportDialog({
     <Modal
       title="Export"
       onClose={() => {
-        if (!working) onClose();
+        if (!working) {
+          onClose();
+        }
       }}
     >
       <div className="pdfo-field-form">

@@ -21,3 +21,15 @@ publish = false
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 quick-xml = "0.42"
+
+# Clippy's everyday and stricter checks. CI fails on any warning; say why when allowing one.
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Rustdoc advice for libraries other people use: nothing here is published.
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+# The names in a package are compared in lower case already, and `Path::extension`, which it
+# suggests, finds none in "_rels/.rels".
+case_sensitive_file_extension_comparisons = "allow"

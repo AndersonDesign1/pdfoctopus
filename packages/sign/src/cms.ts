@@ -13,7 +13,8 @@
 import * as asn1js from "asn1js";
 import * as pkijs from "pkijs";
 import type { SigningIdentity } from "./p12";
-import { addTimestampToken, requestTimestamp, type TimestampTransport } from "./timestamp";
+import type { TimestampTransport } from "./timestamp";
+import { addTimestampToken, requestTimestamp } from "./timestamp";
 
 /** How to get a timestamp for a signature (PAdES B-T), if one is wanted. */
 export interface TimestampOptions {
@@ -44,7 +45,9 @@ export async function sha256(data: Uint8Array): Promise<Uint8Array> {
 function compareBytes(a: Uint8Array, b: Uint8Array): number {
   const n = Math.min(a.length, b.length);
   for (let i = 0; i < n; i++) {
-    if (a[i] !== b[i]) return (a[i] as number) - (b[i] as number);
+    if (a[i] !== b[i]) {
+      return (a[i] as number) - (b[i] as number);
+    }
   }
   return a.length - b.length;
 }
@@ -86,7 +89,9 @@ export async function padesSignature(
   digest: Uint8Array,
   timestamp?: TimestampOptions,
 ): Promise<Uint8Array> {
-  if (digest.length !== 32) throw new Error("The digest must be a SHA-256 hash");
+  if (digest.length !== 32) {
+    throw new Error("The digest must be a SHA-256 hash");
+  }
   const cert = identity.signer.certificate;
   const attributes = [
     new pkijs.Attribute({

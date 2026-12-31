@@ -21,7 +21,9 @@ const PAGES: Record<string, string> = {
 
 /** Where a link in the file at `from` (a path from the repo root) should go. */
 function rewrite(href: string, from: string): string {
-  if (/^(?:[a-z]+:|\/\/|#)/i.test(href)) return href;
+  if (/^(?:[a-z]+:|\/\/|#)/i.test(href)) {
+    return href;
+  }
   const [path = "", hash = ""] = href.split(/(?=#)/);
   const target = posix.normalize(posix.join(posix.dirname(from), path));
   return `${PAGES[target] ?? `${REPO}/blob/main/${target}`}${hash}`;
@@ -55,7 +57,9 @@ export function render(markdown: string, from: string, { introless = false } = {
   let md = markdown
     .replace(/^<!--[\s\S]*?-->\s*/, "") // licence header
     .replace(/^# .*\n+/m, ""); // the title
-  if (introless) md = md.slice(Math.max(0, md.search(/^## /m)));
+  if (introless) {
+    md = md.slice(Math.max(0, md.search(/^## /m)));
+  }
   // Keep a Changelog's "## [1.0.0]" headings read as plain names.
   md = md.replace(/^## \[(.+?)\]/gm, "## $1");
   // A list of nothing but links into the page is its contents; the page draws its own.
@@ -63,7 +67,9 @@ export function render(markdown: string, from: string, { introless = false } = {
   const marked = new Marked(gfmHeadingId(), {
     gfm: true,
     walkTokens(token) {
-      if (token.type === "link") token.href = rewrite(token.href, from);
+      if (token.type === "link") {
+        token.href = rewrite(token.href, from);
+      }
     },
   });
   const html = marked.parse(md, { async: false });

@@ -1,0 +1,206 @@
+// Lint and format rules: Ultracite's presets (https://www.ultracite.ai) on Biome, with this
+// project's formatting. A preset rule is off only for a reason given here.
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
+  "extends": [
+    "ultracite/biome/core",
+    "ultracite/biome/react",
+    "ultracite/biome/vitest"
+  ],
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": [
+      "!**/src-tauri/gen",
+      "!**/src-tauri/target",
+      "!packages/mupdf/built"
+    ]
+  },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "double",
+      "semicolons": "always",
+      "trailingCommas": "all"
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        // Order carries meaning here: related attributes and fields sit together, with a comment
+        // above the group, and in CSS a later property can override an earlier one.
+        "useSortedAttributes": "off",
+        "useSortedInterfaceMembers": "off",
+        "useSortedProperties": "off",
+        "useSortedTypeFields": "off",
+        "useSortedPackageJson": "off"
+      }
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "nursery": {
+        // For Tailwind, which isn't used here. Its fix also trims the space before a class added
+        // by a condition, which joins two class names into one that has no styles.
+        "useTailwindSortedClasses": "off"
+      },
+      "complexity": {
+        // Suggests De Morgan rewrites, which read worse as often as better.
+        "useSimplifiedLogicExpression": "off",
+        "noForEach": "off",
+        // Functions already over this are listed in the overrides below; new ones can't be.
+        "noExcessiveCognitiveComplexity": {
+          "level": "error",
+          "options": { "maxAllowedComplexity": 25 }
+        }
+      },
+      "correctness": {
+        // The pictures are made on the device, at sizes known only then.
+        "useImageSize": "off"
+      },
+      "performance": {
+        // Work goes to one PDF worker in order: awaiting in a loop is the point.
+        "noAwaitInLoops": "off",
+        // A regex next to its use is easier to check, and one with `g` or `y` keeps state when
+        // it's shared.
+        "useTopLevelRegex": "off"
+      },
+      "style": {
+        // PDF files are bytes. The `u` flag changes what a pattern over them matches.
+        "useUnicodeRegex": "off",
+        "noIncrementDecrement": "off",
+        "useNamedCaptureGroup": "off",
+        "useDestructuring": "off",
+        "noNestedTernary": "off",
+        // Its fix keeps each call and renames the import ("test as it"), which is worse.
+        "useConsistentTestIt": "off",
+        "useDomQuerySelector": "off",
+        "noExportedImports": "off",
+        // Over bytes and UTF-16 units, where for...of is slow or goes by whole characters.
+        "useForOf": "off",
+        // Errors cross from the PDF worker as a code and a message, which a cause doesn't survive.
+        "useErrorCause": "off",
+        "useThisInClassMethods": "off",
+        "noExcessiveClassesPerFile": "off",
+        // TypeScript already reports a missing case, and a default clause would hide it.
+        "useDefaultSwitchClause": "off",
+        "noParameterProperties": "off",
+        // Components are PascalCase.tsx and modules camelCase.ts.
+        "useFilenamingConvention": "off",
+        "useConsistentMethodSignatures": "off",
+        // The stylesheets are ordered by screen, not by specificity.
+        "noDescendingSpecificity": "off",
+        // A file longer than this does more than one job: split it.
+        "noExcessiveLinesPerFile": {
+          "level": "error",
+          "options": { "maxLines": 800 }
+        }
+      },
+      "suspicious": {
+        // Every "are you sure?" goes through askUser.ts: Tauri's window.confirm returns a promise.
+        "noAlert": "error",
+        // Bit masks are how PDF flags, fonts and ciphers work.
+        "noBitwiseOperators": "off",
+        // Assertions live in helpers shared by many tests, some for certain fixtures only.
+        "noMisplacedAssertion": "off",
+        "noConditionalExpect": "off",
+        // Wrong where a value changes while something is awaited, which is what it's checked for.
+        "noUnnecessaryConditions": "off",
+        // These can't see types: they flag booleans as if they were numbers, functions that are
+        // async to match an interface, and callbacks that do nothing on purpose.
+        "noLeakedRender": "off",
+        "useAwait": "off",
+        // TypeScript works out an array's type from what's pushed to it.
+        "noEvolvingTypes": "off",
+        // `!= null` is how undefined and null are ruled out together.
+        "noEqualsToNull": "off",
+        "noLoopFunc": "off",
+        // Short names (page, bytes, info) come back in nested functions.
+        "noShadow": "off",
+        "noEmptyBlockStatements": "off",
+        // Tests: short callbacks that set a variable, and checks made by a shared helper.
+        "noReturnAssign": "off",
+        "useExpect": "off",
+        "useErrorMessage": "off",
+        // CSS that only improves things where it's supported.
+        "useBaseline": "off",
+        "noDuplicateSelectors": "off"
+      }
+    }
+  },
+  "overrides": [
+    {
+      // Astro's templates aren't React: `class` is right, and Biome can't see that a value is
+      // used, or that Fragment exists.
+      "includes": ["apps/site/**/*.astro"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUnusedVariables": "off",
+            "noUnusedImports": "off",
+            "noUndeclaredVariables": "off"
+          },
+          "suspicious": { "noUnknownAttribute": "off", "noLeakedRender": "off" }
+        }
+      }
+    },
+    {
+      "includes": ["**/*.test.ts", "apps/web-e2e/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noNonNullAssertion": "off",
+            // vi.mock comes before importing what uses the mock.
+            "useImportsFirst": "off"
+          },
+          // Taking a browser feature away, to test without it.
+          "performance": { "noDelete": "off" },
+          "correctness": { "noUnusedInstantiation": "off" }
+        }
+      }
+    },
+    {
+      // Functions over the complexity limit when it was set. Only take files off this list: break
+      // them up, never add one.
+      "includes": [
+        "apps/desktop/release/cli.ts",
+        "apps/web-e2e/e2e/server.ts",
+        "apps/web/src/annotate/AnnotateLayer.tsx",
+        "apps/web/src/annotate/SelectLayer.tsx",
+        "apps/web/src/compress/CompressDialog.tsx",
+        "apps/web/src/create/CreateDialog.tsx",
+        "apps/web/src/export/ExportDialog.tsx",
+        "apps/web/src/form/FieldDialog.tsx",
+        "apps/web/src/form/FormLayer.tsx",
+        "apps/web/src/recovery/recoveryStore.ts",
+        "apps/web/src/sign/SignDialog.tsx",
+        "apps/web/src/sign/imageHeader.ts",
+        "apps/web/src/ui/Tips.tsx",
+        "fixtures/scripts/generate-text-scripts.mjs",
+        "packages/cli/src/args.ts",
+        "packages/cli/src/cli.ts",
+        "packages/cli/src/editOps.ts",
+        "packages/core/src/compress.ts",
+        "packages/core/src/contentStream.ts",
+        "packages/core/src/drawingDepth.ts",
+        "packages/core/src/fontEncoding.ts",
+        "packages/core/src/fuzz/drive.ts",
+        "packages/core/src/markdown.ts",
+        "packages/core/src/nesting.ts",
+        "packages/core/src/pageCopy.ts",
+        "packages/core/src/redactText.ts",
+        "packages/core/src/redactionCheck.ts",
+        "packages/core/src/scripts.ts",
+        "packages/core/src/sizeBreakdown.ts",
+        "packages/core/src/textFonts.ts",
+        "packages/core/src/textVerify.ts",
+        "packages/sign/src/p12.ts",
+        "packages/sign/src/verify.ts",
+        "services/convert/worker/src/handler.ts"
+      ],
+      "linter": {
+        "rules": { "complexity": { "noExcessiveCognitiveComplexity": "off" } }
+      }
+    }
+  ]
+}

@@ -11,7 +11,9 @@ export const byId = <T extends HTMLElement = HTMLElement>(id: string) =>
 export function once(el: HTMLElement, threshold: number, then: () => void): void {
   const io = new IntersectionObserver(
     (entries) => {
-      if (!entries[0]?.isIntersecting) return;
+      if (!entries[0]?.isIntersecting) {
+        return;
+      }
       io.disconnect();
       then();
     },

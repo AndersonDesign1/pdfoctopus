@@ -34,15 +34,21 @@ export function externalUrl(href: string, appOrigin: string): string | null {
   } catch {
     return null;
   }
-  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
-  if (url.origin === appOrigin) return null;
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    return null;
+  }
+  if (url.origin === appOrigin) {
+    return null;
+  }
   return url.href;
 }
 
 /** The link a click landed in, if any: the target itself or the nearest `a[href]` around it. */
 function linkOf(target: unknown): LinkElement | null {
   const element = target as { closest?: (selector: string) => unknown } | null;
-  if (!element || typeof element.closest !== "function") return null;
+  if (!element || typeof element.closest !== "function") {
+    return null;
+  }
   const link = element.closest("a[href]") as LinkElement | null;
   return link && typeof link.href === "string" ? link : null;
 }
@@ -56,10 +62,14 @@ export function externalLinkHandler(
   appOrigin: string,
 ): (event: LinkClick) => void {
   return (event) => {
-    if (event.defaultPrevented || event.button !== 0) return;
+    if (event.defaultPrevented || event.button !== 0) {
+      return;
+    }
     const link = linkOf(event.target);
     const url = link && externalUrl(link.href, appOrigin);
-    if (!url) return;
+    if (!url) {
+      return;
+    }
     event.preventDefault();
     open(url).catch((err) => {
       console.warn("Couldn't open the link in the browser:", url, err);
@@ -71,7 +81,9 @@ let installed = false;
 
 /** In the desktop app, open external links in the default browser. Does nothing elsewhere. */
 export function openExternalLinksInBrowser(): void {
-  if (installed || !isTauri()) return;
+  if (installed || !isTauri()) {
+    return;
+  }
   installed = true;
   const handler = externalLinkHandler(async (url) => {
     const { openUrl } = await import("@tauri-apps/plugin-opener");

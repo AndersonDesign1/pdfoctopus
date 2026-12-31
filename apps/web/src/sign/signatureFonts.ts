@@ -31,8 +31,12 @@ let registered = false;
 
 /** Makes the fonts known to the page (once). Nothing is downloaded until one is used. */
 export function registerSignatureFonts(): void {
-  if (registered || typeof FontFace === "undefined" || typeof document === "undefined") return;
-  if (!document.fonts) return;
+  if (registered || typeof FontFace === "undefined" || typeof document === "undefined") {
+    return;
+  }
+  if (!document.fonts) {
+    return;
+  }
   registered = true;
   for (const [family, latin, latinExt] of FILES) {
     for (const [url, unicodeRange] of [

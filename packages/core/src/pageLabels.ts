@@ -52,7 +52,9 @@ function root(pdf: mupdf.PDFDocument): mupdf.PDFObject {
 class Budget {
   private left = MAX_TREE_NODES;
   spend(): void {
-    if (--this.left < 0) throw new Error("This file's page labels are too complex to update");
+    if (--this.left < 0) {
+      throw new Error("This file's page labels are too complex to update");
+    }
   }
 }
 
@@ -71,8 +73,12 @@ function copyObject(
   if (object.isIndirect()) {
     const num = object.asIndirect();
     const done = copies.get(num);
-    if (done) return done;
-    if (path.has(num) || path.size > 32) return pdf.newNull();
+    if (done) {
+      return done;
+    }
+    if (path.has(num) || path.size > 32) {
+      return pdf.newNull();
+    }
     path.add(num);
     try {
       // Kept as an object of its own, so copying the copy (for each undo) shares it too.
@@ -123,7 +129,9 @@ function treeEntries(
     }
     seen.add(num);
   }
-  if (depth > 32 || !node.isDictionary()) return [];
+  if (depth > 32 || !node.isDictionary()) {
+    return [];
+  }
   const out: [number, mupdf.PDFObject][] = [];
   const nums = node.get("Nums");
   if (nums.isArray()) {
@@ -131,7 +139,9 @@ function treeEntries(
       budget.spend();
       const key = nums.get(i);
       const value = nums.get(i + 1);
-      if (key.isNumber() && value.isDictionary()) out.push([key.asNumber(), value]);
+      if (key.isNumber() && value.isDictionary()) {
+        out.push([key.asNumber(), value]);
+      }
     }
   }
   const kids = node.get("Kids");
@@ -146,7 +156,9 @@ function treeEntries(
 function readRanges(tree: mupdf.PDFObject, pageCount: number): LabelRange[] {
   const ranges: LabelRange[] = [];
   for (const [start, dict] of treeEntries(tree)) {
-    if (!Number.isInteger(start) || start < 0 || start >= pageCount) continue;
+    if (!Number.isInteger(start) || start < 0 || start >= pageCount) {
+      continue;
+    }
     const style = dict.get("S");
     const prefix = dict.get("P");
     const first = dict.get("St");
@@ -187,7 +199,9 @@ export function formatLabelNumber(style: string | undefined, n: number): string 
 
 function roman(n: number): string {
   // Large numbers would make very long labels; show them as digits.
-  if (n < 1 || n > 4999) return String(n);
+  if (n < 1 || n > 4999) {
+    return String(n);
+  }
   const parts: [number, string][] = [
     [1000, "M"],
     [900, "CM"],
@@ -207,6 +221,7 @@ function roman(n: number): string {
   for (const [value, symbol] of parts) {
     while (n >= value) {
       out += symbol;
+      // biome-ignore lint/style/noParameterAssign: a counter used up as it goes
       n -= value;
     }
   }
@@ -215,7 +230,9 @@ function roman(n: number): string {
 
 /** A to Z, then AA to ZZ, then AAA… (PDF 32000-1, 12.4.2). */
 function letters(n: number): string {
-  if (n < 1 || n > 26 * 100) return String(n);
+  if (n < 1 || n > 26 * 100) {
+    return String(n);
+  }
   const letter = String.fromCharCode(65 + ((n - 1) % 26));
   return letter.repeat(Math.floor((n - 1) / 26) + 1);
 }
@@ -227,7 +244,9 @@ function letters(n: number): string {
  */
 export function readPageLabels(pdf: mupdf.PDFDocument): string[] | null {
   const tree = root(pdf).get("PageLabels");
-  if (!tree.isDictionary()) return null;
+  if (!tree.isDictionary()) {
+    return null;
+  }
   const pageCount = pdf.countPages();
   let ranges: LabelRange[];
   try {
@@ -235,11 +254,15 @@ export function readPageLabels(pdf: mupdf.PDFDocument): string[] | null {
   } catch {
     return null;
   }
-  if (ranges.length === 0) return null;
+  if (ranges.length === 0) {
+    return null;
+  }
   const labels: string[] = [];
   let r = 0;
   for (let i = 0; i < pageCount; i++) {
-    while (r + 1 < ranges.length && (ranges[r + 1] as LabelRange).start <= i) r++;
+    while (r + 1 < ranges.length && (ranges[r + 1] as LabelRange).start <= i) {
+      r++;
+    }
     const range = ranges[r] as LabelRange;
     labels.push(
       `${range.prefix ?? ""}${formatLabelNumber(range.style, range.first + (i - range.start))}`,
@@ -254,7 +277,9 @@ export function readPageLabels(pdf: mupdf.PDFDocument): string[] | null {
  */
 export function planLabels(pdf: mupdf.PDFDocument): LabelPlan | null {
   const before = root(pdf).get("PageLabels");
-  if (!before.isDictionary()) return null;
+  if (!before.isDictionary()) {
+    return null;
+  }
   const pageCount = pdf.countPages();
   let ranges: LabelRange[];
   let copy: mupdf.PDFObject;
@@ -265,7 +290,9 @@ export function planLabels(pdf: mupdf.PDFDocument): LabelPlan | null {
     // A tree too complex to read (a crafted file): treated as no labels, and dropped.
     return null;
   }
-  if (ranges.length === 0) return null;
+  if (ranges.length === 0) {
+    return null;
+  }
 
   // Ranges become sections. A range that carries on the count of the latest section in the
   // same style and prefix (as when a move split one) joins it; others start a new section.
@@ -289,9 +316,13 @@ export function planLabels(pdf: mupdf.PDFDocument): LabelPlan | null {
   const sectionOf = new Map<number, number>();
   let r = 0;
   for (let i = 0; i < pageCount; i++) {
-    while (r + 1 < ranges.length && (ranges[r + 1] as LabelRange).start <= i) r++;
+    while (r + 1 < ranges.length && (ranges[r + 1] as LabelRange).start <= i) {
+      r++;
+    }
     const page = pdf.findPage(i);
-    if (page.isIndirect()) sectionOf.set(page.asIndirect(), sectionOfRange[r] as number);
+    if (page.isIndirect()) {
+      sectionOf.set(page.asIndirect(), sectionOfRange[r] as number);
+    }
   }
   return { before: copy, sections, sectionOf };
 }
@@ -321,10 +352,16 @@ export function applyLabels(pdf: mupdf.PDFDocument, plan: LabelPlan): void {
       const range = plan.sections[section] as Section;
       const dict = pdf.newDictionary();
       dict.put("Type", pdf.newName("PageLabel"));
-      if (range.style) dict.put("S", pdf.newName(range.style));
-      if (range.prefix !== undefined) dict.put("P", pdf.newString(range.prefix));
+      if (range.style) {
+        dict.put("S", pdf.newName(range.style));
+      }
+      if (range.prefix !== undefined) {
+        dict.put("P", pdf.newString(range.prefix));
+      }
       const first = next[section] as number;
-      if (first !== 1) dict.put("St", first);
+      if (first !== 1) {
+        dict.put("St", first);
+      }
       nums.push(i);
       nums.push(dict);
       current = section;
@@ -344,7 +381,9 @@ export function applyLabels(pdf: mupdf.PDFDocument, plan: LabelPlan): void {
  */
 export function simplifyLabelTree(pdf: mupdf.PDFDocument): void {
   const tree = root(pdf).get("PageLabels");
-  if (!tree.isDictionary()) return;
+  if (!tree.isDictionary()) {
+    return;
+  }
   const seen = new Set<number>();
   try {
     treeEntries(tree, new Budget(), seen);
@@ -352,14 +391,22 @@ export function simplifyLabelTree(pdf: mupdf.PDFDocument): void {
     removeLabels(pdf);
     return;
   }
-  if (!repeats.has(seen)) return;
+  if (!repeats.has(seen)) {
+    return;
+  }
   const ranges = readRanges(tree, pdf.countPages());
   const nums = pdf.newArray();
   for (const range of ranges) {
     const dict = pdf.newDictionary();
-    if (range.style) dict.put("S", pdf.newName(range.style));
-    if (range.prefix !== undefined) dict.put("P", pdf.newString(range.prefix));
-    if (range.first !== 1) dict.put("St", range.first);
+    if (range.style) {
+      dict.put("S", pdf.newName(range.style));
+    }
+    if (range.prefix !== undefined) {
+      dict.put("P", pdf.newString(range.prefix));
+    }
+    if (range.first !== 1) {
+      dict.put("St", range.first);
+    }
     nums.push(range.start);
     nums.push(dict);
   }
@@ -374,7 +421,9 @@ export function simplifyLabelTree(pdf: mupdf.PDFDocument): void {
  */
 export function removeLabels(pdf: mupdf.PDFDocument): void {
   const catalog = root(pdf);
-  if (!catalog.get("PageLabels").isNull()) catalog.delete("PageLabels");
+  if (!catalog.get("PageLabels").isNull()) {
+    catalog.delete("PageLabels");
+  }
 }
 
 /** Put back the labels a plan was made from (for undo), as a fresh copy each time. */

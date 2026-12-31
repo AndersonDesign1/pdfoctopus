@@ -108,7 +108,9 @@ class Driver {
 
   /** Run one engine call; returns its result, or undefined if it threw (or was skipped). */
   call<T>(op: string, fn: () => T, check?: (result: T) => string | null): T | undefined {
-    if (this.dead) return undefined;
+    if (this.dead) {
+      return undefined;
+    }
     this.calls++;
     const heapBefore = heapUsed();
     const start = performance.now();
@@ -119,7 +121,9 @@ class Driver {
       const problem = errorProblem(err);
       if (problem) {
         this.problems.push({ op, ...problem });
-        if (problem.kind === "crash") this.dead = true;
+        if (problem.kind === "crash") {
+          this.dead = true;
+        }
       }
       result = undefined;
     }
@@ -133,17 +137,21 @@ class Driver {
     }
     let grown = heapUsed() - heapBefore;
     // Garbage not collected yet isn't held: collect it (where possible) before counting.
-    if (grown > MAX_HEAP_GROWTH && collectGarbage()) grown = heapUsed() - heapBefore;
+    if (grown > MAX_HEAP_GROWTH && collectGarbage()) {
+      grown = heapUsed() - heapBefore;
+    }
     if (grown > MAX_HEAP_GROWTH) {
       this.problems.push({
         kind: "too-much-memory",
         op,
-        message: `JavaScript heap grew by ${Math.round(grown / 1048576)} MB`,
+        message: `JavaScript heap grew by ${Math.round(grown / 1_048_576)} MB`,
       });
     }
     if (result !== undefined && check) {
       const wrong = check(result);
-      if (wrong) this.problems.push({ kind: "bad-result", op, message: wrong });
+      if (wrong) {
+        this.problems.push({ kind: "bad-result", op, message: wrong });
+      }
     }
     return result;
   }
@@ -152,9 +160,13 @@ class Driver {
 /** Run the garbage collector now, if the runtime allows it (Bun, or Node with --expose-gc). */
 function collectGarbage(): boolean {
   const g = globalThis as { Bun?: { gc(force: boolean): void }; gc?: () => void };
-  if (g.Bun) g.Bun.gc(true);
-  else if (g.gc) g.gc();
-  else return false;
+  if (g.Bun) {
+    g.Bun.gc(true);
+  } else if (g.gc) {
+    g.gc();
+  } else {
+    return false;
+  }
   return true;
 }
 
@@ -166,7 +178,9 @@ function collectGarbage(): boolean {
  * the check runs in `bun run test`, which is Vitest on Node.
  */
 function heapUsed(): number {
-  if (typeof process === "undefined" || "Bun" in globalThis) return 0;
+  if (typeof process === "undefined" || "Bun" in globalThis) {
+    return 0;
+  }
   const m = process.memoryUsage();
   return m.heapUsed + m.arrayBuffers;
 }
@@ -190,32 +204,48 @@ export function driveDocument(
   const opened = drive(d, engine, bytes, options);
   d.call("close()", () => engine.close());
   const troubled = engineTroubles() > troublesBefore;
-  if (!d.dead && !troubled) checkHealth(d, engine, options.healthCheck ?? [HEALTH_CHECK]);
+  if (!d.dead && !troubled) {
+    checkHealth(d, engine, options.healthCheck ?? [HEALTH_CHECK]);
+  }
   return { problems: d.problems, calls: d.calls, opened, troubled };
 }
 
 function drive(d: Driver, engine: PdfEngine, bytes: Uint8Array, options: DriveOptions): boolean {
   const first = d.call("open()", () => engine.open(bytes.slice()));
-  if (!first) return false;
+  if (!first) {
+    return false;
+  }
   if (first.needsPassword) {
     d.call("info() while locked", () => engine.info());
     d.call("authenticate(wrong)", () => engine.authenticate("not the password"));
     const unlocked = d.call("authenticate()", () => engine.authenticate(options.password ?? ""));
-    if (!unlocked) return false;
+    if (!unlocked) {
+      return false;
+    }
   }
   const info = d.call(
     "info()",
     () => engine.info(),
     (i) => {
-      if (!Number.isInteger(i.pageCount) || i.pageCount < 0) return `pageCount ${i.pageCount}`;
-      if (i.pages.length !== i.pageCount) return "pages doesn't match pageCount";
-      if (i.labels.length !== i.pageCount) return "labels don't match pageCount";
+      if (!Number.isInteger(i.pageCount) || i.pageCount < 0) {
+        return `pageCount ${i.pageCount}`;
+      }
+      if (i.pages.length !== i.pageCount) {
+        return "pages doesn't match pageCount";
+      }
+      if (i.labels.length !== i.pageCount) {
+        return "labels don't match pageCount";
+      }
       const labelChars = i.labels.reduce((n, l) => n + (l?.length ?? 0), 0);
-      if (labelChars > 10_000_000) return `${labelChars} characters of page labels`;
+      if (labelChars > 10_000_000) {
+        return `${labelChars} characters of page labels`;
+      }
       return null;
     },
   );
-  if (!info) return true;
+  if (!info) {
+    return true;
+  }
   const pages = samplePages(info.pageCount);
 
   for (const p of pages) {
@@ -247,7 +277,9 @@ function drive(d: Driver, engine: PdfEngine, bytes: Uint8Array, options: DriveOp
           const done = d.call(`editTextLine(${p}, ${line.id})`, () =>
             engine.editTextLine(p, line.id, line.text, "Edited"),
           );
-          if (done) d.call("undo() text edit", () => engine.undo());
+          if (done) {
+            d.call("undo() text edit", () => engine.undo());
+          }
         }
       }
     }
@@ -266,14 +298,18 @@ function drive(d: Driver, engine: PdfEngine, bytes: Uint8Array, options: DriveOp
     d.call("exportPage(png)", () => engine.exportPage(0, { format: "png", dpi: 36 }));
     d.call("exportPage(text)", () => engine.exportPage(0, { format: "text" }));
     d.call("exportPage(html)", () => engine.exportPage(0, { format: "html" }));
-    if (options.deep) d.call("exportPage(svg)", () => engine.exportPage(0, { format: "svg" }));
+    if (options.deep) {
+      d.call("exportPage(svg)", () => engine.exportPage(0, { format: "svg" }));
+    }
   }
 
   // Page tools, an annotation, then undo them all and redo one.
   const count = info.pageCount;
   let steps = 0;
   const step = (op: string, fn: () => unknown) => {
-    if (d.call(op, fn) !== undefined) steps++;
+    if (d.call(op, fn) !== undefined) {
+      steps++;
+    }
   };
   if (count > 0) {
     step("rotatePages()", () => engine.rotatePages([0], 90));
@@ -294,13 +330,19 @@ function drive(d: Driver, engine: PdfEngine, bytes: Uint8Array, options: DriveOp
     );
   }
   const saved = save(d, engine, "after edits");
-  for (let i = 0; i < steps; i++) d.call(`undo() ${i + 1}`, () => engine.undo());
-  if (steps > 0) d.call("redo()", () => engine.redo());
+  for (let i = 0; i < steps; i++) {
+    d.call(`undo() ${i + 1}`, () => engine.undo());
+  }
+  if (steps > 0) {
+    d.call("redo()", () => engine.redo());
+  }
   save(d, engine, "after undo");
   if (options.deep && count > 0) {
     d.call("compressedCopy()", () => engine.compressedCopy("balanced"));
   }
-  if (saved) reopen(d, saved, options.password);
+  if (saved) {
+    reopen(d, saved, options.password);
+  }
   return true;
 }
 
@@ -313,7 +355,7 @@ function save(d: Driver, engine: PdfEngine, when: string): Uint8Array | undefine
     } catch (err) {
       if (err instanceof IncrementalSaveError) {
         needsRewrite = true;
-        return undefined;
+        return;
       }
       throw err;
     }
@@ -327,12 +369,19 @@ function reopen(d: Driver, bytes: Uint8Array, password?: string) {
   const again = new PdfEngine();
   try {
     const opened = d.call("reopen saved", () => again.open(bytes));
-    if (!opened) return;
-    if (opened.needsPassword) {
-      if (!d.call("reopen authenticate", () => again.authenticate(password ?? ""))) return;
+    if (!opened) {
+      return;
+    }
+    if (
+      opened.needsPassword &&
+      !d.call("reopen authenticate", () => again.authenticate(password ?? ""))
+    ) {
+      return;
     }
     const count = d.call("reopen pageCount", () => again.pageCount) ?? 0;
-    if (count > 0) d.call("reopen renderPage(0)", () => again.renderPage(0, 0.1));
+    if (count > 0) {
+      d.call("reopen renderPage(0)", () => again.renderPage(0, 0.1));
+    }
   } finally {
     again.close();
   }
@@ -344,11 +393,15 @@ type Outline = NonNullable<ReturnType<mupdf.Document["loadOutline"]>>;
 function readOutline(bytes: Uint8Array, password?: string): number {
   const doc = mupdf.Document.openDocument(bytes, "application/pdf");
   try {
-    if (doc.needsPassword() && doc.authenticatePassword(password ?? "") === 0) return 0;
+    if (doc.needsPassword() && doc.authenticatePassword(password ?? "") === 0) {
+      return 0;
+    }
     let seen = 0;
     const walk = (items: Outline | null | undefined, depth: number) => {
       for (const item of items ?? []) {
-        if (++seen > 100_000 || depth > 100) return;
+        if (++seen > 100_000 || depth > 100) {
+          return;
+        }
         walk(item.down, depth + 1);
       }
     };
@@ -369,9 +422,13 @@ function checkHealth(d: Driver, engine: PdfEngine, files: readonly Uint8Array[])
   try {
     for (const file of files) {
       const opened = engine.open(file.slice());
-      if (opened.needsPassword || opened.pageCount < 1) throw new Error("wrong document");
+      if (opened.needsPassword || opened.pageCount < 1) {
+        throw new Error("wrong document");
+      }
       const page = engine.renderPage(0, 0.3);
-      if (page.pixels.length !== page.width * page.height * 4) throw new Error("wrong size");
+      if (page.pixels.length !== page.width * page.height * 4) {
+        throw new Error("wrong size");
+      }
       engine.search("a");
       engine.listTextLines(0);
       engine.listFields(0);

@@ -229,8 +229,12 @@ export function keyboardGesture(
   page: { width: number; height: number },
 ): { start: PagePoint; end: PagePoint } | null {
   const [x, y] = clampPoint(at, page);
-  if (tool.gesture === "point") return { start: [x, y], end: [x, y] };
-  if (tool.gesture !== "box" && tool.gesture !== "line") return null;
+  if (tool.gesture === "point") {
+    return { start: [x, y], end: [x, y] };
+  }
+  if (tool.gesture !== "box" && tool.gesture !== "line") {
+    return null;
+  }
   const width = Math.min(KEYBOARD_SHAPE.width, page.width);
   const height = tool.gesture === "line" ? 0 : Math.min(KEYBOARD_SHAPE.height, page.height);
   const left = Math.min(Math.max(0, x - width / 2), page.width - width);
@@ -279,10 +283,14 @@ export function defaultTextRect(
 export function thinStroke(points: readonly PagePoint[], minGap = 0.75): PagePoint[] {
   const out: PagePoint[] = [];
   for (const p of points) {
-    const last = out[out.length - 1];
-    if (!last || Math.hypot(p[0] - last[0], p[1] - last[1]) >= minGap) out.push(p);
+    const last = out.at(-1);
+    if (!last || Math.hypot(p[0] - last[0], p[1] - last[1]) >= minGap) {
+      out.push(p);
+    }
   }
-  const end = points[points.length - 1];
-  if (end && out[out.length - 1] !== end) out.push(end);
+  const end = points.at(-1);
+  if (end && out.at(-1) !== end) {
+    out.push(end);
+  }
   return out;
 }

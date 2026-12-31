@@ -22,16 +22,20 @@ import { Worker } from "node:worker_threads";
 import { PdfEngine } from "../engine";
 import { FIXTURES_DIR } from "./corpus";
 import { craftedPdfs } from "./crafted";
-import { driveDocument, type Problem } from "./drive";
+import type { Problem } from "./drive";
+import { driveDocument } from "./drive";
 import type { RunnerInput } from "./runner";
-import { type Failure, supervise } from "./supervise";
+import type { Failure } from "./supervise";
+import { supervise } from "./supervise";
 
 const env = process.env;
 
 /** A whole number from the environment, or the default when it's not set. */
 function setting(name: string, fallback: number): number {
   const text = env[name]?.trim();
-  if (!text) return fallback;
+  if (!text) {
+    return fallback;
+  }
   const value = Number(text);
   if (!Number.isSafeInteger(value) || value < 0) {
     console.error(`${name} must be a whole number, not "${text}"`);
@@ -59,7 +63,9 @@ if (env.FUZZ_EXPORT) {
   const dir = resolve(env.FUZZ_EXPORT);
   mkdirSync(dir, { recursive: true });
   const files = craftedPdfs();
-  for (const { name, bytes } of files) writeFileSync(join(dir, `${name}.pdf`), bytes);
+  for (const { name, bytes } of files) {
+    writeFileSync(join(dir, `${name}.pdf`), bytes);
+  }
   console.log(`Wrote ${files.length} hand-made hostile PDFs to ${dir}`);
   process.exit(0);
 }
@@ -80,7 +86,9 @@ function save({ index, bytes, label, problems }: Failure) {
   mkdirSync(outDir, { recursive: true });
   const name = `${runSeed}-${index}-${problems[0]?.kind ?? "problem"}`;
   const pdf = join(outDir, `${name}.pdf`);
-  if (bytes) writeFileSync(pdf, bytes);
+  if (bytes) {
+    writeFileSync(pdf, bytes);
+  }
   const again = `FUZZ_SEED=${runSeed} FUZZ_FROM=${index} FUZZ_ITERATIONS=1 bun run fuzz`;
   writeFileSync(
     join(outDir, `${name}.txt`),
@@ -108,8 +116,12 @@ function runThread(from: number, to: number): Promise<number> {
     hangMs: budgetMs * 3,
     startupMs: Math.max(120_000, budgetMs * 3),
     onDone: (msg, label, bytes) => {
-      if (msg.problems.length) save({ index: msg.index, bytes, label, problems: msg.problems });
-      if (msg.index % 50 === 49) process.stdout.write(`${msg.index + 1} `);
+      if (msg.problems.length) {
+        save({ index: msg.index, bytes, label, problems: msg.problems });
+      }
+      if (msg.index % 50 === 49) {
+        process.stdout.write(`${msg.index + 1} `);
+      }
     },
     onFailure: save,
     onBroken: (err) => {
@@ -126,7 +138,9 @@ console.log(
 );
 const started = performance.now();
 let next = first;
-while (next < end) next = await runThread(next, end);
+while (next < end) {
+  next = await runThread(next, end);
+}
 const seconds = Math.round((performance.now() - started) / 1000);
 console.log(
   `\nDone in ${seconds} s: ${found} failing variant${found === 1 ? "" : "s"}${found ? `, saved in ${outDir}` : ""}.`,

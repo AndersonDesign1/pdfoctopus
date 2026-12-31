@@ -3,14 +3,10 @@
 // Compress: pick how hard to try, see the size before and after, and save the smaller copy as
 // a new file. The document that's open isn't changed.
 
-import {
-  type CompressPreset,
-  type CompressSetting,
-  MAX_ATTEMPTS,
-  type SizeBreakdown,
-} from "@pdfoctopus/core";
+import type { CompressPreset, CompressSetting, SizeBreakdown } from "@pdfoctopus/core";
+import { MAX_ATTEMPTS } from "@pdfoctopus/core";
 import { useState } from "react";
-import { Modal } from "../ui/Dialogs";
+import { Modal } from "../ui/Modal";
 import { formatSize } from "./formatSize";
 
 export { formatSize };
@@ -73,7 +69,9 @@ export function savingPercent(outcome: CompressOutcome, sizeNow: number): number
  * asked for (that is what was wanted, however little it saves) and smaller than now.
  */
 export function worthSaving(outcome: CompressOutcome, sizeNow: number): boolean {
-  if (savingPercent(outcome, sizeNow) >= 1) return true;
+  if (savingPercent(outcome, sizeNow) >= 1) {
+    return true;
+  }
   return outcome.target?.reached === true && outcome.size < sizeNow;
 }
 
@@ -93,7 +91,9 @@ const SUPERSEDED_HINT = 100_000;
 
 /** A short description of the picture settings a target-size copy ended up with. */
 export function describeSetting(setting: CompressSetting): string {
-  if (typeof setting === "object") return `${setting.dpi} dpi, quality ${setting.quality}`;
+  if (typeof setting === "object") {
+    return `${setting.dpi} dpi, quality ${setting.quality}`;
+  }
   return PRESETS.find((p) => p.id === setting)?.label ?? setting;
 }
 
@@ -104,7 +104,9 @@ export function BreakdownBars({ breakdown }: { breakdown: SizeBreakdown }) {
       <p className="status">What takes up the space ({formatSize(breakdown.total)})</p>
       {PARTS.map(({ key, label }) => {
         const bytes = breakdown[key] as number;
-        if (bytes <= 0) return null;
+        if (bytes <= 0) {
+          return null;
+        }
         const percent = (bytes / breakdown.total) * 100;
         return (
           <div className="pdfo-breakdown-row" key={key}>
@@ -178,7 +180,9 @@ export function CompressDialog({
     <Modal
       title="Compress"
       onClose={() => {
-        if (!busy) onClose();
+        if (!busy) {
+          onClose();
+        }
       }}
     >
       <div className="pdfo-field-form">
@@ -238,34 +242,37 @@ export function CompressDialog({
           {edited ? " (before your unsaved changes, which the copy includes)" : ""}. The file you
           have open isn't changed: the smaller copy is saved as a new file.
         </p>
-        {ready && outcome.target && !outcome.target.reached && (
-          <p className="pdfo-compress-result" role="status">
-            Couldn't reach {formatSize(outcome.target.bytes)}. The smallest copy is{" "}
-            <strong>{formatSize(outcome.size)}</strong>, {formatSize(outcome.target.over)} over
-            {saving >= 1 ? `, and ${saving}% smaller than now` : ""}.
-          </p>
-        )}
-        {ready && !(outcome.target && !outcome.target.reached) && (
-          <p className="pdfo-compress-result" role="status">
-            {smaller ? (
-              <>
-                Compressed: <strong>{formatSize(outcome.size)}</strong>,{" "}
-                {saving >= 1 ? `${saving}% smaller` : "a little smaller"}
-                {outcome.target ? ` (${describeSetting(outcome.target.setting)})` : ""}
-                {outcome.images > 0
-                  ? ` (${outcome.images} ${outcome.images === 1 ? "picture" : "pictures"} made smaller)`
-                  : ""}
-                .
-              </>
-            ) : (
-              <>
-                This file can't be made smaller this way (the copy would be{" "}
-                {formatSize(outcome.size)}).
-                {!outcome.target && preset !== "smallest" ? " Try Smallest." : ""}
-              </>
-            )}
-          </p>
-        )}
+        {/* Always here: a screen reader only announces what changes inside it. */}
+        <div role="status" className="pdfo-compress-status">
+          {ready && outcome.target && !outcome.target.reached && (
+            <p className="pdfo-compress-result">
+              Couldn't reach {formatSize(outcome.target.bytes)}. The smallest copy is{" "}
+              <strong>{formatSize(outcome.size)}</strong>, {formatSize(outcome.target.over)} over
+              {saving >= 1 ? `, and ${saving}% smaller than now` : ""}.
+            </p>
+          )}
+          {ready && !(outcome.target && !outcome.target.reached) && (
+            <p className="pdfo-compress-result">
+              {smaller ? (
+                <>
+                  Compressed: <strong>{formatSize(outcome.size)}</strong>,{" "}
+                  {saving >= 1 ? `${saving}% smaller` : "a little smaller"}
+                  {outcome.target ? ` (${describeSetting(outcome.target.setting)})` : ""}
+                  {outcome.images > 0
+                    ? ` (${outcome.images} ${outcome.images === 1 ? "picture" : "pictures"} made smaller)`
+                    : ""}
+                  .
+                </>
+              ) : (
+                <>
+                  This file can't be made smaller this way (the copy would be{" "}
+                  {formatSize(outcome.size)}).
+                  {!outcome.target && preset !== "smallest" ? " Try Smallest." : ""}
+                </>
+              )}
+            </p>
+          )}
+        </div>
         {error && (
           <p className="pdfo-error" role="alert">
             {error}

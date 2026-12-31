@@ -40,12 +40,18 @@ const PRESETS: Record<CompressPreset, ImagePolicy | null> = {
 /** The picture policy a setting means (null: leave pictures alone). Throws if it's not valid. */
 function policyFor(setting: CompressSetting): ImagePolicy | null {
   if (typeof setting === "string") {
-    if (!Object.hasOwn(PRESETS, setting)) throw new Error("Unknown preset");
+    if (!Object.hasOwn(PRESETS, setting)) {
+      throw new Error("Unknown preset");
+    }
     return PRESETS[setting];
   }
   const { dpi, quality } = setting;
-  if (!Number.isFinite(dpi) || dpi < 20 || dpi > 600) throw new Error("Unknown preset");
-  if (!Number.isFinite(quality) || quality < 1 || quality > 100) throw new Error("Unknown preset");
+  if (!Number.isFinite(dpi) || dpi < 20 || dpi > 600) {
+    throw new Error("Unknown preset");
+  }
+  if (!Number.isFinite(quality) || quality < 1 || quality > 100) {
+    throw new Error("Unknown preset");
+  }
   return { dpi, quality, photosToJpeg: true };
 }
 
@@ -86,7 +92,9 @@ export function shrinksImages(setting: CompressSetting): boolean {
  */
 export function shrinkImages(pdf: mupdf.PDFDocument, setting: CompressSetting): ShrinkResult {
   const policy = policyFor(setting);
-  if (!policy) return { images: 0 };
+  if (!policy) {
+    return { images: 0 };
+  }
   const maxEdge = Math.round(largestPageEdgeInches(pdf) * policy.dpi);
 
   // Pictures other pictures use as masks keep their exact pixels.
@@ -94,19 +102,27 @@ export function shrinkImages(pdf: mupdf.PDFDocument, setting: CompressSetting): 
   const images: mupdf.PDFObject[] = [];
   for (let i = 1; i < pdf.countObjects(); i++) {
     const object = pdf.newIndirect(i);
-    if (!isImage(object)) continue;
+    if (!isImage(object)) {
+      continue;
+    }
     images.push(object);
     for (const key of ["SMask", "Mask"]) {
       const mask = object.get(key);
-      if (mask.isIndirect()) masks.add(mask.asIndirect());
+      if (mask.isIndirect()) {
+        masks.add(mask.asIndirect());
+      }
     }
   }
 
   let shrunk = 0;
   for (const object of images) {
-    if (masks.has(object.asIndirect())) continue;
+    if (masks.has(object.asIndirect())) {
+      continue;
+    }
     try {
-      if (shrinkImage(pdf, object, policy, maxEdge)) shrunk++;
+      if (shrinkImage(pdf, object, policy, maxEdge)) {
+        shrunk++;
+      }
     } catch (err) {
       // A picture MuPDF can't decode is left as it is. A crash (a WebAssembly trap, out of
       // memory) or a bug isn't a bad picture: it goes on to be reported, and the engine
@@ -124,7 +140,9 @@ export function shrinkImages(pdf: mupdf.PDFDocument, setting: CompressSetting): 
 }
 
 function isImage(object: mupdf.PDFObject): boolean {
-  if (!object.isStream()) return false;
+  if (!object.isStream()) {
+    return false;
+  }
   const subtype = object.get("Subtype");
   return subtype.isName() && subtype.asName() === "Image";
 }
@@ -135,15 +153,25 @@ function shrinkImage(
   policy: ImagePolicy,
   maxEdge: number,
 ): boolean {
-  if (object.get("ImageMask").isBoolean() && object.get("ImageMask").asBoolean()) return false;
-  if (!object.get("Decode").isNull()) return false;
-  if (object.get("Mask").isArray()) return false;
+  if (object.get("ImageMask").isBoolean() && object.get("ImageMask").asBoolean()) {
+    return false;
+  }
+  if (!object.get("Decode").isNull()) {
+    return false;
+  }
+  if (object.get("Mask").isArray()) {
+    return false;
+  }
   const width = object.get("Width");
   const height = object.get("Height");
-  if (!width.isNumber() || !height.isNumber()) return false;
+  if (!width.isNumber() || !height.isNumber()) {
+    return false;
+  }
   const w = width.asNumber();
   const h = height.asNumber();
-  if (w * h > MAX_PIXELS || w < 16 || h < 16) return false;
+  if (w * h > MAX_PIXELS || w < 16 || h < 16) {
+    return false;
+  }
 
   const filter = filterName(object);
   // Scans' formats (1-bit), and JPEG 2000, which already compresses better than JPEG and is
@@ -154,7 +182,9 @@ function shrinkImage(
   const scale = Math.min(1, maxEdge / Math.max(w, h));
   const isJpeg = filter === "DCTDecode";
   // Nothing to gain: already the right size, and either already JPEG or not to be made JPEG.
-  if (scale > 0.95 && (isJpeg || !policy.photosToJpeg)) return false;
+  if (scale > 0.95 && (isJpeg || !policy.photosToJpeg)) {
+    return false;
+  }
 
   // Already stored in very few bytes per pixel (JPEG 2000 scans often are): JPEG won't beat
   // it, so don't spend time decoding it.
@@ -162,7 +192,9 @@ function shrinkImage(
   const before = raw.getLength();
   raw.destroy();
   const scaledPixels = Math.round(w * scale) * Math.round(h * scale);
-  if (before < scaledPixels * MIN_BYTES_PER_PIXEL) return false;
+  if (before < scaledPixels * MIN_BYTES_PER_PIXEL) {
+    return false;
+  }
 
   const image = pdf.loadImage(object);
   // Every pixmap made along the way is freed as soon as it's done with, and the image too,
@@ -173,9 +205,13 @@ function shrinkImage(
   let newH: number;
   let gray: boolean;
   try {
-    if (image.getBitsPerComponent() !== 8 || image.getImageMask()) return false;
+    if (image.getBitsPerComponent() !== 8 || image.getImageMask()) {
+      return false;
+    }
     const colorspace = image.getColorSpace();
-    if (!colorspace || colorspace.isDeviceN() || colorspace.isLab()) return false;
+    if (!colorspace || colorspace.isDeviceN() || colorspace.isLab()) {
+      return false;
+    }
     let pixmap = image.toPixmap();
     made.push(pixmap);
     gray = pixmap.getNumberOfComponents() - pixmap.getAlpha() === 1;
@@ -206,10 +242,14 @@ function shrinkImage(
     // A copy: the bytes MuPDF returns are a view of its memory, which moves when it grows.
     jpeg = pixmap.asJPEG(policy.quality).slice();
   } finally {
-    for (const p of made) p.destroy();
+    for (const p of made) {
+      p.destroy();
+    }
     image.destroy();
   }
-  if (jpeg.length >= before * WORTH_IT) return false;
+  if (jpeg.length >= before * WORTH_IT) {
+    return false;
+  }
 
   object.writeRawStream(jpeg);
   object.put("Filter", pdf.newName("DCTDecode"));
@@ -225,7 +265,9 @@ function shrinkImage(
 function filterName(object: mupdf.PDFObject): string {
   let filter = object.get("Filter");
   // With a chain of filters, the last one says how the picture itself is encoded.
-  if (filter.isArray()) filter = filter.length ? filter.get(filter.length - 1) : filter;
+  if (filter.isArray()) {
+    filter = filter.length ? filter.get(filter.length - 1) : filter;
+  }
   return filter.isName() ? filter.asName() : "";
 }
 

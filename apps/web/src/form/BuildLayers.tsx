@@ -7,7 +7,7 @@
 
 import type { FormField, NewFieldKind, PageSize } from "@pdfoctopus/core";
 import { useEffect, useRef, useState } from "react";
-import { FIELD_KIND_NAMES } from "./FieldDialog";
+import { FIELD_KIND_NAMES } from "./fieldKinds";
 
 type Rect = [number, number, number, number];
 
@@ -54,7 +54,9 @@ export function FieldDrawLayer({
 
   const point = (e: React.PointerEvent): [number, number] => {
     const box = layer.current?.getBoundingClientRect();
-    if (!box) return [0, 0];
+    if (!box) {
+      return [0, 0];
+    }
     const x = Math.min(Math.max((e.clientX - box.left) / scale, 0), page.width);
     const y = Math.min(Math.max((e.clientY - box.top) / scale, 0), page.height);
     return [x, y];
@@ -96,7 +98,9 @@ export function FieldDrawLayer({
       ref={layer}
       className="pdfo-field-draw-layer"
       onPointerDown={(e) => {
-        if (busy || e.button !== 0) return;
+        if (busy || e.button !== 0) {
+          return;
+        }
         e.preventDefault();
         e.currentTarget.setPointerCapture(e.pointerId);
         const p = point(e);
@@ -104,10 +108,14 @@ export function FieldDrawLayer({
         setEnd(p);
       }}
       onPointerMove={(e) => {
-        if (start) setEnd(point(e));
+        if (start) {
+          setEnd(point(e));
+        }
       }}
       onPointerUp={(e) => {
-        if (!start) return;
+        if (!start) {
+          return;
+        }
         const p = point(e);
         setStart(null);
         setEnd(null);
@@ -126,7 +134,9 @@ export function FieldDrawLayer({
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => {
             const at = centre();
-            if (!at) return;
+            if (!at) {
+              return;
+            }
             // A click puts the box's top-left corner where it is: centre it instead.
             const [w, h] = DEFAULT_SIZE[kind];
             const corner: [number, number] = [at.x - w / 2, at.y - h / 2];
@@ -161,17 +171,23 @@ export function FieldEditLayer({
     listRef
       .current()
       .then((found) => {
-        if (live) setFields(found);
+        if (live) {
+          setFields(found);
+        }
       })
       .catch(() => {
-        if (live) setFields([]);
+        if (live) {
+          setFields([]);
+        }
       });
     return () => {
       live = false;
     };
   }, []);
 
-  if (!fields) return null;
+  if (!fields) {
+    return null;
+  }
   return (
     <div className="pdfo-field-edit-layer">
       {fields.map((field) => {

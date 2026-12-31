@@ -8,5 +8,7 @@
   // A phone or tablet showing "desktop sites" also claims to be Linux on x86_64.
   const linux = /Linux x86_64/.test(ua) && !/Android/.test(ua) && !navigator.maxTouchPoints;
   const os = /Windows NT 1\d/.test(ua) ? "windows" : linux ? "linux" : "";
-  if (os) document.documentElement.dataset.os = os;
+  if (os) {
+    document.documentElement.dataset.os = os;
+  }
 })();

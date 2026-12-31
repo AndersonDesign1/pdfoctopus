@@ -2,7 +2,8 @@
 
 import * as mupdf from "mupdf";
 import { afterEach, describe, expect, it } from "vitest";
-import { createBlankPdf, PdfEngine, type TextStamp } from "./engine";
+import type { TextStamp } from "./engine";
+import { createBlankPdf, PdfEngine } from "./engine";
 import { cleanStampText, layoutStamp, stampName } from "./stampRules";
 
 type Rgb = [number, number, number];
@@ -10,7 +11,9 @@ const RED: Rgb = [0.8, 0.1, 0.1];
 
 const opened: PdfEngine[] = [];
 afterEach(() => {
-  for (const engine of opened.splice(0)) engine.close();
+  for (const engine of opened.splice(0)) {
+    engine.close();
+  }
 });
 
 function open(bytes: Uint8Array): PdfEngine {
@@ -42,7 +45,9 @@ function redPixels(engine: PdfEngine, area: number[]): number {
   const px = crop(engine, area);
   let n = 0;
   for (let i = 0; i < px.length; i += 3) {
-    if ((px[i] as number) > 150 && (px[i + 1] as number) < 110 && (px[i + 2] as number) < 110) n++;
+    if ((px[i] as number) > 150 && (px[i + 1] as number) < 110 && (px[i + 2] as number) < 110) {
+      n++;
+    }
   }
   return n;
 }
@@ -106,8 +111,11 @@ describe("addTextStamp", () => {
     const a = crop(shown, [20, 20, 180, 80]);
     const b = crop(rotated, [20, 20, 180, 80]);
     let differing = 0;
-    for (let i = 0; i < a.length; i++)
-      if (Math.abs((a[i] as number) - (b[i] as number)) > 40) differing++;
+    for (let i = 0; i < a.length; i++) {
+      if (Math.abs((a[i] as number) - (b[i] as number)) > 40) {
+        differing++;
+      }
+    }
     expect(differing / a.length).toBeLessThan(0.01);
   });
 

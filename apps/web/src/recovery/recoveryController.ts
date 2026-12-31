@@ -31,9 +31,15 @@ export interface TrackedDocument {
  * - A password about to be added or removed: that is a rewrite too.
  */
 export function snapshotBlocker(info: DocumentInfo): string | null {
-  if (info.security.encrypted) return "password-protected";
-  if (info.redacted) return "redacted";
-  if (info.security.pending !== "none") return "password-change";
+  if (info.security.encrypted) {
+    return "password-protected";
+  }
+  if (info.redacted) {
+    return "redacted";
+  }
+  if (info.security.pending !== "none") {
+    return "password-change";
+  }
   return null;
 }
 
@@ -91,14 +97,18 @@ export function createRecoveryController(options: RecoveryControllerOptions): Re
     // `takeBytes` looks at the document again now: it may be another one, or blocked.
     const bytes = await takeBytes();
     // Saved, discarded or replaced while the bytes were being read: don't bring it back.
-    if (started !== generation) return;
+    if (started !== generation) {
+      return;
+    }
     const outcome: SnapshotOutcome = await store.save(doc.key, bytes, {
       fileName: doc.fileName,
       edits: doc.edits,
       pageCount: doc.pageCount,
       owner: options.owner,
     });
-    if (outcome === "too-large") options.onTooLarge?.(doc);
+    if (outcome === "too-large") {
+      options.onTooLarge?.(doc);
+    }
   }
 
   async function run(
@@ -109,10 +119,14 @@ export function createRecoveryController(options: RecoveryControllerOptions): Re
   ): Promise<void> {
     try {
       const store = await options.store();
-      if (!store || started !== generation) return;
+      if (!store || started !== generation) {
+        return;
+      }
       await options.whenIdle?.();
       // Called off, or a newer edit has its own snapshot coming, while this one waited.
-      if (started !== generation || token !== latest) return;
+      if (started !== generation || token !== latest) {
+        return;
+      }
       // Registered in the same step as the check above, so a cancel either drops this
       // snapshot or waits for it: never neither.
       const job = write(store, doc, takeBytes, started);
@@ -138,7 +152,9 @@ export function createRecoveryController(options: RecoveryControllerOptions): Re
     async forget(key) {
       clearTimeout(timer);
       generation++;
-      if (!key) return true;
+      if (!key) {
+        return true;
+      }
       try {
         return (await (await options.store())?.remove(key, options.owner)) ?? true;
       } catch {

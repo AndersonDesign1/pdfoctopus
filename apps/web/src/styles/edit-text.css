@@ -1,0 +1,162 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* Edit text: each line outlined, and a text box over the one being edited. */
+
+/* Edit text: each line outlined, and a text box over the one being edited. */
+.pdfo-text-edit-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.pdfo-text-line {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 1px solid rgb(107 60 245 / 0.45);
+  border-radius: 2px;
+  background: transparent;
+  cursor: text;
+}
+
+.pdfo-text-line:hover,
+.pdfo-text-line:focus-visible {
+  background: rgb(107 60 245 / 0.12);
+  border-color: var(--accent);
+  outline: none;
+}
+
+/* Stronger than hovering, so the keyboard focus can be told from the pointer. */
+.pdfo-text-line:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.pdfo-text-line.locked {
+  border: 1px dashed rgb(120 120 130 / 0.6);
+  cursor: help;
+}
+
+.pdfo-text-line.locked:hover,
+.pdfo-text-line.locked:focus-visible {
+  background: rgb(120 120 130 / 0.12);
+}
+
+.pdfo-text-input {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 2px;
+  border: 1.5px solid var(--accent);
+  border-radius: 2px;
+  /* Paper-white, so it covers the old text while typing, in both themes. */
+  background: #fff;
+  line-height: 1;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
+}
+
+.pdfo-text-switch {
+  position: absolute;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: 11px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.2);
+}
+
+.pdfo-text-switch-off {
+  border-color: rgb(120 120 130 / 0.7);
+  background: rgb(120 120 130);
+  cursor: help;
+}
+
+/* "Edit just this line": the way out of the paragraph's box, so it asks for less attention. */
+.pdfo-text-switch-quiet {
+  border-color: var(--link);
+  background: var(--surface);
+  color: var(--link);
+}
+
+/* Under a line's text box once it's longer than it was: the line won't wrap. */
+.pdfo-text-hint {
+  position: absolute;
+  z-index: 2;
+  max-width: 360px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--float);
+  color: var(--fg);
+  font-size: 12px;
+  line-height: 1.35;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.2);
+  pointer-events: none;
+}
+
+.pdfo-paragraph-editor {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pdfo-paragraph-input {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 0 2px;
+  border: 1.5px solid var(--accent);
+  border-radius: 2px;
+  /* Paper-white, so it covers the old text while typing, in both themes. */
+  background: #fff;
+  resize: vertical;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
+}
+
+.pdfo-paragraph-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.pdfo-paragraph-hint {
+  margin-right: auto;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pdfo-help-list {
+  margin: 0 0 12px;
+  padding-left: 20px;
+}
+
+.pdfo-help-list li {
+  margin: 4px 0;
+}
+
+.pdfo-field-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pdfo-field-form textarea {
+  resize: vertical;
+  font: inherit;
+}
+
+/* Delete sits apart from Cancel and Save. */
+.pdfo-field-delete {
+  margin-right: auto;
+}

@@ -6,9 +6,12 @@
 // gesture ends, and each change is one undoable step.
 
 import type { AnnotationChange, AnnotationInfo, PagePoint, RgbColor } from "@pdfoctopus/core";
-import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useTabName } from "../ui/tabScope";
 import { TextEditor } from "./AnnotateLayer";
-import { arrowDelta, type Box, hitTest, keepsAspect, moveBox, resizeBox, sameBox } from "./edit";
+import type { Box } from "./edit";
+import { arrowDelta, hitTest, keepsAspect, moveBox, resizeBox, sameBox } from "./edit";
 import { clampPoint, cssColor, PALETTE } from "./tools";
 
 export interface SelectLayerProps {
@@ -34,7 +37,7 @@ export interface SelectLayerProps {
   onDraftChange?(page: number | null): void;
 }
 
-type Drag = {
+interface Drag {
   mode: "move" | "resize";
   target: AnnotationInfo;
   pointer: number;
@@ -42,7 +45,7 @@ type Drag = {
   /** The box when the drag started, and as it would be now. */
   from: Box;
   box: Box;
-};
+}
 
 export function SelectLayer({
   pageIndex,
@@ -59,6 +62,7 @@ export function SelectLayer({
   onDetails,
   onDraftChange,
 }: SelectLayerProps) {
+  const tabName = useTabName();
   const layerRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLButtonElement>(null);
   const [annotations, setAnnotations] = useState<AnnotationInfo[] | null>(null);
@@ -67,7 +71,9 @@ export function SelectLayer({
   // done; until then the annotation is still read at its old place, and the box would jump back.
   const [dropped, setDropped] = useState<Box | null>(null);
   useEffect(() => {
-    if (!busy) setDropped(null);
+    if (!busy) {
+      setDropped(null);
+    }
   }, [busy]);
   const [hovering, setHovering] = useState(false);
   const [editingText, setEditingText] = useState(false);
@@ -81,10 +87,14 @@ export function SelectLayer({
     listRef
       .current()
       .then((found) => {
-        if (live) setAnnotations(found);
+        if (live) {
+          setAnnotations(found);
+        }
       })
       .catch(() => {
-        if (live) setAnnotations([]);
+        if (live) {
+          setAnnotations([]);
+        }
       });
     return () => {
       live = false;
@@ -100,21 +110,32 @@ export function SelectLayer({
   const onRefreshRef = useRef(onRefresh);
   onRefreshRef.current = onRefresh;
   useEffect(() => {
-    if (!annotations || selectedId === null) return;
-    if (selected) onRefreshRef.current(selected);
-    else onSelectRef.current(null);
+    if (!annotations || selectedId === null) {
+      return;
+    }
+    if (selected) {
+      onRefreshRef.current(selected);
+    } else {
+      onSelectRef.current(null);
+    }
   }, [annotations, selectedId, selected]);
 
   // Keyboard focus follows the selection, so Delete and the arrow keys work straight away;
   // but not away from the Details panel, where the arrow keys are the slider's.
   useEffect(() => {
-    if (!selected || editingText) return;
-    if (document.activeElement?.closest(".pdfo-details")) return;
+    if (!selected || editingText) {
+      return;
+    }
+    if (document.activeElement?.closest(".pdfo-details")) {
+      return;
+    }
     boxRef.current?.focus({ preventScroll: true });
   }, [selected, editingText]);
 
   useEffect(() => {
-    if (!editingText) return;
+    if (!editingText) {
+      return;
+    }
     onDraftChange?.(pageIndex);
     return () => onDraftChange?.(null);
   }, [editingText, onDraftChange, pageIndex]);
@@ -139,19 +160,27 @@ export function SelectLayer({
   }
 
   function down(e: ReactPointerEvent) {
-    if (e.button !== 0 || busy || blocked || drag || editingText || !annotations) return;
+    if (e.button !== 0 || busy || blocked || drag || editingText || !annotations) {
+      return;
+    }
     const hit = hitTest(annotations, point(e));
     onSelect(hit);
     // Press and drag moves straight away, without a separate click to select first.
-    if (hit) startDrag(e, hit, "move");
+    if (hit) {
+      startDrag(e, hit, "move");
+    }
   }
 
   function move(e: ReactPointerEvent) {
     if (!drag) {
-      if (annotations) setHovering(hitTest(annotations, point(e)) !== null);
+      if (annotations) {
+        setHovering(hitTest(annotations, point(e)) !== null);
+      }
       return;
     }
-    if (e.pointerId !== drag.pointer) return;
+    if (e.pointerId !== drag.pointer) {
+      return;
+    }
     const p = point(e);
     const box =
       drag.mode === "move"
@@ -161,10 +190,14 @@ export function SelectLayer({
   }
 
   function up(e: ReactPointerEvent) {
-    if (!drag || e.pointerId !== drag.pointer) return;
+    if (!drag || e.pointerId !== drag.pointer) {
+      return;
+    }
     const done = drag;
     setDrag(null);
-    if (sameBox(done.box, done.from)) return;
+    if (sameBox(done.box, done.from)) {
+      return;
+    }
     setDropped(done.box);
     onEdit(done.target, { rect: done.box });
   }
@@ -174,21 +207,29 @@ export function SelectLayer({
   }
 
   function key(e: React.KeyboardEvent) {
-    if (!selected || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!selected || e.ctrlKey || e.metaKey || e.altKey) {
+      return;
+    }
     const step = arrowDelta(e.key, e.shiftKey);
     let handled = true;
     if (step) {
       if (!busy) {
         const box = moveBox(selected.rect, step[0], step[1], page);
-        if (!sameBox(box, selected.rect)) onEdit(selected, { rect: box });
+        if (!sameBox(box, selected.rect)) {
+          onEdit(selected, { rect: box });
+        }
       }
     } else if (e.key === "Delete" || e.key === "Backspace") {
-      if (!busy) onDelete(selected);
+      if (!busy) {
+        onDelete(selected);
+      }
     } else if (e.key === "Escape") {
       onSelect(null);
     } else if (e.key === "Enter" && selected.canEditText) {
       // Not while a change is being made: the layer is replaced when it's done.
-      if (!busy) setEditingText(true);
+      if (!busy) {
+        setEditingText(true);
+      }
     } else {
       handled = false;
     }
@@ -211,6 +252,7 @@ export function SelectLayer({
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: double-click is a shortcut; Enter on the focused selection and its Edit text button do the same
+    // biome-ignore lint/a11y/noNoninteractiveElementInteractions: only a shortcut or a pause for the pointer; the keyboard has its own way
     <div
       ref={layerRef}
       className={`pdfo-select-layer${hovering || drag ? " over" : ""}`}
@@ -221,8 +263,12 @@ export function SelectLayer({
       onPointerLeave={() => setHovering(false)}
       // On the layer: a press on the selection captures the pointer here, so clicks land here.
       onDoubleClick={(e) => {
-        if (!selected?.canEditText || busy || blocked) return;
-        if (hitTest([selected], point(e)) !== null) setEditingText(true);
+        if (!selected?.canEditText || busy || blocked) {
+          return;
+        }
+        if (hitTest([selected], point(e)) !== null) {
+          setEditingText(true);
+        }
       }}
     >
       {selected && shown && (
@@ -245,7 +291,9 @@ export function SelectLayer({
               "Escape to deselect."
             }
             onPointerDown={(e) => {
-              if (e.button !== 0 || busy || blocked || editingText) return;
+              if (e.button !== 0 || busy || blocked || editingText) {
+                return;
+              }
               startDrag(e, selected, "move");
             }}
             onKeyDown={key}
@@ -255,7 +303,9 @@ export function SelectLayer({
                 className="pdfo-selection-handle"
                 aria-hidden="true"
                 onPointerDown={(e) => {
-                  if (e.button !== 0 || busy || blocked || editingText) return;
+                  if (e.button !== 0 || busy || blocked || editingText) {
+                    return;
+                  }
                   startDrag(e, selected, "resize");
                 }}
               />
@@ -270,7 +320,7 @@ export function SelectLayer({
                     <label key={c.label} className="pdfo-colour" title={c.label}>
                       <input
                         type="radio"
-                        name={`selection-colour-${pageIndex}`}
+                        name={tabName(`selection-colour-${pageIndex}`)}
                         disabled={busy}
                         checked={sameColor(selected.color, c.value)}
                         onChange={() => onEdit(selected, { color: c.value })}
@@ -328,7 +378,9 @@ export function SelectLayer({
           onCancel={() => setEditingText(false)}
           onDone={(text) => {
             setEditingText(false);
-            if (text !== selected.text) onEdit(selected, { text });
+            if (text !== selected.text) {
+              onEdit(selected, { text });
+            }
           }}
         />
       )}

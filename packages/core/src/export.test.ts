@@ -22,7 +22,9 @@ import { crc32, zipFiles } from "./zip";
 
 const opened: PdfEngine[] = [];
 afterEach(() => {
-  for (const engine of opened.splice(0)) engine.close();
+  for (const engine of opened.splice(0)) {
+    engine.close();
+  }
 });
 
 function open(bytes: Uint8Array): PdfEngine {
@@ -62,19 +64,19 @@ function pngSize(bytes: Uint8Array): { width: number; height: number } {
 function unzip(zip: Uint8Array): { name: string; bytes: Uint8Array }[] {
   const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
   const end = zip.byteLength - 22;
-  expect(view.getUint32(end, true)).toBe(0x06054b50);
+  expect(view.getUint32(end, true)).toBe(0x06_05_4b_50);
   const count = view.getUint16(end + 10, true);
   let p = view.getUint32(end + 16, true);
   const files = [];
   for (let i = 0; i < count; i++) {
-    expect(view.getUint32(p, true)).toBe(0x02014b50);
-    expect(view.getUint16(p + 8, true) & 0x0800).toBe(0x0800);
+    expect(view.getUint32(p, true)).toBe(0x02_01_4b_50);
+    expect(view.getUint16(p + 8, true) & 0x08_00).toBe(0x08_00);
     const crc = view.getUint32(p + 16, true);
     const size = view.getUint32(p + 24, true);
     const nameLength = view.getUint16(p + 28, true);
     const local = view.getUint32(p + 42, true);
     const name = decode(zip.subarray(p + 46, p + 46 + nameLength));
-    expect(view.getUint32(local, true)).toBe(0x04034b50);
+    expect(view.getUint32(local, true)).toBe(0x04_03_4b_50);
     const start = local + 30 + view.getUint16(local + 26, true);
     const bytes = zip.subarray(start, start + size);
     expect(crc32(bytes)).toBe(crc);
@@ -136,7 +138,9 @@ describe("exportPage", () => {
     );
     const engine = open(new Uint8Array(readFileSync(form)));
     const field = engine.listFields(0).find((f) => f.kind === "text");
-    if (!field) throw new Error("No text field");
+    if (!field) {
+      throw new Error("No text field");
+    }
     engine.setFieldValue(0, field.id, "Zanzibar Quokka");
     expect(decode(engine.exportPage(0, { format: "text" }))).toContain("Zanzibar Quokka");
     expect(decode(engine.exportPage(0, { format: "html" }))).toContain("Zanzibar Quokka");
@@ -243,7 +247,7 @@ describe("export files", () => {
 
 describe("zipFiles", () => {
   it("computes the standard CRC-32", () => {
-    expect(crc32(new TextEncoder().encode("123456789"))).toBe(0xcbf43926);
+    expect(crc32(new TextEncoder().encode("123456789"))).toBe(0xcb_f4_39_26);
     expect(crc32(new Uint8Array())).toBe(0);
   });
 

@@ -19,7 +19,9 @@ function runtimeImports(file: string): string[] {
     const what = m[2] ?? "";
     // `export { type A, type B } from` re-exports types only.
     const names = /^\{([^}]*)\}$/s.exec(what.trim());
-    if (names?.[1]?.split(",").every((n) => !n.trim() || n.trim().startsWith("type "))) continue;
+    if (names?.[1]?.split(",").every((n) => !n.trim() || n.trim().startsWith("type "))) {
+      continue;
+    }
     out.push(m[3] as string);
   }
   return out;
@@ -30,11 +32,16 @@ describe("the package index", () => {
     const seen = new Set<string>();
     const reached: string[] = [];
     const visit = (file: string, path: string[]) => {
-      if (seen.has(file)) return;
+      if (seen.has(file)) {
+        return;
+      }
       seen.add(file);
       for (const spec of runtimeImports(file)) {
-        if (spec === "mupdf") reached.push([...path, file].join(" → "));
-        else if (spec.startsWith("./")) visit(`${spec.slice(2)}.ts`, [...path, file]);
+        if (spec === "mupdf") {
+          reached.push([...path, file].join(" → "));
+        } else if (spec.startsWith("./")) {
+          visit(`${spec.slice(2)}.ts`, [...path, file]);
+        }
       }
     };
     visit("index.ts", []);

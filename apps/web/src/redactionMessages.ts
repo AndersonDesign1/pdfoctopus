@@ -9,7 +9,9 @@ const LISTED_PAGES = 8;
 
 /** Which pages a pattern search left out ("" when it covered them all). Pages are 0-based. */
 export function skippedPagesNote(skippedPages: readonly number[]): string {
-  if (skippedPages.length === 0) return "";
+  if (skippedPages.length === 0) {
+    return "";
+  }
   const shown = skippedPages.slice(0, LISTED_PAGES).map((p) => p + 1);
   const more = skippedPages.length - shown.length;
   const list = more > 0 ? `${shown.join(", ")} and ${more} more` : shown.join(", ");

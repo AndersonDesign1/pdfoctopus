@@ -3,7 +3,8 @@
 import zlib from "node:zlib";
 import * as mupdf from "mupdf";
 import { afterEach, describe, expect, it } from "vitest";
-import { createBlankPdf, type ImageStamp, MAX_STAMP_IMAGE_BYTES, PdfEngine } from "./engine";
+import type { ImageStamp } from "./engine";
+import { createBlankPdf, MAX_STAMP_IMAGE_BYTES, PdfEngine } from "./engine";
 
 type Rgb = [number, number, number];
 const RED: Rgb = [255, 0, 0];
@@ -26,8 +27,16 @@ function markerPng(): Uint8Array {
       const i = y * stride + x * 4;
       px.set([r, g, b, 255], i);
     };
-    for (let x = 0; x < w; x++) for (let y = 0; y < 10; y++) paint(x, y, RED);
-    for (let y = 10; y < h; y++) for (let x = 0; x < 10; x++) paint(x, y, BLUE);
+    for (let x = 0; x < w; x++) {
+      for (let y = 0; y < 10; y++) {
+        paint(x, y, RED);
+      }
+    }
+    for (let y = 10; y < h; y++) {
+      for (let x = 0; x < 10; x++) {
+        paint(x, y, BLUE);
+      }
+    }
     return pix.asPNG();
   } finally {
     pix.destroy();
@@ -37,7 +46,9 @@ function markerPng(): Uint8Array {
 /** Engines opened by the current test, closed after it so MuPDF's memory is freed. */
 const opened: PdfEngine[] = [];
 afterEach(() => {
-  for (const engine of opened.splice(0)) engine.close();
+  for (const engine of opened.splice(0)) {
+    engine.close();
+  }
 });
 
 function open(bytes: Uint8Array): PdfEngine {
@@ -73,7 +84,9 @@ function stampsIn(bytes: Uint8Array, page = 0): SavedStamp[] {
     if (annots?.isArray()) {
       for (let i = 0; i < annots.length; i++) {
         const a = annots.get(i).resolve();
-        if (a.get("Subtype").asName() !== "Stamp") continue;
+        if (a.get("Subtype").asName() !== "Stamp") {
+          continue;
+        }
         out.push({
           name: a.get("Name").asName(),
           flags: a.get("F").asNumber(),
@@ -91,9 +104,9 @@ function stampsIn(bytes: Uint8Array, page = 0): SavedStamp[] {
 function randomBytes(seed: number) {
   let t = seed >>> 0;
   return () => {
-    t = (t + 0x6d2b79f5) >>> 0;
+    t = (t + 0x6d_2b_79_f5) >>> 0;
     let r = Math.imul(t ^ (t >>> 15), 1 | t);
-    r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
     return ((r ^ (r >>> 14)) >>> 0) & 0xff;
   };
 }
@@ -252,7 +265,9 @@ describe("addImageStamp", () => {
     const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, w, h], true);
     const px = pix.getPixels();
     const next = randomBytes(42);
-    for (let i = 0; i < px.length; i++) px[i] = next();
+    for (let i = 0; i < px.length; i++) {
+      px[i] = next();
+    }
     const png = pix.asPNG();
     pix.destroy();
     const engine = open(original.slice());
@@ -279,7 +294,9 @@ describe("addImageStamp", () => {
     // Undo the move, then the stamp.
     engine.undo();
     engine.undo();
-    for (let p = 0; p < 3; p++) expect(pixel(engine, p, 100, 44)).toEqual(WHITE);
+    for (let p = 0; p < 3; p++) {
+      expect(pixel(engine, p, 100, 44)).toEqual(WHITE);
+    }
   });
 
   it("refuses bad input without changing the document", () => {

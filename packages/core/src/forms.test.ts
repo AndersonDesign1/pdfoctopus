@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as mupdf from "mupdf";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createBlankPdf, type FormField, PdfEngine } from "./engine";
+import type { FormField } from "./engine";
+import { createBlankPdf, PdfEngine } from "./engine";
 
 const fixtures = join(import.meta.dirname, "..", "..", "..", "fixtures");
 const LIBREOFFICE = join(fixtures, "third-party/py-pdf/012-libreoffice-form_libreoffice-form.pdf");
@@ -16,7 +17,9 @@ const read = (path: string) => new Uint8Array(readFileSync(path));
 
 const opened: PdfEngine[] = [];
 afterEach(() => {
-  for (const engine of opened.splice(0)) engine.close();
+  for (const engine of opened.splice(0)) {
+    engine.close();
+  }
 });
 
 function open(bytes: Uint8Array): PdfEngine {
@@ -28,7 +31,9 @@ function open(bytes: Uint8Array): PdfEngine {
 
 function field(engine: PdfEngine, test: (f: FormField) => boolean, page = 0): FormField {
   const found = engine.listFields(page).find(test);
-  if (!found) throw new Error("No such field");
+  if (!found) {
+    throw new Error("No such field");
+  }
   return found;
 }
 
@@ -40,7 +45,9 @@ function savedValues(bytes: Uint8Array): Record<string, string> {
     expect(pdf.wasRepaired()).toBe(false);
     const out: Record<string, string> = {};
     const page = pdf.loadPage(0);
-    for (const w of page.getWidgets()) out[w.getName()] = w.getValue();
+    for (const w of page.getWidgets()) {
+      out[w.getName()] = w.getValue();
+    }
     page.destroy();
     return out;
   } finally {
@@ -142,7 +149,9 @@ describe("setFieldValue", () => {
     const spy = vi.spyOn(mupdf.PDFWidget.prototype, "update").mockImplementation(function (
       this: mupdf.PDFWidget,
     ) {
-      if (++calls === 3) throw new Error("Can't draw this field");
+      if (++calls === 3) {
+        throw new Error("Can't draw this field");
+      }
       return update.call(this);
     });
     try {
@@ -177,13 +186,17 @@ describe("setFieldValue", () => {
       box.put("Type", pdf.newName("Annot"));
       box.put("Subtype", pdf.newName("Widget"));
       const rect = pdf.newArray();
-      for (const n of [20, 20, 200, 50]) rect.push(n);
+      for (const n of [20, 20, 200, 50]) {
+        rect.push(n);
+      }
       box.put("Rect", rect);
       box.put("F", 4);
       // Each box already shows an old value, as a file filled in elsewhere would.
       const look = pdf.newDictionary();
       const bbox = pdf.newArray();
-      for (const n of [0, 0, 180, 30]) bbox.push(n);
+      for (const n of [0, 0, 180, 30]) {
+        bbox.push(n);
+      }
       look.put("BBox", bbox);
       look.put("Resources", resources);
       const ap = pdf.newDictionary();
@@ -290,7 +303,7 @@ describe("setFieldValue", () => {
     expect(() => engine.setFieldValue(0, box.id, "yes")).toThrow(/ticked or not/);
     const radio = field(engine, (f) => f.kind === "radio");
     expect(() => engine.setFieldValue(0, radio.id, false)).toThrow(/only be chosen/);
-    expect(() => engine.setFieldValue(0, 999999, "x")).toThrow(/not on the page/);
+    expect(() => engine.setFieldValue(0, 999_999, "x")).toThrow(/not on the page/);
     expect(engine.history()).toEqual(history);
   });
 

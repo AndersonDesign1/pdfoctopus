@@ -12,7 +12,9 @@ import { formatLabelNumber, readPageLabels } from "./pageLabels";
 
 const opened: PdfEngine[] = [];
 afterEach(() => {
-  for (const engine of opened.splice(0)) engine.close();
+  for (const engine of opened.splice(0)) {
+    engine.close();
+  }
 });
 
 function open(bytes: Uint8Array): PdfEngine {
@@ -39,9 +41,15 @@ function labelledPdf(count: number, ranges: Range[] | null): Uint8Array {
     const nums = pdf.newArray();
     for (const [start, style, prefix, first] of ranges) {
       const dict = pdf.newDictionary();
-      if (style) dict.put("S", pdf.newName(style));
-      if (prefix) dict.put("P", pdf.newString(prefix));
-      if (first) dict.put("St", first);
+      if (style) {
+        dict.put("S", pdf.newName(style));
+      }
+      if (prefix) {
+        dict.put("P", pdf.newString(prefix));
+      }
+      if (first) {
+        dict.put("St", first);
+      }
       nums.push(start);
       nums.push(dict);
     }
@@ -278,9 +286,13 @@ describe("reading labels", () => {
       }
       try {
         const pdf = doc.asPDF();
-        if (!pdf || doc.needsPassword()) continue;
+        if (!pdf || doc.needsPassword()) {
+          continue;
+        }
         const ours = readPageLabels(pdf);
-        if (!ours) continue;
+        if (!ours) {
+          continue;
+        }
         withLabels++;
         const theirs: string[] = [];
         for (let i = 0; i < Math.min(doc.countPages(), 200); i++) {

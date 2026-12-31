@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { caretAt, type LineSpan, lineFromParagraph, lineSpans, spliceLine } from "./paragraphText";
+import type { LineSpan } from "./paragraphText";
+import { caretAt, lineFromParagraph, lineSpans, spliceLine } from "./paragraphText";
 
 const lines = [
   "You have been engaged as a Data Analyst ",
@@ -117,7 +118,9 @@ describe("caretAt", () => {
     const cjk = "今日は良い天気です";
     const [first] = lineSpans(cjk, ["今日は良い天気です"]) ?? [];
     expect(first).toBeDefined();
-    if (!first) return;
+    if (!first) {
+      return;
+    }
     expect(caretAt(cjk, first, 0)).toBe(0);
     expect(caretAt(cjk, first, 1 / 3)).toBe(3);
     expect(caretAt(cjk, first, 1)).toBe(9);

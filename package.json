@@ -15,7 +15,7 @@
     "build": "turbo run build && bun scripts/build-site.ts",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "lint": "biome check .",
+    "lint": "biome check . && oxlint apps/web/src apps/site/src",
     "format": "biome check --write .",
     "check": "bun run lint && bun run typecheck && bun run test",
     "e2e": "bun run --cwd apps/web-e2e e2e",
@@ -29,9 +29,12 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
+    "outtrue": "1.1.1",
+    "oxlint": "1.100.0",
     "playwright": "1.66.1",
     "turbo": "^2.11.17",
     "typescript": "^7.1.2",
+    "ultracite": "8.4.4",
     "wrangler": "^4.177.0"
   }
 }

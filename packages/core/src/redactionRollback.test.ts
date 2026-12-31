@@ -13,7 +13,9 @@ vi.mock("./redactionCheck", () => ({
 
 const opened: PdfEngine[] = [];
 afterEach(() => {
-  for (const engine of opened.splice(0)) engine.close();
+  for (const engine of opened.splice(0)) {
+    engine.close();
+  }
 });
 
 function textPdf(): Uint8Array {

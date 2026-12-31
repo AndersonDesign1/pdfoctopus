@@ -9,7 +9,9 @@ import { PdfEngine } from "./engine";
 
 const opened: PdfEngine[] = [];
 afterEach(() => {
-  for (const engine of opened.splice(0)) engine.close();
+  for (const engine of opened.splice(0)) {
+    engine.close();
+  }
 });
 
 /** A page of the given size with Helvetica as F1 and the given content. */
@@ -47,16 +49,20 @@ describe("verifying edits of coloured text and big pages", () => {
       makePdf("0 g 0 0 400 400 re f 1 0 0 rg BT /F1 24 Tf 40 300 Td (Hello world) Tj ET"),
     );
     const line = engine.listTextLines(0).lines.find((l) => l.text === "Hello world");
-    if (!line) throw new Error("no line");
+    if (!line) {
+      throw new Error("no line");
+    }
     engine.editTextLine(0, line.id, line.text, "Hello there");
     expect(engine.listTextLines(0).lines.some((l) => l.text === "Hello there")).toBe(true);
   });
 
   it("edits a page far too big to draw at a pixel a point", () => {
     // 14400 pt square is 207 million pixels at scale 1 (over 600 MB, twice per edit).
-    const engine = open(makePdf("0 g BT /F1 200 Tf 1000 7000 Td (Big page) Tj ET", 14400));
+    const engine = open(makePdf("0 g BT /F1 200 Tf 1000 7000 Td (Big page) Tj ET", 14_400));
     const line = engine.listTextLines(0).lines.find((l) => l.text === "Big page");
-    if (!line) throw new Error("no line");
+    if (!line) {
+      throw new Error("no line");
+    }
     engine.editTextLine(0, line.id, line.text, "Big pages");
     expect(engine.listTextLines(0).lines.some((l) => l.text === "Big pages")).toBe(true);
     engine.undo();
@@ -71,13 +77,17 @@ function inkColumns(engine: PdfEngine): string {
   const darkest: number[] = [];
   for (let x = 0; x < width; x++) {
     let d = 255;
-    for (let y = 0; y < height; y++) d = Math.min(d, pixels[(y * width + x) * n] as number);
+    for (let y = 0; y < height; y++) {
+      d = Math.min(d, pixels[(y * width + x) * n] as number);
+    }
     darkest.push(d);
   }
   // A black glyph's soft edges are grey too, so a grey column must not sit next to a black one.
   return darkest
     .map((d, x) => {
-      if (d < 30) return "k";
+      if (d < 30) {
+        return "k";
+      }
       const near = (darkest[x - 1] ?? 255) < 30 || (darkest[x + 1] ?? 255) < 30;
       return d >= 185 && d <= 220 && !near ? "g" : ".";
     })
@@ -91,7 +101,9 @@ describe("a line drawn in two colours", () => {
     const engine = open(makePdf(page));
     const before = inkColumns(engine);
     const line = engine.listTextLines(0).lines.find((l) => l.text === "Hello World");
-    if (!line) throw new Error("no line");
+    if (!line) {
+      throw new Error("no line");
+    }
     engine.editTextLine(0, line.id, line.text, to);
     // A shorter black part leaves a gap before the grey part, which MuPDF may list apart.
     const read = engine
@@ -145,7 +157,9 @@ describe("where the new text takes its colour from", () => {
     const engine = open(makePdf(page));
     const before = inkColumns(engine);
     const line = engine.listTextLines(0).lines.find((l) => l.text === "Hello World");
-    if (!line) throw new Error("no line");
+    if (!line) {
+      throw new Error("no line");
+    }
     engine.editTextLine(0, line.id, line.text, "Hello dear World");
     const after = inkColumns(engine);
     expect(ordered(after)).toBe(true);
@@ -159,10 +173,12 @@ describe("where the new text takes its colour from", () => {
       makePdf("BT /F1 24 Tf 40 300 Td 0 0 1 rg (Hello ) Tj 0 g 0.8 sc (World) Tj ET"),
     );
     const line = engine.listTextLines(0).lines.find((l) => l.text === "Hello World");
-    if (!line) throw new Error("no line");
+    if (!line) {
+      throw new Error("no line");
+    }
     engine.editTextLine(0, line.id, line.text, "Howdy there World");
     // biome-ignore lint/suspicious/noExplicitAny: the engine's open document, for reading.
-    const pdf = (engine as any).requirePdf() as mupdf.PDFDocument;
+    const pdf = (engine as any).ctx.requirePdf() as mupdf.PDFDocument;
     const contents = pdf.findPage(0).get("Contents");
     const streams = contents.isArray()
       ? Array.from({ length: contents.length }, (_, i) => contents.get(i))
@@ -176,7 +192,9 @@ describe("the width of a line edited at its end", () => {
   it("measures the whole new line, not just the part that changed", () => {
     const engine = open(makePdf("BT /F1 24 Tf 40 300 Td 0 g (Hello ) Tj 0.8 g (World) Tj ET", 400));
     const line = engine.listTextLines(0).lines.find((l) => l.text === "Hello World");
-    if (!line) throw new Error("no line");
+    if (!line) {
+      throw new Error("no line");
+    }
     const check = engine.checkTextEdit(0, line.id, line.text, "Hello Worlds");
     const lineWidth = (line.rect[2] as number) - (line.rect[0] as number);
     expect(check.width).toBeGreaterThan(lineWidth);
@@ -195,7 +213,9 @@ describe("a coloured line with a shape drawn over where its end would go", () =>
     const engine = open(makePdf(page));
     const line = engine.listTextLines(0).lines.find((l) => l.text.startsWith("Label"));
     const text = line?.text ?? "";
-    if (!line) throw new Error("no line");
+    if (!line) {
+      throw new Error("no line");
+    }
     engine.editTextLine(0, line.id, text, text.replace("Label", "Lab"));
     expect(engine.listTextLines(0).lines.some((l) => l.text.includes("hint"))).toBe(true);
   });

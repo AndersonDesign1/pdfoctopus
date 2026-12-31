@@ -7,7 +7,10 @@
 import type { AnnotationInfo, PagePoint } from "@pdfoctopus/core";
 
 export type Box = [number, number, number, number];
-type PageSize = { width: number; height: number };
+interface PageSize {
+  width: number;
+  height: number;
+}
 
 /** How far outside an annotation's box a click still selects it, in points. */
 export const HIT_SLOP = 3;
@@ -27,7 +30,9 @@ export function hitTest(
   for (let i = annotations.length - 1; i >= 0; i--) {
     const a = annotations[i] as AnnotationInfo;
     const [x0, y0, x1, y1] = a.rect;
-    if (x >= x0 - slop && x <= x1 + slop && y >= y0 - slop && y <= y1 + slop) return a;
+    if (x >= x0 - slop && x <= x1 + slop && y >= y0 - slop && y <= y1 + slop) {
+      return a;
+    }
   }
   return null;
 }

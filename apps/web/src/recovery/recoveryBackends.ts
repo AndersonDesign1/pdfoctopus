@@ -26,7 +26,9 @@ function isNotFound(err: unknown): boolean {
 /** The OPFS folder, or null when this browser can't write files there. */
 async function openOpfs(): Promise<RecoveryBackend | null> {
   const storage = navigator.storage as { getDirectory?: () => Promise<OpfsDirectory> };
-  if (!storage?.getDirectory) return null;
+  if (!storage?.getDirectory) {
+    return null;
+  }
   try {
     const root = await storage.getDirectory();
     const dir = await root.getDirectoryHandle(FOLDER, { create: true });
@@ -43,7 +45,9 @@ async function openOpfs(): Promise<RecoveryBackend | null> {
           const file = await (await dir.getFileHandle(name)).getFile();
           return new Uint8Array(await file.arrayBuffer());
         } catch (err) {
-          if (isNotFound(err)) return null;
+          if (isNotFound(err)) {
+            return null;
+          }
           throw err;
         }
       },
@@ -51,7 +55,9 @@ async function openOpfs(): Promise<RecoveryBackend | null> {
         try {
           return (await (await dir.getFileHandle(name)).getFile()).size;
         } catch (err) {
-          if (isNotFound(err)) return null;
+          if (isNotFound(err)) {
+            return null;
+          }
           throw err;
         }
       },
@@ -59,12 +65,16 @@ async function openOpfs(): Promise<RecoveryBackend | null> {
         try {
           await dir.removeEntry(name);
         } catch (err) {
-          if (!isNotFound(err)) throw err;
+          if (!isNotFound(err)) {
+            throw err;
+          }
         }
       },
       async names() {
         const names: string[] = [];
-        for await (const name of dir.keys()) names.push(name);
+        for await (const name of dir.keys()) {
+          names.push(name);
+        }
         return names;
       },
     };
@@ -89,7 +99,9 @@ function request<T>(req: IDBRequest<T>): Promise<T> {
 
 /** IndexedDB: each entry is one record, and a write is one transaction (all or nothing). */
 async function openIndexedDb(): Promise<RecoveryBackend | null> {
-  if (typeof indexedDB === "undefined") return null;
+  if (typeof indexedDB === "undefined") {
+    return null;
+  }
   try {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const open = indexedDB.open(DB_NAME, 1);

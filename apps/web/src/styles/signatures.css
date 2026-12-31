@@ -1,0 +1,100 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* The signature bar, and the panel with what was found out about each signature. */
+
+:root {
+  --sig-good: #176c33;
+  --sig-warn: #8f5200;
+  --sig-bad: var(--error);
+  --sig-unknown: var(--muted);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --sig-good: #6fd18f;
+    --sig-warn: #ffc069;
+  }
+}
+
+:root[data-theme="dark"] {
+  --sig-good: #6fd18f;
+  --sig-warn: #ffc069;
+}
+
+.sig-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  border-left: 4px solid var(--sig-tone);
+  font-size: 0.9rem;
+  --sig-tone: var(--sig-unknown);
+}
+
+.sig-banner-good {
+  --sig-tone: var(--sig-good);
+}
+
+.sig-banner-warn {
+  --sig-tone: var(--sig-warn);
+}
+
+.sig-banner-bad {
+  --sig-tone: var(--sig-bad);
+}
+
+.sig-banner-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sig-banner-button {
+  padding: 3px 12px;
+  flex: none;
+}
+
+.sig-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.4em;
+  height: 1.4em;
+  border-radius: 50%;
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.85rem;
+  line-height: 1;
+  background: var(--sig-unknown);
+}
+
+.sig-good {
+  background: var(--sig-good);
+}
+
+.sig-warn {
+  background: var(--sig-warn);
+}
+
+.sig-bad {
+  background: var(--sig-bad);
+}
+
+.sig-text-good {
+  color: var(--sig-good);
+}
+
+.sig-text-warn {
+  color: var(--sig-warn);
+}
+
+.sig-text-bad {
+  color: var(--sig-bad);
+}
+
+.sig-text-unknown {
+  color: var(--sig-unknown);
+}

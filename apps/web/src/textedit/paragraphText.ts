@@ -29,14 +29,18 @@ export function lineSpans(paragraph: string, lines: readonly string[]): LineSpan
       spans.push({ start: at, end: at, hyphen: false });
       continue;
     }
-    if (at > 0 && paragraph[at] === " ") at++;
+    if (at > 0 && paragraph[at] === " ") {
+      at++;
+    }
     let hyphen = false;
     let found = paragraph.startsWith(line, at);
     if (!found && line.endsWith("-") && paragraph.startsWith(line.slice(0, -1), at)) {
       found = true;
       hyphen = true;
     }
-    if (!found) return null;
+    if (!found) {
+      return null;
+    }
     const end = at + line.length - (hyphen ? 1 : 0);
     spans.push({ start: at, end, hyphen });
     at = end;
@@ -51,14 +55,18 @@ export function spliceLine(paragraph: string, span: LineSpan, typed: string): st
   if (span.hyphen) {
     // The word broken across lines stays joined if the hyphen is still there; with the
     // hyphen gone, the line ends a word of its own, so a space comes before the next line.
-    if (line.endsWith("-")) line = line.slice(0, -1);
-    else if (line && after && !after.startsWith(" ")) after = ` ${after}`;
+    if (line.endsWith("-")) {
+      line = line.slice(0, -1);
+    } else if (line && after && !after.startsWith(" ")) {
+      after = ` ${after}`;
+    }
   }
   let before = paragraph.slice(0, span.start);
   // A line emptied leaves one space between its neighbours, not two, and none at either end.
   if (!line) {
-    if (!before) after = after.replace(/^ /, "");
-    else if (before.endsWith(" ") && (after.startsWith(" ") || !after)) {
+    if (!before) {
+      after = after.replace(/^ /, "");
+    } else if (before.endsWith(" ") && (after.startsWith(" ") || !after)) {
       before = before.slice(0, -1);
     }
   }
@@ -75,16 +83,19 @@ export function lineFromParagraph(
   span: LineSpan,
   line: string,
 ): string | null {
-  if (before === after) return line;
-  if (/[\r\n\u2028\u2029]/.test(after)) return null;
+  if (before === after) {
+    return line;
+  }
+  if (/[\r\n\u2028\u2029]/.test(after)) {
+    return null;
+  }
   let head = 0;
   const most = Math.min(before.length, after.length);
-  while (head < most && before[head] === after[head]) head++;
+  while (head < most && before[head] === after[head]) {
+    head++;
+  }
   let tail = 0;
-  while (
-    tail < most - head &&
-    before[before.length - 1 - tail] === after[after.length - 1 - tail]
-  ) {
+  while (tail < most - head && before.at(-(1 + tail)) === after.at(-(1 + tail))) {
     tail++;
   }
   // The change, in the old text, is [head, before.length - tail): it must be inside the line
@@ -94,7 +105,9 @@ export function lineFromParagraph(
   const added = after.length - before.length;
   let end = before.length - tail;
   if (added > 0 && end === head) {
-    while (head > span.end && after[head - 1] === after[head + added - 1]) head--;
+    while (head > span.end && after[head - 1] === after[head + added - 1]) {
+      head--;
+    }
     end = head;
   } else if (added < 0 && after.length - tail === head) {
     while (end > span.end && head > 0 && before[head - 1] === before[end - 1]) {
@@ -102,7 +115,9 @@ export function lineFromParagraph(
       end--;
     }
   }
-  if (head < span.start || end > span.end) return null;
+  if (head < span.start || end > span.end) {
+    return null;
+  }
   const text = after.slice(span.start, after.length - (before.length - span.end));
   return span.hyphen ? `${text}-` : text;
 }
@@ -118,8 +133,12 @@ export function caretAt(paragraph: string, span: LineSpan, along: number): numbe
   // The end of the word under the click reads best: the cursor after the word, not inside it.
   // Text without spaces (Chinese, Japanese) has no words to snap to: the cursor goes where
   // the click was.
-  if (!paragraph.slice(span.start, span.end).includes(" ")) return guess;
+  if (!paragraph.slice(span.start, span.end).includes(" ")) {
+    return guess;
+  }
   let at = guess;
-  while (at < span.end && paragraph[at] !== " ") at++;
+  while (at < span.end && paragraph[at] !== " ") {
+    at++;
+  }
   return at;
 }

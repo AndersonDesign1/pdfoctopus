@@ -1,0 +1,49 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* How things move, and staying still for anyone who asks for less motion. */
+
+/* The app has no animations or transitions of its own, and jumps (rather than glides) when it
+   scrolls to a page or a search match. Anything that moves added later goes inside
+   `@media (prefers-reduced-motion: no-preference)`, so it stays still for anyone who asks
+   their system for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* ---- The redesign: start screen, dock and tour (rules in DESIGN.md) ----
+   Motion: CSS transitions, so a second click picks up from where things are; springs only on
+   the way in; frequent moves (switching jobs) short and small; hover only where it exists. */
+
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --spring: cubic-bezier(0.34, 1.25, 0.64, 1);
+}
+
+@keyframes pdfo-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes pdfo-tray {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes pdfo-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@media (hover: hover) {
+  .tool:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
+}

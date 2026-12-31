@@ -5,7 +5,8 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import react from "@vitejs/plugin-react";
-import { defineConfig, type Plugin } from "vite";
+import type { Plugin } from "vite";
+import { defineConfig } from "vite";
 
 // Size of MuPDF's .wasm file, so the loading bar can show real progress even when the
 // server compresses the file (and so sends no usable Content-Length).
@@ -46,7 +47,9 @@ function serviceWorkerPrecache(): Plugin {
       const versionMarker = '/* __VERSION__ */ "dev"';
       let sw = readFileSync(swPath, "utf8");
       for (const marker of [listMarker, keepMarker, versionMarker]) {
-        if (!sw.includes(marker)) throw new Error(`sw.js is missing the ${marker} marker`);
+        if (!sw.includes(marker)) {
+          throw new Error(`sw.js is missing the ${marker} marker`);
+        }
       }
       sw = sw.replace(listMarker, JSON.stringify([base, ...publicFiles.sort(), ...assets.sort()]));
       sw = sw.replace(keepMarker, JSON.stringify(keep.sort()));
@@ -80,7 +83,9 @@ function engineHints(): Plugin {
       order: "post",
       handler(html, ctx) {
         const bundle = ctx.bundle;
-        if (!bundle) return html;
+        if (!bundle) {
+          return html;
+        }
         const names = Object.keys(bundle);
         const only = (pattern: RegExp, what: string) => {
           const found = names.filter((name) => pattern.test(name));
@@ -91,8 +96,12 @@ function engineHints(): Plugin {
         };
         const source = (name: string) => {
           const output = bundle[name];
-          if (!output) throw new Error(`engine hints: ${name} isn't in the build`);
-          if (output.type === "chunk") return output.code;
+          if (!output) {
+            throw new Error(`engine hints: ${name} isn't in the build`);
+          }
+          if (output.type === "chunk") {
+            return output.code;
+          }
           return typeof output.source === "string"
             ? output.source
             : new TextDecoder().decode(output.source);
@@ -102,14 +111,18 @@ function engineHints(): Plugin {
         const worker = only(/^assets\/worker-[\w-]*\.js$/, "worker script");
         const scripts = new Set<string>();
         const visit = (name: string) => {
-          if (scripts.has(name)) return;
+          if (scripts.has(name)) {
+            return;
+          }
           scripts.add(name);
           for (const m of source(name).matchAll(
             /(import\(|from|import)\s*["'`]\.\/([\w.-]+\.js)["'`]/g,
           )) {
             const dynamic = m[1] === "import(";
             const file = m[2] as string;
-            if (!dynamic || /^engine-/.test(file)) visit(`assets/${file}`);
+            if (!dynamic || /^engine-/.test(file)) {
+              visit(`assets/${file}`);
+            }
           }
         };
         visit(worker);

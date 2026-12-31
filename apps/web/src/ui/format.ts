@@ -9,7 +9,9 @@ export function parsePdfDate(value: string): Date | null {
     /^(?:D:)?(\d{4})(\d{2})?(\d{2})?(\d{2})?(\d{2})?(\d{2})?(?:(Z)|([+-])(\d{2})(?:'?(\d{2}))?'?)?$/.exec(
       value.trim(),
     );
-  if (!m) return null;
+  if (!m) {
+    return null;
+  }
   const [, y, mo = "01", d = "01", h = "00", mi = "00", s = "00", , sign, tzh = "00", tzm = "00"] =
     m;
   const [year, month, day, hour, minute, second] = [y, mo, d, h, mi, s].map(Number) as [
@@ -39,7 +41,9 @@ export function parsePdfDate(value: string): Date | null {
   date.setUTCFullYear(year, month - 1, day);
   date.setUTCHours(hour, minute, second, 0);
   // Day 31 in a 30-day month rolls over: catch it by checking the day survived.
-  if (date.getUTCDate() !== day) return null;
+  if (date.getUTCDate() !== day) {
+    return null;
+  }
   const utc = date.getTime();
   const offsetMinutes = (sign === "-" ? -1 : 1) * (offH * 60 + offM);
   return new Date(utc - (sign ? offsetMinutes : 0) * 60_000);
@@ -47,14 +51,20 @@ export function parsePdfDate(value: string): Date | null {
 
 /** A PDF date for display, or the raw text if it can't be parsed. */
 export function formatPdfDate(value: string | undefined, locale?: string): string | undefined {
-  if (!value) return undefined;
+  if (!value) {
+    return undefined;
+  }
   const date = parsePdfDate(value);
   return date ? date.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) : value;
 }
 
 export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
@@ -81,7 +91,9 @@ export function formatRanges(pages: readonly number[]): string {
   let i = 0;
   while (i < pages.length) {
     let j = i;
-    while (j + 1 < pages.length && pages[j + 1] === (pages[j] as number) + 1) j++;
+    while (j + 1 < pages.length && pages[j + 1] === (pages[j] as number) + 1) {
+      j++;
+    }
     const a = (pages[i] as number) + 1;
     const b = (pages[j] as number) + 1;
     parts.push(a === b ? String(a) : `${a}-${b}`);
@@ -97,7 +109,9 @@ export function formatRanges(pages: readonly number[]): string {
 export function movePosition(input: string, pageCount: number, count: number): number | string {
   const last = pageCount - count + 1;
   const text = input.trim();
-  if (!/^\d+$/.test(text)) return `Type a page number from 1 to ${last}.`;
+  if (!/^\d+$/.test(text)) {
+    return `Type a page number from 1 to ${last}.`;
+  }
   const n = Number(text);
   if (n < 1 || n > last) {
     return count === 1

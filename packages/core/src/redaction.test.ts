@@ -16,7 +16,9 @@ import { findLeftovers } from "./redactionCheck";
 
 const opened: PdfEngine[] = [];
 afterEach(() => {
-  for (const engine of opened.splice(0)) engine.close();
+  for (const engine of opened.splice(0)) {
+    engine.close();
+  }
 });
 
 function open(bytes: Uint8Array): PdfEngine {
@@ -42,7 +44,9 @@ function textPdf(rotate: 0 | 90 | 180 | 270 = 0): Uint8Array {
     formDict.put("Type", pdf.newName("XObject"));
     formDict.put("Subtype", pdf.newName("Form"));
     const bbox = pdf.newArray();
-    for (const v of [0, 0, 400, 300]) bbox.push(v);
+    for (const v of [0, 0, 400, 300]) {
+      bbox.push(v);
+    }
     formDict.put("BBox", bbox);
     formDict.put("Resources", formResources);
     const form = pdf.addStream("BT /F1 18 Tf 40 160 Td (Account number 4417 1234) Tj ET", formDict);
@@ -79,7 +83,9 @@ function pageText(bytes: Uint8Array, page = 0): string {
 function boxOf(engine: PdfEngine, words: string): [number, number, number, number] {
   const hit = engine.search(words).hits.find((h) => h.page === 0);
   const q = hit?.quads[0];
-  if (!q) throw new Error(`"${words}" not found`);
+  if (!q) {
+    throw new Error(`"${words}" not found`);
+  }
   const xs = [q[0], q[2], q[4], q[6]] as number[];
   const ys = [q[1], q[3], q[5], q[7]] as number[];
   return [Math.min(...xs) - 1, Math.min(...ys) - 1, Math.max(...xs) + 1, Math.max(...ys) + 1];
@@ -244,7 +250,9 @@ describe("redaction", () => {
     reply.put("Type", pdf.newName("Annot"));
     reply.put("Subtype", pdf.newName("Text"));
     const r = pdf.newArray();
-    for (const v of [350, 20, 370, 40]) r.push(v);
+    for (const v of [350, 20, 370, 40]) {
+      r.push(v);
+    }
     reply.put("Rect", r);
     reply.put("Contents", pdf.newString("Agreed"));
     reply.put("IRT", comment);
@@ -270,7 +278,9 @@ describe("redaction", () => {
     note.put("Type", pdf.newName("Annot"));
     note.put("Subtype", pdf.newName("Text"));
     const r = pdf.newArray();
-    for (const v of [100, 215, 120, 235]) r.push(v); // PDF space: on the first line
+    for (const v of [100, 215, 120, 235]) {
+      r.push(v); // PDF space: on the first line
+    }
     note.put("Rect", r);
     note.put("Contents", pdf.newString("Codename Nightingale"));
     const annots = pdf.newArray();
@@ -300,7 +310,9 @@ describe("redaction", () => {
     widget.put("T", pdf.newString("name"));
     widget.put("V", pdf.newString("Bond"));
     const rect = pdf.newArray();
-    for (const v of [30, 205, 370, 245]) rect.push(v); // PDF space: around the first line
+    for (const v of [30, 205, 370, 245]) {
+      rect.push(v); // PDF space: around the first line
+    }
     widget.put("Rect", rect);
     const annots = pdf.newArray();
     annots.push(pdf.addObject(widget));
@@ -427,7 +439,9 @@ describe("redaction verification", () => {
   it("counts an untouched black-and-white picture as still there, and a redacted one as gone", () => {
     // A 1-bit style scan: every sample is 0 or 255, so black is a real letter, not a blank.
     const bw = pixelsPdf(mupdf.ColorSpace.DeviceGray, false, (p) => {
-      for (let i = 0; i < p.length; i++) p[i] = (i * 7) % 3 === 0 ? 0 : 255;
+      for (let i = 0; i < p.length; i++) {
+        p[i] = (i * 7) % 3 === 0 ? 0 : 255;
+      }
     });
     expect(leftovers(bw, [[110, 130, 150, 170]]).pixels).toBeGreaterThan(0);
     expect(redactedPixels(bw, [110, 130, 150, 170])).toBe(0);
@@ -435,7 +449,9 @@ describe("redaction verification", () => {
 
   it("reads pictures with an alpha channel pixel by pixel", () => {
     const rgba = pixelsPdf(mupdf.ColorSpace.DeviceRGB, true, (p) => {
-      for (let i = 0; i < p.length; i++) p[i] = i % 4 === 3 ? 255 : (i * 37) % 200;
+      for (let i = 0; i < p.length; i++) {
+        p[i] = i % 4 === 3 ? 255 : (i * 37) % 200;
+      }
     });
     const before = leftovers(rgba, [[110, 130, 150, 170]]);
     expect(before.imagesChecked).toBe(1);
@@ -498,7 +514,11 @@ describe("redaction verification", () => {
       onImageBlock(_b, _t, image) {
         const pixels = image.toPixmap().getPixels();
         // Pixels still holding the original grey: the unmarked part of the picture.
-        for (let i = 0; i < pixels.length; i += 3) if (pixels[i] === 120) kept++;
+        for (let i = 0; i < pixels.length; i += 3) {
+          if (pixels[i] === 120) {
+            kept++;
+          }
+        }
       },
     });
     doc.destroy();
@@ -514,7 +534,9 @@ function everythingIn(bytes: Uint8Array): string {
   for (const m of latin.matchAll(/stream\r?\n/g)) {
     const start = m.index + m[0].length;
     const end = latin.indexOf("endstream", start);
-    if (end < 0) continue;
+    if (end < 0) {
+      continue;
+    }
     try {
       parts.push(new TextDecoder("latin1").decode(inflateSync(bytes.subarray(start, end))));
     } catch {
@@ -535,7 +557,9 @@ describe("the saved file of a redaction", () => {
 
     // Reopened from scratch.
     const reopened = open(saved);
-    for (const word of ["Bond", "4417"]) expect(reopened.search(word).hits).toHaveLength(0);
+    for (const word of ["Bond", "4417"]) {
+      expect(reopened.search(word).hits).toHaveLength(0);
+    }
     expect(reopened.search("Secret agent").hits).toHaveLength(1);
     const text = pageText(saved);
     expect(text).not.toMatch(/Bond|4417/);

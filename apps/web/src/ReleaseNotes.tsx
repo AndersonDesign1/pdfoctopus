@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { type NoteBlock, releaseNoteBlocks } from "./desktopUpdate";
+import type { NoteBlock } from "./desktopUpdate";
+import { releaseNoteBlocks } from "./desktopUpdate";
 
 /**
  * An update's release notes (Markdown from CHANGELOG.md) as headings, lists and paragraphs.
@@ -10,9 +11,12 @@ export function ReleaseNotes({ markdown }: { markdown: string }) {
   // Consecutive list items make one list.
   const groups: (NoteBlock | NoteBlock[])[] = [];
   for (const block of releaseNoteBlocks(markdown)) {
-    const last = groups[groups.length - 1];
-    if (block.kind === "item" && Array.isArray(last)) last.push(block);
-    else groups.push(block.kind === "item" ? [block] : block);
+    const last = groups.at(-1);
+    if (block.kind === "item" && Array.isArray(last)) {
+      last.push(block);
+    } else {
+      groups.push(block.kind === "item" ? [block] : block);
+    }
   }
   return (
     <div className="release-notes">

@@ -21,8 +21,12 @@ export interface PageCanvasProps {
 
 function draw(canvas: HTMLCanvasElement, bitmap: ImageBitmap): void {
   try {
-    if (canvas.width !== bitmap.width) canvas.width = bitmap.width;
-    if (canvas.height !== bitmap.height) canvas.height = bitmap.height;
+    if (canvas.width !== bitmap.width) {
+      canvas.width = bitmap.width;
+    }
+    if (canvas.height !== bitmap.height) {
+      canvas.height = bitmap.height;
+    }
     canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
   } catch {
     // The bitmap was freed by the cache in the meantime; the next render will draw.
@@ -55,7 +59,9 @@ export function PageCanvas({
   useEffect(() => {
     const canvas = canvasRef.current;
     return () => {
-      if (!canvas) return;
+      if (!canvas) {
+        return;
+      }
       canvas.width = 0;
       canvas.height = 0;
     };
@@ -64,7 +70,9 @@ export function PageCanvas({
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` re-runs the render on Retry
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) {
+      return;
+    }
     // Pixels of the other look must not linger under the new one (they would stay for good if
     // the render fails). A zoom change keeps the look, so its stretched placeholder stays.
     if (drawnDark.current !== dark) {
@@ -77,18 +85,26 @@ export function PageCanvas({
       return;
     }
     const placeholder = renderer.placeholder(kind, index, renderScale, dark);
-    if (placeholder) draw(canvas, placeholder);
+    if (placeholder) {
+      draw(canvas, placeholder);
+    }
 
     let current = true;
     setFailed(false);
     renderer.render(kind, index, renderScale, dark).then(
       (bitmap) => {
-        if (current) draw(canvas, bitmap);
+        if (current) {
+          draw(canvas, bitmap);
+        }
       },
       (err) => {
-        if (err instanceof RenderCancelledError) return;
+        if (err instanceof RenderCancelledError) {
+          return;
+        }
         console.warn(`Page ${index + 1}:`, err);
-        if (current) setFailed(true);
+        if (current) {
+          setFailed(true);
+        }
       },
     );
     return () => {

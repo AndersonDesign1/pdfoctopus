@@ -22,7 +22,8 @@ the run before anything is built or signed.
 | `PDFoctopus_X.Y.Z_amd64.AppImage`     | The Linux AppImage (64-bit x86). The only Linux package that updates itself. |
 | `PDFoctopus_X.Y.Z_amd64.AppImage.sig` | Its update signature (only when the updater key is set up).                  |
 | `PDFoctopus_X.Y.Z_amd64.deb`          | The Linux package for Debian, Ubuntu and Mint.                               |
-| `PDFoctopus-X.Y.Z-1.x86_64.rpm`       | The Linux package for Fedora and openSUSE (not GPG-signed).                  |
+| `PDFoctopus-X.Y.Z-1.x86_64.rpm`       | The Linux package for Fedora and openSUSE.                                   |
+| `PDFoctopus-rpm-signing-key.asc`      | The public key the .rpm is signed with (only when that key is set up).       |
 | `latest.json`                         | What installed copies read to find this version (only with the signature).   |
 | `SHA256SUMS.txt`                      | SHA-256 checksums of all the other files, the copies below too.              |
 
@@ -66,9 +67,19 @@ with a `v`: `v1.2.3`. The workflow stops if they don't match.
      `## [X.Y.Z] - YYYY-MM-DD` below it, and leave `## [Unreleased]` empty above it (the tests
      fail if the version has no section);
    - `bun run check`, commit with `git commit -s`, push, and open the pull request.
+
+   Something worth showing people? Before the dry run, rewrite the list in
+   `apps/web/src/welcome/WhatsNew.tsx` and set the version in `news.ts` beside it. "What's new"
+   then opens once for everyone who updates. Leave both alone for a release with only fixes.
 3. **Merge it** once every CI job is green. The "Tag release" workflow makes the tag and starts
    the release within a minute or so. If GitHub refuses the tag, push it by hand ("Tagging by
    hand").
+
+   The website's [changelog page](https://pdfoctopus.app/changelog/) is built from
+   `CHANGELOG.md` on `main`, so it lists the new version as soon as this is merged, while the
+   downloads stay on the version before until step 6. That gap is fine if it's short: merge when
+   you have time to finish the steps below the same day. If you give up on the release, move its
+   notes back under `## [Unreleased]`.
 4. **Approve it once.** When the checks have passed, Actions → Release → the run for `vX.Y.Z`
    waits for the `release` environment: Review deployments → `release` → Approve. The Windows
    and Linux builds wait together, so one approval covers both.
@@ -144,7 +155,7 @@ a dry run. A second release of the same version stops instead of making a second
 
 ## One-time setup (repository owner)
 
-Both kinds of signing are optional: without them the workflow still makes a release, with a
+All three kinds of signing are optional: without them the workflow still makes a release, with a
 warning saying what's missing.
 
 ### The `release` environment and the tag ruleset (do these first)
@@ -158,7 +169,7 @@ them. Two settings do that:
      and the tag pattern `v*`;
    - **Required reviewers:** yourself (and any other maintainer), so every run, the dry run
      too, waits for a click before it can see a secret;
-   - put the secrets and variables from the two sections below **in this environment**
+   - put the secrets and variables from the three sections below **in this environment**
      ("Environment secrets", "Environment variables"), not in the repository's secrets.
 2. **A tag ruleset.** Settings → Rules → Rulesets → New ruleset → New tag ruleset: name it
    `release tags`, enforcement **Active**, target tags matching `v*`, rules **Restrict
@@ -268,6 +279,44 @@ the "Code signing" steps in `release.yml` with that service's signing tool, run 
 `Get-AuthenticodeSignature` check, with its credentials as secrets. Tauri's own
 `bundle.windows.signCommand` isn't used, because the workflow signs the app before it goes
 into the installer and the installer after.
+
+### The .rpm signing key (so Fedora and openSUSE can check the package)
+
+Without it the .rpm works, but installing it by hand warns that it isn't signed (openSUSE), and
+nobody can check that it came from us. The key is a GPG key only for this, separate from the two
+kinds above. Make it once, on your own computer (Linux, or Git Bash on Windows), never in CI:
+
+1. Make the key and choose a long passphrase when it asks. The address is public; use one meant
+   for the project:
+
+   ```bash
+   gpg --quick-generate-key "PDFoctopus packages <ADDRESS>" rsa4096 sign never
+   ```
+
+2. Export both halves, using the same address:
+
+   ```bash
+   gpg --armor --export-secret-keys ADDRESS > pdfoctopus-rpm.key
+   gpg --armor --export ADDRESS > pdfoctopus-rpm.asc
+   ```
+
+3. **Back up `pdfoctopus-rpm.key` and the passphrase** in a password manager, then delete the
+   file. With a lost key the next releases need a new one, which people have to import again.
+4. In GitHub: Settings → Environments → `release` → **Add environment secret**:
+   - `RPM_GPG_PRIVATE_KEY`: the whole content of `pdfoctopus-rpm.key`;
+   - `RPM_GPG_PASSPHRASE`: its passphrase.
+5. Do a dry run. The "Package signing" step must end with `digests signatures OK`, and the
+   result has `PDFoctopus-rpm-signing-key.asc`, the same as your `pdfoctopus-rpm.asc`.
+
+If signing fails (a wrong passphrase, say), the Linux build fails and the draft is Windows-only.
+
+To check a downloaded package, people import the key once and look for `signatures OK` (rpm says
+`digests OK` for an unsigned package too):
+
+```bash
+sudo rpm --import PDFoctopus-rpm-signing-key.asc
+rpm -K PDFoctopus-linux-x86_64.rpm
+```
 
 ### Recommended repository settings
 

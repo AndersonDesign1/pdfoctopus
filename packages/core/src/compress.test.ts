@@ -12,7 +12,9 @@ import { ALL_PERMISSIONS } from "./security";
 
 const opened: PdfEngine[] = [];
 afterEach(() => {
-  for (const engine of opened.splice(0)) engine.close();
+  for (const engine of opened.splice(0)) {
+    engine.close();
+  }
 });
 
 function open(bytes: Uint8Array): PdfEngine {
@@ -29,7 +31,7 @@ function photo(width: number, height: number, gray = false): mupdf.Pixmap {
   const px = pix.getPixels();
   let seed = 1;
   for (let i = 0; i < px.length; i++) {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    seed = (seed * 1_103_515_245 + 12_345) & 0x7f_ff_ff_ff;
     // Smooth gradients plus a little noise.
     px[i] = ((i / 3) % width) / 4 + ((seed >> 16) & 31);
   }
@@ -91,7 +93,9 @@ function pictures(bytes: Uint8Array) {
   const found: { w: number; h: number; filter: string; bpc: number }[] = [];
   for (let i = 1; i < pdf.countObjects(); i++) {
     const o = pdf.newIndirect(i);
-    if (!o.isStream() || o.get("Subtype").toString() !== "/Image") continue;
+    if (!o.isStream() || o.get("Subtype").toString() !== "/Image") {
+      continue;
+    }
     found.push({
       w: o.get("Width").asNumber(),
       h: o.get("Height").asNumber(),
@@ -126,7 +130,7 @@ describe("compressedCopy", () => {
     const engine = open(pdfWithPictures());
     const balanced = pictures(engine.compressedCopy("balanced").bytes).found[0];
     const smallest = pictures(engine.compressedCopy("smallest").bytes).found[0];
-    expect(balanced?.h).toBeGreaterThan(smallest?.h ?? Infinity);
+    expect(balanced?.h).toBeGreaterThan(smallest?.h ?? Number.POSITIVE_INFINITY);
     expect(balanced?.h).toBeLessThanOrEqual(2200); // 200 dpi over 11 inches
   });
 

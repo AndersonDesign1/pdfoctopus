@@ -29,14 +29,20 @@ export interface TagPlan {
 /** Runs git in `cwd` and returns its exit code and output; throws if it can't be run. */
 function git(cwd: string, args: string[]): { status: number | null; stdout: string } {
   const { status, stdout, stderr, error } = spawnSync("git", args, { cwd, encoding: "utf8" });
-  if (error) throw error;
-  if (status !== 0 && stderr) process.stderr.write(stderr);
+  if (error) {
+    throw error;
+  }
+  if (status !== 0 && stderr) {
+    process.stderr.write(stderr);
+  }
   return { status, stdout };
 }
 
 function gitOutput(cwd: string, args: string[]): string {
   const { status, stdout } = git(cwd, args);
-  if (status !== 0) throw new Error(`git ${args.join(" ")} failed (exit code ${status}).`);
+  if (status !== 0) {
+    throw new Error(`git ${args.join(" ")} failed (exit code ${status}).`);
+  }
   return stdout;
 }
 
@@ -46,7 +52,9 @@ export function parseRemoteTags(output: string): Map<string, string> {
   for (const line of output.split(/\r?\n/)) {
     const [, id, name, peeled] = /^([0-9a-f]+)\trefs\/tags\/(.+?)(\^\{\})?$/.exec(line) ?? [];
     // An annotated tag has two lines: the tag object, then "name^{}" with the commit.
-    if (id && name && (peeled || !tags.has(name))) tags.set(name, id);
+    if (id && name && (peeled || !tags.has(name))) {
+      tags.set(name, id);
+    }
   }
   return tags;
 }
@@ -67,7 +75,9 @@ function compareVersions(a: string, b: string): number {
   const [left, right] = [a, b].map((version) => version.split(".").map(Number));
   for (let i = 0; i < 3; i++) {
     const difference = (left?.[i] ?? 0) - (right?.[i] ?? 0);
-    if (difference !== 0) return difference;
+    if (difference !== 0) {
+      return difference;
+    }
   }
   return 0;
 }

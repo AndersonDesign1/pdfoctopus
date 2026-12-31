@@ -6,19 +6,8 @@
 
 import type { FieldChanges, FieldKind, FormField, NewFieldKind } from "@pdfoctopus/core";
 import { useState } from "react";
-import { Modal } from "../ui/Dialogs";
-
-/** What PDFoctopus calls each kind of field, for people. */
-export const FIELD_KIND_NAMES: Record<NewFieldKind | FieldKind, string> = {
-  text: "Text field",
-  checkbox: "Checkbox",
-  radio: "Radio button",
-  combobox: "Dropdown",
-  listbox: "List",
-  date: "Date",
-  signature: "Signature field",
-  button: "Button",
-};
+import { Modal } from "../ui/Modal";
+import { FIELD_KIND_NAMES } from "./fieldKinds";
 
 export interface FieldProperties {
   name: string;
@@ -79,7 +68,9 @@ export function FieldDialog(props: Props) {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (props.busy) return;
+    if (props.busy) {
+      return;
+    }
     if (props.mode === "add") {
       props.onSubmit({ name, required, defaultValue, options: optionList, value, multiline });
       return;
@@ -92,7 +83,9 @@ export function FieldDialog(props: Props) {
     // Options are only sent when they change, so a field's own option labels are left alone.
     const before = field?.options.map((o) => o.value) ?? [];
     const same = before.length === optionList.length && before.every((o, i) => o === optionList[i]);
-    if (hasOptions && !same) changes.options = optionList;
+    if (hasOptions && !same) {
+      changes.options = optionList;
+    }
     props.onSubmit(changes);
   };
 
@@ -101,7 +94,9 @@ export function FieldDialog(props: Props) {
       title={props.mode === "add" ? `Add a ${what}` : `${FIELD_KIND_NAMES[kind]} properties`}
       // Closing while the change is being made would hide its result (or its error).
       onClose={() => {
-        if (!props.busy) props.onCancel();
+        if (!props.busy) {
+          props.onCancel();
+        }
       }}
     >
       <form className="pdfo-field-form" onSubmit={submit}>
@@ -111,7 +106,7 @@ export function FieldDialog(props: Props) {
             value={name}
             maxLength={100}
             required
-            // biome-ignore lint/a11y/noAutofocus: the first thing to fill in, in a dialog just opened
+            // the first thing to fill in, in a dialog just opened
             autoFocus
             onChange={(e) => setName(e.target.value)}
           />

@@ -81,7 +81,9 @@ class ResourceIndex {
   ) {
     for (const category of CATEGORY_NAMES) {
       const dict = resources.get(category);
-      if (!dict.isDictionary()) continue;
+      if (!dict.isDictionary()) {
+        continue;
+      }
       const values = new Map<string, mupdf.PDFObject>();
       dict.forEach((value, name) => {
         values.set(String(name), value);
@@ -97,7 +99,9 @@ class ResourceIndex {
   /** The drawing a resource leads to, null if it draws nothing, undefined if it's missing. */
   get(category: Category, name: string): Drawing | null | undefined {
     const value = this.entries.get(category)?.get(name);
-    if (!value) return undefined;
+    if (!value) {
+      return undefined;
+    }
     const id = `${this.key}/${category}/${name}`;
     if (!this.found.has(id)) {
       // MuPDF treats a null entry as missing, and looks for the name further out.
@@ -140,26 +144,34 @@ const MAX_RESULTS = 16;
  * at could be what overflows MuPDF's stack.
  */
 function tooMany(count: number): void {
-  if (count > MAX_STREAMS) throw new Stop(TOO_COMPLEX);
+  if (count > MAX_STREAMS) {
+    throw new Stop(TOO_COMPLEX);
+  }
 }
 
 /** Refuse a tiling pattern whose copies overlap so much that drawing it never ends. */
 function checkTiling(pattern: mupdf.PDFObject): void {
   const bbox = pattern.get("BBox");
-  if (!bbox.isArray()) return;
+  if (!bbox.isArray()) {
+    return;
+  }
   const size = (from: number, to: number) =>
     Math.abs(bbox.get(to).asNumber() - bbox.get(from).asNumber());
   // MuPDF takes a step of 0 as 1.
   const step = (key: string) => Math.abs(pattern.get(key).asNumber()) || 1;
   const across = Math.max(1, size(0, 2) / step("XStep"));
   const down = Math.max(1, size(1, 3) / step("YStep"));
-  if (across * down > MAX_TILE_OVERLAP) throw new Stop(TILES_TOO_CLOSE);
+  if (across * down > MAX_TILE_OVERLAP) {
+    throw new Stop(TILES_TOO_CLOSE);
+  }
 }
 
 function lookUp(scope: Scope, category: Category, name: string): Drawing | null {
   for (const resources of scope) {
     const found = resources.get(category, name);
-    if (found !== undefined) return found;
+    if (found !== undefined) {
+      return found;
+    }
   }
   return null;
 }
@@ -179,24 +191,36 @@ class Checker {
    * reason when it's too deep.
    */
   measure(drawing: Drawing, around: Scope, level: number): Measured {
-    if (level > MAX_DRAWING_DEPTH) throw new Stop(TOO_DEEP);
+    if (level > MAX_DRAWING_DEPTH) {
+      throw new Stop(TOO_DEEP);
+    }
     const results = this.measured.get(drawing.id) ?? [];
     const known = results.find(({ outer }) => {
       for (const { category, name, found } of outer.values()) {
-        if ((lookUp(around, category, name)?.id ?? "") !== found) return false;
+        if ((lookUp(around, category, name)?.id ?? "") !== found) {
+          return false;
+        }
       }
       return true;
     });
     if (known) {
-      if (level - 1 + known.depth > MAX_DRAWING_DEPTH) throw new Stop(TOO_DEEP);
+      if (level - 1 + known.depth > MAX_DRAWING_DEPTH) {
+        throw new Stop(TOO_DEEP);
+      }
       return known;
     }
     const own = drawing.own;
     const scope = own ? [own, ...around.filter((r) => r !== own)] : around;
     const key = `${drawing.id}@${scope.map((r) => r.key).join(">")}`;
-    if (this.onPath.has(key)) throw new Stop(LOOP);
-    if (++this.nodes > MAX_NODES) throw new Stop(TOO_COMPLEX);
-    if (drawing.tiling) checkTiling(drawing.tiling);
+    if (this.onPath.has(key)) {
+      throw new Stop(LOOP);
+    }
+    if (++this.nodes > MAX_NODES) {
+      throw new Stop(TOO_COMPLEX);
+    }
+    if (drawing.tiling) {
+      checkTiling(drawing.tiling);
+    }
     this.onPath.add(key);
     const result: Measured = { depth: 1, outer: new Map() };
     for (const child of this.children(drawing, around, result.outer)) {
@@ -204,11 +228,15 @@ class Checker {
       result.depth = Math.max(result.depth, below.depth + 1);
       // What the child looked for around it, and this drawing's own resources don't have.
       for (const [id, lookup] of below.outer) {
-        if (own?.get(lookup.category, lookup.name) === undefined) result.outer.set(id, lookup);
+        if (own?.get(lookup.category, lookup.name) === undefined) {
+          result.outer.set(id, lookup);
+        }
       }
     }
     this.onPath.delete(key);
-    if (results.length < MAX_RESULTS) results.push(result);
+    if (results.length < MAX_RESULTS) {
+      results.push(result);
+    }
     this.measured.set(drawing.id, results);
     return result;
   }
@@ -222,7 +250,9 @@ class Checker {
     const used = this.usedNames(drawing.streams);
     const out = new Map<string, Drawing>();
     const add = (child: Drawing | null | undefined) => {
-      if (child) out.set(child.id, child);
+      if (child) {
+        out.set(child.id, child);
+      }
     };
     if (used === null) {
       // Not known what it uses: everything in its resources (or else its parent's) counts.
@@ -256,10 +286,14 @@ class Checker {
 
   /** The drawings in a resource dictionary, by name. `owner` names a direct dictionary. */
   resourcesOf(resources: mupdf.PDFObject, owner: string): ResourceIndex | null {
-    if (!resources.isDictionary()) return null;
+    if (!resources.isDictionary()) {
+      return null;
+    }
     const key = resources.isIndirect() ? `r${resources.asIndirect()}` : owner;
     const known = this.indexes.get(key);
-    if (known) return known;
+    if (known) {
+      return known;
+    }
     const index = new ResourceIndex(key, resources, (category, value, direct) =>
       this.drawingIn(category, value, direct),
     );
@@ -282,7 +316,9 @@ class Checker {
         streams,
         tiling,
         get own() {
-          if (own === undefined) own = read();
+          if (own === undefined) {
+            own = read();
+          }
           return own;
         },
       };
@@ -301,12 +337,16 @@ class Checker {
         return group.isStream() ? drawingOf(group, [group]) : null;
       }
       case "Font": {
-        if (value.get("Subtype").asName() !== "Type3") return null;
+        if (value.get("Subtype").asName() !== "Type3") {
+          return null;
+        }
         const procs: mupdf.PDFObject[] = [];
         const charProcs = value.get("CharProcs");
         if (charProcs.isDictionary()) {
           charProcs.forEach((proc) => {
-            if (proc.isStream()) procs.push(proc);
+            if (proc.isStream()) {
+              procs.push(proc);
+            }
           });
         }
         return drawingOf(value, procs);
@@ -323,27 +363,41 @@ class Checker {
       let names = num >= 0 ? this.namesOf.get(num) : undefined;
       if (names === undefined) {
         names = this.readNames(stream);
-        if (num >= 0) this.namesOf.set(num, names);
+        if (num >= 0) {
+          this.namesOf.set(num, names);
+        }
       }
-      if (names === null) return null;
-      for (const [name, kinds] of names) all.set(name, (all.get(name) ?? 0) | kinds);
+      if (names === null) {
+        return null;
+      }
+      for (const [name, kinds] of names) {
+        all.set(name, (all.get(name) ?? 0) | kinds);
+      }
     }
     return all;
   }
 
   private readNames(stream: mupdf.PDFObject): NamesUsed | null {
     const length = stream.get("Length").asNumber();
-    if (length > MAX_SCANNED_STREAM || this.scanned + length > MAX_SCANNED_TOTAL) return null;
+    if (length > MAX_SCANNED_STREAM || this.scanned + length > MAX_SCANNED_TOTAL) {
+      return null;
+    }
     let bytes: Uint8Array;
     try {
       const buffer = stream.readStream();
       try {
         bytes = buffer.asUint8Array();
-        if (bytes.length > MAX_SCANNED_STREAM) return null;
+        if (bytes.length > MAX_SCANNED_STREAM) {
+          return null;
+        }
         this.scanned += bytes.length;
-        if (this.scanned > MAX_SCANNED_TOTAL) return null;
+        if (this.scanned > MAX_SCANNED_TOTAL) {
+          return null;
+        }
         // Damaged data can read as nothing here, though MuPDF draws the part before the damage.
-        if (bytes.length === 0 && hasData(stream)) return null;
+        if (bytes.length === 0 && hasData(stream)) {
+          return null;
+        }
         return namesUsed(bytes);
       } finally {
         buffer.destroy();
@@ -366,8 +420,12 @@ function hasData(stream: mupdf.PDFObject): boolean {
 }
 
 const DELIMITER = new Uint8Array(256);
-for (const c of [0, 9, 10, 12, 13, 32]) DELIMITER[c] = 1;
-for (const c of "()<>[]{}/%") DELIMITER[c.charCodeAt(0)] = 1;
+for (const c of [0, 9, 10, 12, 13, 32]) {
+  DELIMITER[c] = 1;
+}
+for (const c of "()<>[]{}/%") {
+  DELIMITER[c.charCodeAt(0)] = 1;
+}
 
 /** The operators that use a name as a resource that can be a drawing. */
 const DRAWING_OPERATORS: Record<string, number> = {
@@ -394,24 +452,40 @@ function usedAs(bytes: Uint8Array, from: number): number {
   for (let tokens = 0; tokens < MAX_OPERANDS && i < n; tokens++) {
     while (i < n && DELIMITER[bytes[i] as number]) {
       const c = bytes[i] as number;
-      if (c === 0x28 /* ( */ || c === 0x25 /* % */) return ANY_CATEGORY;
+      if (c === 0x28 /* ( */ || c === 0x25 /* % */) {
+        return ANY_CATEGORY;
+      }
       if (c === 0x3c /* < */) {
-        if (bytes[i + 1] !== 0x3c) return ANY_CATEGORY;
+        if (bytes[i + 1] !== 0x3c) {
+          return ANY_CATEGORY;
+        }
         i++;
       }
       i++;
-      if (c === 0x2f /* / */) while (i < n && !DELIMITER[bytes[i] as number]) i++;
+      if (c === 0x2f /* / */) {
+        while (i < n && !DELIMITER[bytes[i] as number]) {
+          i++;
+        }
+      }
     }
     let word = "";
     while (i < n && !DELIMITER[bytes[i] as number]) {
-      if (word.length < 32) word += String.fromCharCode(bytes[i] as number);
+      if (word.length < 32) {
+        word += String.fromCharCode(bytes[i] as number);
+      }
       i++;
     }
     const kind = Object.hasOwn(DRAWING_OPERATORS, word) ? DRAWING_OPERATORS[word] : undefined;
-    if (kind !== undefined) return kind;
-    if (OTHER_OPERATORS.has(word)) return 0;
+    if (kind !== undefined) {
+      return kind;
+    }
+    if (OTHER_OPERATORS.has(word)) {
+      return 0;
+    }
     // An operator run together with a number ("1scn"), which MuPDF reads as two tokens.
-    if (/(?:Do|scn|SCN|gs|Tf)$/.test(word)) return ANY_CATEGORY;
+    if (/(?:Do|scn|SCN|gs|Tf)$/.test(word)) {
+      return ANY_CATEGORY;
+    }
   }
   return ANY_CATEGORY;
 }
@@ -421,9 +495,13 @@ export function namesUsed(bytes: Uint8Array): Map<string, number> {
   const names: NamesUsed = new Map();
   const n = bytes.length;
   for (let i = 0; i < n; i++) {
-    if (bytes[i] !== 0x2f) continue;
+    if (bytes[i] !== 0x2f) {
+      continue;
+    }
     let j = i + 1;
-    while (j < n && !DELIMITER[bytes[j] as number]) j++;
+    while (j < n && !DELIMITER[bytes[j] as number]) {
+      j++;
+    }
     let name = "";
     for (let k = i + 1; k < j; k++) {
       const c = bytes[k] as number;
@@ -441,7 +519,9 @@ export function namesUsed(bytes: Uint8Array): Map<string, number> {
       name += String.fromCharCode(c);
     }
     const kinds = names.get(name) ?? 0;
-    if (kinds !== ANY_CATEGORY) names.set(name, kinds | usedAs(bytes, j));
+    if (kinds !== ANY_CATEGORY) {
+      names.set(name, kinds | usedAs(bytes, j));
+    }
     i = j - 1;
   }
   return names;
@@ -450,13 +530,17 @@ export function namesUsed(bytes: Uint8Array): Map<string, number> {
 /** The page's content streams. */
 function contentStreams(page: mupdf.PDFObject): mupdf.PDFObject[] {
   const contents = page.get("Contents");
-  if (contents.isStream()) return [contents];
+  if (contents.isStream()) {
+    return [contents];
+  }
   const out: mupdf.PDFObject[] = [];
   if (contents.isArray()) {
     tooMany(contents.length);
     for (let i = 0; i < contents.length; i++) {
       const item = contents.get(i);
-      if (item.isStream()) out.push(item);
+      if (item.isStream()) {
+        out.push(item);
+      }
     }
   }
   return out;
@@ -466,16 +550,23 @@ function contentStreams(page: mupdf.PDFObject): mupdf.PDFObject[] {
 function appearances(page: mupdf.PDFObject): mupdf.PDFObject[] {
   const annots = page.get("Annots");
   const out: mupdf.PDFObject[] = [];
-  if (!annots.isArray()) return out;
+  if (!annots.isArray()) {
+    return out;
+  }
   for (let i = 0; i < annots.length; i++) {
     const ap = annots.get(i).get("AP");
-    if (!ap.isDictionary()) continue;
+    if (!ap.isDictionary()) {
+      continue;
+    }
     for (const kind of ["N", "R", "D"]) {
       const entry = ap.get(kind);
-      if (entry.isStream()) out.push(entry);
-      else if (entry.isDictionary()) {
+      if (entry.isStream()) {
+        out.push(entry);
+      } else if (entry.isDictionary()) {
         entry.forEach((state) => {
-          if (state.isStream()) out.push(state);
+          if (state.isStream()) {
+            out.push(state);
+          }
         });
       }
     }
@@ -502,7 +593,9 @@ export function drawingProblem(page: mupdf.PDFObject): string | null {
     }
     return null;
   } catch (err) {
-    if (err instanceof Stop) return err.message;
+    if (err instanceof Stop) {
+      return err.message;
+    }
     throw err;
   }
 }

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { type DirectoryHandle, derivedName, unusedName, writeFiles } from "./saveFile";
+import type { DirectoryHandle } from "./saveFile";
+import { derivedName, unusedName, writeFiles } from "./saveFile";
 
 describe("unusedName", () => {
   it("keeps a free name and numbers one that's taken", async () => {
@@ -31,8 +32,12 @@ function fakeFolder(entries: Record<string, "file" | "folder">) {
   const handle: DirectoryHandle = {
     async getFileHandle(name, { create }) {
       const kind = entries[name];
-      if (kind === "folder") throw new DOMException("folder", "TypeMismatchError");
-      if (!kind && !create) throw new DOMException("missing", "NotFoundError");
+      if (kind === "folder") {
+        throw new DOMException("folder", "TypeMismatchError");
+      }
+      if (!kind && !create) {
+        throw new DOMException("missing", "NotFoundError");
+      }
       entries[name] = "file";
       return {
         async createWritable() {

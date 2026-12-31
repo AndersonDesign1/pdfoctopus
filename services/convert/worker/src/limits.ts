@@ -115,7 +115,9 @@ export interface AlarmStore {
 export async function scheduleReset(alarms: AlarmStore, now: number): Promise<void> {
   const reset = nextReset(now).getTime();
   const current = await alarms.getAlarm();
-  if (current !== null && current > reset) return;
+  if (current !== null && current > reset) {
+    return;
+  }
   await alarms.setAlarm(reset + ALARM_DELAY_MS);
 }
 
@@ -133,15 +135,21 @@ export class LimitBook {
    */
   async rollover(): Promise<string> {
     const today = dayOf(this.now());
-    if ((await this.store.get<string>(DAY_KEY)) === today) return today;
+    if ((await this.store.get<string>(DAY_KEY)) === today) {
+      return today;
+    }
     const stale: string[] = [];
     for (const prefix of ["ip:", "global:", "salt:"]) {
       for (const key of (await this.store.list({ prefix })).keys()) {
-        if (!key.startsWith(`${prefix}${today}`)) stale.push(key);
+        if (!key.startsWith(`${prefix}${today}`)) {
+          stale.push(key);
+        }
       }
     }
     // `delete` takes at most 128 keys at a time.
-    for (let i = 0; i < stale.length; i += 128) await this.store.delete(stale.slice(i, i + 128));
+    for (let i = 0; i < stale.length; i += 128) {
+      await this.store.delete(stale.slice(i, i + 128));
+    }
     await this.store.put(DAY_KEY, today);
     return today;
   }
@@ -149,7 +157,9 @@ export class LimitBook {
   /** Whether any day's counts or salt are stored (which an alarm must then delete). */
   async hasDayData(): Promise<boolean> {
     for (const prefix of ["ip:", "global:", "salt:"]) {
-      if ((await this.store.list({ prefix })).size) return true;
+      if ((await this.store.list({ prefix })).size) {
+        return true;
+      }
     }
     return false;
   }
@@ -197,8 +207,12 @@ export class LimitBook {
   private async leases(): Promise<Map<string, Lease>> {
     const all = await this.store.list<Lease>({ prefix: LEASE_PREFIX });
     const expired = [...all].filter(([, lease]) => lease.expires <= this.now()).map(([k]) => k);
-    if (expired.length) await this.store.delete(expired);
-    for (const key of expired) all.delete(key);
+    if (expired.length) {
+      await this.store.delete(expired);
+    }
+    for (const key of expired) {
+      all.delete(key);
+    }
     return all;
   }
 

@@ -12,12 +12,14 @@ function fallbackWarning(
   font: string,
   noun: "line" | "paragraph",
 ): string | null {
-  if (!check.fallback) return null;
+  if (!check.fallback) {
+    return null;
+  }
   const chars = check.missing.map((c) => `“${c}”`);
   const list =
     chars.length <= 1
       ? (chars[0] ?? "some characters")
-      : `${chars.slice(0, -1).join(", ")} and ${chars[chars.length - 1]}`;
+      : `${chars.slice(0, -1).join(", ")} and ${chars.at(-1)}`;
   const which =
     check.font === check.fallback ? `the ${noun} will use` : "those characters will use";
   return `${font} in this file doesn't include ${list}, so ${which} ${check.fallback} instead. It may look a little different.`;
@@ -40,7 +42,9 @@ export type LineParagraph = {
 
 /** The new text fits the line's space on the page, but runs past its paragraph's margin. */
 export function runsPastMargin(check: TextEditCheck, paragraph: LineParagraph): boolean {
-  if (!paragraph || paragraph.room === null || check.tooWide) return false;
+  if (!paragraph || paragraph.room === null || check.tooWide) {
+    return false;
+  }
   return check.width > paragraph.room + Math.max(1, paragraph.size * 0.25);
 }
 
@@ -83,15 +87,22 @@ export function editWarnings(
 ): string[] {
   const out: string[] = [];
   const font = fallbackWarning(check, lineFont, "line");
-  if (font) out.push(font);
-  if (check.tooWide) out.push(tooWideWarning(paragraph));
-  else if (runsPastMargin(check, paragraph)) out.push(tooWideWarning(paragraph, true));
+  if (font) {
+    out.push(font);
+  }
+  if (check.tooWide) {
+    out.push(tooWideWarning(paragraph));
+  } else if (runsPastMargin(check, paragraph)) {
+    out.push(tooWideWarning(paragraph, true));
+  }
   if (check.mixedFonts) {
     out.push(
       "This line used more than one font or size. All of the new text will use the first one.",
     );
   }
-  if (signed) out.push(SIGNED);
+  if (signed) {
+    out.push(SIGNED);
+  }
   return out;
 }
 
@@ -103,7 +114,9 @@ export function paragraphWarnings(
 ): string[] {
   const out: string[] = [];
   const fallback = fallbackWarning(check, font, "paragraph");
-  if (fallback) out.push(fallback);
+  if (fallback) {
+    out.push(fallback);
+  }
   if (check.overflow) {
     const extra = check.lines - check.fit;
     out.push(
@@ -117,6 +130,8 @@ export function paragraphWarnings(
       "A word (a long web address, say) is wider than the paragraph, so it will be split across lines between letters.",
     );
   }
-  if (signed) out.push(SIGNED);
+  if (signed) {
+    out.push(SIGNED);
+  }
   return out;
 }

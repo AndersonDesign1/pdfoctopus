@@ -123,7 +123,9 @@ function fullName(name: pkijs.RelativeDistinguishedNames): string {
     })
     .filter((s): s is string => s !== null);
   // Certificates usually list C, O, …, CN; some the other way round.
-  if (!parts[0]?.startsWith("CN=")) parts.reverse();
+  if (!parts[0]?.startsWith("CN=")) {
+    parts.reverse();
+  }
   return parts.join(", ");
 }
 
@@ -162,9 +164,13 @@ async function buildChain(
   let current = signer;
   while (chain.length < 10 && !current.subject.isEqual(current.issuer)) {
     const issuer = all.find((c) => c.subject.isEqual(current.issuer) && !chain.includes(c));
-    if (!issuer) break;
+    if (!issuer) {
+      break;
+    }
     try {
-      if (!(await current.verify(issuer, engine()))) linked = false;
+      if (!(await current.verify(issuer, engine()))) {
+        linked = false;
+      }
     } catch {
       linked = false;
     }
@@ -180,7 +186,9 @@ async function checkTimestamp(
   roots: pkijs.Certificate[],
 ): Promise<TimestampCheck | undefined> {
   const token = timestampTokenOf(signerInfo);
-  if (!token) return undefined;
+  if (!token) {
+    return undefined;
+  }
   const value = new Uint8Array(signerInfo.signature.valueBlock.valueHexView);
   const info = await verifyTimestampToken(token, value, roots);
   let chain: CertificateInfo[] = [];
@@ -230,9 +238,13 @@ export async function verifySignature(
   let signedData: pkijs.SignedData;
   try {
     const asn1 = asn1js.fromBER(der);
-    if (asn1.offset === -1) throw new Error("not BER");
+    if (asn1.offset === -1) {
+      throw new Error("not BER");
+    }
     const info = new pkijs.ContentInfo({ schema: asn1.result });
-    if (info.contentType !== OID.signedData) throw new Error("not SignedData");
+    if (info.contentType !== OID.signedData) {
+      throw new Error("not SignedData");
+    }
     signedData = new pkijs.SignedData({ schema: info.content });
   } catch {
     result.intact = false;
@@ -273,8 +285,12 @@ export async function verifySignature(
   // timestamp from a known timestamp server is used instead when there is one.
   let time = claimedTime;
   const st = attribute(signerInfo.signedAttrs, OID.signingTime)?.values[0];
-  if (time === undefined && st instanceof asn1js.UTCTime) time = st.toDate().getTime();
-  if (time === undefined && st instanceof asn1js.GeneralizedTime) time = st.toDate().getTime();
+  if (time === undefined && st instanceof asn1js.UTCTime) {
+    time = st.toDate().getTime();
+  }
+  if (time === undefined && st instanceof asn1js.GeneralizedTime) {
+    time = st.toDate().getTime();
+  }
   result.signingTime = time;
   const checkedTime = result.timestamp?.trusted ? result.timestamp.time : time;
   const signer = result.signer;

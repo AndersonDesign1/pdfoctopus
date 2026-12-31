@@ -2,7 +2,8 @@
 
 import * as mupdf from "mupdf";
 import { afterEach, describe, expect, it } from "vitest";
-import { type AnnotationSpec, createBlankPdf, type PagePoint, PdfEngine } from "./engine";
+import type { AnnotationSpec, PagePoint } from "./engine";
+import { createBlankPdf, PdfEngine } from "./engine";
 
 type Rgb = [number, number, number];
 
@@ -27,7 +28,9 @@ function textPdf(rotations: (0 | 90 | 180 | 270)[] = [0]): Uint8Array {
 
 const opened: PdfEngine[] = [];
 afterEach(() => {
-  for (const engine of opened.splice(0)) engine.close();
+  for (const engine of opened.splice(0)) {
+    engine.close();
+  }
 });
 
 function open(bytes: Uint8Array): PdfEngine {
@@ -48,7 +51,9 @@ function pixel(engine: PdfEngine, page: number, x: number, y: number): Rgb {
 function span(engine: PdfEngine, page: number, words: string): { from: PagePoint; to: PagePoint } {
   const hit = engine.search(words).hits.find((h) => h.page === page);
   const q = hit?.quads[0] as [number, number, number, number, number, number, number, number];
-  if (!q) throw new Error(`"${words}" not found`);
+  if (!q) {
+    throw new Error(`"${words}" not found`);
+  }
   const midY = (q[1] + q[5]) / 2;
   return { from: [q[0] + 1, midY], to: [q[2] - 1, midY] };
 }
@@ -60,8 +65,9 @@ function subtypes(bytes: Uint8Array, page = 0): string[] {
     const annots = doc.asPDF()?.findPage(page).get("Annots");
     const out: string[] = [];
     if (annots?.isArray()) {
-      for (let i = 0; i < annots.length; i++)
+      for (let i = 0; i < annots.length; i++) {
         out.push(annots.get(i).resolve().get("Subtype").asName());
+      }
     }
     return out;
   } finally {
@@ -183,7 +189,9 @@ describe("addAnnotation", () => {
       { kind: "line", page: 0, from: [20, 150], to: [150, 150], color: RED, width: 2 },
       { kind: "arrow", page: 0, from: [200, 150], to: [350, 200], color: RED, width: 2 },
     ];
-    for (const spec of specs) engine.addAnnotation(spec);
+    for (const spec of specs) {
+      engine.addAnnotation(spec);
+    }
     const saved = engine.save();
     expect(subtypes(saved)).toEqual(["Ink", "Square", "Circle", "Line", "Line"]);
     // The arrow is a line with an arrowhead at its end; the plain line has none.
@@ -387,7 +395,9 @@ describe("addAnnotation", () => {
         "isn't valid",
       ],
     ];
-    for (const [spec, message] of bad) expect(() => engine.addAnnotation(spec)).toThrow(message);
+    for (const [spec, message] of bad) {
+      expect(() => engine.addAnnotation(spec)).toThrow(message);
+    }
     expect(engine.history().canUndo).toBe(false);
     expect(subtypes(engine.save())).toEqual([]);
   });

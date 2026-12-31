@@ -3,7 +3,8 @@
 // Tabs that work like the ARIA tabs pattern: one Tab stop for the whole row, the arrow keys
 // (and Home, End) move between tabs and show each one straight away.
 
-import { type KeyboardEvent, useRef } from "react";
+import type { KeyboardEvent } from "react";
+import { useRef } from "react";
 
 /**
  * The tab a key moves to from tab `index` of `count`, or null for other keys. With Alt, Ctrl or
@@ -14,7 +15,9 @@ export function tabKey(
   index: number,
   count: number,
 ): number | null {
-  if (e.altKey || e.ctrlKey || e.metaKey) return null;
+  if (e.altKey || e.ctrlKey || e.metaKey) {
+    return null;
+  }
   switch (e.key) {
     case "ArrowRight":
     case "ArrowDown":
@@ -59,7 +62,9 @@ export function TabList<T extends string>({
   function onKeyDown(e: KeyboardEvent<HTMLButtonElement>, index: number) {
     const next = tabKey(e, index, tabs.length);
     const tab = next === null ? undefined : tabs[next];
-    if (!tab) return;
+    if (!tab) {
+      return;
+    }
     e.preventDefault();
     onSelect(tab[0]);
     listRef.current?.querySelector<HTMLElement>(`#${CSS.escape(tabId(idBase, tab[0]))}`)?.focus();

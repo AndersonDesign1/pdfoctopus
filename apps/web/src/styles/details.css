@@ -1,0 +1,103 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* The Details panel for the selected annotation. */
+
+.pdfo-details {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 25;
+  box-sizing: border-box;
+  width: min(300px, calc(100% - 24px));
+  max-height: calc(100% - var(--dock-room, 150px) - 12px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--float);
+  color: var(--fg);
+  box-shadow: var(--float-shadow);
+  transform-origin: top right;
+  animation: pdfo-pop-in 0.22s var(--spring);
+}
+
+.pdfo-details-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pdfo-details-title {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.pdfo-details-sub {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.pdfo-details-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.pdfo-details-colours {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pdfo-details-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pdfo-details-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pdfo-details-field .pdfo-details-label {
+  margin-bottom: 0;
+}
+
+.pdfo-details-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.pdfo-details-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 72px;
+  padding: 8px 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  resize: vertical;
+}
+
+.pdfo-details-field input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.pdfo-details-delete {
+  align-self: flex-start;
+}

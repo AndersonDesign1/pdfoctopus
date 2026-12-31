@@ -114,8 +114,12 @@ export interface WorkInProgress {
  */
 export function whyNotNow(work: WorkInProgress, action: "reload" | "install"): string | null {
   const now = action === "reload" ? "reloading now" : "installing the update now";
-  if (work.unsaved) return `Save your changes first: ${now} would lose them.`;
-  if (work.adding) return `Finish or cancel what you're adding first: ${now} would lose it.`;
+  if (work.unsaved) {
+    return `Save your changes first: ${now} would lose them.`;
+  }
+  if (work.adding) {
+    return `Finish or cancel what you're adding first: ${now} would lose it.`;
+  }
   if (work.busy) {
     return action === "reload"
       ? "Wait for the current task to finish, then reload."
@@ -202,7 +206,9 @@ export function releaseNoteBlocks(markdown: string): NoteBlock[] {
   const finish = () => {
     if (open) {
       open.text = plainText(open.text);
-      if (open.text) blocks.push(open);
+      if (open.text) {
+        blocks.push(open);
+      }
     }
     open = null;
   };
@@ -256,12 +262,17 @@ export class UpdateController {
   /** At start: ask, look for an update, or do nothing, as the user chose. */
   async start(): Promise<void> {
     this.available = await this.backend.configured().catch(() => false);
-    if (!this.available) return;
+    if (!this.available) {
+      return;
+    }
     // Tell the app now, so it shows its update settings without waiting for the check below.
     this.onChange(this.state);
     const choice = savedUpdateChecks(this.store);
-    if (choice === "ask") this.set({ kind: "ask" });
-    else if (choice === "on") await this.check(false);
+    if (choice === "ask") {
+      this.set({ kind: "ask" });
+    } else if (choice === "on") {
+      await this.check(false);
+    }
   }
 
   /** The answer to "Look for updates when PDFoctopus starts?" (or the footer's checkbox). */
@@ -269,18 +280,24 @@ export class UpdateController {
     saveUpdateChecks(on ? "on" : "off", this.store);
     if (this.state.kind === "ask") {
       this.set({ kind: "idle" });
-      if (on) await this.check(false);
+      if (on) {
+        await this.check(false);
+      }
     }
   }
 
   /** "Check for updates": look now, whatever the start-up choice. */
   async checkNow(): Promise<void> {
-    if (!this.available) return;
+    if (!this.available) {
+      return;
+    }
     await this.check(true);
   }
 
   private async check(manual: boolean): Promise<void> {
-    if (this.running) return;
+    if (this.running) {
+      return;
+    }
     this.running = true;
     const previous = this.state;
     this.set({ kind: "checking", manual });
@@ -289,8 +306,11 @@ export class UpdateController {
     await closeHeld(previous);
     try {
       const update = await this.backend.check();
-      if (update) this.set({ kind: "available", update });
-      else this.set(manual ? { kind: "latest" } : { kind: "idle" });
+      if (update) {
+        this.set({ kind: "available", update });
+      } else {
+        this.set(manual ? { kind: "latest" } : { kind: "idle" });
+      }
     } catch (err) {
       // A check at start that fails (offline, GitHub down) says nothing: the next start tries
       // again. One the user asked for says why.
@@ -311,14 +331,20 @@ export class UpdateController {
    * happen yet (for the status line), or null. On Windows the installer closes the app.
    */
   async install(work: () => WorkInProgress): Promise<string | null> {
-    if (this.running) return null;
+    if (this.running) {
+      return null;
+    }
     const state = this.state;
-    if (state.kind !== "available" && state.kind !== "downloaded") return null;
+    if (state.kind !== "available" && state.kind !== "downloaded") {
+      return null;
+    }
     const { update } = state;
     const version = update.version;
     const before = whyNotNow(work(), "install");
     if (before) {
-      if (state.kind === "downloaded") this.set({ ...state, reason: before });
+      if (state.kind === "downloaded") {
+        this.set({ ...state, reason: before });
+      }
       return before;
     }
     this.running = true;
@@ -351,7 +377,9 @@ export class UpdateController {
 
   /** "Not now", or closing a message. */
   async dismiss(): Promise<void> {
-    if (this.running) return;
+    if (this.running) {
+      return;
+    }
     const previous = this.state;
     this.set({ kind: "idle" });
     await closeHeld(previous);
@@ -368,13 +396,17 @@ async function closeHeld(state: UpdateState): Promise<void> {
 /** The desktop app's updater (Tauri's plugin, loaded only when used). */
 export const tauriUpdater: UpdaterBackend = {
   async configured() {
-    if (!isTauri()) return false;
+    if (!isTauri()) {
+      return false;
+    }
     return (await invoke<boolean>("updates_configured")) === true;
   },
   async check() {
     const { check } = await import("@tauri-apps/plugin-updater");
     const update = await check({ timeout: 30_000 });
-    if (!update) return null;
+    if (!update) {
+      return null;
+    }
     return {
       version: update.version,
       currentVersion: update.currentVersion,
@@ -383,9 +415,13 @@ export const tauriUpdater: UpdaterBackend = {
         let done = 0;
         let total: number | undefined;
         await update.download((event) => {
-          if (event.event === "Started") total = event.data.contentLength;
-          else if (event.event === "Progress") done += event.data.chunkLength;
-          else done = total ?? done;
+          if (event.event === "Started") {
+            total = event.data.contentLength;
+          } else if (event.event === "Progress") {
+            done += event.data.chunkLength;
+          } else {
+            done = total ?? done;
+          }
           onProgress(done, total);
         });
       },

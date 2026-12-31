@@ -6,7 +6,8 @@
 // SubFilter /ETSI.CAdES.detached) and filled in after saving (see signature.ts).
 
 import * as mupdf from "mupdf";
-import { invert, type Matrix6, transformRect } from "./annotationObjects";
+import type { Matrix6 } from "./annotationObjects";
+import { invert, transformRect } from "./annotationObjects";
 import { buildField, fieldNames } from "./formBuild";
 import { acroForm } from "./forms";
 import { BYTE_RANGE_PLACEHOLDER, pdfDate } from "./signature";
@@ -64,10 +65,14 @@ export function listSignatureFields(pdf: mupdf.PDFDocument): SignatureFieldInfo[
     try {
       const shown = shownTransform(page);
       for (const w of page.getWidgets()) {
-        if (w.getFieldType() !== "signature") continue;
+        if (w.getFieldType() !== "signature") {
+          continue;
+        }
         const object = w.getObject();
         const r = object.get("Rect");
-        if (!r.isArray() || r.length !== 4) continue;
+        if (!r.isArray() || r.length !== 4) {
+          continue;
+        }
         const rect = [0, 1, 2, 3].map((k) => r.get(k).asNumber());
         out.push({
           name: w.getName(),
@@ -87,8 +92,12 @@ export function listSignatureFields(pdf: mupdf.PDFDocument): SignatureFieldInfo[
 /** Whether a signature widget's field has a value (a signature dictionary). */
 function isSigned(widget: mupdf.PDFObject): boolean {
   for (let node = widget, depth = 0; !node.isNull() && depth < 32; depth++) {
-    if (!node.get("V").isNull()) return true;
-    if (!node.get("T").isNull()) return false;
+    if (!node.get("V").isNull()) {
+      return true;
+    }
+    if (!node.get("T").isNull()) {
+      return false;
+    }
     node = node.get("Parent");
   }
   return false;
@@ -99,7 +108,9 @@ export function newSignatureName(pdf: mupdf.PDFDocument): string {
   const taken = fieldNames(acroForm(pdf));
   for (let i = 1; ; i++) {
     const name = `Signature${i}`;
-    if (!taken.has(name)) return name;
+    if (!taken.has(name)) {
+      return name;
+    }
   }
 }
 
@@ -118,13 +129,21 @@ export function signatureDictionary(
   sig.put("Filter", pdf.newName("Adobe.PPKLite"));
   sig.put("SubFilter", pdf.newName("ETSI.CAdES.detached"));
   const range = pdf.newArray();
-  for (const v of BYTE_RANGE_PLACEHOLDER) range.push(pdf.newInteger(v));
+  for (const v of BYTE_RANGE_PLACEHOLDER) {
+    range.push(pdf.newInteger(v));
+  }
   sig.put("ByteRange", range);
   sig.put("Contents", pdf.newByteString(new Uint8Array(size)));
   sig.put("M", pdf.newString(pdfDate(details.signingTime)));
-  if (details.signer) sig.put("Name", pdf.newString(details.signer));
-  if (details.reason) sig.put("Reason", pdf.newString(details.reason));
-  if (details.location) sig.put("Location", pdf.newString(details.location));
+  if (details.signer) {
+    sig.put("Name", pdf.newString(details.signer));
+  }
+  if (details.reason) {
+    sig.put("Reason", pdf.newString(details.reason));
+  }
+  if (details.location) {
+    sig.put("Location", pdf.newString(details.location));
+  }
   return pdf.addObject(sig);
 }
 
@@ -149,9 +168,13 @@ export function placeSignature(
       const w = loaded
         .getWidgets()
         .find((x) => x.getFieldType() === "signature" && x.getName() === target.field);
-      if (!w) throw new Error(`There's no signature field called "${target.field}" on that page`);
+      if (!w) {
+        throw new Error(`There's no signature field called "${target.field}" on that page`);
+      }
       widget = w.getObject();
-      if (isSigned(widget)) throw new Error(`The field "${target.field}" is already signed`);
+      if (isSigned(widget)) {
+        throw new Error(`The field "${target.field}" is already signed`);
+      }
       if (w.isReadOnly()) {
         throw new Error(`The field "${target.field}" is read-only, so it can't be signed`);
       }
@@ -166,11 +189,17 @@ export function placeSignature(
     form.put("Fields", pdf.newArray());
     pdf.getTrailer().get("Root").put("AcroForm", form);
   }
-  if (!form.get("Fields").isArray()) form.put("Fields", pdf.newArray());
+  if (!form.get("Fields").isArray()) {
+    form.put("Fields", pdf.newArray());
+  }
   const flags = form.get("SigFlags");
-  if (!flags.isNumber() || flags.asNumber() !== SIG_FLAGS) form.put("SigFlags", SIG_FLAGS);
+  if (!flags.isNumber() || flags.asNumber() !== SIG_FLAGS) {
+    form.put("SigFlags", SIG_FLAGS);
+  }
   // A hybrid form's XFA copy would show the form without the signature (in Adobe Reader).
-  if (!form.get("XFA").isNull()) form.delete("XFA");
+  if (!form.get("XFA").isNull()) {
+    form.delete("XFA");
+  }
 
   let name: string;
   if (widget) {
@@ -205,14 +234,18 @@ export function placeSignature(
   let field = widget;
   for (let depth = 0; field.get("T").isNull() && depth < 32; depth++) {
     const parent = field.get("Parent");
-    if (parent.isNull()) break;
+    if (parent.isNull()) {
+      break;
+    }
     field = parent;
   }
   field.put("V", signatureDictionary(pdf, details, size));
   // Added to the box's own flags, so a hidden box (or one not shown on screen) stays so.
   const own = widget.get("F");
   widget.put("F", (own.isNumber() ? own.asNumber() : 0) | SIGNED_WIDGET_FLAGS);
-  if (widget.get("P").isNull()) widget.put("P", pageObject);
+  if (widget.get("P").isNull()) {
+    widget.put("P", pageObject);
+  }
 
   // The box as shown, which is what the appearance is drawn for.
   const r = widget.get("Rect");
@@ -240,16 +273,22 @@ export function winAnsi(text: string): string {
   let out = "";
   for (const ch of text) {
     const code = ch.codePointAt(0) ?? 63;
-    if ((code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0xff)) out += ch;
-    else if (extra[ch] !== undefined) out += String.fromCharCode(extra[ch]);
-    else out += "?";
+    if ((code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0xff)) {
+      out += ch;
+    } else if (extra[ch] === undefined) {
+      out += "?";
+    } else {
+      out += String.fromCharCode(extra[ch]);
+    }
   }
   return out;
 }
 
 function hexString(text: string): string {
   let hex = "";
-  for (let i = 0; i < text.length; i++) hex += text.charCodeAt(i).toString(16).padStart(2, "0");
+  for (let i = 0; i < text.length; i++) {
+    hex += text.charCodeAt(i).toString(16).padStart(2, "0");
+  }
   return `<${hex}>`;
 }
 
@@ -262,8 +301,12 @@ export function signatureLines(details: SignatureDetails): [string, boolean][] {
     [details.signer || "Unknown signer", true],
     [`Date: ${details.dateText}`, false],
   ];
-  if (details.reason) lines.push([`Reason: ${details.reason}`, false]);
-  if (details.location) lines.push([`Location: ${details.location}`, false]);
+  if (details.reason) {
+    lines.push([`Reason: ${details.reason}`, false]);
+  }
+  if (details.location) {
+    lines.push([`Location: ${details.location}`, false]);
+  }
   return lines;
 }
 
@@ -329,7 +372,9 @@ export function signatureAppearance(
   form.put("Type", pdf.newName("XObject"));
   form.put("Subtype", pdf.newName("Form"));
   const bbox = pdf.newArray();
-  for (const v of [0, 0, width, height]) bbox.push(v);
+  for (const v of [0, 0, width, height]) {
+    bbox.push(v);
+  }
   form.put("BBox", bbox);
   form.put("Resources", resources);
   if (rotation !== 0) {
@@ -337,7 +382,9 @@ export function signatureAppearance(
     const c = Math.round(Math.cos(t));
     const s = Math.round(Math.sin(t));
     const matrix = pdf.newArray();
-    for (const v of [c, s, -s, c, 0, 0]) matrix.push(v);
+    for (const v of [c, s, -s, c, 0, 0]) {
+      matrix.push(v);
+    }
     form.put("Matrix", matrix);
   }
   return pdf.addStream(ops.join("\n"), form);

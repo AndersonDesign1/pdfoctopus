@@ -905,6 +905,42 @@ must be published as a normal release before A can see it.
       unticked, reinstalling brings back remembered signatures and settings; ticked, they're
       gone (`%LOCALAPPDATA%\io.github.andersondesign1.pdfoctopus` removed)
 
+## 0.1.3: tabs, recent files, printing and saving
+
+Browser tests cover these in Chromium. What's left is what they can't reach.
+
+### Windows app
+
+- [ ] Double-click a PDF while the app is running: it opens as a tab, and the window comes to the front
+- [ ] Open, change and Save a file: the same file has the changes, with no question
+- [ ] Save a file that's open in Adobe Acrobat Reader: the message says why it can't, and nothing is lost
+- [ ] Save a file in OneDrive, and one on a network drive or USB stick
+- [ ] Recent files: open, pin, remove, Clear and Turn off; still there after a restart
+- [ ] Ctrl+P: the print window opens, and a page comes out at the right size on paper
+- [ ] **Save by itself** on: a change is in the file a few seconds later
+- [ ] Convert a Word, Excel and PowerPoint file (the code that drives Office was split up)
+- [ ] Ctrl+Tab, Ctrl+W and Ctrl+T work on documents
+- [ ] Installed over 0.1.2: "What's new" pops up once, and says that Save writes to your file
+- [ ] The next update after this one: it's a pop-up on the start screen, and a card with a PDF open
+
+### Linux app (a real GNOME or KDE desktop)
+
+Checked on a virtual screen without a desktop (2026-12-31): a second start opens a tab in the running
+app, Save and **Save by itself** write to the opened file with the original bytes kept, Ctrl+P to the system's
+print window and a page printed to a file, the recent list after a restart, and a file that was moved.
+
+- [ ] The same list, without Office
+- [x] The AppImage opens a PDF given by a relative path (2026-12-31)
+
+### Browsers
+
+- [ ] Recent files in Chrome, Edge and one other browser built on Chromium (such as Helium or Vivaldi):
+      turn it on, open a file, close the browser and open the file from the list
+- [ ] Firefox and Safari: no recent list is offered, and printing works
+- [ ] Printing on a phone
+- [ ] Tabs with a screen reader (NVDA or VoiceOver): each tab says its name and whether it has unsaved
+      changes
+
 ## Problems found
 
 - (2026-12-24, AppImage 0.1.0, Fedora 45 under WSL) **The app crashed twice while closing**, after
@@ -927,7 +963,6 @@ must be published as a normal release before A can see it.
 
 ## Follow-ups (not bugs)
 
-- **First Save writes back to the opened file.** Today the first Save asks where to save,
-  because a file opened from the file picker or by drag-and-drop can't be written back to.
-  Doing it needs `showOpenFilePicker` in Chrome/Edge and the file's path on desktop. Planned
-  for later.
+- **The first Save in a browser asks where to save.** In the desktop app it writes to the opened file
+  since 0.1.3. In Chrome and Edge it could too, for files opened from the recent list, after the
+  browser's own question.

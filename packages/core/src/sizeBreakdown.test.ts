@@ -8,11 +8,14 @@ import { join } from "node:path";
 import * as mupdf from "mupdf";
 import { afterEach, describe, expect, it } from "vitest";
 import { PdfEngine } from "./engine";
-import { type SizeBreakdown, scanObjects, sizeBreakdown } from "./sizeBreakdown";
+import type { SizeBreakdown } from "./sizeBreakdown";
+import { scanObjects, sizeBreakdown } from "./sizeBreakdown";
 
 const opened: PdfEngine[] = [];
 afterEach(() => {
-  for (const engine of opened.splice(0)) engine.close();
+  for (const engine of opened.splice(0)) {
+    engine.close();
+  }
 });
 function open(bytes: Uint8Array): PdfEngine {
   const engine = new PdfEngine();
@@ -40,7 +43,7 @@ function sample(): Uint8Array {
   const px = pix.getPixels();
   let seed = 7;
   for (let i = 0; i < px.length; i++) {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    seed = (seed * 1_103_515_245 + 12_345) & 0x7f_ff_ff_ff;
     px[i] = (seed >> 16) & 255;
   }
   const resources = pdf.newDictionary();
@@ -50,7 +53,7 @@ function sample(): Uint8Array {
   const fonts = pdf.newDictionary();
   fonts.put("F1", pdf.addSimpleFont(new mupdf.Font("Helvetica")));
   resources.put("Font", fonts);
-  const content = `q 300 0 0 300 50 400 cm /Photo Do Q BT /F1 12 Tf 72 72 Td (Hello) Tj ET`;
+  const content = "q 300 0 0 300 50 400 cm /Photo Do Q BT /F1 12 Tf 72 72 Td (Hello) Tj ET";
   pdf.insertPage(-1, pdf.addPage([0, 0, 612, 792], 0, resources, content));
   return pdf.saveToBuffer("").asUint8Array().slice();
 }
@@ -67,7 +70,9 @@ describe("sizeBreakdown", () => {
       expect(b.updates).toBe(0);
       expect(b.superseded).toBe(0);
       // 300x300 RGB noise: the picture is nearly all of the file (270 KB raw, less compressed).
-      if (options === "") expect(b.images).toBeGreaterThan(260_000);
+      if (options === "") {
+        expect(b.images).toBeGreaterThan(260_000);
+      }
       expect(b.images).toBeGreaterThan(b.content);
     }
   });
@@ -189,7 +194,9 @@ describe("sizeBreakdown", () => {
     // An array held by a reference: "N 0 R" is 5 bytes, the array's text several thousand.
     const pdf = new mupdf.PDFDocument();
     const list = pdf.newArray();
-    for (let i = 0; i < 2000; i++) list.push(pdf.newInteger(1000 + i));
+    for (let i = 0; i < 2000; i++) {
+      list.push(pdf.newInteger(1000 + i));
+    }
     pdf.addObject(list);
     pdf.insertPage(-1, pdf.addPage([0, 0, 612, 792], 0, pdf.newDictionary(), ""));
     const b = sizeBreakdown(pdf.saveToBuffer("").asUint8Array().slice());

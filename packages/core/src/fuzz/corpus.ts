@@ -40,7 +40,9 @@ export interface Variant {
 function listPdfs(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
-    if (statSync(path).isDirectory()) return name === "scripts" ? [] : listPdfs(path);
+    if (statSync(path).isDirectory()) {
+      return name === "scripts" ? [] : listPdfs(path);
+    }
     return name.endsWith(".pdf") ? [path] : [];
   });
 }
@@ -73,7 +75,9 @@ const expanded = new Map<string, Uint8Array | null>();
  * showed up as "engine-broken" in a variant that had done nothing wrong.
  */
 export function expand(seed: Seed): Uint8Array | null {
-  if (expanded.has(seed.name)) return expanded.get(seed.name) ?? null;
+  if (expanded.has(seed.name)) {
+    return expanded.get(seed.name) ?? null;
+  }
   let out: Uint8Array | null = null;
   if (nestingProblem(seed.bytes)) {
     expanded.set(seed.name, out);
@@ -112,7 +116,9 @@ export function makeVariant(seeds: readonly Seed[], seedNumber: number): Variant
     }
   }
   // Now and then, the starting file as it is (the hand-made files are hostile already).
-  if (seed.name.startsWith("crafted:") && rng.chance(0.25)) return { seed, steps, bytes };
+  if (seed.name.startsWith("crafted:") && rng.chance(0.25)) {
+    return { seed, steps, bytes };
+  }
   const mutated = mutate(bytes, rng);
   return { seed, steps: [...steps, ...mutated.steps], bytes: mutated.bytes };
 }

@@ -45,8 +45,8 @@ export function readPictureHeader(b: Uint8Array): PictureHeader | null {
     if (ascii(b, 12, "VP8 ")) {
       return {
         format: "webp",
-        width: view.getUint16(26, true) & 0x3fff,
-        height: view.getUint16(28, true) & 0x3fff,
+        width: view.getUint16(26, true) & 0x3f_ff,
+        height: view.getUint16(28, true) & 0x3f_ff,
       };
     }
     if (ascii(b, 12, "VP8L")) {
@@ -73,7 +73,9 @@ export function readPictureHeader(b: Uint8Array): PictureHeader | null {
     // Walk the markers to the frame header (SOF0–SOF15, except DHT, JPG and DAC).
     let i = 2;
     while (i + 9 <= b.length) {
-      if (b[i] !== 0xff) break;
+      if (b[i] !== 0xff) {
+        break;
+      }
       const marker = b[i + 1] as number;
       if (marker === 0xff) {
         i++; // padding

@@ -29,7 +29,9 @@ const mid = (a: InkPoint, b: InkPoint) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) 
  */
 export function smoothStroke(points: readonly InkPoint[]): CurveSegment[] {
   const first = points[0];
-  if (!first) return [];
+  if (!first) {
+    return [];
+  }
   if (points.length === 1) {
     return [{ from: first, control: first, to: first, pressure: first.pressure }];
   }
@@ -78,10 +80,18 @@ export function contentBounds(
     const row = y * width * 4;
     for (let x = 0; x < width; x++) {
       if ((rgba[row + x * 4 + 3] as number) > threshold) {
-        if (x < x0) x0 = x;
-        if (x > x1) x1 = x;
-        if (y < y0) y0 = y;
-        if (y > y1) y1 = y;
+        if (x < x0) {
+          x0 = x;
+        }
+        if (x > x1) {
+          x1 = x;
+        }
+        if (y < y0) {
+          y0 = y;
+        }
+        if (y > y1) {
+          y1 = y;
+        }
       }
     }
   }
@@ -103,9 +113,15 @@ export function padBox(box: Box, margin: number, width: number, height: number):
 /** The share (0 to 1) of pixels that are mostly see-through. */
 export function transparentShare(rgba: Uint8ClampedArray): number {
   const total = rgba.length / 4;
-  if (total === 0) return 0;
+  if (total === 0) {
+    return 0;
+  }
   let clear = 0;
-  for (let i = 3; i < rgba.length; i += 4) if ((rgba[i] as number) < 128) clear++;
+  for (let i = 3; i < rgba.length; i += 4) {
+    if ((rgba[i] as number) < 128) {
+      clear++;
+    }
+  }
   return clear / total;
 }
 
@@ -120,14 +136,20 @@ const luminance = (r: number, g: number, b: number) => 0.299 * r + 0.587 * g + 0
  * pixel's colour is un-mixed from the paper, so edges don't keep a pale halo.
  */
 export function removeBackground(rgba: Uint8ClampedArray, width: number, height: number): void {
-  if (width === 0 || height === 0) return;
+  if (width === 0 || height === 0) {
+    return;
+  }
   // The paper's colour, channel by channel, from the border (so tinted paper un-mixes right).
   const border: [number[], number[], number[]] = [[], [], []];
   const sample = (x: number, y: number) => {
     const i = (y * width + x) * 4;
     // Transparent padding (around some scans) isn't paper.
-    if ((rgba[i + 3] as number) < 128) return;
-    for (let c = 0; c < 3; c++) border[c]?.push(rgba[i + c] as number);
+    if ((rgba[i + 3] as number) < 128) {
+      return;
+    }
+    for (let c = 0; c < 3; c++) {
+      border[c]?.push(rgba[i + c] as number);
+    }
   };
   for (let x = 0; x < width; x++) {
     sample(x, 0);
@@ -137,7 +159,9 @@ export function removeBackground(rgba: Uint8ClampedArray, width: number, height:
     sample(0, y);
     sample(width - 1, y);
   }
-  if (border[0].length === 0) return; // No opaque border: nothing to take the paper from.
+  if (border[0].length === 0) {
+    return; // No opaque border: nothing to take the paper from.
+  }
   const median = (values: number[]) => {
     values.sort((a, b) => a - b);
     return values[Math.floor(values.length / 2)] as number;
@@ -280,11 +304,18 @@ export function placementKey(
     const moved = { ...rect, left: rect.left + move[0], top: rect.top + move[1] };
     return { type: "change", rect: clampRect(moved, page) };
   }
-  if (key === "+" || key === "=")
+  if (key === "+" || key === "=") {
     return { type: "change", rect: resizeRect(rect, rect.width * 1.1, page) };
-  if (key === "-") return { type: "change", rect: resizeRect(rect, rect.width / 1.1, page) };
-  if (key === "Enter") return { type: "apply" };
-  if (key === "Escape") return { type: "cancel" };
+  }
+  if (key === "-") {
+    return { type: "change", rect: resizeRect(rect, rect.width / 1.1, page) };
+  }
+  if (key === "Enter") {
+    return { type: "apply" };
+  }
+  if (key === "Escape") {
+    return { type: "cancel" };
+  }
   return null;
 }
 

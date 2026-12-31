@@ -5,14 +5,13 @@
 // standard fonts used when the page's font doesn't have the characters needed.
 
 import * as mupdf from "mupdf";
+import type { CodeTable, UnicodeMap } from "./fontEncoding";
 import {
   baseTable,
-  type CodeTable,
   parseToUnicode,
   simpleEncoding,
   standardTable,
   trueTypeGlyphs,
-  type UnicodeMap,
   winAnsiTable,
 } from "./fontEncoding";
 
@@ -109,7 +108,9 @@ const STANDARD_14 = new Set<string>([...STANDARD_FONTS, "Symbol", "ZapfDingbats"
 
 function standardName(baseFont: string): string | null {
   const plain = plainFontName(baseFont);
-  if (STANDARD_14.has(plain)) return plain;
+  if (STANDARD_14.has(plain)) {
+    return plain;
+  }
   return STANDARD_ALIASES[plain] ?? null;
 }
 
@@ -129,7 +130,9 @@ function metricFont(name: string): mupdf.Font {
 export function standardWidth(name: string, ch: string): number | null {
   const font = metricFont(name);
   const gid = font.encodeCharacter(ch);
-  if (gid <= 0) return null;
+  if (gid <= 0) {
+    return null;
+  }
   return font.advanceGlyph(gid) * 1000;
 }
 
@@ -152,14 +155,16 @@ function styleOf(baseFont: string, descriptor: mupdf.PDFObject): FontStyle {
       ),
     italic: (f & 64) !== 0 || /italic|oblique/i.test(name),
     bold:
-      (f & 262144) !== 0 ||
+      (f & 262_144) !== 0 ||
       (weight?.isNumber() === true && weight.asNumber() >= 600) ||
       /bold|black|heavy|semibold|demi/i.test(name),
   };
 }
 
 function isEmbedded(descriptor: mupdf.PDFObject): boolean {
-  if (!descriptor.isDictionary()) return false;
+  if (!descriptor.isDictionary()) {
+    return false;
+  }
   return ["FontFile", "FontFile2", "FontFile3"].some((k) => descriptor.get(k).isStream());
 }
 
@@ -168,10 +173,14 @@ function isEmbedded(descriptor: mupdf.PDFObject): boolean {
  * has. Null if it isn't embedded or can't be loaded.
  */
 function embeddedProgram(baseFont: string, descriptor: mupdf.PDFObject): mupdf.Font | null {
-  if (!descriptor.isDictionary()) return null;
+  if (!descriptor.isDictionary()) {
+    return null;
+  }
   for (const key of ["FontFile2", "FontFile3", "FontFile"]) {
     const file = descriptor.get(key);
-    if (!file.isStream()) continue;
+    if (!file.isStream()) {
+      continue;
+    }
     try {
       const buffer = file.readStream();
       try {
@@ -190,7 +199,9 @@ function embeddedProgram(baseFont: string, descriptor: mupdf.PDFObject): mupdf.F
 
 function readToUnicode(font: mupdf.PDFObject): UnicodeMap | null {
   const stream = font.get("ToUnicode");
-  if (!stream.isStream()) return null;
+  if (!stream.isStream()) {
+    return null;
+  }
   try {
     const buffer = stream.readStream();
     try {
@@ -210,7 +221,9 @@ export function loadFont(object: mupdf.PDFObject): FontInfo {
   const baseFont = baseFontObj.isName() ? baseFontObj.asName() : "";
   const subtype = font.get("Subtype").isName() ? font.get("Subtype").asName() : "";
   try {
-    if (subtype === "Type0") return loadType0(font, baseFont);
+    if (subtype === "Type0") {
+      return loadType0(font, baseFont);
+    }
     if (subtype === "Type1" || subtype === "MMType1" || subtype === "TrueType") {
       return loadSimple(font, baseFont);
     }
@@ -240,7 +253,9 @@ function type3Widths(font: mupdf.PDFObject): Pick<FontInfo, "width" | "measurabl
   }
   const first = firstObj.asNumber();
   const list: number[] = [];
-  for (let i = 0; i < Math.min(widths.length, 256); i++) list.push(numberAt(widths, i) * scale);
+  for (let i = 0; i < Math.min(widths.length, 256); i++) {
+    list.push(numberAt(widths, i) * scale);
+  }
   return { width: (code) => list[code - first] ?? 0, measurable: true };
 }
 
@@ -270,7 +285,9 @@ function loadSimple(font: mupdf.PDFObject, baseFont: string): FontInfo {
   const widths: number[] = [];
   if (widthsObj.isArray()) {
     const n = Math.min(widthsObj.length, 256);
-    for (let i = 0; i < n; i++) widths.push(numberAt(widthsObj, i));
+    for (let i = 0; i < n; i++) {
+      widths.push(numberAt(widthsObj, i));
+    }
   }
 
   // Encoding: a name, or a dictionary with a base encoding and differences.
@@ -283,21 +300,28 @@ function loadSimple(font: mupdf.PDFObject, baseFont: string): FontInfo {
     explicit = base !== null;
   } else if (encoding.isDictionary()) {
     const b = encoding.get("BaseEncoding");
-    if (b.isName()) base = baseTable(b.asName());
+    if (b.isName()) {
+      base = baseTable(b.asName());
+    }
     explicit = base !== null;
     const diff = encoding.get("Differences");
     if (diff.isArray()) {
       const n = Math.min(diff.length, 1024);
       for (let i = 0; i < n; i++) {
         const item = diff.get(i);
-        if (item.isNumber()) differences.push(item.asNumber());
-        else if (item.isName()) differences.push(item.asName());
+        if (item.isNumber()) {
+          differences.push(item.asNumber());
+        } else if (item.isName()) {
+          differences.push(item.asName());
+        }
       }
     }
   }
   const flags = descriptor.isDictionary() ? descriptor.get("Flags") : null;
   const symbolic = flags?.isNumber() === true && (flags.asNumber() & 4) !== 0;
-  if (!base && !symbolic && subtype(font) !== "TrueType") base = standardTable();
+  if (!base && !symbolic && subtype(font) !== "TrueType") {
+    base = standardTable();
+  }
   if (!base && standard && standard !== "Symbol" && standard !== "ZapfDingbats") {
     base = standardTable();
   }
@@ -323,29 +347,47 @@ function loadSimple(font: mupdf.PDFObject, baseFont: string): FontInfo {
   const unicode = (code: number) => toUnicode?.lookup(code, 1) ?? table[code] ?? "";
   let program: mupdf.Font | null | undefined;
   const hasGlyph = (ch: string) => {
-    if (!embedded) return true; // Not embedded: the viewer's substitute font is used anyway.
-    if (program === undefined) program = embeddedProgram(baseFont, descriptor);
+    if (!embedded) {
+      return true; // Not embedded: the viewer's substitute font is used anyway.
+    }
+    if (program === undefined) {
+      program = embeddedProgram(baseFont, descriptor);
+    }
     return program !== null && program.encodeCharacter(ch) > 0;
   };
   const encode = (ch: string): number | null => {
     if (toUnicode) {
       const hit = toUnicode.find(ch);
-      if (hit && hit.bytes === 1 && (width(hit.code) > 0 || ch === " ")) return hit.code;
+      if (hit && hit.bytes === 1 && (width(hit.code) > 0 || ch === " ")) {
+        return hit.code;
+      }
     }
     // From the encoding: a glyph named in /Differences is in the font; one from the base
     // encoding of an embedded font is only trusted if the font program has it.
     let fallback: number | null = null;
     for (let code = 0; code < 256; code++) {
-      if (table[code] !== ch) continue;
+      if (table[code] !== ch) {
+        continue;
+      }
       if (toUnicode) {
         const mapped = toUnicode.lookup(code, 1);
-        if (mapped !== undefined && mapped !== ch) continue;
+        if (mapped !== undefined && mapped !== ch) {
+          continue;
+        }
       }
-      if (widths.length > 0 && width(code) <= 0 && ch !== " ") continue;
-      if (fromDifferences.has(code)) return code;
-      if (fallback === null && (explicit || !embedded)) fallback = code;
+      if (widths.length > 0 && width(code) <= 0 && ch !== " ") {
+        continue;
+      }
+      if (fromDifferences.has(code)) {
+        return code;
+      }
+      if (fallback === null && (explicit || !embedded)) {
+        fallback = code;
+      }
     }
-    if (fallback !== null && hasGlyph(ch)) return fallback;
+    if (fallback !== null && hasGlyph(ch)) {
+      return fallback;
+    }
     return null;
   };
   return {
@@ -378,8 +420,9 @@ function loadType0(font: mupdf.PDFObject, baseFont: string): FontInfo {
   }
   const descendants = font.get("DescendantFonts");
   const cid = descendants.isArray() ? descendants.get(0).resolve() : null;
-  if (!cid?.isDictionary())
+  if (!cid?.isDictionary()) {
     return unusable(baseFont, "This text's font can't be read for editing.");
+  }
   const descriptor = cid.get("FontDescriptor");
   const dwObj = cid.get("DW");
   const dw = dwObj.isNumber() ? dwObj.asNumber() : 1000;
@@ -392,11 +435,15 @@ function loadType0(font: mupdf.PDFObject, baseFont: string): FontInfo {
     while (i < n) {
       const a = w.get(i);
       const b = w.get(i + 1);
-      if (!a.isNumber()) break;
+      if (!a.isNumber()) {
+        break;
+      }
       if (b.isArray()) {
         const start = a.asNumber();
         const m = Math.min(b.length, MAX_WIDTHS);
-        for (let k = 0; k < m; k++) single.set(start + k, numberAt(b, k));
+        for (let k = 0; k < m; k++) {
+          single.set(start + k, numberAt(b, k));
+        }
         i += 2;
       } else if (b.isNumber() && w.get(i + 2).isNumber()) {
         ranges.push([a.asNumber(), b.asNumber(), numberAt(w, i + 2)]);
@@ -408,15 +455,23 @@ function loadType0(font: mupdf.PDFObject, baseFont: string): FontInfo {
   }
   const width = (code: number) => {
     const s = single.get(code);
-    if (s !== undefined) return s;
-    for (const [lo, hi, v] of ranges) if (code >= lo && code <= hi) return v;
+    if (s !== undefined) {
+      return s;
+    }
+    for (const [lo, hi, v] of ranges) {
+      if (code >= lo && code <= hi) {
+        return v;
+      }
+    }
     return dw;
   };
   const toUnicode = readToUnicode(font);
   // Whether the embedded program has a glyph for a code, read when first needed.
   let present: ((code: number) => boolean) | null | undefined;
   const hasGlyph = (code: number) => {
-    if (present === undefined) present = cidGlyphs(cid, descriptor);
+    if (present === undefined) {
+      present = cidGlyphs(cid, descriptor);
+    }
     return present === null || present(code);
   };
   return {
@@ -428,8 +483,12 @@ function loadType0(font: mupdf.PDFObject, baseFont: string): FontInfo {
     unicode: (code) => toUnicode?.lookup(code, 2) ?? "",
     encode: (ch) => {
       const hit = toUnicode?.find(ch);
-      if (hit?.bytes !== 2) return null;
-      if (!(width(hit.code) > 0 || ch === " ")) return null;
+      if (hit?.bytes !== 2) {
+        return null;
+      }
+      if (!(width(hit.code) > 0 || ch === " ")) {
+        return null;
+      }
       return ch === " " || hasGlyph(hit.code) ? hit.code : null;
     },
     style: styleOf(baseFont, descriptor),
@@ -444,14 +503,18 @@ function loadType0(font: mupdf.PDFObject, baseFont: string): FontInfo {
  * can't be told (another kind of program, or one that can't be read), so only ToUnicode and the
  * widths are trusted.
  */
-const MAX_CID_MAP = 2 * 65536;
+const MAX_CID_MAP = 2 * 65_536;
 function cidGlyphs(
   cid: mupdf.PDFObject,
   descriptor: mupdf.PDFObject,
 ): ((code: number) => boolean) | null {
-  if (!descriptor.isDictionary()) return null;
+  if (!descriptor.isDictionary()) {
+    return null;
+  }
   const file = descriptor.get("FontFile2");
-  if (!file.isStream()) return null;
+  if (!file.isStream()) {
+    return null;
+  }
   try {
     const map = cid.get("CIDToGIDMap");
     let toGid: (code: number) => number = (code) => code;
@@ -478,7 +541,9 @@ function cidGlyphs(
       buffer.destroy();
     }
     const glyphs = trueTypeGlyphs(program);
-    if (!glyphs) return null;
+    if (!glyphs) {
+      return null;
+    }
     return (code) => {
       const gid = toGid(code);
       return gid > 0 && glyphs(gid);
@@ -499,7 +564,9 @@ export function winAnsiCode(ch: string): number | null {
     const table = winAnsiTable();
     for (let code = 32; code < 256; code++) {
       const c = table[code];
-      if (c && !WIN_ANSI_CODES.has(c)) WIN_ANSI_CODES.set(c, code);
+      if (c && !WIN_ANSI_CODES.has(c)) {
+        WIN_ANSI_CODES.set(c, code);
+      }
     }
     WIN_ANSI_CODES.set("\u00a0", 32);
   }
@@ -547,14 +614,26 @@ export function standardFontFor(
 ): StandardFont {
   const { bold, italic } = style;
   if (family === "Times") {
-    if (bold && italic) return "Times-BoldItalic";
-    if (bold) return "Times-Bold";
-    if (italic) return "Times-Italic";
+    if (bold && italic) {
+      return "Times-BoldItalic";
+    }
+    if (bold) {
+      return "Times-Bold";
+    }
+    if (italic) {
+      return "Times-Italic";
+    }
     return "Times-Roman";
   }
-  if (bold && italic) return `${family}-BoldOblique`;
-  if (bold) return `${family}-Bold`;
-  if (italic) return `${family}-Oblique`;
+  if (bold && italic) {
+    return `${family}-BoldOblique`;
+  }
+  if (bold) {
+    return `${family}-Bold`;
+  }
+  if (italic) {
+    return `${family}-Oblique`;
+  }
   return family;
 }
 
@@ -569,7 +648,9 @@ export function standardFontObject(pdf: mupdf.PDFDocument, name: StandardFont): 
   dict.put("FirstChar", 32);
   dict.put("LastChar", 255);
   const widths = pdf.newArray();
-  for (let code = 32; code <= 255; code++) widths.push(Math.round(info.width(code)));
+  for (let code = 32; code <= 255; code++) {
+    widths.push(Math.round(info.width(code)));
+  }
   dict.put("Widths", widths);
   return pdf.addObject(dict);
 }

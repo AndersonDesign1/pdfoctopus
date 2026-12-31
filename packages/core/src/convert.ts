@@ -6,10 +6,10 @@
 // shown on screen.
 
 import * as mupdf from "mupdf";
+import type { ExportOptions } from "./exportFiles";
 import {
   DEFAULT_EXPORT_DPI,
   DEFAULT_JPEG_QUALITY,
-  type ExportOptions,
   MAX_EXPORT_DPI,
   MIN_EXPORT_DPI,
 } from "./exportFiles";

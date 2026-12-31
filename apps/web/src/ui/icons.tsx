@@ -40,6 +40,7 @@ const PATHS = {
   form: "M5 4h14v16H5zM8 9l2 2 4-4M8 15h8",
   pages: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
   lock: "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4",
+  pin: "M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v6",
   close: "M6 6l12 12M18 6 6 18",
   details: "M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5",
@@ -82,8 +83,8 @@ export function Octopus({ size = 28 }: { size?: number }) {
         d="M7 18.5a13 13 0 0 1 26 0V27C33 29.6 31.6 31.2 29.8 31.2C28.1 31.2 27.7 28.8 26.6 28.8C25.4 28.8 25 31.2 23.3 31.2C21.6 31.2 21.1 28.8 20 28.8C18.9 28.8 18.4 31.2 16.7 31.2C15 31.2 14.6 28.8 13.4 28.8C12.3 28.8 11.9 31.2 10.2 31.2C8.4 31.2 7 29.6 7 27z"
       />
       <g className="pdfo-octopus-eyes">
-        <circle cx="15.3" cy="19" r="2.7" fill="#fff" />
-        <circle cx="24.7" cy="19" r="2.7" fill="#fff" />
+        <circle cx="15.3" cy="19" r="2.7" fill="var(--accent-fg)" />
+        <circle cx="24.7" cy="19" r="2.7" fill="var(--accent-fg)" />
         <circle cx="15.8" cy="19.4" r="1.25" fill="var(--accent)" />
         <circle cx="25.2" cy="19.4" r="1.25" fill="var(--accent)" />
       </g>

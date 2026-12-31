@@ -6,9 +6,11 @@
 // on the user's device: the file, the password and the key never leave it.
 
 import type * as pkijs from "pkijs";
-import { padesSignature, sha256, type TimestampOptions } from "./cms";
+import type { TimestampOptions } from "./cms";
+import { padesSignature, sha256 } from "./cms";
 import type { SigningIdentity } from "./p12";
-import { type CryptoCheck, verifySignature } from "./verify";
+import type { CryptoCheck } from "./verify";
+import { verifySignature } from "./verify";
 
 export { padesSignature, sha256, type TimestampOptions } from "./cms";
 export {
@@ -62,7 +64,7 @@ const MAX_ROOM = 262_144;
 export function signatureSizeFor(identity: SigningIdentity, timestamped = false): number {
   const certificates = [identity.signer, ...identity.chain].reduce((n, c) => n + c.der.length, 0);
   const extra = timestamped ? TIMESTAMP_ROOM : 0;
-  return Math.max(16_384, Math.ceil((certificates + 8_192 + extra) / 1024) * 1024);
+  return Math.max(16_384, Math.ceil((certificates + 8192 + extra) / 1024) * 1024);
 }
 
 /**
@@ -93,9 +95,13 @@ export async function signWithRoom(
   for (let attempt = 0; attempt < 2; attempt++) {
     const prepared = await prepare(size);
     const signature = await signPdfBytes(identity, prepared.bytes, prepared.byteRange, timestamp);
-    if (signature.length <= size) return signature;
+    if (signature.length <= size) {
+      return signature;
+    }
     const needed = Math.ceil((signature.length + 4096) / 1024) * 1024;
-    if (needed > MAX_ROOM) break;
+    if (needed > MAX_ROOM) {
+      break;
+    }
     size = needed;
   }
   throw new Error("The signature is too big to fit in the file.");
@@ -151,9 +157,13 @@ export async function checkSignatures<T extends SignatureInput>(
             timestamped: false,
           };
     let status: SignatureStatus;
-    if (signature.problems.length > 0 || check.intact === false) status = "broken";
-    else if (check.intact === null) status = "unknown";
-    else status = signature.coversWholeFile ? "intact" : "changed";
+    if (signature.problems.length > 0 || check.intact === false) {
+      status = "broken";
+    } else if (check.intact === null) {
+      status = "unknown";
+    } else {
+      status = signature.coversWholeFile ? "intact" : "changed";
+    }
     out.push({ ...signature, check, status });
   }
   return out;

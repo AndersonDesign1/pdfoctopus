@@ -48,7 +48,10 @@ const MUTE = "#6b6b7b";
 const GREEN = "#17803d";
 
 // A tiny element builder: satori takes React-shaped objects, and this keeps them readable.
-type Node = { type: string; props: Record<string, unknown> };
+interface Node {
+  type: string;
+  props: Record<string, unknown>;
+}
 type Child = Node | string;
 function h(type: string, style: Record<string, unknown>, ...children: Child[]): Node {
   return { type, props: { style: { display: "flex", ...style }, children } };

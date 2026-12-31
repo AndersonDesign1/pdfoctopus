@@ -26,8 +26,14 @@ export function engine(): pkijs.CryptoEngine {
 }
 
 export function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) {
+      return false;
+    }
+  }
   return true;
 }
 
@@ -61,7 +67,9 @@ export function signerCertificate(
   }
   // A subject key identifier ([0] OCTET STRING).
   const id = (sid as asn1js.Primitive | undefined)?.valueBlock?.valueHexView;
-  if (!id) return null;
+  if (!id) {
+    return null;
+  }
   return (
     certs.find((c) => {
       const ext = c.extensions?.find((e) => e.extnID === OID.subjectKeyIdentifier);
@@ -90,9 +98,13 @@ export async function checkSigner(
   let data: ArrayBuffer | Uint8Array = content;
   if (signerInfo.signedAttrs) {
     const md = attribute(signerInfo.signedAttrs, OID.messageDigest)?.values[0];
-    if (!(md instanceof asn1js.OctetString)) return "no-digest";
+    if (!(md instanceof asn1js.OctetString)) {
+      return "no-digest";
+    }
     const expected = new Uint8Array(md.valueBlock.valueHexView);
-    if (!equalBytes(expected, await digestOf(digestName, content))) return "altered";
+    if (!equalBytes(expected, await digestOf(digestName, content))) {
+      return "altered";
+    }
     data = signerInfo.signedAttrs.encodedValue;
   }
   try {

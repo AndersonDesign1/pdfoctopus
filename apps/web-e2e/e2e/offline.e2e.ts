@@ -10,7 +10,8 @@ import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import {
   audit,
   engineReady,
@@ -22,7 +23,8 @@ import {
   serious,
   start,
 } from "./helpers";
-import { serve, type TestServer } from "./server";
+import type { TestServer } from "./server";
+import { serve } from "./server";
 
 const DIST = fileURLToPath(new URL("../../web/dist", import.meta.url));
 
@@ -34,7 +36,9 @@ const UPDATE_NOTICE = "A new version of PDFoctopus is ready. Reload the page to 
 /** The version the build wrote into sw.js. */
 function versionOf(dir: string): string {
   const match = /const VERSION = "([^"]+)"/.exec(readFileSync(join(dir, "sw.js"), "utf8"));
-  if (!match?.[1]) throw new Error(`No version in ${dir}/sw.js`);
+  if (!match?.[1]) {
+    throw new Error(`No version in ${dir}/sw.js`);
+  }
   return match[1];
 }
 
@@ -46,7 +50,9 @@ function signingChunk(dir: string): string {
       !name.startsWith("index-") &&
       readFileSync(join(dir, "assets", name), "utf8").includes("TimestampError"),
   );
-  if (found.length !== 1) throw new Error(`Expected one signing chunk, found ${found.join(", ")}`);
+  if (found.length !== 1) {
+    throw new Error(`Expected one signing chunk, found ${found.join(", ")}`);
+  }
   return found[0] as string;
 }
 
@@ -90,7 +96,9 @@ function newDeploy({
     for (let grew = true; grew; ) {
       grew = false;
       for (const name of readdirSync(assets)) {
-        if (!name.endsWith(".js") || renamed.has(name)) continue;
+        if (!name.endsWith(".js") || renamed.has(name)) {
+          continue;
+        }
         const text = readFileSync(join(assets, name), "utf8");
         if ([...renamed.keys()].some((old) => text.includes(old))) {
           renamed.set(name, nextName(name));
@@ -99,7 +107,10 @@ function newDeploy({
       }
     }
     const rewrite = (text: string) => {
-      for (const [old, now] of renamed) text = text.replaceAll(old, now);
+      for (const [old, now] of renamed) {
+        // biome-ignore lint/style/noParameterAssign: a counter used up as it goes
+        text = text.replaceAll(old, now);
+      }
       return text;
     };
     for (const [old, now] of renamed) {
@@ -109,7 +120,9 @@ function newDeploy({
     sw = rewrite(sw);
     index = rewrite(index);
   }
-  if (missingFile) sw = sw.replace('"/assets/', `"${missingFile}","/assets/`);
+  if (missingFile) {
+    sw = sw.replace('"/assets/', `"${missingFile}","/assets/`);
+  }
   writeFileSync(swPath, sw);
   writeFileSync(indexPath, index);
   return { dir, version, renamed };
@@ -150,7 +163,9 @@ test.beforeEach(async () => {
 
 test.afterEach(async () => {
   await server.stop();
-  for (const dir of cleanup.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of cleanup.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("after one visit the app works offline: engine, opening, editing, saving, signatures", async ({
@@ -273,7 +288,14 @@ test("a new deploy waits, is announced, keeps open tabs working, then takes over
   const b = await context.newPage();
   await start(b, server.url);
   await expect(b.locator('meta[name="test-build"]')).toHaveCount(1);
-  await expect(b.getByText(UPDATE_NOTICE)).toBeVisible();
+  // Nothing is open in it, so there it's a pop-up.
+  const popUp = b.getByRole("dialog", { name: "A new version is ready" });
+  await expect(popUp.getByText(UPDATE_NOTICE)).toBeVisible();
+  const c = await context.newPage();
+  await start(c, server.url);
+  await c.getByRole("dialog").getByRole("button", { name: "Not now" }).click();
+  await expect(c.getByText(UPDATE_NOTICE)).toHaveCount(0);
+  await c.close();
   // With another tab open, "Reload now" only reloads: the new version doesn't take over yet.
   await Promise.all([
     b.waitForEvent("load"),
@@ -281,6 +303,7 @@ test("a new deploy waits, is announced, keeps open tabs working, then takes over
   ]);
   await engineReady(b);
   await expect(b.getByText(UPDATE_NOTICE)).toBeVisible();
+  await expect(popUp).toHaveCount(0); // It was tried, so now it's only a card.
   expect(await cacheNames(b)).toContain(oldCache);
   // Tab B runs the new page under the old service worker. With the network down, the new
   // page's signing chunk (a name only the new version has) comes from the waiting version's
@@ -360,10 +383,14 @@ test("missing and failing files are never cached as the HTML page", async ({ pag
     server.setRoot(next.dir);
     const state = await page.evaluate(async () => {
       const registration = await navigator.serviceWorker.getRegistration();
-      if (!registration) throw new Error("No service worker");
+      if (!registration) {
+        throw new Error("No service worker");
+      }
       const found = new Promise<ServiceWorker>((resolve) => {
         registration.addEventListener("updatefound", () => {
-          if (registration.installing) resolve(registration.installing);
+          if (registration.installing) {
+            resolve(registration.installing);
+          }
         });
       });
       await registration.update().catch(() => {});
@@ -371,7 +398,9 @@ test("missing and failing files are never cached as the HTML page", async ({ pag
       // Installed (waiting) or failed (redundant), whichever it comes to.
       const outcome = await new Promise<string>((resolve) => {
         const settled = () => installing.state === "installed" || installing.state === "redundant";
-        if (settled()) resolve(installing.state);
+        if (settled()) {
+          resolve(installing.state);
+        }
         installing.addEventListener("statechange", () => settled() && resolve(installing.state));
       });
       return { outcome, waiting: registration.waiting, keys: await caches.keys() };
@@ -397,7 +426,9 @@ test("the CJK fallback font is downloaded only for text that needs it, then kept
   // Where each download of the font came from: the network or the service worker's cache.
   const fontRequests: string[] = [];
   context.on("requestfinished", async (request) => {
-    if (!/DroidSansFallback-[\w-]*\.ttf$/.test(request.url())) return;
+    if (!/DroidSansFallback-[\w-]*\.ttf$/.test(request.url())) {
+      return;
+    }
     const response = await request.response();
     fontRequests.push(
       `${response?.status()} ${response?.fromServiceWorker() ? "cache" : "network"}`,
@@ -415,17 +446,20 @@ test("the CJK fallback font is downloaded only for text that needs it, then kept
     // is up, whichever way in is there at the time.
     await expect(async () => {
       // An earlier try may have opened it after its own wait ran out.
-      if (await textTab.isVisible()) return;
-      if (await onStart.isVisible()) await onStart.click({ timeout: 2_000 });
-      else {
+      if (await textTab.isVisible()) {
+        return;
+      }
+      if (await onStart.isVisible()) {
+        await onStart.click({ timeout: 2000 });
+      } else {
         await openFileMenu(page);
         await page
           .getByRole("menuitem", { name: "New" })
           .or(page.getByRole("button", { name: "New", exact: true }))
           .first()
-          .click({ timeout: 2_000 });
+          .click({ timeout: 2000 });
       }
-      await expect(textTab).toBeVisible({ timeout: 2_000 });
+      await expect(textTab).toBeVisible({ timeout: 2000 });
     }).toPass({ timeout: 30_000 });
     await textTab.click();
     await page.getByRole("textbox", { name: "Text" }).fill(text);
@@ -447,7 +481,9 @@ test("the CJK fallback font is downloaded only for text that needs it, then kept
     await page.evaluate(async () => {
       const found = [];
       for (const name of await caches.keys()) {
-        for (const request of await (await caches.open(name)).keys()) found.push(request.url);
+        for (const request of await (await caches.open(name)).keys()) {
+          found.push(request.url);
+        }
       }
       return found.filter((url) => url.includes("DroidSansFallback")).length;
     }),
@@ -458,7 +494,8 @@ test("the CJK fallback font is downloaded only for text that needs it, then kept
   cleanup.push(next.dir);
   server.setRoot(next.dir);
   await checkForUpdate(page);
-  await expect(page.getByText(UPDATE_NOTICE)).toBeVisible();
+  // Once: the tabs behind have it too, unseen.
+  await expect(page.getByText(UPDATE_NOTICE).filter({ visible: true })).toHaveCount(1);
   expect(
     await page.evaluate(async (name) => {
       const keys = await (await caches.open(name)).keys();

@@ -32,7 +32,7 @@ const SPEC = {
 describe("placeholders", () => {
   const sample = (zeros: number, extra = "") =>
     encode(
-      `%PDF-1.7\n1 0 obj<</Contents 2 0 R>>endobj\n` +
+      "%PDF-1.7\n1 0 obj<</Contents 2 0 R>>endobj\n" +
         `9 0 obj<</Type/Sig/ByteRange[0 1000000000 1000000000 1000000000]/Contents<${"0".repeat(zeros)}>${extra}>>endobj\ntrailer<<>>\n%%EOF\n`,
     );
 

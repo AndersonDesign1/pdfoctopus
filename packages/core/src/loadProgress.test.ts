@@ -10,7 +10,9 @@ function fakeFetch(body: Uint8Array[], headers: Record<string, string>): typeof 
     new Response(
       new ReadableStream<Uint8Array>({
         start(controller) {
-          for (const chunk of body) controller.enqueue(chunk);
+          for (const chunk of body) {
+            controller.enqueue(chunk);
+          }
           controller.close();
         },
       }),

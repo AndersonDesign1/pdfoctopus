@@ -18,7 +18,9 @@ test("Export → Word document makes a .docx on this device, uploading nothing",
   });
   const sent: string[] = [];
   page.on("request", (request) => {
-    if (request.method() !== "GET") sent.push(`${request.method()} ${request.url()}`);
+    if (request.method() !== "GET") {
+      sent.push(`${request.method()} ${request.url()}`);
+    }
   });
   await start(page);
   await openFixture(page, "generated/contract-chromium.pdf");

@@ -5,9 +5,9 @@
 // under the pointer (or the middle of the view) in place.
 
 import type { PageSize, SearchHit } from "@pdfoctopus/core";
+import type { ReactNode } from "react";
 import {
   forwardRef,
-  type ReactNode,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -16,20 +16,17 @@ import {
   useRef,
   useState,
 } from "react";
+import type { Anchor, Layout, Size, ZoomMode } from "./layout";
 import {
-  type Anchor,
   anchorAt,
   clampScale,
   computeLayout,
   currentPage,
   DEFAULT_LAYOUT,
   fitScale,
-  type Layout,
   renderScale,
-  type Size,
   scrollForAnchor,
   visibleRange,
-  type ZoomMode,
 } from "./layout";
 import { PageCanvas } from "./PageCanvas";
 import type { PageRenderer } from "./renderer";
@@ -101,6 +98,7 @@ function quadBox(quad: number[], scale: number) {
   };
 }
 
+// biome-ignore lint/suspicious/noReactForwardRef: works in every React version; its type is spelled out here
 export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
   {
     id,
@@ -123,13 +121,22 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
   const scrollRef = useRef<HTMLElement>(null);
   const [viewport, setViewport] = useState<Size>({ width: 0, height: 0 });
   const [scroll, setScroll] = useState({ top: 0, left: 0 });
+  // The scroll position as of the last scroll event. When zooming out, React shrinks the
+  // column before our layout effect runs and the browser clamps scrollTop, so the effect
+  // must anchor from this value, not from the (possibly clamped) live one.
+  const lastScrollRef = useRef({ top: 0, left: 0 });
 
   // Track the viewport size. The scroller is also made focusable here, so keyboard users
   // can scroll it directly (arrow keys, Page Up/Down) after tabbing to it.
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (!el) return;
+    if (!el) {
+      return;
+    }
     el.tabIndex = 0;
+    // Shown again after another tab was in front: browsers may forget how far it was scrolled.
+    el.scrollTop = lastScrollRef.current.top;
+    el.scrollLeft = lastScrollRef.current.left;
     const update = () => setViewport({ width: el.clientWidth, height: el.clientHeight });
     update();
     const observer = new ResizeObserver(update);
@@ -152,7 +159,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
   );
 
   const scale = useMemo(() => {
-    if (viewport.width === 0 || zoom.mode === "custom") return clampScale(zoom.scale);
+    if (viewport.width === 0 || zoom.mode === "custom") {
+      return clampScale(zoom.scale);
+    }
     return fitScale(zoom.mode, largestPage, viewport);
   }, [zoom, viewport, largestPage]);
 
@@ -164,15 +173,13 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
   const measuredRef = useRef(false);
   const layoutRef = useRef<Layout>(layout);
   const anchorRef = useRef<Anchor | null>(null);
-  // The scroll position as of the last scroll event. When zooming out, React shrinks the
-  // column before our layout effect runs and the browser clamps scrollTop, so the effect
-  // must anchor from this value, not from the (possibly clamped) live one.
-  const lastScrollRef = useRef({ top: 0, left: 0 });
 
   /** Remember which point of which page is at (viewportX, viewportY) in the old layout. */
   const recordAnchor = useCallback((viewportX: number, viewportY: number) => {
     const el = scrollRef.current;
-    if (!el) return;
+    if (!el) {
+      return;
+    }
     anchorRef.current = anchorAt(
       layoutRef.current,
       { top: el.scrollTop, left: el.scrollLeft },
@@ -189,7 +196,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
     layoutRef.current = layout;
     const wasMeasured = measuredRef.current;
     measuredRef.current = viewport.width > 0;
-    if (!el || previous.scale === layout.scale || layout.tops.length === 0) return;
+    if (!el || previous.scale === layout.scale || layout.tops.length === 0) {
+      return;
+    }
     if (!wasMeasured) {
       anchorRef.current = null;
       return;
@@ -206,7 +215,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
         el.clientHeight / 2,
       );
     anchorRef.current = null;
-    if (!a) return;
+    if (!a) {
+      return;
+    }
     const target = scrollForAnchor(layout, a, el.clientWidth);
     el.scrollTop = target.top;
     el.scrollLeft = target.left;
@@ -217,11 +228,15 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
   // Follow scrolling (once per frame).
   useEffect(() => {
     const el = scrollRef.current;
-    if (!el) return;
+    if (!el) {
+      return;
+    }
     let frame = 0;
     const onScroll = () => {
       lastScrollRef.current = { top: el.scrollTop, left: el.scrollLeft };
-      if (frame) return;
+      if (frame) {
+        return;
+      }
       frame = requestAnimationFrame(() => {
         frame = 0;
         setScroll({ top: el.scrollTop, left: el.scrollLeft });
@@ -241,7 +256,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
 
   // The current page, reported to the toolbar.
   useEffect(() => {
-    if (layout.tops.length === 0 || viewport.height === 0) return;
+    if (layout.tops.length === 0 || viewport.height === 0) {
+      return;
+    }
     const requested = requestedRef.current;
     if (requested && Math.abs(scroll.top - requested.top) < 2) {
       onCurrentPageChange(requested.page);
@@ -256,9 +273,13 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
   scaleRef.current = scale;
   useEffect(() => {
     const el = scrollRef.current;
-    if (!el) return;
+    if (!el) {
+      return;
+    }
     const onWheel = (event: WheelEvent) => {
-      if (!event.ctrlKey && !event.metaKey) return;
+      if (!event.ctrlKey && !event.metaKey) {
+        return;
+      }
       event.preventDefault();
       const delta = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
       const rect = el.getBoundingClientRect();
@@ -277,7 +298,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
   // two-finger gesture into a scroll and cancelling it.
   useEffect(() => {
     const el = scrollRef.current;
-    if (!el) return;
+    if (!el) {
+      return;
+    }
     let start: { distance: number; scale: number } | null = null;
     const distance = (t: TouchList) => {
       const a = t[0];
@@ -285,11 +308,14 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
       return a && b ? Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) : 0;
     };
     const onStart = (e: TouchEvent) => {
-      if (e.touches.length === 2)
+      if (e.touches.length === 2) {
         start = { distance: distance(e.touches), scale: scaleRef.current };
+      }
     };
     const onMove = (e: TouchEvent) => {
-      if (!start || e.touches.length !== 2 || start.distance === 0) return;
+      if (!start || e.touches.length !== 2 || start.distance === 0) {
+        return;
+      }
       e.preventDefault();
       const a = e.touches[0] as Touch;
       const b = e.touches[1] as Touch;
@@ -301,7 +327,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
       });
     };
     const onEnd = (e: TouchEvent) => {
-      if (e.touches.length < 2) start = null;
+      if (e.touches.length < 2) {
+        start = null;
+      }
     };
     el.addEventListener("touchstart", onStart, { passive: true });
     el.addEventListener("touchmove", onMove, { passive: false });
@@ -328,7 +356,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
         const top = l.tops[index];
         const width = l.widths[index];
         const height = l.heights[index];
-        if (!el || top === undefined || width === undefined || height === undefined) return null;
+        if (!el || top === undefined || width === undefined || height === undefined) {
+          return null;
+        }
         const left = (Math.max(l.totalWidth, el.clientWidth) - width) / 2;
         const x = el.scrollLeft + el.clientWidth / 2 - left;
         const y = el.scrollTop + el.clientHeight / 2 - top;
@@ -338,7 +368,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
       scrollToPage(index: number) {
         const el = scrollRef.current;
         const top = layoutRef.current.tops[index];
-        if (!el || top === undefined) return;
+        if (!el || top === undefined) {
+          return;
+        }
         el.scrollTop = top - DEFAULT_LAYOUT.padding;
         // Read back the position: the browser clamps it near the end of the document.
         requestedRef.current = { page: index, top: el.scrollTop };
@@ -350,7 +382,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
         const l = layoutRef.current;
         const top = l.tops[hit.page];
         const quad = hit.quads[0];
-        if (!el || top === undefined || !quad) return;
+        if (!el || top === undefined || !quad) {
+          return;
+        }
         const box = quadBox(quad, l.scale);
         const y = top + box.top;
         // Only scroll if the hit isn't comfortably on screen already.
@@ -399,7 +433,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
   const contentWidth = Math.max(layout.totalWidth, viewport.width);
   const pageViews = [];
   const shown: number[] = [];
-  for (let i = first; i <= last; i++) shown.push(i);
+  for (let i = first; i <= last; i++) {
+    shown.push(i);
+  }
   if (
     keepPage !== undefined &&
     keepPage >= 0 &&
@@ -416,6 +452,7 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
     pageViews.push(
       // biome-ignore lint/a11y/useKeyWithClickEvents: clicking only moves a stamp being placed, which the keyboard can also move with the arrow keys
       // biome-ignore lint/a11y/noStaticElementInteractions: as above
+      // biome-ignore lint/a11y/noNoninteractiveElementInteractions: only a shortcut or a pause for the pointer; the keyboard has its own way
       <div
         key={i}
         className={`pdfo-page${onPageClick ? " placing" : ""}${dark ? " dark" : ""}`}
@@ -424,7 +461,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
           onPageClick
             ? (e) => {
                 // A button on the page (such as "Try again") does its own thing.
-                if ((e.target as HTMLElement).closest("button")) return;
+                if ((e.target as HTMLElement).closest("button")) {
+                  return;
+                }
                 const box = e.currentTarget.getBoundingClientRect();
                 onPageClick(i, {
                   x: (e.clientX - box.left) / scale,

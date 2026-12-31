@@ -12,12 +12,12 @@ updates:
       interval: "weekly"
     groups:
       js-minor-and-patch:
-        update-types: ["minor", "patch"]
+        update-types: [ "minor", "patch" ]
     ignore:
       # Node's types must match the Node version we run (22), so they move together with
       # Node, by hand, rather than whenever a new major is published.
       - dependency-name: "@types/node"
-        update-types: ["version-update:semver-major"]
+        update-types: [ "version-update:semver-major" ]
 
   - package-ecosystem: "cargo"
     directory: "/apps/desktop/src-tauri"
@@ -25,7 +25,7 @@ updates:
       interval: "weekly"
     groups:
       rust-minor-and-patch:
-        update-types: ["minor", "patch"]
+        update-types: [ "minor", "patch" ]
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -33,7 +33,7 @@ updates:
       interval: "weekly"
     groups:
       actions-minor-and-patch:
-        update-types: ["minor", "patch"]
+        update-types: [ "minor", "patch" ]
 
   - package-ecosystem: "docker-compose"
     directory: "/services/convert"
@@ -41,7 +41,7 @@ updates:
       interval: "weekly"
     groups:
       containers-minor-and-patch:
-        update-types: ["minor", "patch"]
+        update-types: [ "minor", "patch" ]
 
   - package-ecosystem: "pip"
     directory: "/fixtures/scripts"
@@ -49,4 +49,4 @@ updates:
       interval: "weekly"
     groups:
       python-minor-and-patch:
-        update-types: ["minor", "patch"]
+        update-types: [ "minor", "patch" ]

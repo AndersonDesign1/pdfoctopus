@@ -73,9 +73,11 @@ end`);
   it("maps codes to text, both ways", () => {
     const map = parseToUnicode(cmap);
     expect(map).not.toBeNull();
-    if (!map) return;
+    if (!map) {
+      return;
+    }
     expect(map.lookup(0x03, 2)).toBe(" ");
-    expect(map.lookup(0x13b2, 2)).toBe("fi");
+    expect(map.lookup(0x13_b2, 2)).toBe("fi");
     expect(map.lookup(0x24, 2)).toBe("A");
     expect(map.lookup(0x3d, 2)).toBe("Z");
     expect(map.lookup(0x46, 2)).toBe("é");
@@ -84,7 +86,7 @@ end`);
     expect(map.find(" ")).toEqual({ code: 3, bytes: 2 });
     expect(map.find("M")).toEqual({ code: 0x24 + 12, bytes: 2 });
     expect(map.find("é")).toEqual({ code: 0x46, bytes: 2 });
-    expect(map.find("fi")).toEqual({ code: 0x13b2, bytes: 2 });
+    expect(map.find("fi")).toEqual({ code: 0x13_b2, bytes: 2 });
     expect(map.find("q")).toBeNull();
   });
 

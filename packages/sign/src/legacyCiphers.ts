@@ -91,7 +91,9 @@ const S = [
 /** Bytes to bits (0 or 1), most significant bit first. */
 function toBits(bytes: Uint8Array): Uint8Array {
   const bits = new Uint8Array(bytes.length * 8);
-  for (let i = 0; i < bits.length; i++) bits[i] = ((bytes[i >> 3] as number) >> (7 - (i & 7))) & 1;
+  for (let i = 0; i < bits.length; i++) {
+    bits[i] = ((bytes[i >> 3] as number) >> (7 - (i & 7))) & 1;
+  }
   return bits;
 }
 
@@ -105,13 +107,17 @@ function fromBits(bits: Uint8Array): Uint8Array {
 
 function permute(bits: Uint8Array, table: readonly number[]): Uint8Array {
   const out = new Uint8Array(table.length);
-  for (let i = 0; i < table.length; i++) out[i] = bits[(table[i] as number) - 1] as number;
+  for (let i = 0; i < table.length; i++) {
+    out[i] = bits[(table[i] as number) - 1] as number;
+  }
   return out;
 }
 
 /** The 16 round keys (48 bits each) for an 8-byte DES key. Parity bits are ignored. */
 function desRoundKeys(key: Uint8Array): Uint8Array[] {
-  if (key.length !== 8) throw new Error("A DES key is 8 bytes");
+  if (key.length !== 8) {
+    throw new Error("A DES key is 8 bytes");
+  }
   const cd = permute(toBits(key), PC1);
   let c = cd.slice(0, 28);
   let d = cd.slice(28);
@@ -128,7 +134,9 @@ function desRoundKeys(key: Uint8Array): Uint8Array[] {
 /** The DES round function f(R, K). */
 function feistel(right: Uint8Array, key: Uint8Array): Uint8Array {
   const x = permute(right, E);
-  for (let i = 0; i < 48; i++) x[i] = (x[i] as number) ^ (key[i] as number);
+  for (let i = 0; i < 48; i++) {
+    x[i] = (x[i] as number) ^ (key[i] as number);
+  }
   const out = new Uint8Array(32);
   for (let box = 0; box < 8; box++) {
     const b = x.subarray(box * 6, box * 6 + 6);
@@ -139,7 +147,9 @@ function feistel(right: Uint8Array, key: Uint8Array): Uint8Array {
       ((b[3] as number) << 1) |
       (b[4] as number);
     const value = S[box]?.[row * 16 + column] as number;
-    for (let j = 0; j < 4; j++) out[box * 4 + j] = (value >> (3 - j)) & 1;
+    for (let j = 0; j < 4; j++) {
+      out[box * 4 + j] = (value >> (3 - j)) & 1;
+    }
   }
   return permute(out, P);
 }
@@ -152,7 +162,9 @@ function desBlock(block: Uint8Array, keys: Uint8Array[], decrypt: boolean): Uint
     const key = keys[decrypt ? 15 - round : round] as Uint8Array;
     const f = feistel(right, key);
     const next = new Uint8Array(32);
-    for (let i = 0; i < 32; i++) next[i] = (left[i] as number) ^ (f[i] as number);
+    for (let i = 0; i < 32; i++) {
+      next[i] = (left[i] as number) ^ (f[i] as number);
+    }
     left = right;
     right = next;
   }
@@ -175,7 +187,9 @@ export function des(key: Uint8Array): BlockCipher {
     encrypt: (block) => desBlock(block, keys, false),
     decrypt: (block) => desBlock(block, keys, true),
     wipe: () => {
-      for (const k of keys) k.fill(0);
+      for (const k of keys) {
+        k.fill(0);
+      }
     },
   };
 }
@@ -185,7 +199,9 @@ export function des(key: Uint8Array): BlockCipher {
  * (two keys, the third being the first).
  */
 export function tripleDes(key: Uint8Array): BlockCipher {
-  if (key.length !== 24 && key.length !== 16) throw new Error("A triple DES key is 16 or 24 bytes");
+  if (key.length !== 24 && key.length !== 16) {
+    throw new Error("A triple DES key is 16 or 24 bytes");
+  }
   const k1 = des(key.subarray(0, 8));
   const k2 = des(key.subarray(8, 16));
   const k3 = key.length === 24 ? des(key.subarray(16, 24)) : k1;
@@ -219,8 +235,12 @@ const PITABLE = Uint8Array.from(
 /** The 64 16-bit subkeys for an RC2 key with an effective key length in bits. */
 function rc2Subkeys(key: Uint8Array, effectiveBits: number): Uint16Array {
   const t = key.length;
-  if (t < 1 || t > 128) throw new Error("An RC2 key is 1 to 128 bytes");
-  if (effectiveBits < 1 || effectiveBits > 1024) throw new Error("Bad RC2 effective key length");
+  if (t < 1 || t > 128) {
+    throw new Error("An RC2 key is 1 to 128 bytes");
+  }
+  if (effectiveBits < 1 || effectiveBits > 1024) {
+    throw new Error("Bad RC2 effective key length");
+  }
   const l = new Uint8Array(128);
   l.set(key);
   for (let i = t; i < 128; i++) {
@@ -233,7 +253,9 @@ function rc2Subkeys(key: Uint8Array, effectiveBits: number): Uint16Array {
     l[i] = PITABLE[(l[i + 1] as number) ^ (l[i + t8] as number)] as number;
   }
   const k = new Uint16Array(64);
-  for (let i = 0; i < 64; i++) k[i] = (l[2 * i] as number) | ((l[2 * i + 1] as number) << 8);
+  for (let i = 0; i < 64; i++) {
+    k[i] = (l[2 * i] as number) | ((l[2 * i + 1] as number) << 8);
+  }
   l.fill(0);
   return k;
 }
@@ -247,11 +269,13 @@ function words(block: Uint8Array): {
   bytes(): Uint8Array;
 } {
   const r = new Uint16Array(4);
-  for (let i = 0; i < 4; i++) r[i] = (block[2 * i] as number) | ((block[2 * i + 1] as number) << 8);
+  for (let i = 0; i < 4; i++) {
+    r[i] = (block[2 * i] as number) | ((block[2 * i + 1] as number) << 8);
+  }
   return {
     get: (i) => r[i & 3] as number,
     set: (i, v) => {
-      r[i & 3] = v & 0xffff;
+      r[i & 3] = v & 0xff_ff;
     },
     bytes: () => Uint8Array.from(Array.from(r).flatMap((w) => [w & 255, w >> 8])),
   };
@@ -263,19 +287,28 @@ function rc2Encrypt(block: Uint8Array, k: Uint16Array): Uint8Array {
   const mix = () => {
     for (let i = 0; i < 4; i++) {
       const a = r.get(i + 3);
-      const x = (r.get(i) + (k[j++] as number) + (a & r.get(i + 2)) + (~a & r.get(i + 1))) & 0xffff;
+      const x =
+        (r.get(i) + (k[j++] as number) + (a & r.get(i + 2)) + (~a & r.get(i + 1))) & 0xff_ff;
       const s = ROTATIONS[i] as number;
       r.set(i, (x << s) | (x >> (16 - s)));
     }
   };
   const mash = () => {
-    for (let i = 0; i < 4; i++) r.set(i, r.get(i) + (k[r.get(i + 3) & 63] as number));
+    for (let i = 0; i < 4; i++) {
+      r.set(i, r.get(i) + (k[r.get(i + 3) & 63] as number));
+    }
   };
-  for (let n = 0; n < 5; n++) mix();
+  for (let n = 0; n < 5; n++) {
+    mix();
+  }
   mash();
-  for (let n = 0; n < 6; n++) mix();
+  for (let n = 0; n < 6; n++) {
+    mix();
+  }
   mash();
-  for (let n = 0; n < 5; n++) mix();
+  for (let n = 0; n < 5; n++) {
+    mix();
+  }
   return r.bytes();
 }
 
@@ -285,19 +318,27 @@ function rc2Decrypt(block: Uint8Array, k: Uint16Array): Uint8Array {
   const unmix = () => {
     for (let i = 3; i >= 0; i--) {
       const s = ROTATIONS[i] as number;
-      const x = ((r.get(i) >> s) | (r.get(i) << (16 - s))) & 0xffff;
+      const x = ((r.get(i) >> s) | (r.get(i) << (16 - s))) & 0xff_ff;
       const a = r.get(i + 3);
       r.set(i, x - (k[j--] as number) - (a & r.get(i + 2)) - (~a & r.get(i + 1)));
     }
   };
   const unmash = () => {
-    for (let i = 3; i >= 0; i--) r.set(i, r.get(i) - (k[r.get(i + 3) & 63] as number));
+    for (let i = 3; i >= 0; i--) {
+      r.set(i, r.get(i) - (k[r.get(i + 3) & 63] as number));
+    }
   };
-  for (let n = 0; n < 5; n++) unmix();
+  for (let n = 0; n < 5; n++) {
+    unmix();
+  }
   unmash();
-  for (let n = 0; n < 6; n++) unmix();
+  for (let n = 0; n < 6; n++) {
+    unmix();
+  }
   unmash();
-  for (let n = 0; n < 5; n++) unmix();
+  for (let n = 0; n < 5; n++) {
+    unmix();
+  }
   return r.bytes();
 }
 
@@ -323,20 +364,28 @@ export class BadPaddingError extends Error {
 
 /** Decrypt CBC with an 8-byte block cipher and remove the PKCS #5 padding. */
 export function cbcDecrypt(cipher: BlockCipher, iv: Uint8Array, data: Uint8Array): Uint8Array {
-  if (iv.length !== 8) throw new Error("The IV must be 8 bytes");
-  if (data.length === 0 || data.length % 8 !== 0) throw new BadPaddingError();
+  if (iv.length !== 8) {
+    throw new Error("The IV must be 8 bytes");
+  }
+  if (data.length === 0 || data.length % 8 !== 0) {
+    throw new BadPaddingError();
+  }
   const out = new Uint8Array(data.length);
   let previous = iv;
   for (let at = 0; at < data.length; at += 8) {
     const block = data.subarray(at, at + 8);
     const plain = cipher.decrypt(block);
-    for (let i = 0; i < 8; i++) out[at + i] = (plain[i] as number) ^ (previous[i] as number);
+    for (let i = 0; i < 8; i++) {
+      out[at + i] = (plain[i] as number) ^ (previous[i] as number);
+    }
     plain.fill(0);
     previous = block;
   }
-  const pad = out[out.length - 1] as number;
+  const pad = out.at(-1) as number;
   let ok = pad >= 1 && pad <= 8;
-  for (let i = out.length - pad; ok && i < out.length; i++) ok = out[i] === pad;
+  for (let i = out.length - pad; ok && i < out.length; i++) {
+    ok = out[i] === pad;
+  }
   if (!ok) {
     out.fill(0);
     throw new BadPaddingError();
@@ -356,7 +405,9 @@ export function cbcEncrypt(cipher: BlockCipher, iv: Uint8Array, data: Uint8Array
   let previous = iv;
   for (let at = 0; at < padded.length; at += 8) {
     const block = new Uint8Array(8);
-    for (let i = 0; i < 8; i++) block[i] = (padded[at + i] as number) ^ (previous[i] as number);
+    for (let i = 0; i < 8; i++) {
+      block[i] = (padded[at + i] as number) ^ (previous[i] as number);
+    }
     const encrypted = cipher.encrypt(block);
     out.set(encrypted, at);
     previous = encrypted;

@@ -11,7 +11,9 @@ import { calm, fine, once } from "./util";
  */
 export function watch(svg: SVGSVGElement): void {
   const pupils = [...svg.querySelectorAll<SVGCircleElement>(".pu")];
-  if (!pupils.length || calm) return;
+  if (!pupils.length || calm) {
+    return;
+  }
   const base = pupils.map((c) => [
     Number(c.getAttribute("cx")) - 0.5,
     Number(c.getAttribute("cy")) - 0.4,
@@ -40,7 +42,9 @@ export function watch(svg: SVGSVGElement): void {
   let seen = true;
   const tick = (t: number) => {
     raf = 0;
-    if (!seen) return;
+    if (!seen) {
+      return;
+    }
     const dt = Math.min(64, t - (last || t));
     last = t;
     if (t - pointerAt < 2200) {
@@ -89,7 +93,9 @@ export function watch(svg: SVGSVGElement): void {
   }).observe(svg);
 }
 
-for (const svg of document.querySelectorAll<SVGSVGElement>("svg[data-alive]")) watch(svg);
+for (const svg of document.querySelectorAll<SVGSVGElement>("svg[data-alive]")) {
+  watch(svg);
+}
 
 const name = document.getElementById("bigw");
 if (name && !calm) {

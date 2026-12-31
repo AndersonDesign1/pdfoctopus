@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { LIMITS, REASONS, type Status } from "@pdfoctopus/convert-api";
+import type { Status } from "@pdfoctopus/convert-api";
+import { LIMITS, REASONS } from "@pdfoctopus/convert-api";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test, vi } from "vitest";
-import { ConsentDialog, type ConsentState, statusLine } from "./ConsentDialog";
+import type { ConsentState } from "./ConsentDialog";
+import { ConsentDialog, statusLine } from "./ConsentDialog";
 import { convertOnServer, refusalMessage, resetPhrase, ServerConvertError, status } from "./client";
 
 const PDF = new TextEncoder().encode("%PDF-1.7 test");
@@ -13,7 +15,9 @@ const OFFICE = { kind: "office", type: "docx" } as const;
 
 function fakeFetch(answer: Response | Error) {
   return vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => {
-    if (answer instanceof Error) throw answer;
+    if (answer instanceof Error) {
+      throw answer;
+    }
     return answer;
   });
 }

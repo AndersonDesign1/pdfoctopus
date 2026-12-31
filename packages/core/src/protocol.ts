@@ -33,8 +33,9 @@ import type {
 import type { PdfErrorCode } from "./errors";
 import type { ExportOptions } from "./exportFiles";
 import type { FieldChanges, NewField } from "./formBuild";
-import type { ParagraphEditCheck } from "./paragraphs";
+import type { ParagraphEditCheck } from "./paragraphEdit";
 import type { PatternKind } from "./patterns";
+import type { PrintPage } from "./printRules";
 import type { PasswordSpec } from "./security";
 import type { SignatureInspection } from "./signatureCheck";
 import type { SignatureFieldInfo } from "./signatureField";
@@ -96,6 +97,7 @@ export type WorkerRequest =
   | { id: number; type: "sizeBreakdown"; bytes: Uint8Array; password: string }
   | { id: number; type: "createPdf"; spec: CreateSpec }
   | { id: number; type: "exportPage"; page: number; options: ExportOptions }
+  | { id: number; type: "printPage"; page: number; dpi: number }
   | { id: number; type: "deleteAnnotation"; page: number; annotation: number }
   | {
       id: number;
@@ -185,6 +187,7 @@ export interface WorkerResults {
   sizeBreakdown: SizeBreakdown;
   createPdf: Uint8Array;
   exportPage: Uint8Array;
+  printPage: PrintPage;
   deleteAnnotation: EditResult;
   editAnnotation: EditResult;
   listTextLines: PageText;

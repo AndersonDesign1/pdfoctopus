@@ -40,7 +40,9 @@ try {
   installedFonts = execFileSync("fc-list", [":", "family"], { encoding: "utf8" });
 } catch (error) {
   // Only a missing fc-list skips the check; any other failure (e.g. broken fontconfig) stops.
-  if (error.code !== "ENOENT") throw error;
+  if (error.code !== "ENOENT") {
+    throw error;
+  }
   console.warn(
     `Warning: can't list fonts (fontconfig's fc-list isn't available). Make sure these are ` +
       `installed, or the output will differ: ${REQUIRED_FONTS.join(", ")}`,
@@ -90,7 +92,7 @@ function longReportHtml(pages) {
   for (let i = 1; i <= pages; i++) {
     body += `<section><h2>Section ${i}: Regional summary</h2>`;
     body += `<p>${lorem.repeat(6)}</p>`;
-    body += `<table><tr><th>Metric</th><th>Q1</th><th>Q2</th><th>Q3</th></tr>`;
+    body += "<table><tr><th>Metric</th><th>Q1</th><th>Q2</th><th>Q3</th></tr>";
     for (let r = 1; r <= 6; r++) {
       body += `<tr><td>Metric ${r}</td><td>${(i * r) % 97}</td><td>${(i * r * 3) % 89}</td><td>${(i * r * 7) % 83}</td></tr>`;
     }
@@ -139,7 +141,7 @@ execFileSync(
   { stdio: "ignore" },
 );
 copyFileSync(join(tmp, "contract.pdf"), join(out, "contract-libreoffice.pdf"));
-console.log(`  contract-libreoffice.pdf`);
+console.log("  contract-libreoffice.pdf");
 
 // ---------------------------------------------------------------------------------------
 // 3. MuPDF: encryption, annotations, scans, incremental updates, malformed files
@@ -199,7 +201,9 @@ console.log("MuPDF:");
   const strike = page.createAnnotation("StrikeOut");
   strike.setColor([1, 0, 0]);
   strike.setQuadPoints([[72, 400, 300, 400, 72, 414, 300, 414]]);
-  for (const a of page.getAnnotations()) a.update();
+  for (const a of page.getAnnotations()) {
+    a.update();
+  }
   write("annotated-contract.pdf", saveDoc(doc));
   doc.destroy();
 }
@@ -233,7 +237,7 @@ console.log("MuPDF:");
   const pixels = pixmap.getPixels();
   let seed = 42;
   for (let i = 0; i < pixels.length; i++) {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    seed = (seed * 1_103_515_245 + 12_345) & 0x7f_ff_ff_ff;
     const noise = (seed % 31) - 15;
     pixels[i] = Math.max(0, Math.min(255, pixels[i] * 0.92 + 12 + noise));
   }

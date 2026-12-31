@@ -127,7 +127,9 @@ const LOCK_NAME = "pdfoctopus-recovery";
 /** The default cross-tab lock: one holder at a time across all tabs, or none if unsupported. */
 function webLockExclusive<T>(task: () => Promise<T>): Promise<T> {
   const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
-  if (!locks) return task();
+  if (!locks) {
+    return task();
+  }
   return locks.request(LOCK_NAME, task);
 }
 
@@ -177,7 +179,9 @@ export interface RecoveryStore {
 }
 
 function isIndex(value: unknown): value is Index {
-  if (typeof value !== "object" || value === null) return false;
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
   const entries = (value as Index).entries;
   return (
     (value as Index).version === 1 &&
@@ -261,7 +265,9 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
     if (raw) {
       try {
         const parsed: unknown = JSON.parse(new TextDecoder().decode(raw));
-        if (isIndex(parsed)) index = parsed;
+        if (isIndex(parsed)) {
+          index = parsed;
+        }
       } catch {
         // Bytes that read fine but aren't an index: treated as empty.
       }
@@ -293,9 +299,13 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
   async function sweep(index: Index): Promise<void> {
     const used = new Set(index.entries.map((e) => e.data));
     for (const name of await backend.names()) {
-      if (!name.startsWith(DATA_PREFIX) || used.has(name)) continue;
+      if (!name.startsWith(DATA_PREFIX) || used.has(name)) {
+        continue;
+      }
       const made = Number.parseInt(name.slice(DATA_PREFIX.length).split("-")[0] ?? "", 36);
-      if (!Number.isFinite(made) || now() - made > 60_000) await backend.remove(name);
+      if (!Number.isFinite(made) || now() - made > 60_000) {
+        await backend.remove(name);
+      }
     }
   }
 
@@ -308,7 +318,9 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
   async function verify(e: IndexEntry): Promise<Verdict> {
     try {
       const size = await backend.size(e.data);
-      if (size === null || size !== e.bytes) return { state: "corrupt" };
+      if (size === null || size !== e.bytes) {
+        return { state: "corrupt" };
+      }
       const bytes = await backend.get(e.data);
       if (!bytes || bytes.length !== e.bytes || (await sha256(bytes)) !== e.sha256) {
         return { state: "corrupt" };
@@ -321,10 +333,14 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
 
   /** Delete entries that are confirmed corrupt: out of the index first, then their bytes. */
   async function dropCorrupt(index: Index, bad: IndexEntry[]): Promise<void> {
-    if (bad.length === 0) return;
+    if (bad.length === 0) {
+      return;
+    }
     index.entries = index.entries.filter((e) => !bad.includes(e));
     await writeIndex(index);
-    for (const e of bad) await attempt(() => backend.remove(e.data));
+    for (const e of bad) {
+      await attempt(() => backend.remove(e.data));
+    }
   }
 
   /** The entries that are whole. Confirmed-corrupt ones are deleted; unreadable ones are skipped. */
@@ -335,8 +351,11 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
     // (off the main thread), so the page stays responsive while this runs.
     for (const e of from) {
       const verdict = await verify(e);
-      if (verdict.state === "whole") whole.push(e);
-      else if (verdict.state === "corrupt") bad.push(e);
+      if (verdict.state === "whole") {
+        whole.push(e);
+      } else if (verdict.state === "corrupt") {
+        bad.push(e);
+      }
     }
     await dropCorrupt(index, bad);
     return whole;
@@ -344,7 +363,9 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
 
   return {
     save(key, bytes, info) {
-      if (bytes.length > maxBytes) return Promise.resolve("too-large");
+      if (bytes.length > maxBytes) {
+        return Promise.resolve("too-large");
+      }
       return serial(async () => {
         const digest = await sha256(bytes);
         const { index, marked } = await readIndex();
@@ -370,7 +391,9 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
           live.add(info.owner);
           for (let i = kept.length - 1; i >= 0 && kept.length > maxDocuments; i--) {
             const e = kept[i] as IndexEntry;
-            if (live.has(e.record.owner)) continue;
+            if (live.has(e.record.owner)) {
+              continue;
+            }
             kept.splice(i, 1);
             evicted.push(e);
           }
@@ -380,7 +403,9 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
         index.entries = kept;
         await writeIndex(index);
         written.set(slot(key, info.owner), data);
-        for (const old of [...previous, ...evicted]) await attempt(() => backend.remove(old.data));
+        for (const old of [...previous, ...evicted]) {
+          await attempt(() => backend.remove(old.data));
+        }
         await settleMarked(marked);
         await sweep(index);
         return "saved" as const;
@@ -413,9 +438,15 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
         for (const group of groups.values()) {
           for (const e of group) {
             const verdict = await verify(e);
-            if (verdict.state === "whole") offered.push(e);
-            if (verdict.state === "corrupt") await dropCorrupt(index, [e]);
-            if (verdict.state !== "corrupt") break;
+            if (verdict.state === "whole") {
+              offered.push(e);
+            }
+            if (verdict.state === "corrupt") {
+              await dropCorrupt(index, [e]);
+            }
+            if (verdict.state !== "corrupt") {
+              break;
+            }
           }
         }
         return offered.sort(byNewest).map(toRecord);
@@ -426,12 +457,16 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
       return serial(async () => {
         const { index } = await readIndex();
         const entry = index.entries.find((e) => matches(e, record));
-        if (!entry) return { status: "changed" } as const;
+        if (!entry) {
+          return { status: "changed" } as const;
+        }
         const verdict = await verify(entry);
         if (verdict.state === "whole") {
           return { status: "ok", record: toRecord(entry), bytes: verdict.bytes } as const;
         }
-        if (verdict.state === "unreadable") throw new Error("The recovery copy can't be read.");
+        if (verdict.state === "unreadable") {
+          throw new Error("The recovery copy can't be read.");
+        }
         await dropCorrupt(index, [entry]);
         return { status: "damaged" } as const;
       });
@@ -441,13 +476,17 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
       return serial(async () => {
         const { index } = await readIndex();
         const entry = index.entries.find((e) => matches(e, record));
-        if (!entry) return "changed" as const;
+        if (!entry) {
+          return "changed" as const;
+        }
         // Another live tab has it; a tab may claim again what it already holds.
         if (entry.record.owner !== owner && (await liveOwners()).has(entry.record.owner)) {
           return "changed" as const;
         }
         // `read` just checked the bytes; the size is enough to catch it vanishing since.
-        if ((await backend.size(entry.data)) !== entry.bytes) return "changed" as const;
+        if ((await backend.size(entry.data)) !== entry.bytes) {
+          return "changed" as const;
+        }
         // This owner's own earlier snapshot of the same document is replaced by it.
         const replaced = index.entries.filter(
           (e) => e !== entry && e.record.key === record.key && e.record.owner === owner,
@@ -456,7 +495,9 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
         entry.record.owner = owner;
         await writeIndex(index);
         written.set(slot(record.key, owner), entry.data);
-        for (const old of replaced) await attempt(() => backend.remove(old.data));
+        for (const old of replaced) {
+          await attempt(() => backend.remove(old.data));
+        }
         return "claimed" as const;
       });
     },
@@ -465,8 +506,12 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
       return serial(async () => {
         const { index } = await readIndex();
         const entry = index.entries.find((e) => matches(e, record));
-        if (!entry) return "changed" as const;
-        if ((await liveOwners()).has(entry.record.owner)) return "in-use" as const;
+        if (!entry) {
+          return "changed" as const;
+        }
+        if ((await liveOwners()).has(entry.record.owner)) {
+          return "in-use" as const;
+        }
         index.entries = index.entries.filter((e) => e !== entry);
         await writeIndex(index);
         if (!(await attempt(() => backend.remove(entry.data)))) {
@@ -487,15 +532,21 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
         }
         const mine = new Set<string>();
         for (const e of index?.entries ?? []) {
-          if (e.record.key === key && e.record.owner === owner) mine.add(e.data);
+          if (e.record.key === key && e.record.owner === owner) {
+            mine.add(e.data);
+          }
         }
         const remembered = written.get(slot(key, owner));
-        if (remembered) mine.add(remembered);
+        if (remembered) {
+          mine.add(remembered);
+        }
         let gone = true;
         // The bytes go first: with them gone the copy can't be offered, whatever happens to
         // the index. If they can't be deleted, a marker says so (and is kept until they are).
         for (const data of mine) {
-          if (await attempt(() => backend.remove(data))) continue;
+          if (await attempt(() => backend.remove(data))) {
+            continue;
+          }
           if (!(await attempt(() => backend.put(TOMBSTONE_PREFIX + data, new Uint8Array(0))))) {
             gone = false;
           }
@@ -506,8 +557,12 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
             await settleMarked(marked);
             await sweep(index);
           }
-        } else if (mine.size === 0) gone = false;
-        if (gone) written.delete(slot(key, owner));
+        } else if (mine.size === 0) {
+          gone = false;
+        }
+        if (gone) {
+          written.delete(slot(key, owner));
+        }
         return gone;
       });
     },
@@ -516,7 +571,9 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
       return serial(async () => {
         await writeIndex({ version: 1, entries: [] });
         for (const name of await backend.names()) {
-          if (name !== INDEX) await backend.remove(name);
+          if (name !== INDEX) {
+            await backend.remove(name);
+          }
         }
         written.clear();
       });
@@ -530,7 +587,9 @@ export function createRecoveryStore(options: RecoveryStoreOptions): RecoveryStor
  */
 export function combineStores(stores: RecoveryStore[]): RecoveryStore {
   const [primary, ...others] = stores as [RecoveryStore, ...RecoveryStore[]];
-  if (others.length === 0) return primary;
+  if (others.length === 0) {
+    return primary;
+  }
   /** The first store that knows the version answers; "changed" only if none does. */
   async function firstKnown<T extends { status?: string } | string>(
     ask: (s: RecoveryStore) => Promise<T>,
@@ -538,7 +597,9 @@ export function combineStores(stores: RecoveryStore[]): RecoveryStore {
   ): Promise<T> {
     for (const s of stores) {
       const r = await ask(s);
-      if (r !== "changed" && (r as { status?: string }).status !== "changed") return r;
+      if (r !== "changed" && (r as { status?: string }).status !== "changed") {
+        return r;
+      }
     }
     return unknown;
   }
@@ -561,7 +622,11 @@ export function combineStores(stores: RecoveryStore[]): RecoveryStore {
         stores.map((s, i) => s.offers(key).catch((err) => (i === 0 ? Promise.reject(err) : []))),
       );
       const newest = new Map<string, RecoveryRecord>();
-      for (const r of all.flat().sort(newestFirst)) if (!newest.has(r.key)) newest.set(r.key, r);
+      for (const r of all.flat().sort(newestFirst)) {
+        if (!newest.has(r.key)) {
+          newest.set(r.key, r);
+        }
+      }
       return [...newest.values()];
     },
     read: (record) => firstKnown((s) => s.read(record), { status: "changed" } as ReadResult),

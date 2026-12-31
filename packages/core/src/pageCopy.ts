@@ -122,40 +122,64 @@ class PageCopier {
       copied.push([from, to]);
     }
     const fieldsBefore = this.extras.fields.length;
-    for (const [from, to] of copied) this.copyAnnotations(from, to);
-    if (this.extras.fields.length > fieldsBefore) this.copyFormDefaults(fieldsBefore);
-    if (withBookmarks) this.extras.bookmarks.push(...this.copyBookmarks());
+    for (const [from, to] of copied) {
+      this.copyAnnotations(from, to);
+    }
+    if (this.extras.fields.length > fieldsBefore) {
+      this.copyFormDefaults(fieldsBefore);
+    }
+    if (withBookmarks) {
+      this.extras.bookmarks.push(...this.copyBookmarks());
+    }
   }
 
   private copyAnnotations(from: Obj, to: Obj): void {
     const annots = from.get("Annots");
-    if (!annots.isArray() || annots.length === 0) return;
+    if (!annots.isArray() || annots.length === 0) {
+      return;
+    }
     const made: [Obj, Obj][] = [];
     const list = this.dst.newArray();
     for (let i = 0; i < annots.length; i++) {
       const annot = annots.get(i);
-      if (!annot.isDictionary()) continue;
+      if (!annot.isDictionary()) {
+        continue;
+      }
       // The same box listed twice, or on a second page, is copied once.
-      if (annot.isIndirect() && this.copies.has(annot.asIndirect())) continue;
+      if (annot.isIndirect() && this.copies.has(annot.asIndirect())) {
+        continue;
+      }
       const copy = this.copyAnnotation(annot, to);
-      if (!copy) continue;
+      if (!copy) {
+        continue;
+      }
       list.push(copy);
       made.push([annot, copy]);
     }
     // Replies and pop-ups point at each other, so they're joined up once all are made.
     for (const [annot, copy] of made) {
-      for (const key of ["Popup", "IRT"]) this.point(annot, copy, key);
-      if (nameOf(annot, "Subtype") === "Popup") this.point(annot, copy, "Parent");
-      if (copy.get("IRT").isNull()) copy.delete("RT");
+      for (const key of ["Popup", "IRT"]) {
+        this.point(annot, copy, key);
+      }
+      if (nameOf(annot, "Subtype") === "Popup") {
+        this.point(annot, copy, "Parent");
+      }
+      if (copy.get("IRT").isNull()) {
+        copy.delete("RT");
+      }
     }
-    if (list.length > 0) to.put("Annots", list);
+    if (list.length > 0) {
+      to.put("Annots", list);
+    }
   }
 
   /** Point an entry at the copy of what it points at, if that was copied. */
   private point(from: Obj, to: Obj, key: string): void {
     const target = from.get(key);
     const copy = target.isIndirect() ? this.copies.get(target.asIndirect()) : undefined;
-    if (copy && copy.asIndirect() !== to.asIndirect()) to.put(key, copy);
+    if (copy && copy.asIndirect() !== to.asIndirect()) {
+      to.put(key, copy);
+    }
   }
 
   private copyAnnotation(annot: Obj, page: Obj): Obj | null {
@@ -166,14 +190,22 @@ class PageCopier {
       return null;
     }
     const action = this.copyAction(annot);
-    if (type === "Link" && !action) return null;
+    if (type === "Link" && !action) {
+      return null;
+    }
 
     const copy = this.copyEntries(annot, widget);
-    if (action) copy.put(action.key, action.value);
+    if (action) {
+      copy.put(action.key, action.value);
+    }
     copy.put("P", page);
     const added = this.dst.addObject(copy);
-    if (annot.isIndirect()) this.copies.set(annot.asIndirect(), added);
-    if (widget) this.joinForm(annot, added);
+    if (annot.isIndirect()) {
+      this.copies.set(annot.asIndirect(), added);
+    }
+    if (widget) {
+      this.joinForm(annot, added);
+    }
     return added;
   }
 
@@ -183,8 +215,12 @@ class PageCopier {
     from.forEach((value, key) => {
       const name = String(key);
       // Scripts are kept only where they format a field.
-      if (POINTERS.has(name) || (name === "AA" && !field)) return;
-      if (this.leadsToPage(value)) return;
+      if (POINTERS.has(name) || (name === "AA" && !field)) {
+        return;
+      }
+      if (this.leadsToPage(value)) {
+        return;
+      }
       copy.put(name, this.graft.graftObject(value));
     });
     return copy;
@@ -201,7 +237,9 @@ class PageCopier {
     }
     const action = annot.get("A");
     const kind = nameOf(action, "S");
-    if (kind !== "URI" && kind !== "Named") return null;
+    if (kind !== "URI" && kind !== "Named") {
+      return null;
+    }
     const value = this.dst.newDictionary();
     for (const key of ["S", "URI", "IsMap", "N"]) {
       const entry = action.get(key);
@@ -215,9 +253,13 @@ class PageCopier {
   /** The place in this file that a link or bookmark goes to, if it goes to one. */
   private targetOf(object: Obj): Obj | null {
     const dest = object.get("Dest");
-    if (!dest.isNull()) return dest;
+    if (!dest.isNull()) {
+      return dest;
+    }
     const action = object.get("A");
-    if (nameOf(action, "S") !== "GoTo") return null;
+    if (nameOf(action, "S") !== "GoTo") {
+      return null;
+    }
     const target = action.get("D");
     return target.isNull() ? null : target;
   }
@@ -225,12 +267,20 @@ class PageCopier {
   /** A destination on the copy of its page, or null if that page wasn't copied. */
   private copyDestination(target: Obj): Obj | null {
     let dest: Obj | null = target;
-    if (target.isName() || target.isString()) dest = this.namedDestination(target);
-    if (dest?.isDictionary()) dest = dest.get("D");
-    if (!dest?.isArray() || dest.length === 0) return null;
+    if (target.isName() || target.isString()) {
+      dest = this.namedDestination(target);
+    }
+    if (dest?.isDictionary()) {
+      dest = dest.get("D");
+    }
+    if (!dest?.isArray() || dest.length === 0) {
+      return null;
+    }
     const first = dest.get(0);
     const page = first.isIndirect() ? this.pages.get(first.asIndirect()) : undefined;
-    if (!page) return null;
+    if (!page) {
+      return null;
+    }
     const copy = this.dst.newArray();
     copy.push(page);
     for (let i = 1; i < dest.length; i++) {
@@ -263,17 +313,25 @@ class PageCopier {
     const seen = new Set<number>(widget.isIndirect() ? [widget.asIndirect()] : []);
     for (let depth = 0; depth < MAX_DEPTH; depth++) {
       const parent = from.get("Parent");
-      if (!parent.isDictionary() || !parent.isIndirect()) break;
+      if (!parent.isDictionary() || !parent.isIndirect()) {
+        break;
+      }
       const id = parent.asIndirect();
-      if (seen.has(id)) break;
+      if (seen.has(id)) {
+        break;
+      }
       seen.add(id);
       const known = this.copies.get(id);
       const above = known ?? this.dst.addObject(this.copyEntries(parent, true));
       this.copies.set(id, above);
-      if (!above.get("Kids").isArray()) above.put("Kids", this.dst.newArray());
+      if (!above.get("Kids").isArray()) {
+        above.put("Kids", this.dst.newArray());
+      }
       to.put("Parent", above);
       above.get("Kids").push(to);
-      if (known) return;
+      if (known) {
+        return;
+      }
       from = parent;
       to = above;
     }
@@ -286,34 +344,52 @@ class PageCopier {
     const fields = this.extras.fields.slice(first);
     for (const key of ["DA", "Q"]) {
       const value = form?.get(key);
-      if (!value || value.isNull()) continue;
+      if (!value || value.isNull()) {
+        continue;
+      }
       for (const field of fields) {
-        if (field.get(key).isNull()) field.put(key, this.graft.graftObject(value));
+        if (field.get(key).isNull()) {
+          field.put(key, this.graft.graftObject(value));
+        }
       }
     }
     const need = form?.get("NeedAppearances");
-    if (need?.isBoolean() && need.asBoolean()) this.extras.needAppearances = true;
+    if (need?.isBoolean() && need.asBoolean()) {
+      this.extras.needAppearances = true;
+    }
 
     const existing = acroForm(this.dst)?.get("DR").get("Font");
     form
       ?.get("DR")
       .get("Font")
       .forEach((font, key) => {
-        if (this.leadsToPage(font)) return;
+        if (this.leadsToPage(font)) {
+          return;
+        }
         const name = String(key);
         const taken = (n: string): Obj | null => {
           const own = existing?.get(n);
           return own && !own.isNull() ? own : (this.extras.fonts.get(n) ?? null);
         };
         const same = taken(name);
-        if (same && sameFont(same, font)) return;
+        if (same && sameFont(same, font)) {
+          return;
+        }
         let free = name;
-        for (let n = 2; taken(free); n++) free = `${name}_${n}`;
-        if (free !== name) this.fontNames.set(name, free);
+        for (let n = 2; taken(free); n++) {
+          free = `${name}_${n}`;
+        }
+        if (free !== name) {
+          this.fontNames.set(name, free);
+        }
         this.extras.fonts.set(free, this.graft.graftObject(font));
       });
-    if (this.fontNames.size === 0) return;
-    for (const field of fields) this.renameFonts(field, 0);
+    if (this.fontNames.size === 0) {
+      return;
+    }
+    for (const field of fields) {
+      this.renameFonts(field, 0);
+    }
   }
 
   private renameFonts(field: Obj, depth: number): void {
@@ -324,11 +400,17 @@ class PageCopier {
         const other = this.fontNames.get(name);
         return other ? `/${other}` : all;
       });
-      if (renamed !== text) field.put("DA", this.dst.newString(renamed));
+      if (renamed !== text) {
+        field.put("DA", this.dst.newString(renamed));
+      }
     }
     const kids = field.get("Kids");
-    if (!kids.isArray() || depth >= MAX_DEPTH) return;
-    for (let i = 0; i < kids.length; i++) this.renameFonts(kids.get(i), depth + 1);
+    if (!kids.isArray() || depth >= MAX_DEPTH) {
+      return;
+    }
+    for (let i = 0; i < kids.length; i++) {
+      this.renameFonts(kids.get(i), depth + 1);
+    }
   }
 
   // -- Bookmarks --------------------------------------------------------------------------
@@ -341,7 +423,9 @@ class PageCopier {
       let item = first;
       while (item.isDictionary() && item.isIndirect() && seen.size < MAX_BOOKMARKS) {
         const id = item.asIndirect();
-        if (seen.has(id)) break;
+        if (seen.has(id)) {
+          break;
+        }
         seen.add(id);
         const children = depth < MAX_DEPTH ? walk(item.get("First"), depth + 1) : [];
         const target = this.targetOf(item);
@@ -354,7 +438,9 @@ class PageCopier {
               copy.put(key, this.graft.graftObject(value));
             }
           }
-          if (dest) copy.put("Dest", dest);
+          if (dest) {
+            copy.put("Dest", dest);
+          }
           const count = item.get("Count");
           out.push({
             object: this.dst.addObject(copy),
@@ -378,20 +464,28 @@ class PageCopier {
     for (let next = queue.pop(); next; next = queue.pop()) {
       if (next.isIndirect()) {
         const id = next.asIndirect();
-        if (visited.has(id) || this.pageless.has(id)) continue;
+        if (visited.has(id) || this.pageless.has(id)) {
+          continue;
+        }
         visited.add(id);
       }
       if (next.isDictionary()) {
         const type = nameOf(next, "Type");
-        if (type === "Page" || type === "Pages" || type === "Catalog") return true;
+        if (type === "Page" || type === "Pages" || type === "Catalog") {
+          return true;
+        }
       }
       if (next.isDictionary() || next.isArray()) {
         next.forEach((item) => {
-          if (item.isIndirect() || item.isDictionary() || item.isArray()) queue.push(item);
+          if (item.isIndirect() || item.isDictionary() || item.isArray()) {
+            queue.push(item);
+          }
         });
       }
     }
-    for (const id of visited) this.pageless.add(id);
+    for (const id of visited) {
+      this.pageless.add(id);
+    }
     return false;
   }
 }
@@ -409,12 +503,18 @@ export function entriesForExtras(
     entries.push([root, "AcroForm"]);
     const form = root.get("AcroForm");
     if (form.isDictionary()) {
-      for (const key of ["Fields", "DA", "DR", "XFA", "NeedAppearances"]) entries.push([form, key]);
+      for (const key of ["Fields", "DA", "DR", "XFA", "NeedAppearances"]) {
+        entries.push([form, key]);
+      }
       const dr = form.get("DR");
-      if (dr.isIndirect()) entries.push([dr, "Font"]);
+      if (dr.isIndirect()) {
+        entries.push([dr, "Font"]);
+      }
       const fonts = dr.isDictionary() ? dr.get("Font") : null;
       if (fonts?.isIndirect()) {
-        for (const name of ["Helv", ...extras.fonts.keys()]) entries.push([fonts, name]);
+        for (const name of ["Helv", ...extras.fonts.keys()]) {
+          entries.push([fonts, name]);
+        }
       }
     }
   }
@@ -422,9 +522,13 @@ export function entriesForExtras(
     entries.push([root, "Outlines"]);
     const outlines = root.get("Outlines");
     if (outlines.isDictionary()) {
-      for (const key of ["First", "Last", "Count"]) entries.push([outlines, key]);
+      for (const key of ["First", "Last", "Count"]) {
+        entries.push([outlines, key]);
+      }
       const last = outlines.get("Last");
-      if (last.isDictionary()) entries.push([last, "Next"]);
+      if (last.isDictionary()) {
+        entries.push([last, "Next"]);
+      }
     }
   }
   return entries;
@@ -441,21 +545,31 @@ export function addExtras(
     // A hybrid form's XFA copy would show the form without the new fields.
     form.delete("XFA");
     const fonts = form.get("DR").get("Font");
-    for (const [name, font] of extras.fonts) fonts.put(name, font);
-    if (extras.needAppearances) form.put("NeedAppearances", true);
+    for (const [name, font] of extras.fonts) {
+      fonts.put(name, font);
+    }
+    if (extras.needAppearances) {
+      form.put("NeedAppearances", true);
+    }
     const list = form.get("Fields");
     const names = new Set<string>();
     for (let i = 0; i < list.length; i++) {
       const name = list.get(i).get("T");
-      if (name.isString()) names.add(name.asString());
+      if (name.isString()) {
+        names.add(name.asString());
+      }
     }
     for (const field of extras.fields) {
       // Fields with the same name share one answer, so a copy whose name is taken gets its own.
       const own = field.get("T");
       if (own.isString()) {
         let name = own.asString();
-        for (let n = 2; names.has(name); n++) name = `${own.asString()}_${n}`;
-        if (name !== own.asString()) field.put("T", pdf.newString(name));
+        for (let n = 2; names.has(name); n++) {
+          name = `${own.asString()}_${n}`;
+        }
+        if (name !== own.asString()) {
+          field.put("T", pdf.newString(name));
+        }
         names.add(name);
       }
       list.push(field);
@@ -493,15 +607,21 @@ function linkBookmarks(parent: Obj, items: readonly Bookmark[], previous: Obj | 
     if (children.length > 0) {
       const below = linkBookmarks(object, children, null);
       object.put("Count", open ? below : -below);
-      if (open) shown += below;
+      if (open) {
+        shown += below;
+      }
     }
   }
-  if (before) parent.put("Last", before);
+  if (before) {
+    parent.put("Last", before);
+  }
   return shown;
 }
 
 function nameOf(object: Obj, key: string): string {
-  if (!object.isDictionary()) return "";
+  if (!object.isDictionary()) {
+    return "";
+  }
   const value = object.get(key);
   return value.isName() ? value.asName() : "";
 }
@@ -512,8 +632,12 @@ function isSigned(widget: Obj): boolean {
   let value = false;
   let node = widget;
   for (let depth = 0; node.isDictionary() && depth < MAX_DEPTH; depth++) {
-    if (nameOf(node, "FT") === "Sig") signature = true;
-    if (!node.get("V").isNull()) value = true;
+    if (nameOf(node, "FT") === "Sig") {
+      signature = true;
+    }
+    if (!node.get("V").isNull()) {
+      value = true;
+    }
     node = node.get("Parent");
   }
   return signature && value;
@@ -541,20 +665,30 @@ function readNameTree(tree: Obj): Map<string, Obj> {
   const out = new Map<string, Obj>();
   const seen = new Set<number>();
   const walk = (node: Obj, depth: number) => {
-    if (!node.isDictionary() || depth > MAX_DEPTH) return;
+    if (!node.isDictionary() || depth > MAX_DEPTH) {
+      return;
+    }
     if (node.isIndirect()) {
-      if (seen.has(node.asIndirect())) return;
+      if (seen.has(node.asIndirect())) {
+        return;
+      }
       seen.add(node.asIndirect());
     }
     const names = node.get("Names");
     if (names.isArray()) {
       for (let i = 0; i + 1 < names.length; i += 2) {
         const key = names.get(i);
-        if (key.isString()) out.set(key.asString(), names.get(i + 1));
+        if (key.isString()) {
+          out.set(key.asString(), names.get(i + 1));
+        }
       }
     }
     const kids = node.get("Kids");
-    if (kids.isArray()) for (let i = 0; i < kids.length; i++) walk(kids.get(i), depth + 1);
+    if (kids.isArray()) {
+      for (let i = 0; i < kids.length; i++) {
+        walk(kids.get(i), depth + 1);
+      }
+    }
   };
   walk(tree, 0);
   return out;

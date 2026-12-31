@@ -14,9 +14,13 @@ const listeners = new Set<() => void>();
 const UPDATE_CHECK_MS = 60 * 60 * 1000;
 
 function announceUpdate(): void {
-  if (updateReady) return;
+  if (updateReady) {
+    return;
+  }
   updateReady = true;
-  for (const listener of listeners) listener();
+  for (const listener of listeners) {
+    listener();
+  }
 }
 
 /**
@@ -26,7 +30,9 @@ function announceUpdate(): void {
  */
 export function onUpdateReady(listener: () => void): () => void {
   listeners.add(listener);
-  if (updateReady) listener();
+  if (updateReady) {
+    listener();
+  }
   return () => listeners.delete(listener);
 }
 
@@ -37,10 +43,14 @@ function watch(registration: ServiceWorkerRegistration): void {
   // controller: after a hard reload the page has none, but an update still waits.
   const follow = (worker: ServiceWorker | null) => {
     worker?.addEventListener("statechange", () => {
-      if (worker.state === "installed" && registration.active) announceUpdate();
+      if (worker.state === "installed" && registration.active) {
+        announceUpdate();
+      }
     });
   };
-  if (registration.waiting && registration.active) announceUpdate();
+  if (registration.waiting && registration.active) {
+    announceUpdate();
+  }
   // One already installing (register() normally resolves only after it has finished, but
   // to be safe), and later ones.
   follow(registration.installing);
@@ -64,7 +74,9 @@ function watch(registration: ServiceWorkerRegistration): void {
  * everything from disk, and in development it would serve stale files.
  */
 export function registerServiceWorker(): void {
-  if (registered || !import.meta.env.PROD || isTauri() || !("serviceWorker" in navigator)) return;
+  if (registered || !import.meta.env.PROD || isTauri() || !("serviceWorker" in navigator)) {
+    return;
+  }
   registered = true;
   // The app's own folder: "/", or "/app/" on pdfoctopus.app (vite.config.ts).
   const base = import.meta.env.BASE_URL;

@@ -9,7 +9,8 @@
 import * as asn1js from "asn1js";
 import * as pkijs from "pkijs";
 import { sha256, signingCertificateV2 } from "./cms";
-import { loadDigitalId, type SigningIdentity } from "./p12";
+import type { SigningIdentity } from "./p12";
+import { loadDigitalId } from "./p12";
 import { readFixture, TEST_ID_PASSWORD } from "./testIds";
 import type { TimestampTransport } from "./timestamp";
 
@@ -134,8 +135,12 @@ export async function testTsa(
   let serial = 1;
   const answer: TimestampTransport = async (request) => {
     requests.push(request.slice());
-    if (options.fault === "unreachable") throw new TypeError("Failed to fetch");
-    if (options.fault === "garbage") return new TextEncoder().encode("<html>Not found</html>");
+    if (options.fault === "unreachable") {
+      throw new TypeError("Failed to fetch");
+    }
+    if (options.fault === "garbage") {
+      return new TextEncoder().encode("<html>Not found</html>");
+    }
     const req = pkijs.TimeStampReq.fromBER(request as Uint8Array<ArrayBuffer>);
     if (options.fault === "rejected") {
       const resp = new pkijs.TimeStampResp({
@@ -147,10 +152,16 @@ export async function testTsa(
       return new Uint8Array(resp.toSchema().toBER(false));
     }
     const hashed = new Uint8Array(req.messageImprint.hashedMessage.valueBlock.valueHexView).slice();
-    if (options.fault === "wrong-imprint") hashed[0] = (hashed[0] as number) ^ 1;
+    if (options.fault === "wrong-imprint") {
+      hashed[0] = (hashed[0] as number) ^ 1;
+    }
     let nonce = req.nonce;
-    if (options.fault === "wrong-nonce") nonce = new asn1js.Integer({ value: 12345 });
-    if (options.fault === "no-nonce") nonce = undefined;
+    if (options.fault === "wrong-nonce") {
+      nonce = new asn1js.Integer({ value: 12_345 });
+    }
+    if (options.fault === "no-nonce") {
+      nonce = undefined;
+    }
     const tst = new pkijs.TSTInfo({
       version: 1,
       policy: OID.testPolicy,
@@ -236,9 +247,13 @@ export async function testTsa(
     return response;
   };
   const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
-    if (init?.method !== "POST") return new Response("", { status: 405 });
+    if (init?.method !== "POST") {
+      return new Response("", { status: 405 });
+    }
     const type = new Headers(init.headers).get("Content-Type");
-    if (type !== "application/timestamp-query") return new Response("", { status: 415 });
+    if (type !== "application/timestamp-query") {
+      return new Response("", { status: 415 });
+    }
     const body = new Uint8Array(await new Response(init.body).arrayBuffer());
     const reply = await send(body);
     return new Response(reply as BodyInit, {
