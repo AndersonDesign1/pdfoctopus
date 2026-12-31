@@ -130,6 +130,24 @@ test("tabs from the keyboard: arrows, Delete, and New tab", async ({ page }) => 
   await expect(tab(page, "invoice.pdf")).toBeFocused();
 });
 
+test("keys for a row of tabs don't reach the document as well", async ({ page }) => {
+  await start(page);
+  await openFixture(page, "generated/annotated-contract.pdf");
+  const pageNumber = page.getByRole("textbox", { name: "Page number" });
+  await pageNumber.fill("2");
+  await pageNumber.press("Enter");
+  await openSecond(page, "generated/invoice.pdf", "invoice.pdf");
+  await tab(page, "invoice.pdf").focus();
+  await page.keyboard.press("Home");
+  await expect(tab(page, "annotated-contract.pdf")).toBeFocused();
+  // Home is also "first page" and the left arrow "page before".
+  await expect(pageNumber).toHaveValue("2");
+  await page.getByRole("tab", { name: "Sign", exact: true }).click();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("tab", { name: "Annotate", exact: true })).toBeFocused();
+  await expect(pageNumber).toHaveValue("2");
+});
+
 test("a file that can't be opened leaves the document that was in front", async ({ page }) => {
   await start(page);
   await openFixture(page, "generated/invoice.pdf");

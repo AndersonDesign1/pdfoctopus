@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// Writing a file without ever risking the one that's there: a crash or a full disk halfway
-// leaves either the old file or the new one.
+// Writing a file without risking the one that's there. A full disk or an error halfway leaves the
+// old file, and so does a crash, except in step 3.
 //
 // 1. The new contents go to a new file in the same folder, and onto the disk.
 // 2. That file takes the old one's place, with its permissions.
 // 3. Where that can't be done (the folder takes no new files, another program holds the file, it
 //    has a second name or an owner we can't give), the old file is written over instead. By then
 //    the new contents are safe in a file of their own, and if it fails the old ones are put back.
+//    A crash in the middle of this leaves a damaged file, with the new contents whole beside it
+//    (`.pdfoctopus-*.tmp`) or in `elsewhere`. The app doesn't look for them.
 
 use std::fs::{File, Metadata, OpenOptions};
 use std::io::{self, Read, Seek, Write};

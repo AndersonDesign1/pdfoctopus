@@ -237,6 +237,9 @@ export function useShortcuts(workspace: Workspace): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const ws = latest.current;
+      if (e.defaultPrevented) {
+        return; // Used already by what has the focus: a row of tabs, say.
+      }
       if (isPrint(e)) {
         e.preventDefault(); // Always, or the browser prints the app's own window.
       }
