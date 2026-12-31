@@ -160,14 +160,8 @@
       }
     },
     {
-      // Over the size limit when it was set. Only take files off this list: split them, never add one.
-      "includes": [
-        "apps/site/src/styles/site.css"
-      ],
-      "linter": { "rules": { "style": { "noExcessiveLinesPerFile": "off" } } }
-    },
-    {
-      // The same for functions over the complexity limit.
+      // Functions over the complexity limit when it was set. Only take files off this list: break
+      // them up, never add one.
       "includes": [
         "apps/desktop/release/cli.ts",
         "apps/web-e2e/e2e/server.ts",

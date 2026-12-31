@@ -1,0 +1,52 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* tool pages: the title beside the tool at work, then the steps beside what's worth knowing */
+.tpb {
+  margin-top: 28px;
+}
+.tpg {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+  gap: clamp(40px, 6vw, 96px);
+  align-items: start;
+}
+.tph {
+  position: sticky;
+  top: 96px;
+  padding: 28px;
+  border-radius: 24px;
+  background: var(--stage);
+}
+.tph h2 {
+  margin-bottom: 18px;
+  font: 600 22px / 1.2 var(--disp);
+  letter-spacing: -0.02em;
+}
+.prose .tools {
+  padding: 0;
+}
+@media (max-width: 900px) {
+  .tpg {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tph {
+    position: static;
+  }
+}
+
+/* Press feedback on the rows that open: they tint at once under the finger or pointer. */
+.qa button,
+.fs summary {
+  transition: background-color 100ms var(--out);
+}
+.qa button:active,
+.fs summary:active {
+  background-color: rgba(17, 17, 24, 0.04);
+}
+.qa button {
+  border-radius: inherit;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fs::details-content {
+    transition: none;
+  }
+}

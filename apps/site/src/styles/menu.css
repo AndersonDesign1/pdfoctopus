@@ -1,0 +1,138 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* the nav's current page */
+.nv .links a[aria-current="page"] {
+  color: var(--ink);
+}
+
+/* the menu on narrow screens: a button that turns into a cross, and a sheet below the bar */
+.burger {
+  display: none;
+  position: relative;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--stage);
+  transition: transform 160ms var(--out);
+}
+.burger:active {
+  transform: scale(0.97);
+}
+.burger i {
+  position: absolute;
+  left: 11px;
+  width: 18px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ink);
+  transition: transform 260ms var(--out);
+}
+.burger i:first-child {
+  transform: translateY(-4px);
+}
+.burger i:last-child {
+  transform: translateY(4px);
+}
+.nav.open .burger i:first-child {
+  transform: rotate(45deg);
+}
+.nav.open .burger i:last-child {
+  transform: rotate(-45deg);
+}
+.menu {
+  display: none;
+}
+@media (max-width: 900px) {
+  html {
+    scroll-padding-top: 96px;
+  }
+  html.locked {
+    overflow: hidden;
+    /* keeps the bar where it was when the scrollbar goes */
+    scrollbar-gutter: stable;
+  }
+  /* the menu has its own Get started */
+  .nav.open .nv .end .start {
+    opacity: 0;
+    visibility: hidden;
+  }
+  .nav.pad {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    padding-block: 14px;
+  }
+  /* The frosted bar is drawn behind the nav, not on it: a backdrop filter on the nav would
+     make it the box the fixed menu is placed in, instead of the window. */
+  .nav.pad::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    background: rgba(255, 255, 255, 0.92);
+    -webkit-backdrop-filter: saturate(1.4) blur(12px);
+    backdrop-filter: saturate(1.4) blur(12px);
+  }
+  .nv .end {
+    gap: 10px;
+  }
+  .nv .end .gh {
+    display: none;
+  }
+  .burger {
+    display: block;
+  }
+  .menu {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    padding-top: 92px;
+    padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px));
+    background: #fff;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 200ms var(--out),
+      visibility 0s linear 200ms;
+  }
+  .nav.open .menu {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 200ms var(--out);
+  }
+  .menu ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 2px;
+  }
+  .menu li a {
+    display: block;
+    padding: 12px 0;
+    font: 600 28px / 1.2 var(--disp);
+    letter-spacing: -0.03em;
+    color: var(--mute);
+    text-decoration: none;
+  }
+  .menu li a[aria-current="page"] {
+    color: var(--ink);
+  }
+  .menu .mact {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: auto;
+    padding-top: 32px;
+  }
+}
+@media (max-width: 380px) {
+  .nv .end .start {
+    display: none;
+  }
+}

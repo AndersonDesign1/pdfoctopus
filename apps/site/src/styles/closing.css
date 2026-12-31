@@ -1,0 +1,123 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* 8 closing: a violet card lit from the top left, the octopus watching from the right */
+.cta {
+  padding-block: clamp(40px, 6vw, 80px) 0;
+}
+.ctac {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 28px;
+  background: var(--violet);
+  color: #fff;
+  padding: clamp(40px, 6vw, 80px);
+  min-height: 380px;
+  display: grid;
+  align-content: center;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 40px 80px -40px rgba(107, 60, 245, 0.6);
+}
+.ctac .glow {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      70% 90% at 8% -10%,
+      rgba(255, 255, 255, 0.2),
+      transparent 60%
+    ),
+    radial-gradient(
+      60% 80% at 100% 110%,
+      rgba(36, 12, 110, 0.42),
+      transparent 70%
+    );
+}
+.ctac h2 {
+  font: 600 clamp(36px, 4.6vw, 60px) / 1.02 var(--disp);
+  letter-spacing: -0.04em;
+  max-width: 12ch;
+  position: relative;
+  z-index: 1;
+}
+.ctac p {
+  margin-top: 16px;
+  max-width: 36ch;
+  font-size: 18px;
+  color: #f1ecff;
+  position: relative;
+  z-index: 1;
+}
+.cact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 30px;
+  position: relative;
+  z-index: 1;
+}
+.cact .bar {
+  width: min(100%, 380px);
+}
+.cm {
+  position: absolute;
+  right: clamp(40px, 9vw, 140px);
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.cm .octo {
+  width: clamp(120px, 15vw, 190px);
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 18px 24px rgba(30, 8, 90, 0.32));
+}
+.octo .ey {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.blink .ey {
+  animation: blink 6s infinite;
+}
+@keyframes blink {
+  0%,
+  93%,
+  97%,
+  100% {
+    transform: none;
+  }
+  95% {
+    transform: scaleY(0.08);
+  }
+}
+/* the card's words arrive once, when it scrolls in */
+.ctac.rv h2,
+.ctac.rv p,
+.ctac.rv .cact {
+  opacity: 0;
+}
+.ctac.rv h2 {
+  transform: translateY(14px);
+  filter: blur(4px);
+}
+.ctac.rv.seen h2,
+.ctac.rv.seen p,
+.ctac.rv.seen .cact {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+.ctac.rv.seen h2 {
+  transition:
+    opacity 700ms var(--out),
+    transform 700ms var(--out),
+    filter 700ms var(--out);
+}
+.ctac.rv.seen p {
+  transition: opacity 500ms var(--out) 90ms;
+}
+.ctac.rv.seen .cact {
+  transition: opacity 500ms var(--out) 150ms;
+}
