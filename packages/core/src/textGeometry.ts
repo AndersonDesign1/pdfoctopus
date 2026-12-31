@@ -104,7 +104,7 @@ export function toFrame(rotation: number, x: number, y: number): [number, number
 }
 
 /** A point in a line's frame back in page space (the reverse of toFrame). */
-function fromFrame(rotation: number, x: number, y: number): [number, number] {
+export function fromFrame(rotation: number, x: number, y: number): [number, number] {
   switch (rotation) {
     case 90:
       return [-y, x];

@@ -48,8 +48,8 @@ function freePartner(
   for (let dx = -1; dx <= 1; dx++) {
     for (let dy = -1; dy <= 1; dy++) {
       for (const h of grid.get(`${cx + dx}:${cy + dy}`) ?? []) {
-        const near = Math.abs(h.x - ch.x) <= within && Math.abs(h.y - ch.y) <= within;
-        if (near && h.c === ch.c && !used.has(h)) {
+        const far = Math.abs(h.x - ch.x) > within || Math.abs(h.y - ch.y) > within;
+        if (!far && h.c === ch.c && !used.has(h)) {
           return h;
         }
       }

@@ -202,7 +202,6 @@
         "packages/core/src/markdown.ts",
         "packages/core/src/nesting.ts",
         "packages/core/src/pageCopy.ts",
-        "packages/core/src/paragraphs.ts",
         "packages/core/src/redactText.ts",
         "packages/core/src/redactionCheck.ts",
         "packages/core/src/scripts.ts",
