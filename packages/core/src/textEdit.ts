@@ -816,16 +816,9 @@ export class Walk {
       case "SCN":
         s.stroke = this.colour(op, s.strokeCs);
         break;
-      case "Tf": {
-        const [name, size] = op.operands;
-        if (op.operands.length !== 2 || name?.kind !== "name") {
-          throw new Unreadable("");
-        }
-        s.fs = num(size);
-        s.fontResource = name.value;
-        s.font = this.font(name.value);
+      case "Tf":
+        this.setFont(op);
         break;
-      }
       case "Td": {
         const [tx, ty] = nums(op, 2) as [number, number];
         this.moveLine(tx, ty);
@@ -877,22 +870,9 @@ export class Walk {
         this.pathRect = false;
         this.addPoints(op, 4);
         break;
-      case "re": {
-        if (op.operands.length !== 4 || !op.operands.every((o) => o.kind === "number")) {
-          this.pathBroken = true;
-          break;
-        }
-        const [x, y, w, h] = op.operands.map(num) as [number, number, number, number];
-        if (this.path) {
-          this.pathRect = false;
-        }
-        // Corners in order round the rectangle.
-        this.addPoint(x, y, true);
-        this.addPoint(x + w, y, true);
-        this.addPoint(x + w, y + h, true);
-        this.addPoint(x, y + h, true);
+      case "re":
+        this.addRectangle(op);
         break;
-      }
       case "h":
         break;
       case "W":
@@ -909,23 +889,7 @@ export class Walk {
       case "B*":
       case "b":
       case "b*":
-        if (op.op !== "n" && this.path && !this.pathBroken) {
-          this.mark(this.path);
-        }
-        if (this.pendingClip) {
-          // An unreadable path clips to who knows what: nothing under it is edited.
-          s.clip = this.pathBroken || !this.path ? [0, 0, 0, 0] : intersect(s.clip, this.path);
-          // Any other shape (a curve, a slanted or rotated rectangle, several parts) is only
-          // known by its bounding box, which may show more than the shape does.
-          if (!this.pathRect || !uprightRectangle(this.pathPoints)) {
-            s.clipShaped = true;
-          }
-        }
-        this.path = null;
-        this.pathBroken = false;
-        this.pathPoints = [];
-        this.pathRect = true;
-        this.pendingClip = false;
+        this.endPath(op.op !== "n");
         break;
       case "BMC":
       case "BDC":
@@ -956,6 +920,55 @@ export class Walk {
         this.graphicsState(op);
         break;
     }
+  }
+
+  /** The end of a path: painted or not, and made the clip if W came before. */
+  private endPath(painted: boolean): void {
+    const s = this.state;
+    if (painted && this.path && !this.pathBroken) {
+      this.mark(this.path);
+    }
+    if (this.pendingClip) {
+      // An unreadable path clips to who knows what: nothing under it is edited.
+      s.clip = this.pathBroken || !this.path ? [0, 0, 0, 0] : intersect(s.clip, this.path);
+      // Any other shape (a curve, a slanted or rotated rectangle, several parts) is only
+      // known by its bounding box, which may show more than the shape does.
+      if (!this.pathRect || !uprightRectangle(this.pathPoints)) {
+        s.clipShaped = true;
+      }
+    }
+    this.path = null;
+    this.pathBroken = false;
+    this.pathPoints = [];
+    this.pathRect = true;
+    this.pendingClip = false;
+  }
+
+  private addRectangle(op: Operation): void {
+    if (op.operands.length !== 4 || !op.operands.every((o) => o.kind === "number")) {
+      this.pathBroken = true;
+      return;
+    }
+    const [x, y, w, h] = op.operands.map(num) as [number, number, number, number];
+    if (this.path) {
+      this.pathRect = false;
+    }
+    // Corners in order round the rectangle.
+    this.addPoint(x, y, true);
+    this.addPoint(x + w, y, true);
+    this.addPoint(x + w, y + h, true);
+    this.addPoint(x, y + h, true);
+  }
+
+  private setFont(op: Operation): void {
+    const s = this.state;
+    const [name, size] = op.operands;
+    if (op.operands.length !== 2 || name?.kind !== "name") {
+      throw new Unreadable("");
+    }
+    s.fs = num(size);
+    s.fontResource = name.value;
+    s.font = this.font(name.value);
   }
 
   /** A colour operator as text to write back, after its colour space's operator if any. */
@@ -1118,6 +1131,43 @@ export class Walk {
     if (!this.inText) {
       throw new Unreadable("");
     }
+    const shown = this.shownText(op);
+    const font = s.font?.measurable ? s.font : null;
+    const known = this.tmKnown && font !== null && s.fs !== 0 && s.th !== 0 && !op.split;
+    const record = this.record(op, stream, known);
+    for (const m of this.marked) {
+      m.ops.push(record);
+    }
+    this.ops.push(record);
+    if (s.tr >= 4) {
+      this.clipInText = true;
+    }
+    if (!known || !font) {
+      // Where later text in this text object goes isn't known until it's positioned again.
+      this.tmKnown = false;
+      return;
+    }
+    record.trm = mul(mul(this.glyphScale(), this.tm), this.device());
+    const items = shown.kind === "array" ? shown.items : [shown];
+    for (const item of items) {
+      if (item.kind === "number") {
+        const tx = (-item.value / 1000) * s.fs * s.th;
+        this.advance(record, tx);
+        record.items.push({ value: item.value, tx });
+        continue;
+      }
+      if (item.kind !== "string") {
+        throw new Unreadable("");
+      }
+      if (!this.drawString(record, font, item.bytes)) {
+        return;
+      }
+    }
+  }
+
+  /** What a show operator shows, after the moves and spacing ' and " set first. */
+  private shownText(op: Operation): Operand {
+    const s = this.state;
     if (op.op === "'" || op.op === '"') {
       if (op.op === '"') {
         if (op.operands.length !== 3) {
@@ -1133,13 +1183,15 @@ export class Walk {
     if (op.operands.length !== expected || !shown) {
       throw new Unreadable("");
     }
-    if (op.op === "TJ" ? shown.kind !== "array" : shown.kind !== "string") {
+    if (shown.kind !== (op.op === "TJ" ? "array" : "string")) {
       throw new Unreadable("");
     }
+    return shown;
+  }
 
-    const font = s.font?.measurable ? s.font : null;
-    const known = this.tmKnown && font !== null && s.fs !== 0 && s.th !== 0 && !op.split;
-    const record: ShowOp = {
+  private record(op: Operation, stream: number, known: boolean): ShowOp {
+    const s = this.state;
+    return {
       stream,
       start: op.start,
       end: op.end,
@@ -1170,58 +1222,42 @@ export class Walk {
       marked: [...this.marked],
       known,
     };
-    for (const m of this.marked) {
-      m.ops.push(record);
-    }
-    this.ops.push(record);
-    if (s.tr >= 4) {
-      this.clipInText = true;
-    }
-    if (!known || !font) {
-      // Where later text in this text object goes isn't known until it's positioned again.
-      this.tmKnown = false;
-      return;
-    }
+  }
+
+  /** Record a string's glyphs. False when its bytes don't make whole codes for the font. */
+  private drawString(record: ShowOp, font: FontInfo, bytes: Uint8Array): boolean {
+    const s = this.state;
     const device = this.device();
-    const scale: Matrix6 = [s.fs * s.th, 0, 0, s.fs, 0, s.ts];
-    record.trm = mul(mul(scale, this.tm), device);
-    const items = shown.kind === "array" ? shown.items : [shown];
-    for (const item of items) {
-      if (item.kind === "number") {
-        const tx = (-item.value / 1000) * s.fs * s.th;
-        this.advance(record, tx);
-        record.items.push({ value: item.value, tx });
-        continue;
-      }
-      if (item.kind !== "string") {
-        throw new Unreadable("");
-      }
-      const bytes = item.bytes;
-      const step = font.twoByte ? 2 : 1;
-      if (bytes.length % step !== 0) {
-        record.known = false;
-        this.tmKnown = false;
-        return;
-      }
-      for (let i = 0; i < bytes.length; i += step) {
-        const code =
-          step === 2
-            ? ((bytes[i] as number) << 8) | (bytes[i + 1] as number)
-            : (bytes[i] as number);
-        const w = font.width(code) / 1000;
-        const tx = (w * s.fs + s.tc + (step === 1 && code === 32 ? s.tw : 0)) * s.th;
-        const [x, y] = apply(mul(mul(scale, this.tm), device), 0, 0);
-        this.advance(record, tx);
-        const [ex, ey] = apply(mul(mul(scale, this.tm), device), 0, 0);
-        if (this.glyphs.length >= MAX_GLYPHS) {
-          throw new Unreadable("This page has too much text to edit.");
-        }
-        const glyph: Glyph = { op: record, code, text: font.unicode(code), x, y, ex, ey, line: -1 };
-        record.glyphs.push(glyph);
-        record.items.push({ glyph, bytes: bytes.subarray(i, i + step), tx });
-        this.glyphs.push(glyph);
-      }
+    const scale = this.glyphScale();
+    const step = font.twoByte ? 2 : 1;
+    if (bytes.length % step !== 0) {
+      record.known = false;
+      this.tmKnown = false;
+      return false;
     }
+    for (let i = 0; i < bytes.length; i += step) {
+      const code =
+        step === 2 ? ((bytes[i] as number) << 8) | (bytes[i + 1] as number) : (bytes[i] as number);
+      const w = font.width(code) / 1000;
+      const tx = (w * s.fs + s.tc + (step === 1 && code === 32 ? s.tw : 0)) * s.th;
+      const [x, y] = apply(mul(mul(scale, this.tm), device), 0, 0);
+      this.advance(record, tx);
+      const [ex, ey] = apply(mul(mul(scale, this.tm), device), 0, 0);
+      if (this.glyphs.length >= MAX_GLYPHS) {
+        throw new Unreadable("This page has too much text to edit.");
+      }
+      const glyph: Glyph = { op: record, code, text: font.unicode(code), x, y, ex, ey, line: -1 };
+      record.glyphs.push(glyph);
+      record.items.push({ glyph, bytes: bytes.subarray(i, i + step), tx });
+      this.glyphs.push(glyph);
+    }
+    return true;
+  }
+
+  /** From glyph space (a size of 1) to text space. */
+  private glyphScale(): Matrix6 {
+    const s = this.state;
+    return [s.fs * s.th, 0, 0, s.fs, 0, s.ts];
   }
 
   private advance(record: ShowOp, tx: number): void {
@@ -1250,30 +1286,36 @@ function matchGlyphs(glyphs: Glyph[], lines: PageLine[]): void {
     }
   }
   for (const g of glyphs) {
-    let best: PageChar | null = null;
-    let bestScore = Number.POSITIVE_INFINITY;
-    const cx = Math.round(g.x);
-    const cy = Math.round(g.y);
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dy = -1; dy <= 1; dy++) {
-        for (const ch of grid.get(`${cx + dx}:${cy + dy}`) ?? []) {
-          const d = Math.hypot(ch.x - g.x, ch.y - g.y);
-          if (d > MATCH_TOLERANCE) {
-            continue;
-          }
-          // The same character wins over a nearer different one (text drawn over text).
-          const score = d + (g.text && g.text[0] === ch.c ? 0 : 1);
-          if (score < bestScore) {
-            bestScore = score;
-            best = ch;
-          }
-        }
-      }
-    }
+    const best = nearestChar(grid, g);
     if (best) {
       g.line = best.line;
     }
   }
+}
+
+/** MuPDF's character where a glyph starts, or null. `grid` has them by rounded position. */
+function nearestChar(grid: ReadonlyMap<string, PageChar[]>, g: Glyph): PageChar | null {
+  let best: PageChar | null = null;
+  let bestScore = Number.POSITIVE_INFINITY;
+  const cx = Math.round(g.x);
+  const cy = Math.round(g.y);
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (const ch of grid.get(`${cx + dx}:${cy + dy}`) ?? []) {
+        const d = Math.hypot(ch.x - g.x, ch.y - g.y);
+        if (d > MATCH_TOLERANCE) {
+          continue;
+        }
+        // The same character wins over a nearer different one (text drawn over text).
+        const score = d + (g.text && g.text[0] === ch.c ? 0 : 1);
+        if (score < bestScore) {
+          bestScore = score;
+          best = ch;
+        }
+      }
+    }
+  }
+  return best;
 }
 
 /**
@@ -1314,6 +1356,71 @@ function rangeIn(op: ShowOp, id: number, line: PageLine): [number, number] | nul
   return [from, to];
 }
 
+/** The lines an operator draws together, close enough on one baseline to join; none if not. */
+function drawnTogether(raw: PageLine[], op: ShowOp): number[] {
+  if (!op.trm || readingRotation(op.trm) === null) {
+    return [];
+  }
+  const touched = [...new Set(op.glyphs.map((g) => g.line).filter((l) => l >= 0))];
+  if (touched.length < 2) {
+    return [];
+  }
+  const rotation = readingRotation(op.trm) as number;
+  const boxes = touched
+    .map((l) => ({ l, box: rectToFrame(rotation, (raw[l] as PageLine).bbox) }))
+    .sort((a, b) => a.box[0] - b.box[0]);
+  const size = Math.max(...touched.map((l) => (raw[l] as PageLine).size), 1);
+  for (let i = 1; i < boxes.length; i++) {
+    const prev = (boxes[i - 1] as { box: Rect4 }).box;
+    const next = (boxes[i] as { box: Rect4 }).box;
+    if (
+      next[0] - prev[2] > 3 * size ||
+      (raw[(boxes[i] as { l: number }).l] as PageLine).wmode !== 0
+    ) {
+      return [];
+    }
+  }
+  return touched;
+}
+
+/** Parts of a line as one, listed as line `index`. */
+function joinParts(parts: PageLine[], index: number): PageLine {
+  const first = parts[0] as PageLine;
+  const dx = (first.chars[1]?.x ?? first.chars[0]?.x ?? 0) - (first.chars[0]?.x ?? 0);
+  const dy = (first.chars[1]?.y ?? first.chars[0]?.y ?? 0) - (first.chars[0]?.y ?? 0);
+  const along = (l: PageLine) => (l.chars[0] ? l.chars[0].x * dx + l.chars[0].y * dy : 0);
+  // In reading order: by where each part starts along the line.
+  if (dx !== 0 || dy !== 0) {
+    parts.sort((a, b) => along(a) - along(b));
+  } else {
+    parts.sort((a, b) => a.bbox[0] - b.bbox[0]);
+  }
+  let text = "";
+  const chars: PageChar[] = [];
+  for (const part of parts) {
+    if (text && !/\s$/.test(text) && !/^\s/.test(part.text)) {
+      text += " ";
+    }
+    text += part.text;
+    for (const c of part.chars) {
+      chars.push({ ...c, line: index });
+    }
+  }
+  const lead = parts[0] as PageLine;
+  return {
+    ...lead,
+    text,
+    chars,
+    bbox: [
+      Math.min(...parts.map((p) => p.bbox[0])),
+      Math.min(...parts.map((p) => p.bbox[1])),
+      Math.max(...parts.map((p) => p.bbox[2])),
+      Math.max(...parts.map((p) => p.bbox[3])),
+    ],
+    rtl: parts.some((p) => p.rtl),
+  };
+}
+
 /**
  * Join lines that one operator draws together on one baseline: MuPDF splits a line where there's
  * a wide gap ("1   Introduction", or justified text), but it's one piece of text in the file.
@@ -1330,32 +1437,7 @@ function mergeLines(raw: PageLine[], ops: ShowOp[]): { lines: PageLine[]; groupO
     return r;
   };
   for (const op of ops) {
-    if (!op.trm || readingRotation(op.trm) === null) {
-      continue;
-    }
-    const touched = [...new Set(op.glyphs.map((g) => g.line).filter((l) => l >= 0))];
-    if (touched.length < 2) {
-      continue;
-    }
-    const rotation = readingRotation(op.trm) as number;
-    const boxes = touched
-      .map((l) => ({ l, box: rectToFrame(rotation, (raw[l] as PageLine).bbox) }))
-      .sort((a, b) => a.box[0] - b.box[0]);
-    const size = Math.max(...touched.map((l) => (raw[l] as PageLine).size), 1);
-    let close = true;
-    for (let i = 1; i < boxes.length; i++) {
-      const prev = (boxes[i - 1] as { box: Rect4 }).box;
-      const next = (boxes[i] as { box: Rect4 }).box;
-      if (
-        next[0] - prev[2] > 3 * size ||
-        (raw[(boxes[i] as { l: number }).l] as PageLine).wmode !== 0
-      ) {
-        close = false;
-      }
-    }
-    if (!close) {
-      continue;
-    }
+    const touched = drawnTogether(raw, op);
     for (const l of touched) {
       parent[find(l)] = find(touched[0] as number);
     }
@@ -1382,41 +1464,12 @@ function mergeLines(raw: PageLine[], ops: ShowOp[]): { lines: PageLine[]; groupO
       lines.push({ ...only, chars: only.chars.map((c) => ({ ...c, line: index })) });
       continue;
     }
-    // In reading order: by where each part starts along the line.
-    const parts = members.map((m) => raw[m] as PageLine);
-    const first = parts[0] as PageLine;
-    const dx = (first.chars[1]?.x ?? first.chars[0]?.x ?? 0) - (first.chars[0]?.x ?? 0);
-    const dy = (first.chars[1]?.y ?? first.chars[0]?.y ?? 0) - (first.chars[0]?.y ?? 0);
-    const along = (l: PageLine) => (l.chars[0] ? l.chars[0].x * dx + l.chars[0].y * dy : 0);
-    if (dx !== 0 || dy !== 0) {
-      parts.sort((a, b) => along(a) - along(b));
-    } else {
-      parts.sort((a, b) => a.bbox[0] - b.bbox[0]);
-    }
-    let text = "";
-    const chars: PageChar[] = [];
-    for (const part of parts) {
-      if (text && !/\s$/.test(text) && !/^\s/.test(part.text)) {
-        text += " ";
-      }
-      text += part.text;
-      for (const c of part.chars) {
-        chars.push({ ...c, line: index });
-      }
-    }
-    const lead = parts[0] as PageLine;
-    lines.push({
-      ...lead,
-      text,
-      chars,
-      bbox: [
-        Math.min(...parts.map((p) => p.bbox[0])),
-        Math.min(...parts.map((p) => p.bbox[1])),
-        Math.max(...parts.map((p) => p.bbox[2])),
-        Math.max(...parts.map((p) => p.bbox[3])),
-      ],
-      rtl: parts.some((p) => p.rtl),
-    });
+    lines.push(
+      joinParts(
+        members.map((m) => raw[m] as PageLine),
+        index,
+      ),
+    );
   }
   return { lines, groupOf };
 }
@@ -1453,6 +1506,43 @@ function verticalStacks(lines: PageLine[]): Set<number> {
 export const VERTICAL_REASON =
   "This text runs down the page (vertical writing), which can't be edited yet.";
 
+/** Whether a character comes from one of these glyphs (or is inside it: part of a ligature). */
+function coveredBy(glyphs: Glyph[], ch: PageChar): boolean {
+  return glyphs.some((g) => {
+    if (Math.hypot(g.x - ch.x, g.y - ch.y) <= MATCH_TOLERANCE) {
+      return true;
+    }
+    const minX = Math.min(g.x, g.ex) - MATCH_TOLERANCE;
+    const maxX = Math.max(g.x, g.ex) + MATCH_TOLERANCE;
+    const minY = Math.min(g.y, g.ey) - MATCH_TOLERANCE;
+    const maxY = Math.max(g.y, g.ey) + MATCH_TOLERANCE;
+    return ch.x >= minX && ch.x <= maxX && ch.y >= minY && ch.y <= maxY;
+  });
+}
+
+/** Why a line one of whose operators is this can't be edited, or null. */
+function opProblem(op: ShowOp, index: number, line: PageLine): string | null {
+  if (!rangeIn(op, index, line)) {
+    return "This line is drawn mixed in with other text, so it can't be edited on its own yet.";
+  }
+  if (!op.known || !op.trm || !op.font || op.font.problem) {
+    return (
+      op.font?.problem ??
+      "This text's position or font couldn't be worked out, so it can't be edited."
+    );
+  }
+  if (op.tr === 3) {
+    return "This text is invisible (often the searchable text of a scan), so editing it wouldn't change what you see.";
+  }
+  if (op.tr > 3) {
+    return "This text is used as a clipping shape, which can't be edited.";
+  }
+  if (readingRotation(op.trm) === null) {
+    return "This text is slanted, stretched or mirrored, which can't be edited yet.";
+  }
+  return null;
+}
+
 /** Whether a line can be edited: null and its ops, or the reason it can't. */
 function judgeLine(
   walk: Walk,
@@ -1480,27 +1570,12 @@ function judgeLine(
   }
   // Every character must come from a glyph found here, except spaces MuPDF adds between words
   // and the extra letters of a ligature (which sit inside its glyph's width).
-  for (const ch of line.chars) {
-    if (/\s/.test(ch.c)) {
-      continue;
-    }
-    const covered = glyphs.some((g) => {
-      if (Math.hypot(g.x - ch.x, g.y - ch.y) <= MATCH_TOLERANCE) {
-        return true;
-      }
-      const minX = Math.min(g.x, g.ex) - MATCH_TOLERANCE;
-      const maxX = Math.max(g.x, g.ex) + MATCH_TOLERANCE;
-      const minY = Math.min(g.y, g.ey) - MATCH_TOLERANCE;
-      const maxY = Math.max(g.y, g.ey) + MATCH_TOLERANCE;
-      return ch.x >= minX && ch.x <= maxX && ch.y >= minY && ch.y <= maxY;
-    });
-    if (!covered) {
-      return no(
-        inForm()
-          ? "Part of this line is in a graphic placed on the page (a form XObject), which can't be edited yet."
-          : "Part of this line couldn't be matched to the page's drawing instructions, so it can't be edited.",
-      );
-    }
+  if (line.chars.some((ch) => !(/\s/.test(ch.c) || coveredBy(glyphs, ch)))) {
+    return no(
+      inForm()
+        ? "Part of this line is in a graphic placed on the page (a form XObject), which can't be edited yet."
+        : "Part of this line couldn't be matched to the page's drawing instructions, so it can't be edited.",
+    );
   }
   const ops: ShowOp[] = [];
   for (const g of glyphs) {
@@ -1511,29 +1586,11 @@ function judgeLine(
   ops.sort((a, b) => a.stream - b.stream || a.start - b.start);
   let rotation: number | null = null;
   for (const op of ops) {
-    if (!rangeIn(op, index, line)) {
-      return no(
-        "This line is drawn mixed in with other text, so it can't be edited on its own yet.",
-      );
+    const reason = opProblem(op, index, line);
+    if (reason) {
+      return no(reason);
     }
-    if (!op.known || !op.trm || !op.font || op.font.problem) {
-      return no(
-        op.font?.problem ??
-          "This text's position or font couldn't be worked out, so it can't be edited.",
-      );
-    }
-    if (op.tr === 3) {
-      return no(
-        "This text is invisible (often the searchable text of a scan), so editing it wouldn't change what you see.",
-      );
-    }
-    if (op.tr > 3) {
-      return no("This text is used as a clipping shape, which can't be edited.");
-    }
-    const r = readingRotation(op.trm);
-    if (r === null) {
-      return no("This text is slanted, stretched or mirrored, which can't be edited yet.");
-    }
+    const r = readingRotation(op.trm as Matrix6) as number;
     if (rotation !== null && r !== rotation) {
       return no("This line turns part way along, which can't be edited.");
     }
@@ -1871,6 +1928,85 @@ function lineColours(
 }
 
 /**
+ * How far a line can grow, along it: up to the next text beside it, or the page's edge. A line
+ * read right to left grows to the left.
+ */
+function roomLimit(analysis: PageAnalysis, setup: LineSetup): number {
+  const { rotation, line } = setup;
+  const lineBox = rectToFrame(rotation, line.bbox);
+  const page = rectToFrame(rotation, analysis.bounds);
+  let limit = setup.rtl ? page[0] : page[2];
+  for (let i = 0; i < analysis.lines.length; i++) {
+    if (i === setup.id) {
+      continue;
+    }
+    const other = rectToFrame(rotation, (analysis.lines[i] as PageLine).bbox);
+    const overlap = Math.min(other[3], lineBox[3]) - Math.max(other[1], lineBox[1]);
+    const smaller = Math.min(other[3] - other[1], lineBox[3] - lineBox[1]);
+    if (overlap <= smaller / 2) {
+      continue;
+    }
+    if (!setup.rtl && other[0] >= lineBox[2] - 1) {
+      limit = Math.min(limit, other[0]);
+    }
+    if (setup.rtl && other[2] <= lineBox[0] + 1) {
+      limit = Math.max(limit, other[2]);
+    }
+  }
+  return limit;
+}
+
+/** How far an op moves along the line for the part of it that draws the line, in text space. */
+function drawnWidth(setup: LineSetup, op: ShowOp): number {
+  const [from, to] = setup.ranges.get(op) as [number, number];
+  let width = 0;
+  for (let i = from; i <= to; i++) {
+    width += (op.items[i] as Item).tx;
+  }
+  return width;
+}
+
+/** A line's setup for rewriting one of its ops alone. */
+function setupForOp(setup: LineSetup, op: ShowOp): LineSetup {
+  const range = setup.ranges.get(op) as [number, number];
+  const startItem = op.items[range[0]] as Item & { glyph: Glyph };
+  const trm = op.trm as Matrix6;
+  return {
+    ...setup,
+    ops: [op],
+    ranges: new Map([[op, range]]),
+    first: op,
+    font: op.font as FontInfo,
+    trm,
+    startItem,
+    unit: Math.hypot(trm[0], trm[1]) / (op.fs * op.th),
+    start: toFrame(setup.rotation, startItem.glyph.x, startItem.glyph.y)[0],
+  };
+}
+
+/** What an edit will do, for the user: in the line's font (`own`) or the one standing in. */
+function describeEdit(
+  setup: LineSetup,
+  own: FontInfo,
+  usesOwn: boolean,
+  plan: Pick<TextEditCheck, "missing" | "tooWide" | "width" | "room"> & {
+    fallback: StandardFont | null;
+  },
+): TextEditCheck {
+  const { fallback, missing, tooWide, width, room } = plan;
+  const keys = new Set(setup.ops.map((op) => `${op.fontResource}@${op.fs}`));
+  return {
+    font: readableFontName(usesOwn || !fallback ? own.baseFont : fallback),
+    fallback: fallback ? readableFontName(fallback) : null,
+    missing,
+    tooWide,
+    mixedFonts: keys.size > 1,
+    width,
+    room,
+  };
+}
+
+/**
  * Rewrite only the ops whose text changes, each in its own font and paint and where it was in
  * the drawing order, or null if that can't be done (an op that would have to grow past ones
  * drawn after it on the line, or two different stand-in fonts): then the whole line is rewritten
@@ -1892,22 +2028,7 @@ function planLayered(
   };
   const lastStart = Math.max(...setup.ops.map(along));
   const lineBox = rectToFrame(rotation, line.bbox);
-  const page = rectToFrame(rotation, analysis.bounds);
-  let limit = page[2];
-  for (let i = 0; i < analysis.lines.length; i++) {
-    if (i === setup.id) {
-      continue;
-    }
-    const other = rectToFrame(rotation, (analysis.lines[i] as PageLine).bbox);
-    const overlap = Math.min(other[3], lineBox[3]) - Math.max(other[1], lineBox[1]);
-    const smaller = Math.min(other[3] - other[1], lineBox[3] - lineBox[1]);
-    if (overlap <= smaller / 2) {
-      continue;
-    }
-    if (other[0] >= lineBox[2] - 1) {
-      limit = Math.min(limit, other[0]);
-    }
-  }
+  const limit = roomLimit(analysis, setup);
 
   const subs: LineSetup[] = [];
   const edits: EditMap = new Map();
@@ -1927,30 +2048,13 @@ function planLayered(
       .map((e) => e.c)
       .join("");
     if (mine === was) {
-      const [from, to] = setup.ranges.get(op) as [number, number];
-      let kept = 0;
-      for (let i = from; i <= to; i++) {
-        kept += (op.items[i] as Item).tx;
-      }
+      const kept = drawnWidth(setup, op);
       const trm = op.trm as Matrix6;
       const unit = Math.hypot(trm[0], trm[1]) / (op.fs * op.th);
       ends.push(along(op) + Math.abs(kept * unit));
       continue;
     }
-    const range = setup.ranges.get(op) as [number, number];
-    const startItem = op.items[range[0]] as Item & { glyph: Glyph };
-    const trm = op.trm as Matrix6;
-    const sub: LineSetup = {
-      ...setup,
-      ops: [op],
-      ranges: new Map([[op, range]]),
-      first: op,
-      font: op.font as FontInfo,
-      trm,
-      startItem,
-      unit: Math.hypot(trm[0], trm[1]) / (op.fs * op.th),
-      start: toFrame(rotation, startItem.glyph.x, startItem.glyph.y)[0],
-    };
+    const sub = setupForOp(setup, op);
     const fonts = pickFonts(sub, mine);
     if (fonts.fallback) {
       if (fallback && fallback !== fonts.fallback) {
@@ -1958,21 +2062,13 @@ function planLayered(
       }
       fallback = fonts.fallback;
     }
-    for (const c of fonts.missing) {
-      if (!missing.includes(c)) {
-        missing.push(c);
-      }
-    }
+    missing.push(...fonts.missing.filter((c) => !missing.includes(c)));
     const encoded = encode(mine, fonts.fonts, op, setup.spaceGap, sub.font.twoByte);
     if (encoded.usesOwn) {
       usesOwn = true;
     }
     const wide = Math.abs(encoded.advance * sub.unit);
-    let drawn = 0;
-    for (let i = range[0]; i <= range[1]; i++) {
-      drawn += (op.items[i] as Item).tx;
-    }
-    const oldWide = Math.abs(drawn * sub.unit);
+    const oldWide = Math.abs(drawnWidth(setup, op) * sub.unit);
     const last = sub.start >= lastStart - 1e-6;
     // Ops drawn after it stay where they are: this one can't grow into them.
     if (!last && wide > oldWide + 0.5) {
@@ -1996,19 +2092,16 @@ function planLayered(
     lineReplacements(sub, encoded, fontName, edits);
   }
   const first = (work[0] as { sub: LineSetup }).sub;
-  const keys = new Set(setup.ops.map((op) => `${op.fontResource}@${op.fs}`));
   // The whole new line, from where it starts, and the room it has from the same place.
   const width = Math.max(...ends) - setup.start;
   const room = Math.max(0, limit - setup.start - 1);
-  const check: TextEditCheck = {
-    font: readableFontName(usesOwn || !fallback ? first.font.baseFont : fallback),
-    fallback: fallback ? readableFontName(fallback) : null,
+  const check = describeEdit(setup, first.font, usesOwn, {
+    fallback,
     missing,
     tooWide,
-    mixedFonts: keys.size > 1,
     width,
     room,
-  };
+  });
   const region = rectFromFrame(rotation, [
     Math.min(lineBox[0], ...subs.map((s) => s.start)),
     lineBox[1],
@@ -2031,7 +2124,7 @@ export function planLineEdit(analysis: PageAnalysis, id: number, newText: string
   const text = checkNewText(newText);
   const setup = prepareLine(analysis, id);
   checkDirection(setup, text);
-  const { ops, first, line, rotation, start } = setup;
+  const { first, line, rotation, start } = setup;
   const drawn = drawnOrder(setup.rtl, text, setup.font);
   // A line drawn in more than one colour keeps each glyph's own: see lineColours.
   const colours = setup.rtl ? null : lineColours(setup, [...drawn]);
@@ -2050,25 +2143,7 @@ export function planLineEdit(analysis: PageAnalysis, id: number, newText: string
   // edge and grows to the left.
   const width = Math.abs(encoded.advance * setup.unit);
   const lineBox = rectToFrame(rotation, line.bbox);
-  const page = rectToFrame(rotation, analysis.bounds);
-  let limit = setup.rtl ? page[0] : page[2];
-  for (let i = 0; i < analysis.lines.length; i++) {
-    if (i === id) {
-      continue;
-    }
-    const other = rectToFrame(rotation, (analysis.lines[i] as PageLine).bbox);
-    const overlap = Math.min(other[3], lineBox[3]) - Math.max(other[1], lineBox[1]);
-    const smaller = Math.min(other[3] - other[1], lineBox[3] - lineBox[1]);
-    if (overlap <= smaller / 2) {
-      continue;
-    }
-    if (!setup.rtl && other[0] >= lineBox[2] - 1) {
-      limit = Math.min(limit, other[0]);
-    }
-    if (setup.rtl && other[2] <= lineBox[0] + 1) {
-      limit = Math.max(limit, other[2]);
-    }
-  }
+  const limit = roomLimit(analysis, setup);
   const room = Math.max(0, setup.rtl ? setup.end - limit - 1 : limit - start - 1);
   const oldWidth = (setup.rtl ? setup.end : lineBox[2]) - start;
   const tooWide = width > room && width > oldWidth + 0.5;
@@ -2079,18 +2154,13 @@ export function planLineEdit(analysis: PageAnalysis, id: number, newText: string
     encoded = encode(drawn, fonts.fonts, first, setup.spaceGap, setup.font.twoByte, { lead });
   }
 
-  const keys = new Set(ops.map((op) => `${op.fontResource}@${op.fs}`));
-  const check: TextEditCheck = {
-    font: readableFontName(
-      encoded.usesOwn || !fonts.fallback ? setup.font.baseFont : fonts.fallback,
-    ),
-    fallback: fonts.fallback ? readableFontName(fonts.fallback) : null,
+  const check = describeEdit(setup, setup.font, encoded.usesOwn, {
+    fallback: fonts.fallback,
     missing: fonts.missing,
     tooWide,
-    mixedFonts: keys.size > 1,
     width,
     room,
-  };
+  });
   const fontName = fonts.fallback ? freeFontName(analysis, fonts.fallback) : null;
   const edits: EditMap = new Map();
   lineReplacements(setup, encoded, fontName, edits);
@@ -2445,6 +2515,20 @@ function showPieces(pieces: Piece[], twoByte: boolean): string {
   return parts.join(" ");
 }
 
+/** The first font that has a character, and its code there. */
+function firstWith(
+  fonts: [number, FontInfo][],
+  ch: string,
+): { font: number; info: FontInfo; code: number } | null {
+  for (const [font, info] of fonts) {
+    const code = info.encode(ch);
+    if (code !== null) {
+      return { font, info, code };
+    }
+  }
+  return null;
+}
+
 /**
  * The new text in fonts: each character in the first font that has it. A space no font can
  * draw (common in TeX fonts, which leave gaps instead) becomes a gap of `spaceGap` thousandths
@@ -2495,18 +2579,8 @@ export function encode(
   return { pieces, advance, missing, usesOwn };
 
   function encodeChar(ch: string, normal: string, paint?: string): void {
-    let font = -1;
-    let info: FontInfo | null = null;
-    let code: number | null = null;
-    for (const [id, f] of fonts) {
-      code = f.encode(normal);
-      if (code !== null) {
-        font = id;
-        info = f;
-        break;
-      }
-    }
-    if (code === null || !info) {
+    const found = firstWith(fonts, normal);
+    if (!found) {
       if (normal === " ") {
         gap(spaceGap);
       } else if (!missing.includes(ch)) {
@@ -2514,6 +2588,7 @@ export function encode(
       }
       return;
     }
+    const { font, info, code } = found;
     if (font === 0) {
       usesOwn = true;
     }
@@ -2829,27 +2904,36 @@ export function partnerless(a: PageChar[], b: PageChar[], within = 0.1): Set<Pag
   const used = new Set<PageChar>();
   const missing = new Set<PageChar>();
   for (const ch of a) {
-    let found = false;
-    for (let dx = -1; dx <= 1 && !found; dx++) {
-      for (let dy = -1; dy <= 1 && !found; dy++) {
-        for (const h of grid.get(`${cell(ch.x) + dx}:${cell(ch.y) + dy}`) ?? []) {
-          if (used.has(h) || h.c !== ch.c) {
-            continue;
-          }
-          if (Math.abs(h.x - ch.x) > within || Math.abs(h.y - ch.y) > within) {
-            continue;
-          }
-          used.add(h);
-          found = true;
-          break;
-        }
-      }
-    }
-    if (!found) {
+    const partner = freePartner(grid, ch, used, within);
+    if (partner) {
+      used.add(partner);
+    } else {
       missing.add(ch);
     }
   }
   return missing;
+}
+
+/** The same character as `ch` within a distance of it that has no partner yet, or null. */
+function freePartner(
+  grid: ReadonlyMap<string, PageChar[]>,
+  ch: PageChar,
+  used: ReadonlySet<PageChar>,
+  within: number,
+): PageChar | null {
+  const cx = Math.floor(ch.x);
+  const cy = Math.floor(ch.y);
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (const h of grid.get(`${cx + dx}:${cy + dy}`) ?? []) {
+        const near = Math.abs(h.x - ch.x) <= within && Math.abs(h.y - ch.y) <= within;
+        if (near && h.c === ch.c && !used.has(h)) {
+          return h;
+        }
+      }
+    }
+  }
+  return null;
 }
 
 /**
@@ -2881,6 +2965,40 @@ export function replacementReadback(
     .replace(/\s+/g, "");
 }
 
+const squash = (s: string) => s.replace(/\s+/g, "");
+
+/** Whether text (without spaces) is on the page in the box it had. */
+function isStillAt(after: PageLine[], text: string, box: Rect4): boolean {
+  return after.some((l) => squash(l.text).includes(text) && contains(l.bbox, box, 0.6));
+}
+
+/** Whether every line but the edited one is where it was. */
+function othersStillThere(before: PageAnalysis, id: number, after: PageLine[]): boolean {
+  return before.raw.every((old, i) => {
+    const want = before.groupOf[i] === id ? "" : squash(old.text);
+    return !want || isStillAt(after, want, old.bbox);
+  });
+}
+
+/**
+ * Whether the edited line's old words are still where they were, though the new text doesn't
+ * have them (shortening "Paper Co." to "Paper" must not leave the old line behind).
+ */
+function oldWordsLeft(
+  before: PageAnalysis,
+  id: number,
+  after: PageLine[],
+  wanted: string,
+): boolean {
+  if (before.infos[id]?.direction === "rtl") {
+    return false;
+  }
+  return before.raw.some((old, i) => {
+    const was = before.groupOf[i] === id ? squash(old.text) : "";
+    return was !== "" && !wanted.includes(was) && isStillAt(after, was, old.bbox);
+  });
+}
+
 /**
  * After an edit: every other line must still be there, where it was (it may have joined the
  * edited line), and the new text must be on the page.
@@ -2894,40 +3012,9 @@ export function editLooksRight(
   givenTexts?: string[],
 ): boolean {
   const afterTexts = givenTexts ?? after.map((l) => l.text);
-  const squash = (s: string) => s.replace(/\s+/g, "");
-  for (let i = 0; i < before.raw.length; i++) {
-    if (before.groupOf[i] === id) {
-      continue;
-    }
-    const old = before.raw[i] as PageLine;
-    const want = squash(old.text);
-    if (!want) {
-      continue;
-    }
-    const found = after.some(
-      (l) => squash(l.text).includes(want) && contains(l.bbox, old.bbox, 0.6),
-    );
-    if (!found) {
-      return false;
-    }
-  }
   const wanted = squash(newText);
-  // The edited line's old words must be gone from where they were, unless the new text has
-  // them (shortening "Paper Co." to "Paper" must not leave the old line behind).
-  if (before.infos[id]?.direction !== "rtl") {
-    for (let i = 0; i < before.raw.length; i++) {
-      if (before.groupOf[i] !== id) {
-        continue;
-      }
-      const old = before.raw[i] as PageLine;
-      const was = squash(old.text);
-      if (!was || wanted.includes(was)) {
-        continue;
-      }
-      if (after.some((l) => squash(l.text).includes(was) && contains(l.bbox, old.bbox, 0.6))) {
-        return false;
-      }
-    }
+  if (!othersStillThere(before, id, after) || oldWordsLeft(before, id, after, wanted)) {
+    return false;
   }
   if (!wanted) {
     return true;
