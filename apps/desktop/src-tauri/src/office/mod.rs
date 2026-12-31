@@ -31,6 +31,7 @@ pub use pdfoctopus_convert::percent_decode;
 
 #[cfg(windows)]
 mod com;
+pub mod commands;
 #[cfg(windows)]
 use com as platform;
 

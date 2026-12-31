@@ -23,7 +23,7 @@ tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# Timestamp requests to the two public timestamp servers (src/lib.rs). The HTTP client the
+# Timestamp requests to the two public timestamp servers (src/timestamp.rs). The HTTP client the
 # updater already brings in (same features, rustls with the system's root certificates), so the
 # app carries one HTTP and TLS stack instead of two. Rustls's crypto is ring, as the updater's.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
@@ -32,7 +32,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring"] }
 # desktopUpdate.ts). Every update is checked against the public key in tauri.conf.json.
 tauri-plugin-updater = "2"
 # Checking that the updater's public key in tauri.conf.json is a real one, decoded as the
-# updater decodes it (src/lib.rs). Both are already used by the updater plugin.
+# updater decodes it (src/updates.rs). Both are already used by the updater plugin.
 base64 = "0.23"
 minisign-verify = "0.3"
 tauri-plugin-opener = "2"
