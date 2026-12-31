@@ -271,7 +271,7 @@ fn take_exception(exception: &mut EXCEPINFO) -> Option<ComError> {
     if let Some(fill_in) = exception.pfnDeferredFillIn {
         let _ = unsafe { fill_in(exception) };
     }
-    let description = exception.bstrDescription.to_string();
+    let description = String::from_utf16_lossy(&exception.bstrDescription);
     let code = if exception.scode != 0 {
         exception.scode.cast_unsigned()
     } else if exception.wCode != 0 {
