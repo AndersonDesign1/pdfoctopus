@@ -6,7 +6,7 @@
 // dynamic import. MuPDF initialises its WebAssembly with a top-level await, so a static
 // import would delay the handler and messages sent in the meantime could be lost.
 
-import type { PdfEngine } from "./engine";
+import type { Engine } from "./engine/engine";
 import { EngineLoadError, errorCode, errorMessage } from "./errors";
 import { withWasmProgress } from "./loadProgress";
 import type {
@@ -35,7 +35,7 @@ interface WorkerScope {
 }
 const scope = self as unknown as WorkerScope;
 
-let enginePromise: Promise<PdfEngine> | undefined;
+let enginePromise: Promise<Engine> | undefined;
 
 /** MuPDF's WebAssembly memory, found while it loads (see `captureMemory`). */
 let wasmMemory: WebAssembly.Memory | null = null;
@@ -89,7 +89,7 @@ function reportMemory(): void {
  * top-level code failed, so retrying inside this worker would fail again. The client
  * replaces the worker instead.
  */
-function getEngine(): Promise<PdfEngine> {
+function getEngine(): Promise<Engine> {
   enginePromise ??= (async () => {
     const originalFetch = scope.fetch;
     const report = (progress: LoadProgress) =>
@@ -97,9 +97,9 @@ function getEngine(): Promise<PdfEngine> {
     scope.fetch = withWasmProgress(originalFetch.bind(scope), report, WASM_SIZE);
     const restoreWasm = captureMemory();
     try {
-      const { onEngineTrouble, PdfEngine } = await import("./engine");
+      const { Engine, onEngineTrouble } = await import("./engine/engine");
       onEngineTrouble(() => scope.postMessage({ event: "troubled" }, []));
-      return new PdfEngine();
+      return new Engine();
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       throw new EngineLoadError(`The PDF engine could not be loaded: ${reason}`);
@@ -259,14 +259,27 @@ async function handle(req: WorkerRequest): Promise<WorkerSuccess> {
       return success(req.id, "unlockPermissions", engine.unlockPermissions(req.password));
     case "listFieldNames":
       return success(req.id, "listFieldNames", engine.listFieldNames());
-    case "signatureFields":
-      return success(req.id, "signatureFields", engine.signatureFields());
-    case "inspectSignatures":
-      return success(req.id, "inspectSignatures", engine.inspectSignatures());
-    case "prepareSignature":
-      return success(req.id, "prepareSignature", engine.prepareSignature(req.spec));
-    case "finishSignature":
-      return success(req.id, "finishSignature", engine.finishSignature(req.signature));
+    case "signatureFields": {
+      const { signatureFields } = await import("./engine/signing");
+      return success(req.id, "signatureFields", engine.use(signatureFields));
+    }
+    case "inspectSignatures": {
+      // Asked for every file opened, and most have no signatures.
+      if (!engine.openedSigned) {
+        const none = { file: null, signatures: [], truncated: false, skipped: 0 };
+        return success(req.id, "inspectSignatures", none);
+      }
+      const { inspectOpenedSignatures } = await import("./engine/signing");
+      return success(req.id, "inspectSignatures", engine.use(inspectOpenedSignatures));
+    }
+    case "prepareSignature": {
+      const { prepareSignature } = await import("./engine/signing");
+      return success(req.id, "prepareSignature", engine.use(prepareSignature, req.spec));
+    }
+    case "finishSignature": {
+      const { finishSignature } = await import("./engine/signing");
+      return success(req.id, "finishSignature", engine.use(finishSignature, req.signature));
+    }
     case "deleteField":
       return success(req.id, "deleteField", engine.deleteField(req.page, req.field));
     case "listAnnotations":

@@ -33,7 +33,7 @@ import type {
 import type { PdfErrorCode } from "./errors";
 import type { ExportOptions } from "./exportFiles";
 import type { FieldChanges, NewField } from "./formBuild";
-import type { ParagraphEditCheck } from "./paragraphs";
+import type { ParagraphEditCheck } from "./paragraphEdit";
 import type { PatternKind } from "./patterns";
 import type { PrintPage } from "./printRules";
 import type { PasswordSpec } from "./security";

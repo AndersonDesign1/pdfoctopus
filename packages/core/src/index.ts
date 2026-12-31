@@ -75,7 +75,8 @@ export {
 export type { FieldChanges, NewField, NewFieldKind } from "./formBuild";
 export type { FieldKind } from "./forms";
 export { describePages, parsePageRanges, splitEvery, splitSingle } from "./pageRanges";
-export type { ParagraphEditCheck, ParagraphInfo } from "./paragraphs";
+export type { ParagraphEditCheck } from "./paragraphEdit";
+export type { ParagraphInfo } from "./paragraphs";
 export { findPatternMatches, PATTERNS, type PatternKind, type PatternMatch } from "./patterns";
 export {
   LOW_PRINT_DPI,
@@ -99,7 +100,8 @@ export {
   DEFAULT_SIGNATURE_SIZE,
   MAX_SIGNATURE_SIZE,
 } from "./signature";
-export type { ChangeLevel, SignatureInspection, SignatureReport } from "./signatureCheck";
+export type { ChangeLevel } from "./signatureChanges";
+export type { SignatureInspection, SignatureReport } from "./signatureCheck";
 export type { SignatureFieldInfo } from "./signatureField";
 export type { SizeBreakdown } from "./sizeBreakdown";
 export {
@@ -112,7 +114,8 @@ export {
   type StampLayout,
   stampName,
 } from "./stampRules";
-export type { TextEditCheck, TextLineInfo } from "./textEdit";
+export type { TextEditCheck } from "./textEdit";
 export { EDIT_REFUSED_PREFIX, MAX_LINE_TEXT, MAX_PARAGRAPH_TEXT } from "./textLimits";
+export type { TextLineInfo } from "./textMatch";
 export type { WordErrorCode, WordFormat } from "./word";
 export { crc32 } from "./zip";

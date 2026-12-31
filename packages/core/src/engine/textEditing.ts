@@ -2,22 +2,23 @@
 //
 // Editing text in place (see textEdit.ts). One line or paragraph at a time, in the page's own content.
 
-import type { ParagraphEditCheck } from "../paragraphs";
-import { paragraphEditLooksRight, paragraphsOf, planParagraphEdit } from "../paragraphs";
-import { signedFields } from "../signatureCheck";
-import type { MadeEdit, PageAnalysis, PageLine, TextEditCheck } from "../textEdit";
-import {
-  analysePage,
-  contentLines,
-  drawnGlyphs,
-  editLooksRight,
-  makeEdit,
-  planLineEdit,
-  rewrittenGlyphs,
-  withHiddenNewText,
-} from "../textEdit";
+import type { ParagraphEditCheck } from "../paragraphEdit";
+import { planParagraphEdit } from "../paragraphEdit";
+import { paragraphEditLooksRight } from "../paragraphReadback";
+import { paragraphsOf } from "../paragraphs";
+import { signedFields } from "../signatureFields";
+import type { PageAnalysis } from "../textAnalysis";
+import { analysePage, drawnGlyphs } from "../textAnalysis";
+import { rewrittenGlyphs, withHiddenNewText } from "../textDraw";
+import type { TextEditCheck } from "../textEdit";
+import { planLineEdit } from "../textEdit";
+import type { PageLine } from "../textPage";
+import { contentLines } from "../textPage";
+import { editLooksRight } from "../textReadback";
 import type { ContentPixels, VerifyInput } from "../textVerify";
 import { renderContent, verifyTextEdit } from "../textVerify";
+import type { MadeEdit } from "../textWrite";
+import { makeEdit } from "../textWrite";
 import { TEXT_CACHE_PAGES } from "./annotations";
 import type { EngineContext } from "./context";
 import { securityInfo } from "./passwords";

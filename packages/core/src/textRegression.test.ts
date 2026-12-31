@@ -16,8 +16,8 @@ import * as mupdf from "mupdf";
 import { describe, expect, it } from "vitest";
 import type { RenderedPage } from "./engine";
 import { PdfEngine } from "./engine";
-import type { TextLineInfo } from "./textEdit";
 import { EDIT_REFUSED_PREFIX } from "./textLimits";
+import type { TextLineInfo } from "./textMatch";
 
 const fixtures = join(import.meta.dirname, "..", "..", "..", "fixtures");
 

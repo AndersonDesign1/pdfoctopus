@@ -162,13 +162,7 @@
     {
       // Over the size limit when it was set. Only take files off this list: split them, never add one.
       "includes": [
-        "apps/site/src/styles/site.css",
-        "packages/cli/src/cli.test.ts",
-        "packages/core/src/fuzz/crafted.ts",
-        "packages/core/src/paragraphs.ts",
-        "packages/core/src/signatureCheck.ts",
-        "packages/core/src/textEdit.test.ts",
-        "packages/core/src/textEdit.ts"
+        "apps/site/src/styles/site.css"
       ],
       "linter": { "rules": { "style": { "noExcessiveLinesPerFile": "off" } } }
     },
@@ -200,11 +194,9 @@
         "packages/core/src/markdown.ts",
         "packages/core/src/nesting.ts",
         "packages/core/src/pageCopy.ts",
-        "packages/core/src/paragraphs.ts",
         "packages/core/src/redactText.ts",
         "packages/core/src/redactionCheck.ts",
         "packages/core/src/scripts.ts",
-        "packages/core/src/signatureCheck.ts",
         "packages/core/src/sizeBreakdown.ts",
         "packages/core/src/textFonts.ts",
         "packages/core/src/textVerify.ts",
