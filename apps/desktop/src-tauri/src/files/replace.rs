@@ -108,6 +108,10 @@ fn write_over(path: &Path, bytes: &[u8], copy: TempFile) -> Result<(), ReplaceEr
     let mut file = OpenOptions::new().read(true).write(true).open(path)?;
     let mut old = Vec::new();
     file.read_to_end(&mut old)?;
+    // The copy's name too, or a power cut could leave its contents with no file to find them by.
+    if let Some(folder) = copy.path.parent() {
+        sync_folder(folder);
+    }
     let Err(reason) = overwrite(&mut file, bytes) else {
         return Ok(());
     };
