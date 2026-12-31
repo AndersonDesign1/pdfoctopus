@@ -4,7 +4,7 @@
 // or the system's own print window. See printPages.ts for how the two go together.
 
 import type { Printing } from "@pdfoctopus/core";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { PageChoice } from "../export/ExportDialog";
 import { chosenPages } from "../export/ExportDialog";
 import { Modal } from "../ui/Dialogs";
@@ -43,14 +43,16 @@ export function PrintDialog({
   onUnlock(): void;
   onClose(): void;
 }) {
+  // Several documents can be open at once, each with its own dialogs in the page.
+  const id = useId();
   const [choice, setChoice] = useState<PageChoice>(selected.length > 1 ? "selected" : "all");
   const [range, setRange] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
 
   if (printing === "none") {
     return (
-      <Modal title="Print" onClose={onClose} describedBy="pdfo-print-refused">
-        <p id="pdfo-print-refused">
+      <Modal title="Print" onClose={onClose} describedBy={`${id}-refused`}>
+        <p id={`${id}-refused`}>
           This file doesn't allow printing. To print it, unlock it with its{" "}
           <strong>permissions password</strong> first.
         </p>
@@ -112,28 +114,28 @@ export function PrintDialog({
       >
         <fieldset className="pdfo-fieldset">
           <legend>Pages</legend>
-          {choices.map(({ id, label }) => (
-            <label key={id} className="pdfo-choice">
+          {choices.map(({ id: pages, label }) => (
+            <label key={pages} className="pdfo-choice">
               <input
                 type="radio"
-                name="pdfo-print-pages"
-                checked={choice === id}
+                name={`${id}-pages`}
+                checked={choice === pages}
                 disabled={working}
-                onChange={() => setChoice(id)}
+                onChange={() => setChoice(pages)}
               />
               {label}
             </label>
           ))}
           <div className="pdfo-choice">
             <input
-              id="pdfo-print-range-choice"
+              id={`${id}-range`}
               type="radio"
-              name="pdfo-print-pages"
+              name={`${id}-pages`}
               checked={choice === "range"}
               disabled={working}
               onChange={() => setChoice("range")}
             />
-            <label htmlFor="pdfo-print-range-choice">Pages</label>
+            <label htmlFor={`${id}-range`}>Pages</label>
             <input
               type="text"
               aria-label="Pages to print, such as 1-3, 5"
