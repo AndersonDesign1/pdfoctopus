@@ -48,8 +48,12 @@ export async function printPages(job: PrintJob): Promise<PrintResult> {
   if (signal?.aborted) {
     return "stopped";
   }
-  const dpi = printDpi(pages.flatMap((page) => sizes[page] ?? []));
-  const frame = await PrintFrame.open(job.fileName, layoutFor(navigator.userAgent));
+  const layout = layoutFor(navigator.userAgent);
+  const dpi = printDpi(
+    pages.flatMap((page) => sizes[page] ?? []),
+    layout,
+  );
+  const frame = await PrintFrame.open(job.fileName, layout);
   try {
     let bytes = 0;
     for (const [done, page] of pages.entries()) {

@@ -40,22 +40,31 @@ const A4: PageSize = { width: 595.28, height: 841.89 };
 const LETTER_WIDE: PageSize = { width: 792, height: 612 };
 
 describe("printDpi", () => {
+  const many = (length: number, size = A4) => Array.from({ length }, () => size);
+
   it("prints at 300 dpi", () => {
-    expect(printDpi([A4])).toBe(PRINT_DPI);
-    expect(printDpi(Array.from({ length: 300 }, () => A4))).toBe(PRINT_DPI);
+    expect(printDpi([A4], "named")).toBe(PRINT_DPI);
+    expect(printDpi(many(300), "named")).toBe(PRINT_DPI);
+    expect(printDpi(many(40), "fit")).toBe(PRINT_DPI);
   });
 
   it("draws a long document less sharply, but never too coarse to read", () => {
-    const dpi = printDpi(Array.from({ length: 500 }, () => A4));
+    const dpi = printDpi(many(500), "named");
     expect(dpi).toBeLessThan(PRINT_DPI);
     expect(dpi).toBeGreaterThan(200);
-    expect(printDpi(Array.from({ length: 50_000 }, () => A4))).toBe(LONG_PRINT_DPI);
+    expect(printDpi(many(50_000), "named")).toBe(LONG_PRINT_DPI);
+  });
+
+  it("asks for fewer pages where they'd all have to fit in memory", () => {
+    expect(printDpi(many(180), "fit")).toBeGreaterThanOrEqual(LONG_PRINT_DPI);
+    expect(() => printDpi(many(500), "fit")).toThrow(
+      "That's too many pages to print at once here. Choose up to 183 at a time.",
+    );
+    expect(printDpi(many(183), "fit")).toBeGreaterThanOrEqual(LONG_PRINT_DPI);
   });
 
   it("counts a poster as no more than a page may take", () => {
-    expect(printDpi(Array.from({ length: 80 }, () => ({ width: 2384, height: 3370 })))).toBe(
-      PRINT_DPI,
-    );
+    expect(printDpi(many(80, { width: 2384, height: 3370 }), "named")).toBe(PRINT_DPI);
   });
 });
 
