@@ -162,9 +162,7 @@
     {
       // Over the size limit when it was set. Only take files off this list: split them, never add one.
       "includes": [
-        "apps/site/src/styles/site.css",
-        "packages/cli/src/cli.test.ts",
-        "packages/core/src/textEdit.test.ts"
+        "apps/site/src/styles/site.css"
       ],
       "linter": { "rules": { "style": { "noExcessiveLinesPerFile": "off" } } }
     },
