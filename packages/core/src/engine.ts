@@ -80,6 +80,9 @@ import { pageTreeProblem } from "./pageTree";
 import type { ParagraphEditCheck, ParagraphInfo } from "./paragraphs";
 import { paragraphEditLooksRight, paragraphsOf, planParagraphEdit } from "./paragraphs";
 import type { findPatternMatches, PatternKind } from "./patterns";
+import { printPage } from "./print";
+import type { PrintPage } from "./printRules";
+import { LOW_PRINT_DPI } from "./printRules";
 import type { Box } from "./redactionCheck";
 import { findLeftovers } from "./redactionCheck";
 import { removeTextInAreas } from "./redactText";
@@ -90,6 +93,7 @@ import {
   checkPasswordSpec,
   encryptOptions,
   filePermissions,
+  filePrinting,
   fileRestricts,
 } from "./security";
 import type { ByteRange, SignaturePlaceholders } from "./signature";
@@ -683,6 +687,7 @@ export class PdfEngine {
       encrypted,
       method: encrypted ? method : undefined,
       permissions,
+      printing: pdf && encrypted && !this.ownerUnlocked ? filePrinting(pdf) : "full",
       canChange: !encrypted || this.ownerUnlocked || !(pdf && fileRestricts(pdf)),
       pending: change ? change.kind : "none",
       pendingOpenPassword: change?.kind === "protect" ? !!change.spec.openPassword : undefined,
@@ -748,6 +753,32 @@ export class PdfEngine {
     const page = doc.loadPage(index);
     try {
       return exportPage(page, index, options);
+    } finally {
+      page.destroy();
+    }
+  }
+
+  /**
+   * One page (0-based) as a picture for a printer, with unsaved changes (print.ts). Refused when
+   * the file doesn't allow printing, and kept to LOW_PRINT_DPI when it only allows low quality,
+   * unless its permissions were unlocked.
+   */
+  printPage(index: number, dpi: number): PrintPage {
+    const doc = this.requireDoc();
+    if (!Number.isInteger(index) || index < 0 || index >= doc.countPages()) {
+      throw new Error("There's no such page");
+    }
+    const { printing } = this.securityInfo();
+    if (printing === "none") {
+      throw new Error(
+        "This file doesn't allow printing. To print it, unlock its permissions with the " +
+          "permissions password first (Password).",
+      );
+    }
+    this.checkDrawable(index);
+    const page = doc.loadPage(index);
+    try {
+      return printPage(page, index, printing === "low" ? Math.min(dpi, LOW_PRINT_DPI) : dpi);
     } finally {
       page.destroy();
     }

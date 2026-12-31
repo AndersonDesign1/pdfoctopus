@@ -241,6 +241,8 @@ async function handle(req: WorkerRequest): Promise<WorkerSuccess> {
     }
     case "exportPage":
       return success(req.id, "exportPage", engine.exportPage(req.page, req.options));
+    case "printPage":
+      return success(req.id, "printPage", engine.printPage(req.page, req.dpi));
     case "compressedCopy":
       return success(req.id, "compressedCopy", engine.compressedCopy(req.preset, req.generation));
     case "documentGeneration":
@@ -331,7 +333,7 @@ function transferables(res: WorkerSuccess): Transferable[] {
   if (res.type === "splitPages") {
     return res.result.map((b) => b.buffer as ArrayBuffer);
   }
-  if (res.type === "compressedCopy" || res.type === "wordFinish") {
+  if (res.type === "compressedCopy" || res.type === "wordFinish" || res.type === "printPage") {
     return [res.result.bytes.buffer as ArrayBuffer];
   }
   if (res.type === "prepareSignature" || res.type === "finishSignature") {

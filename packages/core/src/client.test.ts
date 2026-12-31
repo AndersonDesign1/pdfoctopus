@@ -194,6 +194,7 @@ describe("PdfWorkerClient", () => {
             fillForms: true,
             assemble: true,
           },
+          printing: "full" as const,
           canChange: true,
           pending: "none" as const,
         },

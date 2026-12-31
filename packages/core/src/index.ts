@@ -77,6 +77,14 @@ export type { FieldKind } from "./forms";
 export { describePages, parsePageRanges, splitEvery, splitSingle } from "./pageRanges";
 export type { ParagraphEditCheck, ParagraphInfo } from "./paragraphs";
 export { findPatternMatches, PATTERNS, type PatternKind, type PatternMatch } from "./patterns";
+export {
+  LOW_PRINT_DPI,
+  MAX_PRINT_DPI,
+  MAX_PRINT_PIXELS,
+  MIN_PRINT_DPI,
+  type PrintPage,
+  printScale,
+} from "./printRules";
 export type {
   LoadProgress,
   WorkerEvent,
@@ -85,7 +93,7 @@ export type {
   WorkerResponse,
   WorkerResults,
 } from "./protocol";
-export type { PasswordSpec, Permissions, SecurityInfo } from "./security";
+export type { PasswordSpec, Permissions, Printing, SecurityInfo } from "./security";
 export {
   type ByteRange,
   DEFAULT_SIGNATURE_SIZE,

@@ -496,6 +496,14 @@ export class PdfWorkerClient {
     return this.call<"exportPage">({ type: "exportPage", page, options });
   }
 
+  /**
+   * One page (0-based) as a picture for a printer, with unsaved changes. Refused when the file
+   * doesn't allow printing, and at a lower resolution when it only allows low quality.
+   */
+  printPage(page: number, dpi: number) {
+    return this.call<"printPage">({ type: "printPage", page, dpi });
+  }
+
   /** A smaller copy of the document; the open document isn't changed. */
   compressedCopy(preset: CompressSetting, generation?: number) {
     return this.call<"compressedCopy">({ type: "compressedCopy", preset, generation });
