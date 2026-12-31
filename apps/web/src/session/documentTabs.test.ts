@@ -13,17 +13,27 @@ import { saveDocument } from "./saving";
 
 const written: { path: string; bytes: number[] }[] = [];
 let saveAsPath: string | null = null;
+let changedOutside = false;
 
 vi.mock("../saveFile", async (original) => ({
   ...(await original<typeof import("../saveFile")>()),
   chooseDestination: async (_name: string, target?: { path: string }) => {
     const path = target?.path ?? saveAsPath;
-    return path && { kind: "target", target: { kind: "path", path }, fileName: path.slice(1) };
+    return (
+      path && {
+        kind: "target",
+        target: { kind: "path", ...target, path },
+        fileName: path.slice(1),
+      }
+    );
   },
   writeToDestination: async (
-    { target, fileName }: { target: { path: string }; fileName: string },
+    { target, fileName }: { target: { path: string; seen?: object }; fileName: string },
     bytes: Uint8Array,
   ) => {
+    if (changedOutside && target.seen) {
+      throw new (await original<typeof import("../saveFile")>()).FileChangedError();
+    }
     written.push({ path: target.path, bytes: [...bytes] });
     return { result: "saved", target, fileName };
   },
@@ -151,6 +161,7 @@ beforeEach(() => {
   engines.length = 0;
   written.length = 0;
   saveAsPath = null;
+  changedOutside = false;
   dialogIsOpen = false;
   vi.mocked(askUser).mockReset().mockResolvedValue(true);
   vi.stubGlobal("document", { querySelector: () => (dialogIsOpen ? {} : null) });
@@ -412,6 +423,23 @@ describe("saving a file opened in the desktop app", () => {
     await saveDocument(tabs.active);
     expect(askUser).toHaveBeenCalledOnce();
     expect(written).toEqual([{ path: "/copy.pdf", bytes: [0] }]);
+  });
+
+  it("asks before replacing what another program saved meanwhile", async () => {
+    const { tabs } = setUp();
+    const seen = { size: 3, modified: 1 };
+    await tabs.open({ file: pdf("a.pdf"), place: { ...place("/a.pdf"), seen } });
+    tabs.active.update({ dirty: true });
+    changedOutside = true;
+    vi.mocked(askUser).mockResolvedValueOnce(false);
+    await saveDocument(tabs.active);
+    expect(written).toEqual([]);
+    expect(tabs.active.state.dirty).toBe(true);
+    expect(tabs.active.state.message.text).toBe("Not saved. Use Save as to keep both versions.");
+    await saveDocument(tabs.active);
+    expect(askUser).toHaveBeenCalledTimes(2);
+    expect(written.map((w) => w.path)).toEqual(["/a.pdf"]);
+    expect(tabs.active.state.dirty).toBe(false);
   });
 
   it("knows a file by its place, even after it was saved", async () => {

@@ -6,8 +6,8 @@
 import type { PdfWorkerClient } from "@pdfoctopus/core";
 import { IncrementalSaveError } from "@pdfoctopus/core";
 import { askUser } from "../askUser";
-import type { SaveOutcome } from "../saveFile";
-import { chooseDestination, writeToDestination } from "../saveFile";
+import type { Destination, SaveOutcome } from "../saveFile";
+import { chooseDestination, FileChangedError, writeToDestination } from "../saveFile";
 import { UNAPPLIED_TEXT } from "../textedit/TextEditLayer";
 import type { DocumentSession, OpenDocument } from "./documentSession";
 import { NO_HISTORY } from "./documentSession";
@@ -58,6 +58,27 @@ async function bytesToSave(
       "should look the same, but any digital signatures in it will no longer be valid.",
   );
   return agreed ? { bytes: await pdf.save(false), rebuilt: true } : null;
+}
+
+/** Write the file, asking first if another program changed it. Null when the user says no. */
+async function write(destination: Destination, bytes: Uint8Array): Promise<SaveOutcome | null> {
+  try {
+    return await writeToDestination(destination, bytes);
+  } catch (err) {
+    if (!(err instanceof FileChangedError && destination.kind === "target")) {
+      throw err;
+    }
+  }
+  const agreed = await askUser(
+    `${destination.fileName} was changed by another program since you opened or saved it here.\n\n` +
+      "Save anyway? That replaces the other program's changes with yours. To keep both, " +
+      "cancel and use Save as.",
+  );
+  if (!agreed) {
+    return null;
+  }
+  const target = { ...destination.target, seen: undefined };
+  return writeToDestination({ ...destination, target }, bytes);
 }
 
 type PasswordChange = OpenDocument["info"]["security"]["pending"];
@@ -116,7 +137,11 @@ async function chooseAndSave(session: DocumentSession, saveAs: boolean): Promise
   // An automatic save may be writing to the same file.
   await session.autosave.settled();
   const size = bytes.byteLength;
-  const outcome = await writeToDestination(destination, bytes);
+  const outcome = await write(destination, bytes);
+  if (!outcome) {
+    session.say("Not saved. Use Save as to keep both versions.");
+    return;
+  }
   session.autosave.savedByUser();
   // The engine drops the history after saving a redacted file, so it can't be undone.
   if (redacted) {

@@ -89,6 +89,8 @@ pub enum FileError {
     NotStored(String),
     /// It couldn't be saved, with the reason. What was on the disk is still there.
     NotSaved(String),
+    /// It wasn't saved, as another program changed it since the web app last saw it.
+    Changed,
     /// It couldn't be saved, with the reason, and the file may be damaged. The new contents are
     /// in the second file.
     Damaged(String, PathBuf),
@@ -102,6 +104,7 @@ impl FileError {
         match self {
             FileError::NotAllowed => "not-allowed",
             FileError::Missing => "missing",
+            FileError::Changed => "changed",
             FileError::NotSaved(_) | FileError::Damaged(..) => "not-saved",
             FileError::NotStored(_) | FileError::Failed(_) => "failed",
         }
@@ -119,6 +122,9 @@ impl FileError {
             }
             FileError::NotSaved(reason) => {
                 format!("The file couldn't be saved: {reason}. What was there before is unchanged.")
+            }
+            FileError::Changed => {
+                "Another program changed the file since you opened or saved it here.".to_string()
             }
             FileError::Damaged(reason, copy) => format!(
                 "The file couldn't be saved: {reason}. It may be damaged now. What you saved is in {}.",

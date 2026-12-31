@@ -111,6 +111,8 @@ them, and never leaves your device (see [Privacy](./PRIVACY.md)).
 - **In the desktop app**, Save writes to the file you opened, and Save as makes a copy. Save asks where
   to put the file when it's new, when it was dropped on the window, or when saving would replace the whole file (after
   redacting, changing a password or repairing a damaged file) the first time.
+- **If another program changed the file** since you opened it here, Save asks before replacing those
+  changes, and **Save by itself** leaves the file alone and tells you. **Save as** keeps both.
 - **In Chrome, Edge and other browsers built on Chromium**, you pick where the file goes the first
   time, and later saves go back to the same file. Other browsers download a copy instead.
 - **Save by itself** (under **More**) saves your changes a few seconds after you make them. It's off
