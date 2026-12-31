@@ -300,47 +300,63 @@ export function signedFields(pdf: mupdf.PDFDocument): SignedField[] {
     if (depth > 32 || visited++ > MAX_FIELDS) {
       return;
     }
-    if (node.isIndirect()) {
-      const num = node.asIndirect();
-      if (seen.has(num)) {
-        return;
-      }
-      seen.add(num);
+    if (!isFirstVisit(node, seen)) {
+      return;
     }
     const dict = resolved(node);
     if (!dict.isDictionary()) {
       return;
     }
-    const t = dict.get("T");
-    const name = t.isString() ? (prefix ? `${prefix}.${t.asString()}` : t.asString()) : prefix;
+    const name = fullName(dict, prefix);
     const type = dict.get("FT").isName() ? dict.get("FT").asName() : ft;
     const value = dict.get("V");
     if (type === "Sig" && resolved(value).isDictionary()) {
-      const num = value.isIndirect() ? value.asIndirect() : -1;
-      if (num < 0 || !seenValues.has(num)) {
-        if (num >= 0) {
-          seenValues.add(num);
-        }
+      if (isFirstVisit(value, seenValues)) {
         const kids = dict.get("Kids");
         const widget = kids.isArray() && kids.length > 0 ? resolved(kids.get(0)) : dict;
         out.push({ name: name || "(unnamed)", signature: resolved(value), widget });
       }
       return;
     }
-    const kids = dict.get("Kids");
-    if (kids.isArray()) {
-      for (let i = 0; i < kids.length; i++) {
-        walk(kids.get(i), name, type, depth + 1);
-      }
+    for (const kid of items(dict.get("Kids"))) {
+      walk(kid, name, type, depth + 1);
     }
   };
-  const fields = form.get("Fields");
-  if (fields.isArray()) {
-    for (let i = 0; i < fields.length; i++) {
-      walk(fields.get(i), "", "", 0);
-    }
+  for (const field of items(form.get("Fields"))) {
+    walk(field, "", "", 0);
   }
   return out;
+}
+
+/** A field's full name: its own after its parents' ("person.address.town"). */
+function fullName(field: mupdf.PDFObject, prefix: string): string {
+  const t = field.get("T");
+  if (!t.isString()) {
+    return prefix;
+  }
+  return prefix ? `${prefix}.${t.asString()}` : t.asString();
+}
+
+/** Note an object as seen. False if it was already; one with no number is always new. */
+function isFirstVisit(obj: mupdf.PDFObject, seen: Set<number>): boolean {
+  if (!obj.isIndirect()) {
+    return true;
+  }
+  const num = obj.asIndirect();
+  if (seen.has(num)) {
+    return false;
+  }
+  seen.add(num);
+  return true;
+}
+
+/** An array's items, one at a time; none if it isn't an array. */
+function* items(array: mupdf.PDFObject): Generator<mupdf.PDFObject> {
+  if (array.isArray()) {
+    for (let i = 0; i < array.length; i++) {
+      yield array.get(i);
+    }
+  }
 }
 
 /** Page object numbers to page indexes (for the first 10,000 pages). */
@@ -529,6 +545,214 @@ interface Change {
   note: string;
 }
 
+/** What judging a change needs to know about the two versions of the file. */
+interface Versions {
+  /** The object numbers of the document's information, root and form (-1 without one). */
+  infoNum: number;
+  rootNum: number;
+  formNum: number;
+  /** Page object numbers to page indexes. */
+  pages: ReadonlyMap<number, number>;
+  /** The signed version's appearance streams, read when first asked for. */
+  appearances: () => ReadonlyMap<number, boolean>;
+}
+
+/** Judge object `num`, which was `a` in the signed version and is `b` now; null if harmless. */
+function classify(
+  versions: Versions,
+  num: number,
+  a: mupdf.PDFObject | null,
+  b: mupdf.PDFObject | null,
+  isStream: boolean,
+): Change | null {
+  if (!b) {
+    return { level: "other", note: "Parts of the document were removed." };
+  }
+  const type = nameOf(b, "Type");
+  const subtype = nameOf(b, "Subtype");
+  // A cross-reference or object stream the update added. An object that was in the signed
+  // version is never let off this way, whatever its /Type now says: replacing a page's
+  // content with a stream marked /Type /XRef must still count as a change.
+  if (!a && (type === "XRef" || type === "ObjStm")) {
+    return null;
+  }
+  if (num === versions.infoNum) {
+    return null;
+  }
+  if (num === versions.rootNum) {
+    return classifyRoot(a, b);
+  }
+  if (num === versions.formNum && b.isDictionary() && !isStream) {
+    return classifyForm(a, b);
+  }
+  if (type === "Page") {
+    return classifyPage(a, b, versions.pages.get(num));
+  }
+  if (type === "Sig" || (b.isDictionary() && !b.get("ByteRange").isNull())) {
+    if (a) {
+      return { level: "other", note: "An earlier signature's details were changed." };
+    }
+    return { level: "signatures", note: "Another signature was added." };
+  }
+  if (type === "Annot" || (subtype && ANNOTATION_TYPES.has(subtype) && !isStream)) {
+    return subtype === "Widget" ? classifyWidget(a, b) : classifyMarkup(a);
+  }
+  if (b.isDictionary() && !isStream && (!b.get("FT").isNull() || !b.get("T").isNull())) {
+    return classifyField(a, b);
+  }
+  // Anything new not covered above (fonts, pictures, appearances) can only be seen through
+  // a changed object, which is judged on its own.
+  if (!a) {
+    return null;
+  }
+  if (isStream) {
+    return classifyStream(versions.appearances().get(num));
+  }
+  return { level: "other", note: "The content of the document was changed." };
+}
+
+/** A stream that was changed; `widget` says whose appearance it is, if it's one at all. */
+function classifyStream(widget: boolean | undefined): Change {
+  if (widget === true) {
+    return { level: "form", note: "Form fields were filled in." };
+  }
+  if (widget === false) {
+    return { level: "annotations", note: "Comments or mark-up were changed." };
+  }
+  return { level: "other", note: "The content of the document was changed." };
+}
+
+function classifyRoot(a: mupdf.PDFObject | null, b: mupdf.PDFObject): Change {
+  const keys = a ? changedKeys(a, b) : new Set(["*"]);
+  if (only(keys, ["AcroForm", "DSS"])) {
+    return { level: "signatures", note: "" };
+  }
+  return { level: "other", note: "The document's settings were changed." };
+}
+
+function classifyForm(a: mupdf.PDFObject | null, b: mupdf.PDFObject): Change {
+  const keys = a ? changedKeys(a, b) : new Set(["Fields", "SigFlags"]);
+  if (only(keys, ["Fields", "SigFlags"])) {
+    return { level: "signatures", note: "" };
+  }
+  if (only(keys, ["Fields", "SigFlags", "NeedAppearances", "DR", "DA"])) {
+    return { level: "form", note: "Form fields were filled in." };
+  }
+  return { level: "other", note: "The form was changed." };
+}
+
+function classifyPage(
+  a: mupdf.PDFObject | null,
+  b: mupdf.PDFObject,
+  page: number | undefined,
+): Change | null {
+  if (!a) {
+    return { level: "other", note: "A page was added." };
+  }
+  const keys = changedKeys(a, b);
+  const where = page === undefined ? "A page" : `Page ${page + 1}`;
+  if (!only(keys, ["Annots"])) {
+    return { level: "other", note: `${where} was changed.` };
+  }
+  // Annotations added to the page are judged on their own; removed ones count here.
+  const now = annotationRefs(b);
+  for (const r of annotationRefs(a)) {
+    if (!now.has(r)) {
+      return { level: "annotations", note: "Comments or mark-up were removed." };
+    }
+  }
+  return null;
+}
+
+/** References to a page's annotations. */
+function annotationRefs(page: mupdf.PDFObject): Set<string> {
+  const refs = new Set<string>();
+  for (const annot of items(resolved(page.get("Annots")))) {
+    refs.add(annot.toString());
+  }
+  return refs;
+}
+
+/** A comment or other mark-up. */
+function classifyMarkup(a: mupdf.PDFObject | null): Change {
+  return {
+    level: "annotations",
+    note: a ? "Comments or mark-up were changed." : "Comments or mark-up were added.",
+  };
+}
+
+/** A form field's box on a page. */
+function classifyWidget(a: mupdf.PDFObject | null, b: mupdf.PDFObject): Change {
+  const ft = fieldType(b);
+  if (!a) {
+    if (ft === "Sig") {
+      return { level: "signatures", note: "Another signature was added." };
+    }
+    return { level: "other", note: "A form field was added." };
+  }
+  const keys = changedKeys(a, b);
+  if (ft === "Sig" && a.get("V").isNull() && only(keys, ["V", "AP", "AS", "F", "MK"])) {
+    return { level: "signatures", note: "Another signature was added." };
+  }
+  if (ft !== "Sig" && only(keys, ["V", "AP", "AS", "MK"])) {
+    return { level: "form", note: "Form fields were filled in." };
+  }
+  return { level: "other", note: "A form field was changed." };
+}
+
+/** A form field that isn't also a widget. */
+function classifyField(a: mupdf.PDFObject | null, b: mupdf.PDFObject): Change {
+  const ft = fieldType(b);
+  if (!a) {
+    if (ft === "Sig") {
+      return { level: "signatures", note: "Another signature was added." };
+    }
+    return { level: "other", note: "A form field was added." };
+  }
+  const keys = changedKeys(a, b);
+  if (only(keys, ["Kids"]) && ft === "Sig") {
+    return { level: "signatures", note: "" };
+  }
+  if (only(keys, ["V", "Kids"])) {
+    return { level: "form", note: "Form fields were filled in." };
+  }
+  return { level: "other", note: "A form field was changed." };
+}
+
+/** The number of the object a reference is to, or -1. */
+function numberOf(v: mupdf.PDFObject): number {
+  return v.isIndirect() ? v.asIndirect() : -1;
+}
+
+/** An object in one version of the file. */
+interface VersionObject {
+  /** Kept with it: MuPDF only treats an object as a stream through its reference. */
+  ref: mupdf.PDFObject;
+  object: mupdf.PDFObject;
+  isStream: boolean;
+}
+
+/** Object `num` of a document that has `count`, or null if it's missing or free. */
+function objectAt(pdf: mupdf.PDFDocument, num: number, count: number): VersionObject | null {
+  if (num >= count) {
+    return null;
+  }
+  const ref = pdf.newIndirect(num);
+  const object = ref.resolve();
+  return object.isNull() ? null : { ref, object, isStream: !!ref.isStream() };
+}
+
+function sameObject(
+  a: VersionObject,
+  b: VersionObject,
+  budget: { bytes: number },
+): "same" | "different" | "over" {
+  if (a.object.toString(true) !== b.object.toString(true) || a.isStream !== b.isStream) {
+    return "different";
+  }
+  return b.isStream ? sameStream(a.ref, b.ref, budget) : "same";
+}
+
 /**
  * What changed between the signed version of a file and the whole file, by comparing every
  * object. Objects only reachable from changed ones (a new annotation's appearance, say) are
@@ -544,151 +768,22 @@ export function compareVersions(
   if (newCount > MAX_OBJECTS || oldCount > MAX_OBJECTS) {
     return { level: "unknown", notes: ["The file is too large to compare."] };
   }
-  const ref = (pdf: mupdf.PDFDocument, key: string) => {
-    const v = pdf.getTrailer().get(key);
-    return v.isIndirect() ? v.asIndirect() : -1;
-  };
-  const rootNum = ref(current, "Root");
-  if (rootNum !== ref(signed, "Root")) {
+  const rootNum = numberOf(current.getTrailer().get("Root"));
+  if (rootNum !== numberOf(signed.getTrailer().get("Root"))) {
     return { level: "other", notes: ["The document's structure was replaced."] };
   }
-  const infoNum = ref(current, "Info");
-  const formRef = current.getTrailer().get("Root").get("AcroForm");
-  const formNum = formRef.isIndirect() ? formRef.asIndirect() : -1;
-  const pages = pageNumbers(current);
   let streams: Map<number, boolean> | null = null;
-  const budget = { bytes: streamBudget };
-
-  const classify = (
-    num: number,
-    a: mupdf.PDFObject | null,
-    b: mupdf.PDFObject | null,
-    isStream: boolean,
-  ): Change | null => {
-    if (!b) {
-      return { level: "other", note: "Parts of the document were removed." };
-    }
-    const type = nameOf(b, "Type");
-    const subtype = nameOf(b, "Subtype");
-    // A cross-reference or object stream the update added. An object that was in the signed
-    // version is never let off this way, whatever its /Type now says: replacing a page's
-    // content with a stream marked /Type /XRef must still count as a change.
-    if (!a && (type === "XRef" || type === "ObjStm")) {
-      return null;
-    }
-    if (num === infoNum) {
-      return null;
-    }
-    if (num === rootNum) {
-      const keys = a ? changedKeys(a, b) : new Set(["*"]);
-      if (only(keys, ["AcroForm", "DSS"])) {
-        return { level: "signatures", note: "" };
-      }
-      return { level: "other", note: "The document's settings were changed." };
-    }
-    if (num === formNum && b.isDictionary() && !isStream) {
-      const keys = a ? changedKeys(a, b) : new Set(["Fields", "SigFlags"]);
-      if (only(keys, ["Fields", "SigFlags"])) {
-        return { level: "signatures", note: "" };
-      }
-      if (only(keys, ["Fields", "SigFlags", "NeedAppearances", "DR", "DA"])) {
-        return { level: "form", note: "Form fields were filled in." };
-      }
-      return { level: "other", note: "The form was changed." };
-    }
-    if (type === "Page") {
-      if (!a) {
-        return { level: "other", note: "A page was added." };
-      }
-      const keys = changedKeys(a, b);
-      const page = pages.get(num);
-      const where = page === undefined ? "A page" : `Page ${page + 1}`;
-      if (!only(keys, ["Annots"])) {
-        return { level: "other", note: `${where} was changed.` };
-      }
-      // Annotations added to the page are judged on their own; removed ones count here.
-      const refs = (o: mupdf.PDFObject) => {
-        const list = resolved(o.get("Annots"));
-        const set = new Set<string>();
-        if (list.isArray()) {
-          for (let i = 0; i < list.length; i++) {
-            set.add(list.get(i).toString());
-          }
-        }
-        return set;
-      };
-      const now = refs(b);
-      for (const r of refs(a)) {
-        if (!now.has(r)) {
-          return { level: "annotations", note: "Comments or mark-up were removed." };
-        }
-      }
-      return null;
-    }
-    if (type === "Sig" || (b.isDictionary() && !b.get("ByteRange").isNull())) {
-      if (a) {
-        return { level: "other", note: "An earlier signature's details were changed." };
-      }
-      return { level: "signatures", note: "Another signature was added." };
-    }
-    if (type === "Annot" || (subtype && ANNOTATION_TYPES.has(subtype) && !isStream)) {
-      if (subtype !== "Widget") {
-        return {
-          level: "annotations",
-          note: a ? "Comments or mark-up were changed." : "Comments or mark-up were added.",
-        };
-      }
-      const ft = fieldType(b);
-      if (!a) {
-        if (ft === "Sig") {
-          return { level: "signatures", note: "Another signature was added." };
-        }
-        return { level: "other", note: "A form field was added." };
-      }
-      const keys = changedKeys(a, b);
-      if (ft === "Sig" && a.get("V").isNull() && only(keys, ["V", "AP", "AS", "F", "MK"])) {
-        return { level: "signatures", note: "Another signature was added." };
-      }
-      if (ft !== "Sig" && only(keys, ["V", "AP", "AS", "MK"])) {
-        return { level: "form", note: "Form fields were filled in." };
-      }
-      return { level: "other", note: "A form field was changed." };
-    }
-    if (b.isDictionary() && !isStream && (!b.get("FT").isNull() || !b.get("T").isNull())) {
-      // A form field that isn't also a widget.
-      const ft = fieldType(b);
-      if (!a) {
-        if (ft === "Sig") {
-          return { level: "signatures", note: "Another signature was added." };
-        }
-        return { level: "other", note: "A form field was added." };
-      }
-      const keys = changedKeys(a, b);
-      if (only(keys, ["Kids"]) && ft === "Sig") {
-        return { level: "signatures", note: "" };
-      }
-      if (only(keys, ["V", "Kids"])) {
-        return { level: "form", note: "Form fields were filled in." };
-      }
-      return { level: "other", note: "A form field was changed." };
-    }
-    // Anything new not covered above (fonts, pictures, appearances) can only be seen through
-    // a changed object, which is judged on its own.
-    if (!a) {
-      return null;
-    }
-    if (isStream) {
+  const versions: Versions = {
+    infoNum: numberOf(current.getTrailer().get("Info")),
+    rootNum,
+    formNum: numberOf(current.getTrailer().get("Root").get("AcroForm")),
+    pages: pageNumbers(current),
+    appearances: () => {
       streams ??= appearanceStreams(signed);
-      const widget = streams.get(num);
-      if (widget === true) {
-        return { level: "form", note: "Form fields were filled in." };
-      }
-      if (widget === false) {
-        return { level: "annotations", note: "Comments or mark-up were changed." };
-      }
-    }
-    return { level: "other", note: "The content of the document was changed." };
+      return streams;
+    },
   };
+  const budget = { bytes: streamBudget };
 
   let level = "none" as ChangeLevel;
   const notes: string[] = [];
@@ -705,37 +800,21 @@ export function compareVersions(
   };
   const last = Math.max(oldCount, newCount);
   for (let num = 1; num < last; num++) {
-    // The references are kept: MuPDF only treats an object as a stream through its reference.
-    const beforeRef = num < oldCount ? signed.newIndirect(num) : null;
-    const afterRef = num < newCount ? current.newIndirect(num) : null;
-    const before = beforeRef?.resolve() ?? null;
-    const after = afterRef?.resolve() ?? null;
-    const a = before && !before.isNull() ? before : null;
-    const b = after && !after.isNull() ? after : null;
-    if (!a && !b) {
+    const before = objectAt(signed, num, oldCount);
+    const after = objectAt(current, num, newCount);
+    if (!before && !after) {
       continue;
     }
-    const isStream = !!(b && afterRef?.isStream());
-    if (
-      a &&
-      b &&
-      beforeRef &&
-      afterRef &&
-      a.toString(true) === b.toString(true) &&
-      beforeRef.isStream() === isStream
-    ) {
-      if (!isStream) {
-        continue;
-      }
-      const same = sameStream(beforeRef, afterRef, budget);
-      if (same === "over") {
-        return { level: "unknown", notes: ["The file is too large to compare."] };
-      }
-      if (same === "same") {
-        continue;
-      }
+    const same = before && after ? sameObject(before, after, budget) : "different";
+    if (same === "over") {
+      return { level: "unknown", notes: ["The file is too large to compare."] };
     }
-    record(classify(num, a, b, isStream));
+    if (same === "same") {
+      continue;
+    }
+    record(
+      classify(versions, num, before?.object ?? null, after?.object ?? null, !!after?.isStream),
+    );
     if (level === "other" && notes.length >= 6) {
       break;
     }
