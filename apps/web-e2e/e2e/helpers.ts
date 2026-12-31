@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
+import { NEWS } from "../../web/src/welcome/news";
 
 /** A file in the repository's fixtures folder. */
 export function fixture(path: string): string {
@@ -14,12 +15,14 @@ export function fixture(path: string): string {
 
 /** Load the app (from `url`, the test server's by default) and wait for the PDF engine. */
 export async function start(page: Page, url = "/"): Promise<void> {
-  // The first-run tour and the "Need a hand?" card would sit over the document; these tests
-  // don't need them.
-  await page.addInitScript(() => {
+  // The first-run tour, the "Need a hand?" card and the start screen's pop-ups would sit over the
+  // app; these tests don't need them (welcome.e2e.ts has the pop-ups).
+  await page.addInitScript((news) => {
     localStorage.setItem("pdfoctopus.tour", "done");
     localStorage.setItem("pdfoctopus.stuck-help", "off");
-  });
+    localStorage.setItem("pdfoctopus.whats-new", news);
+    localStorage.setItem("pdfoctopus.recent-offer", "answered");
+  }, NEWS);
   await page.goto(url);
   await engineReady(page);
 }

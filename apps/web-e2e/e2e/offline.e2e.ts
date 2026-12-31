@@ -288,7 +288,14 @@ test("a new deploy waits, is announced, keeps open tabs working, then takes over
   const b = await context.newPage();
   await start(b, server.url);
   await expect(b.locator('meta[name="test-build"]')).toHaveCount(1);
-  await expect(b.getByText(UPDATE_NOTICE)).toBeVisible();
+  // Nothing is open in it, so there it's a pop-up.
+  const popUp = b.getByRole("dialog", { name: "A new version is ready" });
+  await expect(popUp.getByText(UPDATE_NOTICE)).toBeVisible();
+  const c = await context.newPage();
+  await start(c, server.url);
+  await c.getByRole("dialog").getByRole("button", { name: "Not now" }).click();
+  await expect(c.getByText(UPDATE_NOTICE)).toHaveCount(0);
+  await c.close();
   // With another tab open, "Reload now" only reloads: the new version doesn't take over yet.
   await Promise.all([
     b.waitForEvent("load"),
@@ -296,6 +303,7 @@ test("a new deploy waits, is announced, keeps open tabs working, then takes over
   ]);
   await engineReady(b);
   await expect(b.getByText(UPDATE_NOTICE)).toBeVisible();
+  await expect(popUp).toHaveCount(0); // It was tried, so now it's only a card.
   expect(await cacheNames(b)).toContain(oldCache);
   // Tab B runs the new page under the old service worker. With the network down, the new
   // page's signing chunk (a name only the new version has) comes from the waiting version's

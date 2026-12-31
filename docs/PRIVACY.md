@@ -32,7 +32,8 @@ in the desktop app, a few kinds of link inside that file that PDFoctopus can't s
   - which timestamp server you chose last (see below);
   - desktop app only: your answer to "Look for updates when PDFoctopus starts?";
   - whether you turned off the "Need a hand?" card;
-  - whether you turned on **Save by itself**.
+  - whether you turned on **Save by itself**;
+  - which version's "What's new" you've seen, and that you were asked about recent files.
 
   Clearing the site's data
   in your browser removes all of this. Uninstalling the desktop app keeps it unless, on Windows,
@@ -42,7 +43,7 @@ in the desktop app, a few kinds of link inside that file that PDFoctopus can't s
   you last opened it and whether you pinned it: never its contents, a picture of its pages or its
   password. It is never sent anywhere.
   - **Desktop app:** on until you turn it off, in a file in the app's own data folder.
-  - **Web app:** off until you choose **Keep a list of recent files**. The browser then keeps a
+  - **Web app:** off until you say yes to **Keep a list of recent files**. The browser then keeps a
     link to each file (a "file handle") in its storage for this site. The link only works in your
     browser on this device, and the browser may ask you before the app can read the file again.
   - **Remove** takes one file off the list, **Clear** empties it, and **Turn off** empties it and

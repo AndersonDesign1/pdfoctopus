@@ -67,6 +67,10 @@ with a `v`: `v1.2.3`. The workflow stops if they don't match.
      `## [X.Y.Z] - YYYY-MM-DD` below it, and leave `## [Unreleased]` empty above it (the tests
      fail if the version has no section);
    - `bun run check`, commit with `git commit -s`, push, and open the pull request.
+
+   Something worth showing people? Before the dry run, rewrite the list in
+   `apps/web/src/welcome/WhatsNew.tsx` and set the version in `news.ts` beside it. "What's new"
+   then opens once for everyone who updates. Leave both alone for a release with only fixes.
 3. **Merge it** once every CI job is green. The "Tag release" workflow makes the tag and starts
    the release within a minute or so. If GitHub refuses the tag, push it by hand ("Tagging by
    hand").

@@ -920,6 +920,8 @@ Browser tests cover these in Chromium. What's left is what they can't reach.
 - [ ] **Save by itself** on: a change is in the file a few seconds later
 - [ ] Convert a Word, Excel and PowerPoint file (the code that drives Office was split up)
 - [ ] Ctrl+Tab, Ctrl+W and Ctrl+T work on documents
+- [ ] Installed over 0.1.2: "What's new" pops up once, and says that Save writes to your file
+- [ ] The next update after this one: it's a pop-up on the start screen, and a card with a PDF open
 
 ### Linux app (a real GNOME or KDE desktop)
 

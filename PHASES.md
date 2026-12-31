@@ -1918,6 +1918,9 @@ merged, and fix anything here that changed in review.
   job, and the lint now stops a file at 800 lines. CONTRIBUTING.md, "Code structure", says where things
   go. Entries above name files as they were then: what was in `engine.ts` is in `engine/`, and `textEdit.ts`,
   `paragraphs.ts` and `signatureCheck.ts` have their parts beside them. Ultracite's rules are on in `biome.jsonc`; Outtrue's interface rules run on Oxlint; Clippy runs with `pedantic` lints.
+- **Pop-ups.** `welcome/` has the two the start screen may open with, once each: what's new
+  (`WhatsNew.tsx`, rewritten per release) and, on the web, whether to keep recent files. An update is
+  a pop-up only when nothing is open: over a document it would take the focus, so there it's a card.
 - **State outside React.** `session/documentSession.ts` holds one open document with its own engine;
   `session/documentTabs.ts` holds the tabs. Both are an `Observable` that components follow. A hidden
   tab stays mounted in React's `<Activity>`, keeps its page and zoom, and gives back its drawn pages.

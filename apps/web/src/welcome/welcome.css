@@ -1,0 +1,53 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* "What's new" (WhatsNew.tsx): loaded only when it shows. */
+
+.whats-new {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.whats-new li {
+  display: flex;
+  gap: 12px;
+}
+
+.whats-new .pdfo-icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--link);
+}
+
+.whats-new h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.whats-new p {
+  margin: 2px 0 6px;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.whats-new p:last-child {
+  margin-bottom: 0;
+}
+
+.whats-new-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.92rem;
+}
+
+.whats-new-actions {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.whats-new-actions a {
+  color: var(--link);
+}

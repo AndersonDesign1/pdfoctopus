@@ -297,6 +297,12 @@ export function commandsFor(ws: Workspace): Command[] {
     ...viewCommands(ws),
     ...group("Help", [
       ["tour", "Show the tour", () => ws.setTouring(true), { keywords: "tutorial help" }],
+      [
+        "news",
+        "What's new",
+        () => ws.app.welcome.showNews(),
+        { keywords: "update changes version" },
+      ],
     ]),
     ...lookCommands(ws),
     ...tabCommands(ws),

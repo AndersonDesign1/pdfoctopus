@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// The strip under the top bar: the engine loading, recovered work, and new versions.
+// The strip under the top bar: the engine loading and recovered work.
 
 import type { LoadProgress } from "@pdfoctopus/core";
-import { updateMessage } from "../desktopUpdate";
 import { engineLoadMessage } from "../offline";
 import { RecoveryNotice } from "../recovery/RecoveryNotice";
 import { useObserved } from "../session/observable";
-import { UpdateNotice } from "../shell/UpdateNotice";
 import type { Workspace } from "./useWorkspace";
 
 const MB = 1024 * 1024;
@@ -55,13 +53,9 @@ function EngineNotice({ ws }: { ws: Workspace }) {
 
 export function Notices({ ws }: { ws: Workspace }) {
   const { app, session, view } = ws;
-  const { updates, recovery } = app;
+  const { recovery } = app;
   const [recovered] = useObserved(recovery).records;
-  const showing =
-    view.state.engine.status !== "ready" ||
-    updates.ready ||
-    recovered !== undefined ||
-    updateMessage(updates.desktop) !== "";
+  const showing = view.state.engine.status !== "ready" || recovered !== undefined;
   return (
     // Always there, even when empty, so screen readers notice when a message appears.
     <div className={showing ? "notices" : "notices empty"}>
@@ -76,7 +70,6 @@ export function Notices({ ws }: { ws: Workspace }) {
           onDiscard={async () => session.say(await recovery.discard(recovered))}
         />
       )}
-      <UpdateNotice updates={updates} />
     </div>
   );
 }

@@ -39,6 +39,7 @@ import { useDarkPages } from "./ui/darkPages";
 import { Tips } from "./ui/Tips";
 import type { Theme } from "./ui/theme";
 import { THEMES, useTheme } from "./ui/theme";
+import { Welcome } from "./welcome/welcome";
 
 /** Desktop app: which Office apps can convert Word, Excel and PowerPoint files on this PC. */
 function useOfficeApps(): OfficeAvailability {
@@ -56,6 +57,7 @@ function useOfficeApps(): OfficeAvailability {
 export function App() {
   const [recovery] = useState(() => new RecoveryOffers());
   const [autosave] = useState(() => new AutosaveSetting());
+  const [welcome] = useState(() => new Welcome());
   const [tabs] = useState(() => new DocumentTabs(recovery, new RecentFiles(), autosave));
   const { checked } = useObserved(recovery);
   const { tabs: sessions, active, unsaved } = useObserved(tabs);
@@ -116,6 +118,7 @@ export function App() {
     recovery,
     autosave,
     updates,
+    welcome,
     chooseFile: picker.choose,
     tabs,
   };
@@ -135,6 +138,9 @@ export function App() {
       {picker.element}
       <Tips />
       <Footer>
+        <button type="button" className="link-button" onClick={() => welcome.showNews()}>
+          What's new
+        </button>
         <UpdateSettings updates={updates} />
       </Footer>
     </div>

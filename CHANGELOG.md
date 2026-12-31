@@ -15,7 +15,7 @@ release's notes from its section below (see [RELEASING.md](./RELEASING.md)).
   opens as a tab in the window that's already there.
 - **Recent files** on the start screen: open them again, pin the ones you use most, or remove them.
   The list keeps where files are, never what's in them, and stays on your device. It's on in the
-  desktop app, with an off switch. In the browser it's off until you turn it on, and offered only
+  desktop app, with an off switch. In the browser it asks you once and is off until you say yes, and offered only
   where the browser can open a file again: Chrome, Edge and most other browsers built on Chromium,
   not Firefox or Safari.
 - **Print** (under More, or Ctrl+P): the document as it is now, unsaved changes too, with all pages,
@@ -23,9 +23,13 @@ release's notes from its section below (see [RELEASING.md](./RELEASING.md)).
 - **Save by itself** (under More), off until you turn it on: changes are saved a few seconds after
   you make them, to a file you've already saved or opened. Signed files, redactions and passwords
   still wait for you to press Save.
+- **What's new:** after an update, the start screen opens with the new features and a way to try them.
+  Read it again with **What's new** in the footer.
 
 ### Changed
 
+- **New versions are easier to see:** a pop-up on the start screen, or a card in the corner while
+  you're working on a document. It was a line of text under the top bar.
 - **Save in the desktop app writes to the file you opened**, without asking where. **Save as** makes
   a copy. It still asks when saving would replace the whole file, as after redacting, and when
   another program has changed the file since you opened it.

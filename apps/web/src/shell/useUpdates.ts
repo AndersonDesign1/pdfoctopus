@@ -5,8 +5,25 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { UpdateState, WorkInProgress } from "../desktopUpdate";
-import { savedUpdateChecks, tauriUpdater, UpdateController, whyNotNow } from "../desktopUpdate";
+import {
+  savedUpdateChecks,
+  tauriUpdater,
+  UpdateController,
+  updateMessage,
+  whyNotNow,
+} from "../desktopUpdate";
 import { onUpdateReady, reloadToUpdate } from "../serviceWorker";
+
+/** Set in a browser tab that has been reloaded to update. */
+const RELOADED_KEY = "pdfoctopus.reloaded-to-update";
+
+function reloadedBefore(): boolean {
+  try {
+    return sessionStorage.getItem(RELOADED_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * `work` says what reloading or restarting would lose now; `say` tells the user why an update
@@ -16,6 +33,9 @@ export function useUpdates(work: () => WorkInProgress, say: (text: string) => vo
   // Web: a new version waits. It's only mentioned: the page is never reloaded for the user.
   const [ready, setReady] = useState(false);
   useEffect(() => onUpdateReady(() => setReady(true)), []);
+  // "Not now": it takes over by itself once every tab of the app has been closed.
+  const [later, setLater] = useState(false);
+  const [reloaded] = useState(reloadedBefore);
 
   // Desktop: nothing is looked for until the user agrees, and nothing is downloaded until they
   // click "Download and install".
@@ -45,6 +65,11 @@ export function useUpdates(work: () => WorkInProgress, say: (text: string) => vo
     if (blocked) {
       say(blocked);
     } else {
+      try {
+        sessionStorage.setItem(RELOADED_KEY, "yes");
+      } catch {
+        // Then it's offered as if for the first time.
+      }
       void reloadToUpdate();
     }
   }
@@ -59,9 +84,12 @@ export function useUpdates(work: () => WorkInProgress, say: (text: string) => vo
   }
 
   return {
-    /** Web: a new version has been downloaded. */
-    ready,
+    /** Web: a new version has been downloaded, and hasn't been put off. */
+    ready: ready && !later,
     reload,
+    reloadLater: () => setLater(true),
+    /** Reloading was tried in this tab: other open tabs can keep the old version going. */
+    reloaded,
     desktop,
     /** This build can update itself. */
     available,
@@ -77,3 +105,8 @@ export function useUpdates(work: () => WorkInProgress, say: (text: string) => vo
 }
 
 export type Updates = ReturnType<typeof useUpdates>;
+
+/** Whether there's anything to say about an update. */
+export function updateShowing(updates: Updates): boolean {
+  return updates.ready || updateMessage(updates.desktop) !== "";
+}

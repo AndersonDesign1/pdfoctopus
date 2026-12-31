@@ -6,11 +6,14 @@
 import { lazy, Suspense } from "react";
 import type { DocumentSession } from "../session/documentSession";
 import type { AppShell } from "../shell/appShell";
+import { UpdateNotice } from "../shell/UpdateNotice";
+import { updateShowing } from "../shell/useUpdates";
 import { SignatureBanner } from "../signatures/SignaturesPanel";
 import { Details } from "../ui/Details";
 import { LazyBoundary } from "../ui/LazyBoundary";
 import { Toast } from "../ui/Toast";
 import { findInTab, useTabName } from "../ui/tabScope";
+import { useQuiet, WelcomePopups } from "../welcome/WelcomePopups";
 import { Dock } from "./Dock";
 import { DocumentPages } from "./DocumentPages";
 import { Notices } from "./Notices";
@@ -51,7 +54,8 @@ function DetailsPanel({ ws }: { ws: Workspace }) {
 
 /** "Need a hand?" */
 function StuckOffer({ ws }: { ws: Workspace }) {
-  if (!ws.stuck) {
+  // An update's card has the same corner.
+  if (!ws.stuck || updateShowing(ws.app.updates)) {
     return null;
   }
   return (
@@ -97,6 +101,7 @@ export function DocumentWorkspace({ app, session }: { app: AppShell; session: Do
   const ws = useWorkspace(app, session);
   useShortcuts(ws);
   const drop = useFileDrop(ws);
+  const quiet = useQuiet(ws);
   const { doc, state } = ws.view;
   return (
     <>
@@ -130,6 +135,7 @@ export function DocumentWorkspace({ app, session }: { app: AppShell; session: Do
             <StuckOffer ws={ws} />
           </>
         )}
+        <UpdateNotice updates={app.updates} quiet={quiet} />
       </main>
       {doc && <FirstTour ws={ws} />}
       {drop && (
@@ -139,6 +145,7 @@ export function DocumentWorkspace({ app, session }: { app: AppShell; session: Do
       )}
       <OpeningDialogs ws={ws} />
       <OpenDialog ws={ws} />
+      <WelcomePopups ws={ws} quiet={quiet} />
     </>
   );
 }

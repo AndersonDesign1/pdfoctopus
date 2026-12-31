@@ -95,7 +95,8 @@ The start screen can list the files you opened lately. The list says where files
 them, and never leaves your device (see [Privacy](./PRIVACY.md)).
 
 - **Desktop app:** the list is there from the start. **Turn off** empties it and stops it.
-- **Web app:** choose **Keep a list of recent files** on the start screen. It's offered in browsers that can open a file
+- **Web app:** the first time, a pop-up asks whether to keep the list. You can also choose
+  **Keep a list of recent files** on the start screen later. It's offered in browsers that can open a file
   again: Chrome, Edge and most other browsers built on Chromium (Brave has this turned off unless
   you change its settings). Firefox and Safari can't do it. Your browser may ask whether the app
   can see the file again; that question is the browser's own.
@@ -422,8 +423,11 @@ Shortcuts don't work while a dialog is open; dialogs close with Escape.
 - **Updates:** the first time it starts, the app asks "Look for updates when PDFoctopus
   starts?". Nothing is checked until you answer. You can change this later with **Look for
   updates at start** in the footer, or check once with **Check for updates**. When there's a
-  new version, nothing is downloaded until you click **Download and install**, and it won't
-  install while you have unsaved changes.
+  new version, a pop-up on the start screen says so (a card in the corner while you're working).
+  Nothing is downloaded until you click **Download and install**, and it won't install while you
+  have unsaved changes.
+- **What's new:** after an update, the start screen shows the new features once. **What's new** in
+  the footer shows them again. The web app does the same.
 - **Installing on Linux (64-bit x86):** download one file from the
   [download page](https://pdfoctopus.app/download/), then open a terminal in the folder it's in.
   (GitHub Releases also has each file with its version in the name; use that name in the

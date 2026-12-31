@@ -1,17 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// "A new version is ready", for the web and for the desktop app. Each is a polite live region
-// of its own (always in the page, like the status line), so the update is announced without
-// interrupting, and doesn't replace other messages.
+// "A new version is ready", for the web and for the desktop app. The card's text is a polite live
+// region of its own (always in the page, like the status line), so the update is announced
+// without interrupting, and doesn't replace other messages.
 
 import type { ReactNode } from "react";
+import { useId } from "react";
 import { updateAnnouncement } from "../desktopUpdate";
 import { ReleaseNotes } from "../ReleaseNotes";
+import { Modal } from "../ui/Modal";
 import type { Updates } from "./useUpdates";
 
-function NoticeButton({ onClick, children }: { onClick(): void; children: ReactNode }) {
+function NoticeButton({
+  onClick,
+  primary = false,
+  children,
+}: {
+  onClick(): void;
+  primary?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <button type="button" className="button secondary" onClick={onClick}>
+    <button type="button" className={primary ? "button" : "button secondary"} onClick={onClick}>
       {children}
     </button>
   );
@@ -25,7 +35,7 @@ function DesktopActions({ updates }: { updates: Updates }) {
     case "ask":
       return (
         <>
-          <NoticeButton onClick={() => updates.chooseChecks(true)}>
+          <NoticeButton primary onClick={() => updates.chooseChecks(true)}>
             Yes, look for updates
           </NoticeButton>
           <NoticeButton onClick={() => updates.chooseChecks(false)}>No</NoticeButton>
@@ -34,7 +44,9 @@ function DesktopActions({ updates }: { updates: Updates }) {
     case "available":
       return (
         <>
-          <NoticeButton onClick={() => void updates.install()}>Download and install</NoticeButton>
+          <NoticeButton primary onClick={() => void updates.install()}>
+            Download and install
+          </NoticeButton>
           {notNow}
           {desktop.update.notes && (
             <details className="update-notes">
@@ -56,7 +68,9 @@ function DesktopActions({ updates }: { updates: Updates }) {
     case "downloaded":
       return (
         <>
-          <NoticeButton onClick={() => void updates.install()}>Install now</NoticeButton>
+          <NoticeButton primary onClick={() => void updates.install()}>
+            Install now
+          </NoticeButton>
           {notNow}
         </>
       );
@@ -68,23 +82,59 @@ function DesktopActions({ updates }: { updates: Updates }) {
   }
 }
 
-export function UpdateNotice({ updates }: { updates: Updates }) {
+/** What to say, and what can be done about it. The web app and the desktop app each have their own. */
+function contentOf(updates: Updates) {
+  if (updates.ready) {
+    return {
+      title: "A new version is ready",
+      text: "A new version of PDFoctopus is ready. Reload the page to update.",
+      // A pop-up once: it would come straight back while another tab keeps the old version going.
+      asks: !updates.reloaded,
+      actions: (
+        <>
+          <NoticeButton primary onClick={updates.reload}>
+            Reload now
+          </NoticeButton>
+          <NoticeButton onClick={updates.reloadLater}>Not now</NoticeButton>
+        </>
+      ),
+      close: updates.reloadLater,
+    };
+  }
+  const { kind } = updates.desktop;
+  return {
+    title: kind === "ask" ? "Look for updates?" : "Update PDFoctopus",
+    // Announced once per step: the download's progress is the bar, not this text.
+    text: updateAnnouncement(updates.desktop),
+    asks: kind === "ask" || kind === "available",
+    actions: <DesktopActions updates={updates} />,
+    close: updates.dismiss,
+  };
+}
+
+/**
+ * A pop-up in the middle when nothing else is going on (`quiet`), so it can't be missed. Otherwise
+ * a card in the corner: a pop-up would take the focus from whoever is working, and what they type.
+ */
+export function UpdateNotice({ updates, quiet }: { updates: Updates; quiet: boolean }) {
+  const { title, text, asks, actions, close } = contentOf(updates);
+  const textId = useId();
+  const popUp = quiet && asks;
+  const card = text !== "" && !popUp;
   return (
     <>
-      <div className="update-notice">
-        <p className="status" aria-live="polite" aria-atomic="true">
-          {updates.ready ? "A new version of PDFoctopus is ready. Reload the page to update." : ""}
+      <div className={card ? "pdfo-update" : "visually-hidden"}>
+        <p aria-live="polite" aria-atomic="true">
+          {card ? text : ""}
         </p>
-        {updates.ready && <NoticeButton onClick={updates.reload}>Reload now</NoticeButton>}
+        {card && <div className="pdfo-update-actions">{actions}</div>}
       </div>
-      {/* Only the desktop app gets here, and only once its build can update. */}
-      <div className="update-notice">
-        {/* Announced once per step: the download's progress is the bar, not this text. */}
-        <p className="status" aria-live="polite" aria-atomic="true">
-          {updateAnnouncement(updates.desktop)}
-        </p>
-        <DesktopActions updates={updates} />
-      </div>
+      {popUp && (
+        <Modal title={title} onClose={close} describedBy={textId}>
+          <p id={textId}>{text}</p>
+          <div className="pdfo-update-actions">{actions}</div>
+        </Modal>
+      )}
     </>
   );
 }

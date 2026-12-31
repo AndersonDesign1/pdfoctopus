@@ -10,6 +10,7 @@ import type { AutosaveSetting } from "../session/autosave";
 import type { DocumentTabs } from "../session/documentTabs";
 import type { RecoveryOffers } from "../session/recoveryOffers";
 import type { Theme } from "../ui/theme";
+import type { Welcome } from "../welcome/welcome";
 import type { Updates } from "./useUpdates";
 
 export interface AppShell {
@@ -34,6 +35,8 @@ export interface AppShell {
   recovery: RecoveryOffers;
   autosave: AutosaveSetting;
   updates: Updates;
+  /** What's new, and what's asked of new users. */
+  welcome: Welcome;
   /** Open the file picker; a start card passes the job the file should open in. */
   chooseFile(job?: Job): void;
   /** The open documents: opening another goes through here. */
