@@ -167,7 +167,7 @@ async fn serve() -> ExitCode {
     };
     let stopped = async move {
         tokio::select! {
-            _ = shutdown => {},
+            () = shutdown => {},
             _ = term.recv() => {},
         }
     };

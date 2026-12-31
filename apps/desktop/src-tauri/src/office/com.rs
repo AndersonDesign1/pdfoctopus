@@ -26,6 +26,11 @@
 // own (PowerPoint can't hide its windows, so those it shows are recorded), or when Office
 // can't say whether it's in use.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "the lengths and sizes passed to Windows are small, and window handles fit in 32 bits"
+)]
+
 use std::mem::ManuallyDrop;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -102,7 +107,7 @@ struct ComError {
 impl ComError {
     fn from_windows(err: &windows::core::Error) -> Self {
         Self {
-            code: err.code().0 as u32,
+            code: err.code().0.cast_unsigned(),
             description: err.message(),
         }
     }
@@ -139,7 +144,7 @@ struct Var(VARIANT);
 impl Drop for Var {
     fn drop(&mut self) {
         unsafe {
-            let _ = VariantClear(&mut self.0);
+            let _ = VariantClear(&raw mut self.0);
         }
     }
 }
@@ -230,7 +235,7 @@ impl Object {
             )
         }
         .map_err(|err| ComError {
-            code: err.code().0 as u32,
+            code: err.code().0.cast_unsigned(),
             description: format!("{member}: {}", err.message()),
         })?;
         Ok(ids)
@@ -259,9 +264,9 @@ impl Object {
                     &GUID::zeroed(),
                     LOCALE_USER_DEFAULT,
                     flags,
-                    &params,
-                    Some(&mut result.0),
-                    Some(&mut exception),
+                    &raw const params,
+                    Some(&raw mut result.0),
+                    Some(&raw mut exception),
                     None,
                 )
             };
@@ -274,8 +279,8 @@ impl Object {
                 Some(error) if err.code() == DISP_E_EXCEPTION => error,
                 _ => ComError::from_windows(&err),
             };
-            let busy = error.code == RPC_E_CALL_REJECTED.0 as u32
-                || error.code == RPC_E_SERVERCALL_RETRYLATER.0 as u32;
+            let busy = error.code == RPC_E_CALL_REJECTED.0.cast_unsigned()
+                || error.code == RPC_E_SERVERCALL_RETRYLATER.0.cast_unsigned();
             if busy && Instant::now() < self.deadline {
                 std::thread::sleep(Duration::from_millis(250));
                 continue;
@@ -340,7 +345,7 @@ fn take_exception(exception: &mut EXCEPINFO) -> Option<ComError> {
     }
     let description = exception.bstrDescription.to_string();
     let code = if exception.scode != 0 {
-        exception.scode as u32
+        exception.scode.cast_unsigned()
     } else if exception.wCode != 0 {
         0x800A_0000 | u32::from(exception.wCode)
     } else {
@@ -442,7 +447,7 @@ fn office_processes(app: OfficeApp) -> Vec<u32> {
         dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
         ..Default::default()
     };
-    let mut more = unsafe { Process32FirstW(snapshot, &mut entry) }.is_ok();
+    let mut more = unsafe { Process32FirstW(snapshot, &raw mut entry) }.is_ok();
     while more {
         let end = entry
             .szExeFile
@@ -453,7 +458,7 @@ fn office_processes(app: OfficeApp) -> Vec<u32> {
         if name.eq_ignore_ascii_case(app.executable()) {
             found.push(entry.th32ProcessID);
         }
-        more = unsafe { Process32NextW(snapshot, &mut entry) }.is_ok();
+        more = unsafe { Process32NextW(snapshot, &raw mut entry) }.is_ok();
     }
     unsafe {
         let _ = CloseHandle(snapshot);
@@ -479,7 +484,7 @@ struct WindowSearch {
 unsafe extern "system" fn find_shown_window(window: HWND, search: LPARAM) -> BOOL {
     let search = unsafe { &mut *(search.0 as *mut WindowSearch) };
     let mut pid = 0u32;
-    unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
+    unsafe { GetWindowThreadProcessId(window, Some(&raw mut pid)) };
     if pid == search.pid && unsafe { IsWindowVisible(window) }.as_bool() {
         let mut class = [0u16; 64];
         let length = unsafe { GetClassNameW(window, &mut class) };
@@ -500,10 +505,7 @@ fn shown_windows(app: OfficeApp, pid: u32) -> Vec<isize> {
         found: Vec::new(),
     };
     unsafe {
-        let _ = EnumWindows(
-            Some(find_shown_window),
-            LPARAM(&mut search as *mut WindowSearch as isize),
-        );
+        let _ = EnumWindows(Some(find_shown_window), LPARAM(&raw mut search as isize));
     }
     search.found
 }
@@ -525,7 +527,7 @@ fn process_of(app: OfficeApp, application: &Object) -> Option<u32> {
         OfficeApp::PowerPoint => HWND(application.number("HWND").ok()? as isize as *mut _),
     };
     let mut pid = 0u32;
-    unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
+    unsafe { GetWindowThreadProcessId(window, Some(&raw mut pid)) };
     (pid != 0).then_some(pid)
 }
 
@@ -704,8 +706,9 @@ pub fn export_pdf(
     if app == OfficeApp::PowerPoint && !before.is_empty() {
         return Err(OfficeError::InUse(app));
     }
-    let dispatch: IDispatch = unsafe { CoCreateInstance(&class, None, CLSCTX_LOCAL_SERVER) }
-        .map_err(|err| ComError::from_windows(&err).at(app, Stage::Start))?;
+    let dispatch: IDispatch =
+        unsafe { CoCreateInstance(&raw const class, None, CLSCTX_LOCAL_SERVER) }
+            .map_err(|err| ComError::from_windows(&err).at(app, Stage::Start))?;
     let application = Object { dispatch, deadline };
     // The process just started, known before any call is made to it, so a call that hangs can
     // be ended. If two started at once (the user opened Word just then), its main window says.
@@ -791,7 +794,7 @@ pub fn end_process(app: OfficeApp, pid: u32, own_windows: &[isize]) {
             handle,
             PROCESS_NAME_WIN32,
             PWSTR(name.as_mut_ptr()),
-            &mut length,
+            &raw mut length,
         )
     }
     .is_ok();
@@ -808,7 +811,7 @@ pub fn end_process(app: OfficeApp, pid: u32, own_windows: &[isize]) {
     }
 }
 
-/// The default value of a key under HKEY_CLASSES_ROOT, in the 64-bit registry or the 32-bit
+/// The default value of a key under `HKEY_CLASSES_ROOT`, in the 64-bit registry or the 32-bit
 /// one (32-bit Office on 64-bit Windows registers there, and COM still starts it).
 pub fn read_class_value(subkey: &str) -> Option<String> {
     [RRF_SUBKEY_WOW6464KEY, RRF_SUBKEY_WOW6432KEY]
@@ -827,7 +830,7 @@ fn read_string(subkey: &str, flags: REG_ROUTINE_FLAGS) -> Option<String> {
             flags,
             None,
             None,
-            Some(&mut size),
+            Some(&raw mut size),
         )
     };
     if status != ERROR_SUCCESS || size == 0 {
@@ -842,7 +845,7 @@ fn read_string(subkey: &str, flags: REG_ROUTINE_FLAGS) -> Option<String> {
             flags,
             None,
             Some(buffer.as_mut_ptr().cast()),
-            Some(&mut size),
+            Some(&raw mut size),
         )
     };
     if status != ERROR_SUCCESS {

@@ -68,7 +68,7 @@ fn read_startup_file(state: State<'_, StartupFile>) -> Result<Response, String> 
     Ok(Response::new(bytes))
 }
 
-/// The timestamp servers a signature can be timestamped by (PAdES B-T). Only these two can be
+/// The timestamp servers a signature can be timestamped by (`PAdES` B-T). Only these two can be
 /// reached, and only with a timestamp request: the web app asks by name, never by address.
 fn timestamp_server_url(server: &str) -> Option<&'static str> {
     match server {
@@ -83,12 +83,23 @@ const MAX_TIMESTAMP_REQUEST: usize = 1024;
 /// Real timestamp responses are 5 to 10 KB.
 const MAX_TIMESTAMP_RESPONSE: u64 = 256 * 1024;
 
-async fn post_timestamp_request(url: &str, request: Vec<u8>) -> Result<Vec<u8>, String> {
-    // The updater does the same: rustls needs its crypto chosen once, before the first client.
+/// Choose rustls's crypto, which it needs once before the first client. The updater does the
+/// same, with the same provider, so whichever comes first makes no difference.
+#[expect(
+    deprecated,
+    reason = "rustls marks ring as deprecated because it has no post-quantum key exchange. The \
+        updater uses ring too, and its other provider (aws-lc-rs) would be a second, bigger \
+        crypto library that needs more build tools. Move when the updater does."
+)]
+fn choose_crypto() {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         // Fails only if another thread just installed one, which is as good.
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
+}
+
+async fn post_timestamp_request(url: &str, request: Vec<u8>) -> Result<Vec<u8>, String> {
+    choose_crypto();
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(30))
         .redirect(reqwest::redirect::Policy::none())
@@ -316,11 +327,11 @@ pub fn run() {
         ])
         .build(context)
         .expect("error while running PDFoctopus")
-        .run(|_app, _event| {
+        .run(|_, event| {
             // The last event, after the windows have closed. Tauri still does its own cleanup
             // (and any restart) after this, then exits.
-            #[cfg(all(target_os = "linux", target_env = "gnu"))]
-            if let tauri::RunEvent::Exit = _event {
+            if let tauri::RunEvent::Exit = event {
+                #[cfg(all(target_os = "linux", target_env = "gnu"))]
                 exit_without_library_cleanup();
             }
         });
@@ -404,7 +415,7 @@ mod tests {
     /// Reaches the real servers, so it's skipped unless asked for:
     /// cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml -- --ignored
     #[test]
-    #[ignore]
+    #[ignore = "reaches the real timestamp servers"]
     fn the_real_servers_answer() {
         // Made with `openssl ts -query -sha256 -cert -no_nonce` (a hash of "hello\n").
         let request = [

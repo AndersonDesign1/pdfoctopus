@@ -210,11 +210,7 @@ fn files_that_cant_be_converted_say_why() {
     // A password-protected 2007+ file: a Compound File with an `EncryptionInfo` stream.
     let mut protected = vec![0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
     protected.extend(vec![0; 504]);
-    protected.extend(
-        "EncryptionInfo"
-            .encode_utf16()
-            .flat_map(|unit| unit.to_le_bytes()),
-    );
+    protected.extend("EncryptionInfo".encode_utf16().flat_map(u16::to_le_bytes));
     let (status, body) = server.post("/office-to-pdf?type=docx", &protected);
     assert_eq!(
         (status, json(&body).as_str()),

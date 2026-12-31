@@ -61,7 +61,7 @@ mod platform {
 }
 
 /// The longest a conversion may take, from starting Office to the PDF being written.
-pub const TIME_LIMIT: Duration = Duration::from_secs(5 * 60);
+pub const TIME_LIMIT: Duration = Duration::from_mins(5);
 /// The biggest file accepted. It's held in memory twice on its way here, as the PDF is.
 pub const MAX_INPUT_BYTES: usize = pdfoctopus_convert::MAX_INPUT_BYTES;
 /// How often the wait for Office looks at the clock and for a cancel.
@@ -74,7 +74,7 @@ const CLEANUP_WAIT: Duration = Duration::from_secs(20);
 const CLEANUP_WAIT: Duration = Duration::from_millis(300);
 /// Temporary folders left by a conversion that never finished (the app was closed or
 /// crashed) are deleted once they're this old.
-const STALE_AFTER: Duration = Duration::from_secs(60 * 60);
+const STALE_AFTER: Duration = Duration::from_hours(1);
 /// Each conversion's temporary folder is named with this, the app's process id, and a
 /// unique suffix.
 const DIR_PREFIX: &str = "pdfoctopus-office-";
@@ -125,7 +125,7 @@ impl OfficeApp {
 
 /// Which Office app converts which kind of file: the formats each one opens itself, Microsoft's
 /// own and OpenDocument. Templates, CSV and plain text are left out. Keep in step with
-/// OFFICE_EXTENSIONS in apps/web/src/office/convert.ts (a test there compares the two).
+/// `OFFICE_EXTENSIONS` in apps/web/src/office/convert.ts (a test there compares the two).
 pub const EXTENSIONS: &[(&str, OfficeApp)] = &[
     ("doc", OfficeApp::Word),
     ("docx", OfficeApp::Word),
@@ -214,10 +214,12 @@ impl OfficeError {
     /// What the user is told.
     pub fn message(&self) -> String {
         match self {
-            OfficeError::NotSupported => "Converting Word, Excel and PowerPoint files isn't available on this \
+            OfficeError::NotSupported => {
+                "Converting Word, Excel and PowerPoint files isn't available on this \
                 platform yet. It works in the PDFoctopus desktop app on Windows with Microsoft \
                 Office installed, and in the web app."
-                .to_string(),
+                    .to_string()
+            }
             OfficeError::UnknownType => {
                 "PDFoctopus can only convert Word, Excel and PowerPoint files.".to_string()
             }
@@ -431,8 +433,8 @@ fn has_cfb_entry(bytes: &[u8], name: &str) -> bool {
 /// Checks the file before Office is started, for the problems that can be seen from its first
 /// bytes: an empty or obviously broken file, and the ways Office stores password-protected
 /// files (a Word, Excel or PowerPoint 2007+ file with an open password is a Compound File
-/// with an "EncryptionInfo" stream instead of a ZIP; PowerPoint 97-2003 adds
-/// "EncryptedSummary"). Other encrypted files are caught when Office refuses to open them.
+/// with an `EncryptionInfo` stream instead of a ZIP; PowerPoint 97-2003 adds
+/// `EncryptedSummary`). Other encrypted files are caught when Office refuses to open them.
 pub fn inspect_input(app: OfficeApp, ext: &str, bytes: &[u8]) -> Result<(), OfficeError> {
     if bytes.is_empty() {
         return Err(OfficeError::Corrupt(app));
@@ -616,10 +618,7 @@ impl Job {
     }
 
     pub fn own_windows(&self) -> Vec<isize> {
-        self.own_windows
-            .lock()
-            .map(|own| own.clone())
-            .unwrap_or_default()
+        self.own_windows.lock().map_or_default(|own| own.clone())
     }
 }
 
@@ -894,6 +893,10 @@ pub fn convert(
 
 /// Which Office apps can convert on this PC, for the web app to offer only those.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one answer for each app, in the shape the web app reads"
+)]
 pub struct Availability {
     pub supported: bool,
     pub word: bool,
@@ -911,9 +914,9 @@ pub fn availability() -> Availability {
     }
 }
 
-/// Whether `app` is installed, from the registry (without starting it): its ProgID names a
-/// class whose LocalServer32, the program COM starts, is a file that exists. `read` returns
-/// the default value of a key under HKEY_CLASSES_ROOT. A left-over registration from an
+/// Whether `app` is installed, from the registry (without starting it): its `ProgID` names a
+/// class whose `LocalServer32`, the program COM starts, is a file that exists. `read` returns
+/// the default value of a key under `HKEY_CLASSES_ROOT`. A left-over registration from an
 /// uninstalled Office points at a program that's gone.
 pub fn installed_with(app: OfficeApp, read: impl Fn(&str) -> Option<String>) -> bool {
     let Some(clsid) = read(&format!("{}\\CLSID", app.prog_id())) else {
@@ -934,7 +937,7 @@ pub fn installed_with(app: OfficeApp, read: impl Fn(&str) -> Option<String>) -> 
         .is_some_and(|exe| exe.is_file())
 }
 
-/// The program in a LocalServer32 command line: quoted, or (as Office writes it) unquoted
+/// The program in a `LocalServer32` command line: quoted, or (as Office writes it) unquoted
 /// with spaces in the path and arguments after the ".exe".
 pub fn server_exe(command: &str) -> Option<PathBuf> {
     let command = command.trim();
@@ -1123,7 +1126,7 @@ mod tests {
         bytes.resize(512, 0);
         for name in ["Root Entry"].iter().chain(streams) {
             let mut entry: Vec<u8> = name.encode_utf16().flat_map(u16::to_le_bytes).collect();
-            let length = (entry.len() + 2) as u16;
+            let length = u16::try_from(entry.len() + 2).unwrap();
             entry.resize(64, 0);
             entry.extend(length.to_le_bytes());
             entry.resize(128, 0);

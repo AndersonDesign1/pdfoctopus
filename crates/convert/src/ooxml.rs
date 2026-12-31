@@ -298,7 +298,7 @@ fn scan(
         let read = loop {
             match reader.read(&mut buffer[kept..]) {
                 Ok(read) => break read,
-                Err(err) if err.kind() == ErrorKind::Interrupted => continue,
+                Err(err) if err.kind() == ErrorKind::Interrupted => {}
                 Err(err) => return Err(err.into()),
             }
         };
