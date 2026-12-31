@@ -923,8 +923,12 @@ Browser tests cover these in Chromium. What's left is what they can't reach.
 
 ### Linux app (a real GNOME or KDE desktop)
 
+Checked on a virtual screen without a desktop (2026-12-31): a second start opens a tab in the running
+app, Save and **Save by itself** write to the opened file with the original bytes kept, Ctrl+P to the system's
+print window and a page printed to a file, the recent list after a restart, and a file that was moved.
+
 - [ ] The same list, without Office
-- [ ] The AppImage opens a PDF given by a relative path
+- [x] The AppImage opens a PDF given by a relative path (2026-12-31)
 
 ### Browsers
 
