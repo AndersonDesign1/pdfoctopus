@@ -8,11 +8,12 @@
 mod appimage;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod exit;
+mod files;
 pub mod office;
 mod timestamp;
 mod updates;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use tauri::ipc::Response;
@@ -25,20 +26,13 @@ use office::Conversions;
 /// file can be read this way.
 struct StartupFile(Mutex<Option<PathBuf>>);
 
-/// Whether the app opens files like `path`: PDFs, and the Office files it can convert.
-fn opens(path: &Path) -> bool {
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| {
-            ext.eq_ignore_ascii_case("pdf") || office::app_for_extension(ext).is_some()
-        })
-}
-
 fn file_from_args() -> Option<PathBuf> {
-    std::env::args_os()
-        .skip(1)
-        .map(PathBuf::from)
-        .find(|path| path.is_file() && opens(path))
+    files::launch::paths_in(
+        std::env::args_os().skip(1),
+        &files::launch::this_launch_folder(),
+    )
+    .into_iter()
+    .find(|path| path.is_file())
 }
 
 /// The file name of the file the app was opened with, without reading it.
@@ -130,21 +124,4 @@ pub fn run() {
                 exit::without_library_cleanup();
             }
         });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn opens_pdfs_and_office_files() {
-        assert!(opens(Path::new("C:\\Users\\me\\a.pdf")));
-        assert!(opens(Path::new("a.PDF")));
-        assert!(opens(Path::new("Report.docx")));
-        assert!(opens(Path::new("Budget.XLSX")));
-        assert!(opens(Path::new("Deck.odp")));
-        assert!(!opens(Path::new("setup.exe")));
-        assert!(!opens(Path::new("notes.txt")));
-        assert!(!opens(Path::new("pdf")));
-    }
 }
