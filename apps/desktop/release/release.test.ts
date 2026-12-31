@@ -222,10 +222,8 @@ describe("the repository's own files", () => {
       lib.indexOf("generate_handler!["),
       lib.indexOf("])", lib.indexOf("generate_handler![")),
     );
-    const handled = [...handler.matchAll(/\b([a-z_]+)\b/g)]
-      .map(([, name]) => name ?? "")
-      .filter((name) => name !== "generate_handler")
-      .sort();
+    // The command's name is the last part of its path (files::recent::recent_list).
+    const handled = [...handler.matchAll(/(\w+),?$/gm)].map(([, name]) => name ?? "").sort();
     expect(handled).toEqual(commands);
   });
 
