@@ -155,10 +155,8 @@ for (const theme of THEMES) {
       a.finish();
     });
 
-    test("a document, its dialogs and toolbar modes", async ({ page }) => {
+    test("a document, its jobs and dialogs", async ({ page }) => {
       const a = new Audit(page);
-      // Opening another file while this one has changes asks first.
-      page.on("dialog", (d) => void d.accept());
       await start(page);
       await openFixture(page, "generated/annotated-contract.pdf");
       await a.check("document open");
@@ -173,6 +171,7 @@ for (const theme of THEMES) {
       for (const name of [
         "Properties",
         "Export",
+        "Print",
         "Compress",
         "Password",
         "Split",
@@ -191,13 +190,13 @@ for (const theme of THEMES) {
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toHaveCount(0);
 
-      await pickJob(page, "Sign");
-      const signTools = page.getByRole("toolbar", { name: "Sign tools" });
-      await signTools.getByRole("button", { name: "Date", exact: true }).click();
-      await a.check("placing a date");
-      await page.keyboard.press("Enter");
-      await expect(page.getByRole("status")).toContainText("Added the date");
+      a.finish();
+    });
 
+    test("the tools in use on a document", async ({ page }) => {
+      const a = new Audit(page);
+      await start(page);
+      await openFixture(page, "generated/annotated-contract.pdf");
       await pickJob(page, "Annotate");
       await page.getByRole("button", { name: "Select, move or delete annotations" }).click();
       await a.check("select tool");
@@ -231,6 +230,20 @@ for (const theme of THEMES) {
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toHaveCount(0);
+
+      a.finish();
+    });
+
+    test("a date, search results and redaction marks", async ({ page }) => {
+      const a = new Audit(page);
+      await start(page);
+      await openFixture(page, "generated/annotated-contract.pdf");
+      await pickJob(page, "Sign");
+      const signTools = page.getByRole("toolbar", { name: "Sign tools" });
+      await signTools.getByRole("button", { name: "Date", exact: true }).click();
+      await a.check("placing a date");
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("status")).toContainText("Added the date");
 
       await openFind(page);
       await page.getByRole("searchbox").fill("the");
@@ -303,6 +316,7 @@ for (const theme of THEMES) {
       }
       for (const name of [
         "Export",
+        "Print",
         "Signatures",
         "Properties",
         "Split",
