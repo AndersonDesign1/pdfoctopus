@@ -83,6 +83,7 @@ pub fn run() {
             files::recent::recent_remove,
             files::recent::recent_clear,
             files::recent::recent_set_enabled,
+            files::save::save_file,
             timestamp::timestamp_request,
             updates::updates_configured,
             appimage::save_folder,

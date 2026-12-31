@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // The user's files: those opened in this session (`opened.rs`), the list of recent ones
-// (`recent.rs`, `recent_list.rs`), choosing some (`pick.rs`) and those named on the command line
-// (`launch.rs`). The web app only ever gets at files the user chose: it names a file by its path,
+// (`recent.rs`, `recent_list.rs`), choosing some (`pick.rs`), those named on the command line
+// (`launch.rs`) and saving (`save.rs`, `replace.rs`). The web app only ever gets at files the user chose: it names a file by its path,
 // and a path that wasn't chosen is refused.
 
 pub mod launch;
@@ -10,6 +10,8 @@ pub mod opened;
 pub mod pick;
 pub mod recent;
 mod recent_list;
+mod replace;
+pub mod save;
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -85,6 +87,11 @@ pub enum FileError {
     Missing,
     /// The list of recent files couldn't be written, with the system's reason.
     NotStored(String),
+    /// It couldn't be saved, with the reason. What was on the disk is still there.
+    NotSaved(String),
+    /// It couldn't be saved, with the reason, and the file may be damaged. The new contents are
+    /// in the second file.
+    Damaged(String, PathBuf),
     /// Anything else, in the system's words.
     Failed(String),
 }
@@ -95,13 +102,14 @@ impl FileError {
         match self {
             FileError::NotAllowed => "not-allowed",
             FileError::Missing => "missing",
+            FileError::NotSaved(_) | FileError::Damaged(..) => "not-saved",
             FileError::NotStored(_) | FileError::Failed(_) => "failed",
         }
     }
 
     fn message(&self) -> String {
         match self {
-            FileError::NotAllowed => "PDFoctopus can only open files you chose.".to_string(),
+            FileError::NotAllowed => "PDFoctopus can only open and save files you chose.".to_string(),
             FileError::Missing => {
                 "The file isn't there any more. It may have been moved, renamed or deleted."
                     .to_string()
@@ -109,6 +117,13 @@ impl FileError {
             FileError::NotStored(detail) => {
                 format!("The list of recent files couldn't be saved ({detail}).")
             }
+            FileError::NotSaved(reason) => {
+                format!("The file couldn't be saved: {reason}. What was there before is unchanged.")
+            }
+            FileError::Damaged(reason, copy) => format!(
+                "The file couldn't be saved: {reason}. It may be damaged now. What you saved is in {}.",
+                copy.display()
+            ),
             FileError::Failed(detail) => format!("The file couldn't be read ({detail})."),
         }
     }

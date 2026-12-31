@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // Write files to the user's disk:
-// - Desktop (Tauri): the native "Save as" dialog, then a direct write to the chosen path.
+// - Desktop (Tauri): the native "Save as" dialog, then a write to the chosen path.
 // - Browsers with the File System Access API (Chrome, Edge): the browser's "Save as" dialog.
 // - Other browsers: a normal download.
 //
@@ -13,6 +13,7 @@
 // caller asks first, then does the slow work in the worker, then writes.
 
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { fileCommand } from "./desktop/openedFiles";
 
 export type SaveResult = "saved" | "downloaded" | "cancelled";
 
@@ -91,9 +92,14 @@ async function startFolder(): Promise<string | undefined> {
   }
 }
 
-async function tauriWrite(path: string, bytes: Uint8Array): Promise<void> {
-  const { writeFile } = await import("@tauri-apps/plugin-fs");
-  await writeFile(path, bytes);
+/**
+ * Write a file in the desktop app, which replaces one that's there only once the new contents
+ * are safe on the disk (files/replace.rs). Throws an OpenedFileError.
+ */
+function tauriWrite(path: string, bytes: Uint8Array): Promise<void> {
+  return fileCommand("save_file", bytes, {
+    headers: { "x-file-path": encodeURIComponent(path) },
+  });
 }
 
 async function handleWrite(

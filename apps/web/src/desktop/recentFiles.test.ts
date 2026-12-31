@@ -31,7 +31,7 @@ it("calls commands the desktop app has and allows", async () => {
   await removeRecentFile(path);
   await clearRecentFiles();
   await setRecentFilesEnabled(false);
-  expect(invoke.mock.calls).toEqual([
+  expect(invoke.mock.calls.map(([command, args]) => [command, args])).toEqual([
     ["recent_list", undefined],
     ["recent_note", { path }],
     ["recent_open", { path }],

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // The files the user opened in this session: chosen in a dialog, passed on the command line or
-// opened from the recent list. Only these can be read, and saved to without asking where.
+// opened from the recent list. Only these can be read, and saved to without asking where
+// (`save.rs`).
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -57,17 +58,11 @@ impl OpenedFiles {
     }
 }
 
-/// Lets the web app read the file at `path`, which the user chose, and write to exactly that
-/// file (the fs plugin's scope), so "Save" goes back to it.
+/// Lets the web app read the file at `path`, which the user chose, and save back to it.
 pub fn grant(app: &AppHandle, path: &Path) -> Result<FileRecord, FileError> {
     let path = tidy(path);
     let record = FileRecord::read(&path)?;
     app.state::<OpenedFiles>().grant(&path);
-    if let Some(scope) = app.try_fs_scope() {
-        scope
-            .allow_file(&path)
-            .map_err(|err| FileError::Failed(err.to_string()))?;
-    }
     Ok(record)
 }
 

@@ -14,6 +14,7 @@ fn main() {
             "recent_remove",
             "recent_clear",
             "recent_set_enabled",
+            "save_file",
             "timestamp_request",
             "updates_configured",
             "save_folder",
