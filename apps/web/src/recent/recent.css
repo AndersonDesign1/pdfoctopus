@@ -1,0 +1,100 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* The recent files on the start screen. */
+
+.recent {
+  width: min(600px, 100%);
+  margin-top: 20px;
+  text-align: left;
+}
+
+.recent-head {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 0 10px;
+}
+
+.recent-head h3 {
+  flex: 1;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.recent .status {
+  padding: 0 10px;
+}
+
+.recent-files {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recent-file {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 12px;
+}
+
+.recent-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.recent-open svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.recent-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-details {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.recent-details.missing {
+  color: var(--error);
+}
+
+.recent-pin[aria-pressed="true"] {
+  color: var(--accent-2);
+}
+
+@media (hover: hover) {
+  .recent-file:hover {
+    background: var(--surface-2);
+  }
+}
+
+@media (max-width: 520px) {
+  .recent-open {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .recent-details {
+    flex-basis: 100%;
+    padding-left: 28px;
+  }
+}

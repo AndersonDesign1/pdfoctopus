@@ -2,18 +2,39 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { askUser } from "../askUser";
+import { RecentFiles } from "../recent/recentFiles";
 import type { RecoveryBackend } from "../recovery/recoveryStore";
 import { createRecoveryStore } from "../recovery/recoveryStore";
 import { tabId } from "../recovery/recoveryTab";
 import type { DocumentSession } from "./documentSession";
 import { DocumentTabs } from "./documentTabs";
 import { RecoveryOffers } from "./recoveryOffers";
+import { saveDocument } from "./saving";
+
+const written: { path: string; bytes: number[] }[] = [];
+let saveAsPath: string | null = null;
+
+vi.mock("../saveFile", async (original) => ({
+  ...(await original<typeof import("../saveFile")>()),
+  chooseDestination: async (_name: string, target?: { path: string }) => {
+    const path = target?.path ?? saveAsPath;
+    return path && { kind: "target", target: { kind: "path", path }, fileName: path.slice(1) };
+  },
+  writeToDestination: async (
+    { target, fileName }: { target: { path: string }; fileName: string },
+    bytes: Uint8Array,
+  ) => {
+    written.push({ path: target.path, bytes: [...bytes] });
+    return { result: "saved", target, fileName };
+  },
+}));
 
 vi.mock("../askUser", () => ({ askUser: vi.fn(async () => true) }));
 
 // An engine that "opens" anything, except files whose first byte says otherwise.
 const DAMAGED = 1;
 const LOCKED = 2;
+const REPAIRED = 3;
 const engines: { fail(err: Error): void; terminated: boolean }[] = [];
 
 vi.mock("@pdfoctopus/core", async (original) => {
@@ -34,7 +55,9 @@ vi.mock("@pdfoctopus/core", async (original) => {
     terminate() {
       this.terminated = true;
     }
+    private first = 0;
     async open(bytes: Uint8Array) {
+      this.first = bytes[0] ?? 0;
       if (bytes[0] === DAMAGED) {
         throw new Error("not a PDF");
       }
@@ -49,8 +72,14 @@ vi.mock("@pdfoctopus/core", async (original) => {
         redactionMarks: 0,
         redacted: false,
         form: { fields: 0, xfa: false },
-        security: { encrypted: false },
+        security: { encrypted: false, pending: "none" },
       };
+    }
+    async save(incremental: boolean) {
+      if (incremental && this.first === REPAIRED) {
+        throw new core.IncrementalSaveError("repaired");
+      }
+      return new Uint8Array([incremental ? 1 : 0]);
     }
     async signatures() {
       return { signatures: [] };
@@ -83,11 +112,21 @@ function setUp() {
     liveOwners: async () => new Set([tabId]),
   });
   const recovery = new RecoveryOffers(async () => store);
-  const tabs = new DocumentTabs(recovery);
+  const noted: string[] = [];
+  const recent = new RecentFiles(async () => ({
+    read: async () => ({ enabled: true, files: [] }),
+    note: async (_place, file) => void noted.push(file.name),
+    open: async () => ({ file: pdf("recent.pdf") }),
+    pin: async () => {},
+    remove: async () => {},
+    clear: async () => {},
+    setEnabled: async () => {},
+  }));
+  const tabs = new DocumentTabs(recovery, recent);
   tabs.active.start();
   const names = () => tabs.state.tabs.map((t) => t.doc?.fileName);
   const front = () => tabs.active.doc?.fileName;
-  return { store, recovery, tabs, names, front };
+  return { store, recovery, tabs, names, front, noted };
 }
 
 /** Pretend the document was changed and a recovery copy of it was kept. */
@@ -110,6 +149,8 @@ let dialogIsOpen = false;
 
 beforeEach(() => {
   engines.length = 0;
+  written.length = 0;
+  saveAsPath = null;
   dialogIsOpen = false;
   vi.mocked(askUser).mockReset().mockResolvedValue(true);
   vi.stubGlobal("document", { querySelector: () => (dialogIsOpen ? {} : null) });
@@ -334,5 +375,50 @@ describe("recovered work and tabs", () => {
     await tabs.open({ file: pdf("a.pdf") });
     expect(tabs.active.doc?.recoveryKey).toBe(`${key}#2`);
     expect(recovery.state.records).toHaveLength(1);
+  });
+});
+
+describe("saving a file opened in the desktop app", () => {
+  const place = (path: string) => ({ kind: "path" as const, path });
+
+  it("adds the changes to the file itself, without asking", async () => {
+    const { tabs, noted } = setUp();
+    await tabs.open({ file: pdf("a.pdf"), place: place("/a.pdf") });
+    await saveDocument(tabs.active);
+    expect(written).toEqual([{ path: "/a.pdf", bytes: [1] }]);
+    await vi.waitFor(() => expect(noted).toEqual(["a.pdf", "a.pdf"]));
+  });
+
+  it("asks where to put it when redacting has made it a different file", async () => {
+    const { tabs } = setUp();
+    await tabs.open({ file: pdf("a.pdf"), place: place("/a.pdf") });
+    const doc = tabs.active.doc as NonNullable<typeof tabs.active.doc>;
+    tabs.active.showDocument({ ...doc, info: { ...doc.info, redacted: true } });
+    await saveDocument(tabs.active); // Cancelled.
+    expect(written).toEqual([]);
+    saveAsPath = "/b.pdf";
+    await saveDocument(tabs.active);
+    expect(written.map((w) => w.path)).toEqual(["/b.pdf"]);
+    // Once it's saved somewhere, that's its file.
+    saveAsPath = null;
+    await saveDocument(tabs.active);
+    expect(written.map((w) => w.path)).toEqual(["/b.pdf", "/b.pdf"]);
+  });
+
+  it("asks where to put the rebuilt copy of a damaged file", async () => {
+    const { tabs } = setUp();
+    await tabs.open({ file: pdf("a.pdf", REPAIRED), place: place("/a.pdf") });
+    saveAsPath = "/copy.pdf";
+    await saveDocument(tabs.active);
+    expect(askUser).toHaveBeenCalledOnce();
+    expect(written).toEqual([{ path: "/copy.pdf", bytes: [0] }]);
+  });
+
+  it("knows a file by its place, even after it was saved", async () => {
+    const { tabs } = setUp();
+    await tabs.open({ file: pdf("a.pdf", 0, 1), place: place("/a.pdf") });
+    await saveDocument(tabs.active);
+    await tabs.open({ file: pdf("a.pdf", 0, 2), place: place("/a.pdf") });
+    expect(tabs.state.tabs).toHaveLength(1);
   });
 });

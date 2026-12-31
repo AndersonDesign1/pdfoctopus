@@ -19,10 +19,12 @@ import {
   officeAvailability,
   SERVER_OFFICE,
 } from "./office/convert";
+import { RecentFiles } from "./recent/recentFiles";
 import { holdTabLock } from "./recovery/recoveryTab";
 import { DocumentTabs } from "./session/documentTabs";
 import { messageOf } from "./session/messages";
 import { useObserved } from "./session/observable";
+import type { OpenRequest } from "./session/opening";
 import { RecoveryOffers } from "./session/recoveryOffers";
 import type { AppShell } from "./shell/appShell";
 import { TabPanel } from "./shell/TabPanel";
@@ -30,7 +32,7 @@ import { TabStrip } from "./shell/TabStrip";
 import { UpdateSettings } from "./shell/UpdateNotice";
 import { useFilePicker } from "./shell/useFilePicker";
 import { useOffline } from "./shell/useOffline";
-import { useStartupFile } from "./shell/useStartupFile";
+import { useOpenedFiles } from "./shell/useOpenedFiles";
 import { useUpdates } from "./shell/useUpdates";
 import { useDarkPages } from "./ui/darkPages";
 import { Tips } from "./ui/Tips";
@@ -52,13 +54,14 @@ function useOfficeApps(): OfficeAvailability {
 
 export function App() {
   const [recovery] = useState(() => new RecoveryOffers());
-  const [tabs] = useState(() => new DocumentTabs(recovery));
+  const [tabs] = useState(() => new DocumentTabs(recovery, new RecentFiles()));
   const { checked } = useObserved(recovery);
   const { tabs: sessions, active, unsaved } = useObserved(tabs);
 
   useEffect(() => {
     holdTabLock();
     void recovery.refresh();
+    void tabs.recent.refresh();
     tabs.active.start();
   }, [recovery, tabs]);
 
@@ -88,14 +91,11 @@ export function App() {
     () => tabs.work,
     (text) => tabs.active.say(text),
   );
-  const picker = useFilePicker(
-    acceptList(openable),
-    (files, job) => void tabs.openAll(files.map((file) => ({ file, job }))),
-  );
-  useStartupFile(
-    (file) => void tabs.open({ file }),
-    (err) => tabs.active.alert(`Could not open the file: ${messageOf(err)}`),
-  );
+  const openAll = (requests: OpenRequest[]) => void tabs.openAll(requests);
+  const notOpened = (err: unknown) =>
+    tabs.active.alert(`Could not open the file: ${messageOf(err)}`);
+  const picker = useFilePicker(acceptList(openable), tabs.recent, openAll, notOpened);
+  useOpenedFiles(openAll, notOpened);
 
   const app: AppShell = {
     theme,

@@ -19,8 +19,15 @@ export type SaveResult = "saved" | "downloaded" | "cancelled";
 interface WritableFile {
   createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
 }
+interface HandleAccess {
+  mode: "read" | "readwrite";
+}
 export interface FileHandle extends WritableFile {
+  readonly kind: "file" | "directory";
   readonly name: string;
+  getFile(): Promise<File>;
+  queryPermission(access: HandleAccess): Promise<PermissionState>;
+  requestPermission(access: HandleAccess): Promise<PermissionState>;
   isSameEntry(other: FileHandle): Promise<boolean>;
 }
 export interface DirectoryHandle {
@@ -30,6 +37,10 @@ export interface DirectoryHandle {
 
 // Not yet in TypeScript's DOM types.
 interface FileSystemAccessWindow {
+  showOpenFilePicker?: (options: {
+    multiple: boolean;
+    types: { description: string; accept: Record<string, string[]> }[];
+  }) => Promise<FileHandle[]>;
   showSaveFilePicker?: (options: {
     suggestedName?: string;
     types?: { description: string; accept: Record<string, string[]> }[];
@@ -201,6 +212,28 @@ export async function writeToDestination(
     await handleWrite(target.handle, bytes, destination.mime);
   }
   return { result: "saved", target, fileName: destination.fileName };
+}
+
+/**
+ * Browsers only: files to open, with their handles, so they can be opened again another time.
+ * Resolves to an empty list if the user cancelled. Rejects where the browser has no such picker.
+ */
+export async function chooseHandles(extensions: string[]): Promise<FileHandle[]> {
+  const fsWindow = window as FileSystemAccessWindow;
+  if (!fsWindow.showOpenFilePicker) {
+    throw new Error("This browser can't open files again.");
+  }
+  try {
+    return await fsWindow.showOpenFilePicker({
+      multiple: true,
+      types: [{ description: "Documents", accept: { "application/pdf": extensions } }],
+    });
+  } catch (err) {
+    if (isAbort(err)) {
+      return [];
+    }
+    throw err;
+  }
 }
 
 /** Choose a destination and write to it in one go, for bytes that are already at hand. */

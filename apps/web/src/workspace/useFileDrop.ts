@@ -4,7 +4,14 @@
 // opened.
 
 import { useEffect, useRef, useState } from "react";
+import type { FileHandle } from "../saveFile";
+import type { OpenRequest } from "../session/opening";
 import type { Workspace } from "./useWorkspace";
+
+/** Not yet in TypeScript's DOM types. */
+interface DroppedItem extends DataTransferItem {
+  getAsFileSystemHandle?(): Promise<FileHandle | null>;
+}
 
 /**
  * Whether a file looks like a picture to place: by its type, or by its name when the browser
@@ -16,6 +23,28 @@ function isPictureFile(file: File): boolean {
 
 const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
 
+/**
+ * What was dropped, with the files' handles where the browser gives them (for the recent
+ * files). Called straight from the drop: the browser takes the files back right after it.
+ */
+function withPlaces(data: DataTransfer | null): Promise<OpenRequest[]> {
+  const items = Array.from(data?.items ?? []).filter((item) => item.kind === "file");
+  return Promise.all(
+    items.map(async (item: DroppedItem) => {
+      const file = item.getAsFile();
+      const handle = await item.getAsFileSystemHandle?.().catch(() => null);
+      return { file, handle };
+    }),
+  ).then((all) =>
+    all.flatMap(({ file, handle }): OpenRequest[] => {
+      if (!file) {
+        return [];
+      }
+      return [handle?.kind === "file" ? { file, place: { kind: "handle", handle } } : { file }];
+    }),
+  );
+}
+
 /** What dropping something now would do, or null while nothing is dragged over. */
 export function useFileDrop(ws: Workspace): { picture: boolean } | null {
   const [dragging, setDragging] = useState(false);
@@ -24,7 +53,8 @@ export function useFileDrop(ws: Workspace): { picture: boolean } | null {
   /** A picture can be placed: a document is open and nothing else is in progress. */
   const picture = !!view.doc && !view.locked && !dialogs.current && !passwordPrompt && !consent;
 
-  function take(files: File[]) {
+  function take(dropped: OpenRequest[]) {
+    const files = dropped.map(({ file }) => file);
     const documents = files.filter((file) => !isPictureFile(file));
     const [image] = files;
     if (documents.length === 0 && image && picture) {
@@ -33,7 +63,7 @@ export function useFileDrop(ws: Workspace): { picture: boolean } | null {
       // Pictures dropped along with documents, or that can't be placed now: only the documents
       // are opened, or the message says that a picture can't be.
       const toOpen = documents.length > 0 ? documents : files.slice(0, 1);
-      void ws.app.tabs.openAll(toOpen.map((file) => ({ file })));
+      void ws.app.tabs.openAll(dropped.filter(({ file }) => toOpen.includes(file)));
     }
   }
   const latest = useRef(take);
@@ -66,7 +96,7 @@ export function useFileDrop(ws: Workspace): { picture: boolean } | null {
       }, false),
       drop: withFiles((e) => {
         depth = 0;
-        latest.current(Array.from(e.dataTransfer?.files ?? []));
+        void withPlaces(e.dataTransfer).then((dropped) => latest.current(dropped));
       }, true),
     };
     const all = Object.entries(listeners) as [keyof typeof listeners, (e: DragEvent) => void][];

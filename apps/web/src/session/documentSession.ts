@@ -45,6 +45,11 @@ export interface OpenDocument {
   renderer: PageRenderer;
   /** Where the file was last saved, so "Save" can write there again without asking. */
   saveTarget?: SaveTarget;
+  /**
+   * `saveTarget` is the file that was opened (desktop app), not saved from here yet. Adding
+   * changes to its end is what Save is for; replacing all of it takes a "Save as".
+   */
+  originalUntouched?: boolean;
   /** Names this document's crash-recovery snapshot (see recovery/recoveryStore.ts). */
   recoveryKey?: string;
 }
@@ -113,6 +118,16 @@ export interface SessionState {
   converting: { fileName: string; app: OfficeApp; server: boolean } | undefined;
 }
 
+/** What a session needs to know of, or tell, the app around it. */
+export interface SessionHost {
+  /** Whether a recovery copy's key belongs to another document that's open. */
+  keyInUse(key: string, session: DocumentSession): boolean;
+  /** The document was saved to this place. */
+  savedTo(place: SaveTarget, file: { name: string; size: number }): void;
+}
+
+const ALONE: SessionHost = { keyInUse: () => false, savedTo: () => {} };
+
 let nextSessionId = 1;
 
 export class DocumentSession extends Observable<SessionState> {
@@ -136,8 +151,7 @@ export class DocumentSession extends Observable<SessionState> {
     readonly recovery: RecoveryOffers,
     /** Which tab this is, from 1: free to use again once the tab is closed. */
     readonly tabNumber = 1,
-    /** Whether a recovery copy's key belongs to another document that's open. */
-    readonly keyInUse: (key: string) => boolean = () => false,
+    readonly host: SessionHost = ALONE,
   ) {
     super({
       engine: { status: "loading", progress: null },

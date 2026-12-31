@@ -5,6 +5,8 @@
 // `saveFile.ts` can write back to them with the target `{ kind: "path", path }`.
 
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { officeAppFor } from "../office/convert";
+import type { OpenRequest } from "../session/opening";
 
 /** A file on the user's disk. */
 export interface OpenedFile {
@@ -63,6 +65,33 @@ export function pickFiles(): Promise<OpenedFile[]> {
 /** The contents of a file from `pickFiles`, `onFilesOpened` or `openRecentFile`. */
 export async function readOpenedFile(path: string): Promise<Uint8Array> {
   return new Uint8Array(await fileCommand<ArrayBuffer>("read_opened_file", { path }));
+}
+
+/** Read a file, to open it in the app. Save writes back to it. */
+export async function openRequest({ path, name, modified }: OpenedFile): Promise<OpenRequest> {
+  const bytes = await readOpenedFile(path);
+  // A Word, Excel or PowerPoint file is converted first.
+  const type = officeAppFor(name) ? "" : "application/pdf";
+  return {
+    file: new File([bytes as BlobPart], name, { type, lastModified: modified }),
+    place: { kind: "path", path },
+  };
+}
+
+/** Read several files to open. One that can't be read is reported, and the others still open. */
+export async function openRequests(
+  files: readonly OpenedFile[],
+  onError: (err: unknown) => void,
+): Promise<OpenRequest[]> {
+  const requests: OpenRequest[] = [];
+  for (const read of await Promise.allSettled(files.map(openRequest))) {
+    if (read.status === "fulfilled") {
+      requests.push(read.value);
+    } else {
+      onError(read.reason);
+    }
+  }
+  return requests;
 }
 
 /**

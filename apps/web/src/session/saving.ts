@@ -39,9 +39,12 @@ export async function saveDocument(session: DocumentSession, saveAs = false): Pr
 }
 
 /** The file's bytes, or null when they need a rewrite the user doesn't want. */
-async function bytesToSave(pdf: PdfWorkerClient, rewrite: boolean): Promise<Uint8Array | null> {
+async function bytesToSave(
+  pdf: PdfWorkerClient,
+  rewrite: boolean,
+): Promise<{ bytes: Uint8Array; rebuilt: boolean } | null> {
   try {
-    return await pdf.save(!rewrite);
+    return { bytes: await pdf.save(!rewrite), rebuilt: false };
   } catch (err) {
     if (!(err instanceof IncrementalSaveError)) {
       throw err;
@@ -53,7 +56,7 @@ async function bytesToSave(pdf: PdfWorkerClient, rewrite: boolean): Promise<Uint
       "added to the end of the original file.\n\nSave a rebuilt copy instead? It " +
       "should look the same, but any digital signatures in it will no longer be valid.",
   );
-  return agreed ? pdf.save(false) : null;
+  return agreed ? { bytes: await pdf.save(false), rebuilt: true } : null;
 }
 
 type PasswordChange = OpenDocument["info"]["security"]["pending"];
@@ -82,8 +85,15 @@ async function chooseAndSave(session: DocumentSession, saveAs: boolean): Promise
   if (!doc) {
     return;
   }
+  // After redacting, the whole file is rewritten (agreed to when applying), so nothing
+  // removed is left in the original bytes. Adding or removing a password rewrites it too (the
+  // engine sees to that).
+  const { redacted } = doc.info;
+  const password = doc.info.security.pending;
+  const rewrite = redacted || password !== "none";
+  const ask = saveAs || (rewrite && doc.originalUntouched);
   // Ask where to save first, while the browser still counts this as part of the click.
-  const destination = await chooseDestination(doc.fileName, saveAs ? undefined : doc.saveTarget);
+  let destination = await chooseDestination(doc.fileName, ask ? undefined : doc.saveTarget);
   if (!destination) {
     session.say("Not saved.");
     return;
@@ -91,16 +101,16 @@ async function chooseAndSave(session: DocumentSession, saveAs: boolean): Promise
   // Text still being typed in a form field (Ctrl+S) goes in first, as its own step.
   await session.commitFormDraft?.(pdf);
   session.say("Saving…");
-  // After redacting, the whole file is rewritten (agreed to when applying), so nothing
-  // removed is left in the original bytes. Adding or removing a password rewrites it too (the
-  // engine sees to that).
-  const { redacted } = doc.info;
-  const password = session.doc?.info.security.pending ?? "none";
-  const bytes = await bytesToSave(pdf, redacted);
-  if (!bytes) {
+  const made = await bytesToSave(pdf, redacted);
+  if (made?.rebuilt && doc.originalUntouched && !ask) {
+    // "A rebuilt copy" is what was agreed to.
+    destination = await chooseDestination(doc.fileName);
+  }
+  if (!(made && destination)) {
     session.say("Not saved.");
     return;
   }
+  const { bytes } = made;
   const savedBytes = bytes.byteLength;
   const outcome = await writeToDestination(destination, bytes);
   const current = session.doc;
@@ -113,7 +123,14 @@ async function chooseAndSave(session: DocumentSession, saveAs: boolean): Promise
       openedFrom: undefined,
       // A "Save as" that fell back to a download leaves no file to write to again:
       // forget the old one, so the next Save asks instead of overwriting it.
+      originalUntouched: false,
       saveTarget: outcome.target ?? (saveAs ? undefined : current.saveTarget),
+    });
+  }
+  if (outcome.target) {
+    session.host.savedTo(outcome.target, {
+      name: outcome.fileName ?? doc.fileName,
+      size: savedBytes,
     });
   }
   session.update({ dirty: false });

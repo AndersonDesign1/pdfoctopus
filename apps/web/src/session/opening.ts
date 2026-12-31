@@ -209,7 +209,7 @@ function unusedKey(session: DocumentSession, key: string | undefined): string | 
     return undefined;
   }
   let unused = key;
-  for (let n = 2; session.keyInUse(unused); n++) {
+  for (let n = 2; session.host.keyInUse(unused, session); n++) {
     unused = `${key}#${n}`;
   }
   return unused;
@@ -279,6 +279,7 @@ async function readInto(session: DocumentSession, request: OpenRequest): Promise
     openedFrom: request.fresh || recovered ? undefined : stampOf(file),
     // On the desktop, Save writes to the file that was opened.
     saveTarget: request.place?.kind === "path" ? request.place : undefined,
+    originalUntouched: request.place?.kind === "path",
   };
   session.showDocument(doc);
   if (request.job) {

@@ -5,10 +5,11 @@
 
 import { askUser } from "../askUser";
 import { routeFile } from "../office/convert";
+import type { RecentFiles } from "../recent/recentFiles";
 import type { RecoveryRecord } from "../recovery/recoveryStore";
 import type { SaveTarget } from "../saveFile";
 import { dialogOpen } from "../ui/tabScope";
-import type { FileStamp, OpenDocument } from "./documentSession";
+import type { FileStamp, OpenDocument, SessionHost } from "./documentSession";
 import { DocumentSession } from "./documentSession";
 import { Observable } from "./observable";
 import type { OpenRequest } from "./opening";
@@ -50,18 +51,25 @@ async function sameFile(doc: OpenDocument, request: OpenRequest): Promise<boolea
 
 export class DocumentTabs extends Observable<TabsState> {
   /** The tabs that were in front before this one, the last of them last. */
-  private recent: DocumentSession[] = [];
+  private before: DocumentSession[] = [];
   /** The files on their way, each with the tab that waits for it. */
   private readonly loading = new Map<DocumentSession, OpenRequest>();
+  private readonly host: SessionHost;
   private readonly unfollow = new Map<DocumentSession, () => void>();
 
   constructor(
     readonly recovery: RecoveryOffers,
+    readonly recent: RecentFiles,
     private readonly newSession = (...args: ConstructorParameters<typeof DocumentSession>) =>
       new DocumentSession(...args),
   ) {
-    const first = newSession(recovery, 1, (key) => this.keyInUse(key, first));
+    const host: SessionHost = {
+      keyInUse: (key, session) => this.keyInUse(key, session),
+      savedTo: (place, file) => void recent.note(place, file),
+    };
+    const first = newSession(recovery, 1, host);
     super({ tabs: [first], active: first, unsaved: false });
+    this.host = host;
     this.follow(first);
   }
 
@@ -104,7 +112,7 @@ export class DocumentTabs extends Observable<TabsState> {
     while (tabs.some((t) => t.tabNumber === number)) {
       number++;
     }
-    const session = this.newSession(this.recovery, number, (key) => this.keyInUse(key, session));
+    const session = this.newSession(this.recovery, number, this.host);
     session.start();
     this.follow(session);
     return session;
@@ -116,7 +124,7 @@ export class DocumentTabs extends Observable<TabsState> {
     if (session === active || !tabs.includes(session)) {
       return;
     }
-    this.recent = [...this.recent.filter((t) => t !== session && t !== active), active];
+    this.before = [...this.before.filter((t) => t !== session && t !== active), active];
     this.set({ active: session });
     active.rest();
   }
@@ -192,6 +200,9 @@ export class DocumentTabs extends Observable<TabsState> {
     session.update({ opening: undefined });
     if (madeForIt && !session.doc) {
       this.removeFailed(session);
+    }
+    if (opened && request.place) {
+      void this.recent.note(request.place, request.file);
     }
     return opened;
   }
@@ -306,10 +317,10 @@ export class DocumentTabs extends Observable<TabsState> {
       only.pickJob(session.state.job);
       left.push(only);
     }
-    this.recent = this.recent.filter((t) => t !== session);
+    this.before = this.before.filter((t) => t !== session);
     let front = active;
     if (active === session) {
-      front = this.recent.pop() ?? left[at] ?? left.at(-1) ?? active;
+      front = this.before.pop() ?? left[at] ?? left.at(-1) ?? active;
     }
     this.unfollow.get(session)?.();
     this.unfollow.delete(session);
