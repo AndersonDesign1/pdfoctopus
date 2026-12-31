@@ -99,6 +99,138 @@ export function markForRedaction(
 }
 
 /**
+ * Refuse marks over form fields. A field's value lives in the form, not only on the page:
+ * deleting its box would leave the value in the file. Refuse rather than leave something behind.
+ */
+function refuseOverFields(pdf: mupdf.PDFDocument, pages: readonly number[]): void {
+  for (const index of pages) {
+    const page = pdf.findPage(index);
+    const regions = redactionRegions(page);
+    const annots = page.get("Annots");
+    for (let i = 0; i < annots.length; i++) {
+      const item = annots.get(i);
+      if (
+        subtype(item) === "Widget" &&
+        item.get("Rect").isArray() &&
+        regions.some((r) => overlaps(r, readRect(item)))
+      ) {
+        throw new Error(
+          `A redaction mark on page ${index + 1} covers a form field. Flatten the form first (its fields become ordinary page content, which can be redacted), or move that mark.`,
+        );
+      }
+    }
+  }
+}
+
+/**
+ * Annotations deleted from under the marks, and their entries. Taking them off the page isn't
+ * enough: a reply (/IRT), the structure tree of a tagged PDF or anything else can still point
+ * at one, and a full save keeps whatever is pointed at. So each is emptied, and its entries
+ * kept here (in memory only) for undo.
+ */
+class EmptiedObjects {
+  private readonly pdf: mupdf.PDFDocument;
+  private readonly emptied: { object: mupdf.PDFObject; entries: [string, mupdf.PDFObject][] }[] =
+    [];
+
+  constructor(pdf: mupdf.PDFDocument) {
+    this.pdf = pdf;
+  }
+
+  empty(object: mupdf.PDFObject): void {
+    const entries: [string, mupdf.PDFObject][] = [];
+    object.forEach((value, key) => {
+      entries.push([String(key), copyDirect(this.pdf, value)]);
+    });
+    for (const [key] of entries) {
+      object.delete(key);
+    }
+    this.emptied.push({ object, entries });
+  }
+
+  refill(): void {
+    for (const { object, entries } of this.emptied) {
+      for (const [key, value] of entries) {
+        object.put(key, copyDirect(this.pdf, value));
+      }
+    }
+  }
+
+  emptyAgain(): void {
+    for (const { object, entries } of this.emptied) {
+      for (const [key] of entries) {
+        object.delete(key);
+      }
+    }
+  }
+}
+
+/** Delete the annotations under a mark (and a note's pop-up with it). Returns how many. */
+function removeCovered(
+  page: mupdf.PDFObject,
+  regions: readonly Box[],
+  emptied: EmptiedObjects,
+): number {
+  let removed = 0;
+  const annots = page.get("Annots");
+  const doomed = new Set<number>();
+  for (let i = 0; i < annots.length; i++) {
+    const item = annots.get(i);
+    const type = subtype(item);
+    if (type === "Redact" || type === "Popup" || !item.get("Rect").isArray()) {
+      continue;
+    }
+    if (regions.some((r) => overlaps(r, readRect(item)))) {
+      doomed.add(item.asIndirect());
+    }
+  }
+  for (let i = annots.length - 1; i >= 0; i--) {
+    const item = annots.get(i);
+    const parent = item.get("Parent");
+    const ownPopup =
+      subtype(item) === "Popup" && parent.isIndirect() && doomed.has(parent.asIndirect());
+    if (doomed.has(item.asIndirect()) || ownPopup) {
+      annots.delete(i);
+      emptied.empty(item);
+      if (!ownPopup) {
+        removed++;
+      }
+    }
+  }
+  return removed;
+}
+
+/** Remove a page's content under the marks. Returns the marked areas in page space. */
+function removeContent(pdf: mupdf.PDFDocument, index: number, regions: readonly Box[]): Box[] {
+  const loaded = pdf.loadPage(index);
+  try {
+    const areas = toPageSpace(regions, loaded.getTransform());
+    loaded.applyRedactions(
+      true,
+      mupdf.PDFPage.REDACT_IMAGE_PIXELS,
+      // Any drawing a mark touches goes, even partly: what's outside the mark goes too,
+      // rather than leave something recoverable under the black box.
+      mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_TOUCHED,
+      mupdf.PDFPage.REDACT_TEXT_REMOVE,
+    );
+    // MuPDF misjudges where some text is (a scan's hidden text layer with horizontal
+    // scaling, say) and leaves letters under the box. Take out what it missed.
+    const left = removeTextInAreas(
+      pdf,
+      pdf.findPage(index),
+      loaded.getTransform() as Matrix6,
+      areas,
+    );
+    if (left?.contents) {
+      pdf.findPage(index).put("Contents", left.contents);
+    }
+    return areas;
+  } finally {
+    loaded.destroy();
+  }
+}
+
+/**
  * Apply every redaction mark, as one undoable step: the text, images and drawings under the
  * marks are removed from the pages' content and black boxes drawn in their place, and any
  * annotation under a mark (a comment, a highlight, a link) is deleted too. From then on every
@@ -119,25 +251,7 @@ export function applyRedactions(ctx: EngineContext): RedactionResult {
     ctx.checkDrawable(index);
   }
 
-  // A form field's value lives in the form, not only on the page: deleting its box would
-  // leave the value in the file. Refuse rather than leave something behind.
-  for (const index of pages) {
-    const page = pdf.findPage(index);
-    const regions = redactionRegions(page);
-    const annots = page.get("Annots");
-    for (let i = 0; i < annots.length; i++) {
-      const item = annots.get(i);
-      if (
-        subtype(item) === "Widget" &&
-        item.get("Rect").isArray() &&
-        regions.some((r) => overlaps(r, readRect(item)))
-      ) {
-        throw new Error(
-          `A redaction mark on page ${index + 1} covers a form field. Flatten the form first (its fields become ordinary page content, which can be redacted), or move that mark.`,
-        );
-      }
-    }
-  }
+  refuseOverFields(pdf, pages);
 
   const capture = (index: number) => capturePage(pdf, index);
   const putBack = (index: number, state: PageState) => restorePage(pdf, index, state);
@@ -147,98 +261,21 @@ export function applyRedactions(ctx: EngineContext): RedactionResult {
   // Each redacted page's areas in page space, for checking the result afterwards.
   const areasByPage = new Map<number, Box[]>();
   const regionsByPage = new Map<number, Box[]>();
-  // Annotations deleted from under the marks, and their entries. Taking them off the page
-  // isn't enough: a reply (/IRT), the structure tree of a tagged PDF or anything else can
-  // still point at one, and a full save keeps whatever is pointed at. So each is emptied, and
-  // its entries kept here (in memory only) for undo.
-  const emptied: { object: mupdf.PDFObject; entries: [string, mupdf.PDFObject][] }[] = [];
+  const emptied = new EmptiedObjects(pdf);
   let verification: RedactionVerification = { areas: 0, charactersChecked: 0, imagesChecked: 0 };
-  const empty = (object: mupdf.PDFObject) => {
-    const entries: [string, mupdf.PDFObject][] = [];
-    object.forEach((value, key) => {
-      entries.push([String(key), copyDirect(pdf, value)]);
-    });
-    for (const [key] of entries) {
-      object.delete(key);
-    }
-    emptied.push({ object, entries });
-  };
-  const refill = () => {
-    for (const { object, entries } of emptied) {
-      for (const [key, value] of entries) {
-        object.put(key, copyDirect(pdf, value));
-      }
-    }
-  };
-  const reEmpty = () => {
-    for (const { object, entries } of emptied) {
-      for (const [key] of entries) {
-        object.delete(key);
-      }
-    }
-  };
   try {
     for (const index of pages) {
       const page = pdf.findPage(index);
       const regions = redactionRegions(page);
       regionsByPage.set(index, regions);
-      // Annotations under a mark go first (and a note's pop-up with it).
-      const annots = page.get("Annots");
-      const doomed = new Set<number>();
-      for (let i = 0; i < annots.length; i++) {
-        const item = annots.get(i);
-        const type = subtype(item);
-        if (type === "Redact" || type === "Popup" || !item.get("Rect").isArray()) {
-          continue;
-        }
-        if (regions.some((r) => overlaps(r, readRect(item)))) {
-          doomed.add(item.asIndirect());
-        }
-      }
-      for (let i = annots.length - 1; i >= 0; i--) {
-        const item = annots.get(i);
-        const parent = item.get("Parent");
-        const ownPopup =
-          subtype(item) === "Popup" && parent.isIndirect() && doomed.has(parent.asIndirect());
-        if (doomed.has(item.asIndirect()) || ownPopup) {
-          annots.delete(i);
-          empty(item);
-          if (!ownPopup) {
-            removedAnnotations++;
-          }
-        }
-      }
-      const loaded = pdf.loadPage(index);
-      try {
-        areasByPage.set(index, toPageSpace(regions, loaded.getTransform()));
-        loaded.applyRedactions(
-          true,
-          mupdf.PDFPage.REDACT_IMAGE_PIXELS,
-          // Any drawing a mark touches goes, even partly: what's outside the mark goes too,
-          // rather than leave something recoverable under the black box.
-          mupdf.PDFPage.REDACT_LINE_ART_REMOVE_IF_TOUCHED,
-          mupdf.PDFPage.REDACT_TEXT_REMOVE,
-        );
-        // MuPDF misjudges where some text is (a scan's hidden text layer with horizontal
-        // scaling, say) and leaves letters under the box. Take out what it missed.
-        const left = removeTextInAreas(
-          pdf,
-          pdf.findPage(index),
-          loaded.getTransform() as Matrix6,
-          areasByPage.get(index) as Box[],
-        );
-        if (left?.contents) {
-          pdf.findPage(index).put("Contents", left.contents);
-        }
-      } finally {
-        loaded.destroy();
-      }
+      removedAnnotations += removeCovered(page, regions, emptied);
+      areasByPage.set(index, removeContent(pdf, index, regions));
     }
     // Don't take the library's word for it: look at the result, and undo it all if anything
     // is left under a mark.
     verification = verifyRedactions(ctx, pages, areasByPage, regionsByPage);
   } catch (err) {
-    refill();
+    emptied.refill();
     pages.forEach((index, i) => {
       putBack(index, before[i] as PageState);
     });
@@ -254,14 +291,14 @@ export function applyRedactions(ctx: EngineContext): RedactionResult {
       if (applied) {
         return;
       }
-      reEmpty();
+      emptied.emptyAgain();
       pages.forEach((index, i) => {
         putBack(index, after[i] as PageState);
       });
       applied = true;
     },
     undo: () => {
-      refill();
+      emptied.refill();
       pages.forEach((index, i) => {
         putBack(index, before[i] as PageState);
       });
