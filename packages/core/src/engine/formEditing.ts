@@ -22,6 +22,7 @@ import {
   restoreEntries,
   snapshotEntries,
 } from "../formBuild";
+import type { FieldKind } from "../forms";
 import { acroForm, fieldKind, fieldObjects, fieldOf, restoreField, snapshotField } from "../forms";
 import { checkRect, MAX_ANNOTATION_TEXT } from "./checks";
 import type { EngineContext } from "./context";
@@ -118,6 +119,115 @@ export function addField(ctx: EngineContext, spec: NewField): EditResult {
   );
 }
 
+/** A field's new name, checked, or null if it has it already. */
+function newName(pdf: mupdf.PDFDocument, field: mupdf.PDFObject, wanted: string): string | null {
+  const name = checkFieldName(wanted);
+  const full = renamed(field, name);
+  const other = fieldNames(acroForm(pdf)).get(full);
+  if (other && other.asIndirect() !== field.asIndirect()) {
+    throw new Error(`There's already a field called "${full}"`);
+  }
+  return textOf(field.get("T")) === name ? null : name;
+}
+
+/** A choice field's new options, checked, or null if it has them already. */
+function newOptions(
+  widget: mupdf.PDFWidget,
+  kind: FieldKind,
+  wanted: readonly string[],
+): string[] | null {
+  if (kind !== "combobox" && kind !== "listbox") {
+    throw new Error("Only a dropdown or list has options");
+  }
+  const options = checkOptions(wanted);
+  const now = widget.getOptions(true);
+  const same = now.length === options.length && now.every((o, i) => o === options[i]);
+  return same ? null : options;
+}
+
+/** A field's new default value, checked against its options, or null if it has it already. */
+function newDefault(
+  widget: mupdf.PDFWidget,
+  kind: FieldKind,
+  options: string[] | null,
+  wanted: string,
+): string | null {
+  if (kind !== "text" && kind !== "combobox" && kind !== "listbox") {
+    throw new Error("Only a text field, dropdown or list has a default value");
+  }
+  const defaultValue = wanted.trim();
+  if (defaultValue.length > MAX_ANNOTATION_TEXT) {
+    throw new Error("The default value is too long");
+  }
+  const allowed = options ?? widget.getOptions(true);
+  if (kind !== "text" && defaultValue && !allowed.includes(defaultValue)) {
+    throw new Error("The default value must be one of the options");
+  }
+  return textOf(inherited(widget.getObject(), "DV")) === defaultValue ? null : defaultValue;
+}
+
+function putOptions(
+  pdf: mupdf.PDFDocument,
+  widget: mupdf.PDFWidget,
+  field: mupdf.PDFObject,
+  options: string[],
+  flags: number,
+  hasNewDefault: boolean,
+): void {
+  // An option kept from before keeps its label, if it had its own (["CA", "California"]).
+  const values = widget.getOptions(true);
+  const labels = widget.getOptions(false);
+  const opt = pdf.newArray();
+  for (const o of options) {
+    const i = values.indexOf(o);
+    const label = i >= 0 ? labels[i] : undefined;
+    if (label !== undefined && label !== o) {
+      const pair = pdf.newArray();
+      pair.push(pdf.newString(o));
+      pair.push(pdf.newString(label));
+      opt.push(pair);
+    } else {
+      opt.push(pdf.newString(o));
+    }
+  }
+  field.put("Opt", opt);
+  // A default that's no longer an option is cleared (unless a new one is given).
+  const dv = textOf(inherited(widget.getObject(), "DV"));
+  if (!hasNewDefault && dv && !options.includes(dv)) {
+    field.delete("DV");
+  }
+  // An answer that's no longer an option is cleared, unless the dropdown takes typed
+  // answers.
+  const editable = (flags & mupdf.PDFWidget.CH_FIELD_IS_EDIT) !== 0;
+  if (!editable && widget.getValue() && !options.includes(widget.getValue())) {
+    widget.setChoiceValue("");
+  }
+}
+
+function putDefault(
+  pdf: mupdf.PDFDocument,
+  widget: mupdf.PDFWidget,
+  field: mupdf.PDFObject,
+  kind: FieldKind,
+  defaultValue: string,
+): void {
+  const old = textOf(inherited(widget.getObject(), "DV"));
+  if (defaultValue) {
+    field.put("DV", pdf.newString(defaultValue));
+  } else {
+    field.delete("DV");
+  }
+  // A field still showing its old default (or nothing) shows the new one.
+  const now = widget.getValue();
+  if (now === "" || now === old) {
+    if (kind === "text") {
+      widget.setTextValue(defaultValue);
+    } else {
+      widget.setChoiceValue(defaultValue);
+    }
+  }
+}
+
 /** Change a field's name, whether it's required, its default value or its options. */
 export function updateField(
   ctx: EngineContext,
@@ -138,46 +248,13 @@ export function updateField(
     const objects = fieldObjects(field);
 
     // Check everything before changing anything.
-    let name: string | null = null;
-    if (changes.name !== undefined) {
-      name = checkFieldName(changes.name);
-      const full = renamed(field, name);
-      const other = fieldNames(acroForm(pdf)).get(full);
-      if (other && other.asIndirect() !== field.asIndirect()) {
-        throw new Error(`There's already a field called "${full}"`);
-      }
-      if (textOf(field.get("T")) === name) {
-        name = null;
-      }
-    }
-    let options: string[] | null = null;
-    if (changes.options !== undefined) {
-      if (kind !== "combobox" && kind !== "listbox") {
-        throw new Error("Only a dropdown or list has options");
-      }
-      options = checkOptions(changes.options);
-      const now = widget.getOptions(true);
-      if (now.length === options.length && now.every((o, i) => o === options?.[i])) {
-        options = null;
-      }
-    }
-    let defaultValue: string | null = null;
-    if (changes.defaultValue !== undefined) {
-      if (kind !== "text" && kind !== "combobox" && kind !== "listbox") {
-        throw new Error("Only a text field, dropdown or list has a default value");
-      }
-      defaultValue = changes.defaultValue.trim();
-      if (defaultValue.length > MAX_ANNOTATION_TEXT) {
-        throw new Error("The default value is too long");
-      }
-      const allowed = options ?? widget.getOptions(true);
-      if (kind !== "text" && defaultValue && !allowed.includes(defaultValue)) {
-        throw new Error("The default value must be one of the options");
-      }
-      if (textOf(inherited(widget.getObject(), "DV")) === defaultValue) {
-        defaultValue = null;
-      }
-    }
+    const name = changes.name === undefined ? null : newName(pdf, field, changes.name);
+    const options =
+      changes.options === undefined ? null : newOptions(widget, kind, changes.options);
+    const defaultValue =
+      changes.defaultValue === undefined
+        ? null
+        : newDefault(widget, kind, options, changes.defaultValue);
     const ffNow = inherited(widget.getObject(), "Ff");
     const flags = ffNow.isNumber() ? ffNow.asNumber() : 0;
     const required =
@@ -210,51 +287,10 @@ export function updateField(
         field.put("Ff", required ? flags | FIELD_FLAGS.required : flags & ~FIELD_FLAGS.required);
       }
       if (options !== null) {
-        // An option kept from before keeps its label, if it had its own (["CA", "California"]).
-        const values = widget.getOptions(true);
-        const labels = widget.getOptions(false);
-        const opt = pdf.newArray();
-        for (const o of options) {
-          const i = values.indexOf(o);
-          const label = i >= 0 ? labels[i] : undefined;
-          if (label !== undefined && label !== o) {
-            const pair = pdf.newArray();
-            pair.push(pdf.newString(o));
-            pair.push(pdf.newString(label));
-            opt.push(pair);
-          } else {
-            opt.push(pdf.newString(o));
-          }
-        }
-        field.put("Opt", opt);
-        // A default that's no longer an option is cleared (unless a new one is given).
-        const dv = textOf(inherited(widget.getObject(), "DV"));
-        if (defaultValue === null && dv && !options.includes(dv)) {
-          field.delete("DV");
-        }
-        // An answer that's no longer an option is cleared, unless the dropdown takes typed
-        // answers.
-        const editable = (flags & mupdf.PDFWidget.CH_FIELD_IS_EDIT) !== 0;
-        if (!editable && widget.getValue() && !options.includes(widget.getValue())) {
-          widget.setChoiceValue("");
-        }
+        putOptions(pdf, widget, field, options, flags, defaultValue !== null);
       }
       if (defaultValue !== null) {
-        const old = textOf(inherited(widget.getObject(), "DV"));
-        if (defaultValue) {
-          field.put("DV", pdf.newString(defaultValue));
-        } else {
-          field.delete("DV");
-        }
-        // A field still showing its old default (or nothing) shows the new one.
-        const now = widget.getValue();
-        if (now === "" || now === old) {
-          if (kind === "text") {
-            widget.setTextValue(defaultValue);
-          } else {
-            widget.setChoiceValue(defaultValue);
-          }
-        }
+        putDefault(pdf, widget, field, kind, defaultValue);
       }
       widget.setRect(widget.getRect());
       widget.update();
@@ -287,32 +323,33 @@ export function updateField(
   }
 }
 
-/**
- * Delete a form field's box, as one undoable step. A field with no boxes left (a radio
- * group whose last button goes) is removed from the form too.
- */
-export function deleteField(ctx: EngineContext, pageIndex: number, id: number): EditResult {
-  const pdf = ctx.requirePdf();
-  const [index] = ctx.checkPages([pageIndex]) as [number];
-  const pageObject = pdf.findPage(index);
+/** A node to take out of its container's list. */
+interface Removal {
+  node: mupdf.PDFObject;
+  container: mupdf.PDFObject;
+  key: string;
+}
+
+/** The form field box with this object number on a page, or null. */
+function findWidget(pageObject: mupdf.PDFObject, id: number): mupdf.PDFObject | null {
   const annots = pageObject.get("Annots");
   let widget: mupdf.PDFObject | null = null;
-  if (annots.isArray()) {
-    for (let i = 0; i < annots.length; i++) {
-      const a = annots.get(i);
-      const subtype = a.get("Subtype");
-      if (a.asIndirect() === id && subtype.isName() && subtype.asName() === "Widget") {
-        widget = a;
-      }
+  for (let i = 0; annots.isArray() && i < annots.length; i++) {
+    const a = annots.get(i);
+    const subtype = a.get("Subtype");
+    if (a.asIndirect() === id && subtype.isName() && subtype.asName() === "Widget") {
+      widget = a;
     }
   }
-  if (!widget) {
-    throw new Error("That form field is not on the page");
-  }
-  const form = acroForm(pdf);
-  // Going up from the box: each node is removed from its parent's /Kids (or the form's
-  // /Fields) while that leaves the parent with no kids.
-  const removals: { node: mupdf.PDFObject; container: mupdf.PDFObject; key: string }[] = [];
+  return widget;
+}
+
+/**
+ * Going up from the box: each node is removed from its parent's /Kids (or the form's /Fields)
+ * while that leaves the parent with no kids.
+ */
+function removalsFor(form: mupdf.PDFObject | null, widget: mupdf.PDFObject): Removal[] {
+  const removals: Removal[] = [];
   let node = widget;
   for (let depth = 0; depth < 32; depth++) {
     const parent = node.get("Parent");
@@ -329,19 +366,52 @@ export function deleteField(ctx: EngineContext, pageIndex: number, id: number): 
     }
     node = parent;
   }
+  return removals;
+}
+
+/** The radio group a button belongs to, or null if it's another kind of field. */
+function radioGroupOf(widget: mupdf.PDFObject): mupdf.PDFObject | null {
+  const parent = widget.get("Parent");
+  const flags = parent.isNull() ? null : parent.get("Ff");
+  return flags?.isNumber() && (flags.asNumber() & mupdf.PDFWidget.BTN_FIELD_IS_RADIO) !== 0
+    ? parent
+    : null;
+}
+
+/** Leave a radio group with nothing chosen, if this button was its choice. */
+function clearChoice(
+  pdf: mupdf.PDFDocument,
+  group: mupdf.PDFObject,
+  widget: mupdf.PDFObject,
+): void {
+  const state = widget.get("AS");
+  const v = group.get("V");
+  if (v.isName() && state.isName() && v.asName() === state.asName() && state.asName() !== "Off") {
+    group.put("V", pdf.newName("Off"));
+  }
+}
+
+/**
+ * Delete a form field's box, as one undoable step. A field with no boxes left (a radio
+ * group whose last button goes) is removed from the form too.
+ */
+export function deleteField(ctx: EngineContext, pageIndex: number, id: number): EditResult {
+  const pdf = ctx.requirePdf();
+  const [index] = ctx.checkPages([pageIndex]) as [number];
+  const pageObject = pdf.findPage(index);
+  const widget = findWidget(pageObject, id);
+  if (!widget) {
+    throw new Error("That form field is not on the page");
+  }
+  const form = acroForm(pdf);
+  const removals = removalsFor(form, widget);
   const entries: [mupdf.PDFObject, string][] = [[pageObject, "Annots"]];
   for (const r of removals) {
     entries.push([r.container, r.key]);
   }
-  // A radio group whose chosen button goes has no choice left.
   // A radio group whose chosen button goes has no choice left. (A checkbox with several boxes
   // keeps its value: the others still show it.)
-  const parent = widget.get("Parent");
-  const parentFlags = parent.isNull() ? null : parent.get("Ff");
-  const group =
-    parentFlags?.isNumber() && (parentFlags.asNumber() & mupdf.PDFWidget.BTN_FIELD_IS_RADIO) !== 0
-      ? parent
-      : null;
+  const group = radioGroupOf(widget);
   if (group) {
     entries.push([group, "V"]);
   }
@@ -356,15 +426,8 @@ export function deleteField(ctx: EngineContext, pageIndex: number, id: number): 
     for (const r of removals) {
       removeFrom(r.container.get(r.key), r.node);
     }
-    const state = widget.get("AS");
-    const v = group ? group.get("V") : null;
-    if (
-      v?.isName() &&
-      state.isName() &&
-      v.asName() === state.asName() &&
-      state.asName() !== "Off"
-    ) {
-      group?.put("V", pdf.newName("Off"));
+    if (group) {
+      clearChoice(pdf, group, widget);
     }
   } catch (err) {
     restoreEntries(pdf, before);

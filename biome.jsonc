@@ -164,7 +164,6 @@
       "includes": [
         "apps/site/src/styles/site.css",
         "packages/cli/src/cli.test.ts",
-        "packages/core/src/engine.ts",
         "packages/core/src/fuzz/crafted.ts",
         "packages/core/src/paragraphs.ts",
         "packages/core/src/signatureCheck.ts",
@@ -196,7 +195,6 @@
         "packages/core/src/compress.ts",
         "packages/core/src/contentStream.ts",
         "packages/core/src/drawingDepth.ts",
-        "packages/core/src/engine.ts",
         "packages/core/src/fontEncoding.ts",
         "packages/core/src/fuzz/drive.ts",
         "packages/core/src/markdown.ts",
@@ -208,7 +206,6 @@
         "packages/core/src/scripts.ts",
         "packages/core/src/signatureCheck.ts",
         "packages/core/src/sizeBreakdown.ts",
-        "packages/core/src/textEdit.ts",
         "packages/core/src/textFonts.ts",
         "packages/core/src/textVerify.ts",
         "packages/sign/src/p12.ts",

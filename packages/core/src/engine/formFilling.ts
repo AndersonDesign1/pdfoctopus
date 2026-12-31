@@ -4,7 +4,7 @@
 
 import * as mupdf from "mupdf";
 import { copyContainer, copyDirect, readRect, subtype, transformRect } from "../annotationObjects";
-import type { FieldSnapshot } from "../forms";
+import type { FieldKind, FieldSnapshot } from "../forms";
 import {
   acroForm,
   fieldKind,
@@ -83,6 +83,60 @@ export function listFields(ctx: EngineContext, pageIndex: number): FormField[] {
   }
 }
 
+/** What sets a field to a value, once the value is checked, or null if it has it already. */
+function valueChange(
+  widget: mupdf.PDFWidget,
+  kind: FieldKind,
+  value: string | boolean,
+): (() => void) | null {
+  switch (kind) {
+    case "text":
+      return textChange(widget, value);
+    case "checkbox":
+      if (typeof value !== "boolean") {
+        throw new Error("A checkbox is ticked or not");
+      }
+      return isOn(widget.getObject()) === value ? null : () => widget.toggle();
+    case "radio":
+      if (value !== true) {
+        throw new Error("A radio button can only be chosen");
+      }
+      return isOn(widget.getObject()) ? null : () => widget.toggle();
+    default:
+      return choiceChange(widget, kind, value);
+  }
+}
+
+function textChange(widget: mupdf.PDFWidget, value: string | boolean): (() => void) | null {
+  if (typeof value !== "string") {
+    throw new Error("A text field takes text");
+  }
+  if (value.length > MAX_ANNOTATION_TEXT) {
+    throw new Error("The text is too long");
+  }
+  const max = widget.getMaxLen();
+  if (max > 0 && value.length > max) {
+    throw new Error(`This field takes ${max} characters at most`);
+  }
+  return widget.getValue() === value ? null : () => widget.setTextValue(value);
+}
+
+function choiceChange(
+  widget: mupdf.PDFWidget,
+  kind: FieldKind,
+  value: string | boolean,
+): (() => void) | null {
+  if (typeof value !== "string") {
+    throw new Error("Choose one of the options");
+  }
+  const editable =
+    kind === "combobox" && (widget.getFieldFlags() & mupdf.PDFWidget.CH_FIELD_IS_EDIT) !== 0;
+  if (!editable && !widget.getOptions(true).includes(value)) {
+    throw new Error("That isn't one of the options");
+  }
+  return widget.getValue() === value ? null : () => widget.setChoiceValue(value);
+}
+
 /**
  * Fill in a form field, as one undoable step: text for a text field, true or false for a
  * checkbox, true to choose a radio button, an option's value for a dropdown or list. In a
@@ -115,48 +169,7 @@ export function setFieldValue(
     const objects = fieldObjects(fieldOf(object));
 
     // Check the value, and whether it changes anything, before touching the field.
-    let change: (() => void) | null = null;
-    if (kind === "text") {
-      if (typeof value !== "string") {
-        throw new Error("A text field takes text");
-      }
-      if (value.length > MAX_ANNOTATION_TEXT) {
-        throw new Error("The text is too long");
-      }
-      const max = widget.getMaxLen();
-      if (max > 0 && value.length > max) {
-        throw new Error(`This field takes ${max} characters at most`);
-      }
-      if (widget.getValue() !== value) {
-        change = () => widget.setTextValue(value);
-      }
-    } else if (kind === "checkbox") {
-      if (typeof value !== "boolean") {
-        throw new Error("A checkbox is ticked or not");
-      }
-      if (isOn(object) !== value) {
-        change = () => widget.toggle();
-      }
-    } else if (kind === "radio") {
-      if (value !== true) {
-        throw new Error("A radio button can only be chosen");
-      }
-      if (!isOn(object)) {
-        change = () => widget.toggle();
-      }
-    } else {
-      if (typeof value !== "string") {
-        throw new Error("Choose one of the options");
-      }
-      const editable =
-        kind === "combobox" && (widget.getFieldFlags() & mupdf.PDFWidget.CH_FIELD_IS_EDIT) !== 0;
-      if (!editable && !widget.getOptions(true).includes(value)) {
-        throw new Error("That isn't one of the options");
-      }
-      if (widget.getValue() !== value) {
-        change = () => widget.setChoiceValue(value);
-      }
-    }
+    const change = valueChange(widget, kind, value);
     if (!change) {
       return ctx.run({ label: "", undo() {}, redo() {} }, true);
     }
