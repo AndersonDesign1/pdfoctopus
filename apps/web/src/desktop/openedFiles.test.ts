@@ -103,10 +103,14 @@ describe("choosing and reading", () => {
   it("passes the native side's answer on", async () => {
     tauri.invoke.mockResolvedValueOnce([file("a.pdf")]);
     expect(await pickFiles()).toEqual([file("a.pdf")]);
-    expect(tauri.invoke).toHaveBeenLastCalledWith("pick_files", undefined);
+    expect(tauri.invoke).toHaveBeenLastCalledWith("pick_files", undefined, undefined);
     tauri.invoke.mockResolvedValueOnce(new Uint8Array([1, 2, 3]).buffer);
     expect(await readOpenedFile("/home/me/a.pdf")).toEqual(new Uint8Array([1, 2, 3]));
-    expect(tauri.invoke).toHaveBeenLastCalledWith("read_opened_file", { path: "/home/me/a.pdf" });
+    expect(tauri.invoke).toHaveBeenLastCalledWith(
+      "read_opened_file",
+      { path: "/home/me/a.pdf" },
+      undefined,
+    );
   });
 
   it("says why a file couldn't be read", async () => {

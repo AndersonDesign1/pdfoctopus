@@ -4,6 +4,7 @@
 // (apps/desktop/src-tauri/src/files). The page can only read files it was given here, and
 // `saveFile.ts` can write back to them with the target `{ kind: "path", path }`.
 
+import type { InvokeArgs, InvokeOptions } from "@tauri-apps/api/core";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { officeAppFor } from "../office/convert";
 import type { OpenRequest } from "../session/opening";
@@ -21,9 +22,12 @@ export interface OpenedFile {
 /**
  * - "missing": it isn't there any more (moved, renamed or deleted).
  * - "not-allowed": not a file the user chose, or not in the recent list.
+ * - "not-saved": it couldn't be saved; the message says why, and what became of the old file.
  * - "failed": anything else; the message says what.
  */
-export type OpenedFileErrorCode = "missing" | "not-allowed" | "failed";
+export type OpenedFileErrorCode = "missing" | "not-allowed" | "not-saved" | "failed";
+
+const CODES: readonly OpenedFileErrorCode[] = ["missing", "not-allowed", "not-saved", "failed"];
 
 /** What went wrong with a file, with a message to show. */
 export class OpenedFileError extends Error {
@@ -39,19 +43,20 @@ export class OpenedFileError extends Error {
 /** The native side rejects with `{ code, message }` (FileError in files/mod.rs). */
 function openedFileError(err: unknown): OpenedFileError {
   if (typeof err === "object" && err !== null && "code" in err && "message" in err) {
-    const { code } = err;
-    return new OpenedFileError(
-      code === "missing" || code === "not-allowed" ? code : "failed",
-      String(err.message),
-    );
+    const code = CODES.find((known) => known === err.code) ?? "failed";
+    return new OpenedFileError(code, String(err.message));
   }
   return new OpenedFileError("failed", err instanceof Error ? err.message : String(err));
 }
 
 /** Calls one of the native side's file commands. Throws an OpenedFileError. */
-export async function fileCommand<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+export async function fileCommand<T>(
+  command: string,
+  args?: InvokeArgs,
+  options?: InvokeOptions,
+): Promise<T> {
   try {
-    return await invoke<T>(command, args);
+    return await invoke<T>(command, args, options);
   } catch (err) {
     throw openedFileError(err);
   }
