@@ -164,7 +164,7 @@ export function convertingMessage(fileName: string, app: OfficeApp, server = fal
   return `Converting ${fileName} to PDF with ${converterName(app, server)}…`;
 }
 
-/** Codes the desktop app's errors carry (OfficeError::code in office/mod.rs). */
+/** Codes the desktop app's errors carry (OfficeError::code in office/error.rs). */
 export type ConversionErrorCode =
   | "not-supported"
   | "unknown-type"

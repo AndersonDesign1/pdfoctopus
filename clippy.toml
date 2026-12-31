@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Clippy settings for every Rust crate here (each crate's own [lints] says which lints are on).
+
+# Names that aren't code, so comments can have them without backticks. ".." keeps Clippy's own.
+doc-valid-idents = [
+  "AppImage",
+  "LibreOffice",
+  "MuPDF",
+  "OpenDocument",
+  "PDFoctopus",
+  "PowerPoint",
+  "..",
+]

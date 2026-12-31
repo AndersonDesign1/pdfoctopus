@@ -16,6 +16,10 @@
 // closed without saving and Office is quit (`Session`'s Drop), and every COM object is
 // released before COM is shut down on this thread (`Apartment`).
 //
+// This file has the steps of a conversion. Below it: calling Office's objects
+// (`com/automation.rs`), its processes and windows (`com/processes.rs`) and where it's
+// registered (`com/registry.rs`).
+//
 // Office is only ever started fresh and stopped by us: the Office process this conversion
 // started is known before any call is made to it (the processes running before and after
 // starting it), so a call that never returns can always be ended (`run_with_limit` in mod.rs
@@ -26,49 +30,30 @@
 // own (PowerPoint can't hide its windows, so those it shows are recorded), or when Office
 // can't say whether it's in use.
 
-use std::mem::ManuallyDrop;
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "the lengths and sizes passed to Windows are small, and window handles fit in 32 bits"
+)]
+
+mod automation;
+mod processes;
+mod registry;
+
 use std::path::Path;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
-use windows::core::BOOL;
-use windows::core::{BSTR, GUID, HSTRING, PCWSTR, PWSTR};
-use windows::Win32::Foundation::{
-    CloseHandle, DISP_E_EXCEPTION, ERROR_SUCCESS, HWND, LPARAM, RPC_E_CALL_REJECTED,
-    RPC_E_SERVERCALL_RETRYLATER, VARIANT_FALSE, VARIANT_TRUE,
-};
+use windows::core::HSTRING;
 use windows::Win32::System::Com::{
-    CLSIDFromProgID, CoCreateInstance, CoInitializeEx, CoUninitialize, IDispatch,
-    CLSCTX_LOCAL_SERVER, COINIT, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, DISPATCH_FLAGS,
-    DISPATCH_METHOD, DISPATCH_PROPERTYGET, DISPATCH_PROPERTYPUT, DISPPARAMS, EXCEPINFO,
-};
-use windows::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
-};
-use windows::Win32::System::Ole::DISPID_PROPERTYPUT;
-use windows::Win32::System::Registry::{
-    RegGetValueW, HKEY_CLASSES_ROOT, REG_ROUTINE_FLAGS, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6432KEY,
-    RRF_SUBKEY_WOW6464KEY,
-};
-use windows::Win32::System::Threading::{
-    OpenProcess, QueryFullProcessImageNameW, TerminateProcess, PROCESS_ACCESS_RIGHTS,
-    PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
-};
-use windows::Win32::System::Variant::{
-    VariantClear, VARENUM, VARIANT, VARIANT_0_0_0, VT_BOOL, VT_BSTR, VT_DISPATCH, VT_I2, VT_I4,
-    VT_I8, VT_INT, VT_UI4,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, FindWindowW, GetClassNameW, GetWindowThreadProcessId, IsWindowVisible,
+    CLSIDFromProgID, CoCreateInstance, IDispatch, CLSCTX_LOCAL_SERVER,
 };
 
-use super::{
-    classify_failure, leave_running, someone_elses_window, Job, OfficeApp, OfficeError, Stage,
-    Usage,
-};
+use super::{leave_running, someone_elses_window, Job, OfficeApp, OfficeError, Stage, Usage};
+use automation::{Apartment, ComError, Object, Var};
+pub use processes::end_process;
+use processes::{office_processes, process_of, shown_windows};
+pub use registry::read_class_value;
 
 pub const SUPPORTED: bool = true;
-
-const LOCALE_USER_DEFAULT: u32 = 0x0400;
 /// Given wherever Office would otherwise ask for a password: a file without one ignores it, a
 /// file with one fails to open instead of showing a prompt.
 const NO_PASSWORD: &str = "pdfoctopus-no-password";
@@ -92,267 +77,6 @@ const PP_ALERTS_NONE: i32 = 1;
 const PP_SAVE_AS_PDF: i32 = 32;
 const MSO_TRUE: i32 = -1;
 const MSO_FALSE: i32 = 0;
-
-/// A failed COM call: its HRESULT (or the code in Office's exception) and Office's message.
-struct ComError {
-    code: u32,
-    description: String,
-}
-
-impl ComError {
-    fn from_windows(err: &windows::core::Error) -> Self {
-        Self {
-            code: err.code().0 as u32,
-            description: err.message(),
-        }
-    }
-
-    fn at(self, app: OfficeApp, stage: Stage) -> OfficeError {
-        classify_failure(app, stage, self.code, &self.description)
-    }
-}
-
-/// COM on this thread, as a single-threaded apartment (what Office expects), shut down when
-/// dropped: after every object made on it has been released.
-struct Apartment;
-
-impl Apartment {
-    fn enter() -> Result<Self, ComError> {
-        let init = COINIT(COINIT_APARTMENTTHREADED.0 | COINIT_DISABLE_OLE1DDE.0);
-        unsafe { CoInitializeEx(None, init) }
-            .ok()
-            .map_err(|err| ComError::from_windows(&err))?;
-        Ok(Self)
-    }
-}
-
-impl Drop for Apartment {
-    fn drop(&mut self) {
-        unsafe { CoUninitialize() };
-    }
-}
-
-/// A VARIANT that is cleared (its string freed, its object released) when dropped.
-#[repr(transparent)]
-struct Var(VARIANT);
-
-impl Drop for Var {
-    fn drop(&mut self) {
-        unsafe {
-            let _ = VariantClear(&mut self.0);
-        }
-    }
-}
-
-impl Var {
-    fn empty() -> Self {
-        Self(VARIANT::default())
-    }
-
-    fn with(vt: VARENUM, fill: impl FnOnce(&mut VARIANT_0_0_0)) -> Self {
-        let mut value = VARIANT::default();
-        unsafe {
-            let inner = &mut *value.Anonymous.Anonymous;
-            inner.vt = vt;
-            fill(&mut inner.Anonymous);
-        }
-        Self(value)
-    }
-
-    fn text(text: &str) -> Self {
-        Self::with(VT_BSTR, |v| v.bstrVal = ManuallyDrop::new(BSTR::from(text)))
-    }
-
-    fn path(path: &Path) -> Self {
-        Self::text(&path.to_string_lossy())
-    }
-
-    fn bool(value: bool) -> Self {
-        Self::with(VT_BOOL, |v| {
-            v.boolVal = if value { VARIANT_TRUE } else { VARIANT_FALSE }
-        })
-    }
-
-    fn int(value: i32) -> Self {
-        Self::with(VT_I4, |v| v.lVal = value)
-    }
-
-    fn vt(&self) -> VARENUM {
-        unsafe { self.0.Anonymous.Anonymous.vt }
-    }
-
-    fn object(&self) -> Option<IDispatch> {
-        if self.vt() != VT_DISPATCH {
-            return None;
-        }
-        unsafe { (*self.0.Anonymous.Anonymous.Anonymous.pdispVal).clone() }
-    }
-
-    fn number(&self) -> Option<i64> {
-        let vt = self.vt();
-        unsafe {
-            let v = &self.0.Anonymous.Anonymous.Anonymous;
-            match vt {
-                VT_I4 => Some(i64::from(v.lVal)),
-                VT_I2 => Some(i64::from(v.iVal)),
-                VT_BOOL => Some(i64::from(v.boolVal.0)),
-                VT_INT => Some(i64::from(v.intVal)),
-                VT_UI4 => Some(i64::from(v.ulVal)),
-                VT_I8 => Some(v.llVal),
-                _ => None,
-            }
-        }
-    }
-}
-
-/// An Office object, called by name. A call Office turns away because it's busy is tried
-/// again until `deadline`.
-struct Object {
-    dispatch: IDispatch,
-    deadline: Instant,
-}
-
-impl Object {
-    fn ids(&self, member: &str, arguments: &[&str]) -> Result<Vec<i32>, ComError> {
-        let names: Vec<HSTRING> = std::iter::once(member)
-            .chain(arguments.iter().copied())
-            .map(HSTRING::from)
-            .collect();
-        let pointers: Vec<PCWSTR> = names.iter().map(|name| PCWSTR(name.as_ptr())).collect();
-        let mut ids = vec![0i32; pointers.len()];
-        unsafe {
-            self.dispatch.GetIDsOfNames(
-                &GUID::zeroed(),
-                pointers.as_ptr(),
-                pointers.len() as u32,
-                LOCALE_USER_DEFAULT,
-                ids.as_mut_ptr(),
-            )
-        }
-        .map_err(|err| ComError {
-            code: err.code().0 as u32,
-            description: format!("{member}: {}", err.message()),
-        })?;
-        Ok(ids)
-    }
-
-    fn invoke(
-        &self,
-        id: i32,
-        flags: DISPATCH_FLAGS,
-        mut values: Vec<Var>,
-        mut ids: Vec<i32>,
-    ) -> Result<Var, ComError> {
-        // Every argument is named, so the order of `values` is the order of `ids`.
-        let params = DISPPARAMS {
-            rgvarg: values.as_mut_ptr().cast::<VARIANT>(),
-            rgdispidNamedArgs: ids.as_mut_ptr(),
-            cArgs: values.len() as u32,
-            cNamedArgs: ids.len() as u32,
-        };
-        loop {
-            let mut result = Var::empty();
-            let mut exception = EXCEPINFO::default();
-            let outcome = unsafe {
-                self.dispatch.Invoke(
-                    id,
-                    &GUID::zeroed(),
-                    LOCALE_USER_DEFAULT,
-                    flags,
-                    &params,
-                    Some(&mut result.0),
-                    Some(&mut exception),
-                    None,
-                )
-            };
-            let error = take_exception(&mut exception);
-            let err = match outcome {
-                Ok(()) => return Ok(result),
-                Err(err) => err,
-            };
-            let error = match error {
-                Some(error) if err.code() == DISP_E_EXCEPTION => error,
-                _ => ComError::from_windows(&err),
-            };
-            let busy = error.code == RPC_E_CALL_REJECTED.0 as u32
-                || error.code == RPC_E_SERVERCALL_RETRYLATER.0 as u32;
-            if busy && Instant::now() < self.deadline {
-                std::thread::sleep(Duration::from_millis(250));
-                continue;
-            }
-            return Err(error);
-        }
-    }
-
-    /// Calls a method with named arguments.
-    fn call(&self, method: &str, arguments: Vec<(&str, Var)>) -> Result<Var, ComError> {
-        let names: Vec<&str> = arguments.iter().map(|(name, _)| *name).collect();
-        let ids = self.ids(method, &names)?;
-        let values = arguments.into_iter().map(|(_, value)| value).collect();
-        self.invoke(ids[0], DISPATCH_METHOD, values, ids[1..].to_vec())
-    }
-
-    fn get(&self, property: &str) -> Result<Var, ComError> {
-        let ids = self.ids(property, &[])?;
-        let flags = DISPATCH_FLAGS(DISPATCH_PROPERTYGET.0 | DISPATCH_METHOD.0);
-        self.invoke(ids[0], flags, Vec::new(), Vec::new())
-    }
-
-    fn put(&self, property: &str, value: Var) -> Result<(), ComError> {
-        let ids = self.ids(property, &[])?;
-        self.invoke(
-            ids[0],
-            DISPATCH_PROPERTYPUT,
-            vec![value],
-            vec![DISPID_PROPERTYPUT],
-        )?;
-        Ok(())
-    }
-
-    fn object(&self, value: Var, what: &str) -> Result<Object, ComError> {
-        let dispatch = value.object().ok_or_else(|| ComError {
-            code: 0x8000_4005,
-            description: format!("{what} gave no object"),
-        })?;
-        Ok(Object {
-            dispatch,
-            deadline: self.deadline,
-        })
-    }
-
-    fn get_object(&self, property: &str) -> Result<Object, ComError> {
-        let value = self.get(property)?;
-        self.object(value, property)
-    }
-
-    fn number(&self, property: &str) -> Result<i64, ComError> {
-        self.get(property)?.number().ok_or_else(|| ComError {
-            code: 0x8000_4005,
-            description: format!("{property} isn't a number"),
-        })
-    }
-}
-
-/// Office's exception, if it filled one in, with its strings freed.
-fn take_exception(exception: &mut EXCEPINFO) -> Option<ComError> {
-    if let Some(fill_in) = exception.pfnDeferredFillIn {
-        let _ = unsafe { fill_in(exception) };
-    }
-    let description = exception.bstrDescription.to_string();
-    let code = if exception.scode != 0 {
-        exception.scode as u32
-    } else if exception.wCode != 0 {
-        0x800A_0000 | u32::from(exception.wCode)
-    } else {
-        0
-    };
-    unsafe {
-        ManuallyDrop::drop(&mut exception.bstrSource);
-        ManuallyDrop::drop(&mut exception.bstrDescription);
-        ManuallyDrop::drop(&mut exception.bstrHelpFile);
-    }
-    (code != 0 || !description.is_empty()).then_some(ComError { code, description })
-}
 
 /// The Office application and the document it opened. Dropping it closes the document without
 /// saving and quits Office, unless the user had it open already; if Office doesn't quit, the
@@ -430,103 +154,6 @@ fn usage(app: OfficeApp, application: &Object) -> Result<Usage, ComError> {
         visible,
         open_files,
     })
-}
-
-/// The ids of the running processes of `app` (WINWORD.EXE and so on).
-fn office_processes(app: OfficeApp) -> Vec<u32> {
-    let mut found = Vec::new();
-    let Ok(snapshot) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else {
-        return found;
-    };
-    let mut entry = PROCESSENTRY32W {
-        dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
-        ..Default::default()
-    };
-    let mut more = unsafe { Process32FirstW(snapshot, &mut entry) }.is_ok();
-    while more {
-        let end = entry
-            .szExeFile
-            .iter()
-            .position(|&c| c == 0)
-            .unwrap_or(entry.szExeFile.len());
-        let name = String::from_utf16_lossy(&entry.szExeFile[..end]);
-        if name.eq_ignore_ascii_case(app.executable()) {
-            found.push(entry.th32ProcessID);
-        }
-        more = unsafe { Process32NextW(snapshot, &mut entry) }.is_ok();
-    }
-    unsafe {
-        let _ = CloseHandle(snapshot);
-    }
-    found
-}
-
-/// The main window's class of each app.
-fn main_window_class(app: OfficeApp) -> &'static str {
-    match app {
-        OfficeApp::Word => "OpusApp",
-        OfficeApp::Excel => "XLMAIN",
-        OfficeApp::PowerPoint => "PPTFrameClass",
-    }
-}
-
-struct WindowSearch {
-    pid: u32,
-    class: Vec<u16>,
-    found: Vec<isize>,
-}
-
-unsafe extern "system" fn find_shown_window(window: HWND, search: LPARAM) -> BOOL {
-    let search = unsafe { &mut *(search.0 as *mut WindowSearch) };
-    let mut pid = 0u32;
-    unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
-    if pid == search.pid && unsafe { IsWindowVisible(window) }.as_bool() {
-        let mut class = [0u16; 64];
-        let length = unsafe { GetClassNameW(window, &mut class) };
-        if usize::try_from(length).is_ok_and(|length| class[..length] == search.class[..]) {
-            search.found.push(window.0 as isize);
-        }
-    }
-    BOOL(1)
-}
-
-/// The main Office windows of process `pid` that are showing. Word's and Excel's for the
-/// conversion are hidden; PowerPoint's may not be, so those are recorded as its own (see
-/// `someone_elses_window`). A stuck dialog isn't a main window.
-fn shown_windows(app: OfficeApp, pid: u32) -> Vec<isize> {
-    let mut search = WindowSearch {
-        pid,
-        class: main_window_class(app).encode_utf16().collect(),
-        found: Vec::new(),
-    };
-    unsafe {
-        let _ = EnumWindows(
-            Some(find_shown_window),
-            LPARAM(&mut search as *mut WindowSearch as isize),
-        );
-    }
-    search.found
-}
-
-/// The id of the Office process behind `application`, from its main window (hidden, but there).
-fn process_of(app: OfficeApp, application: &Object) -> Option<u32> {
-    let window = match app {
-        OfficeApp::Word => {
-            // Word doesn't say which window is its own; give it a caption no other window has.
-            // (Only called for a Word this conversion started.)
-            let nanos = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |time| time.as_nanos());
-            let caption = format!("PDFoctopus conversion {} {nanos}", std::process::id());
-            application.put("Caption", Var::text(&caption)).ok()?;
-            unsafe { FindWindowW(&HSTRING::from("OpusApp"), &HSTRING::from(caption)) }.ok()?
-        }
-        OfficeApp::Excel => HWND(application.number("Hwnd").ok()? as isize as *mut _),
-        OfficeApp::PowerPoint => HWND(application.number("HWND").ok()? as isize as *mut _),
-    };
-    let mut pid = 0u32;
-    unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
-    (pid != 0).then_some(pid)
 }
 
 /// Word's saved options that would update links or fields, which can reach the network (a
@@ -704,8 +331,9 @@ pub fn export_pdf(
     if app == OfficeApp::PowerPoint && !before.is_empty() {
         return Err(OfficeError::InUse(app));
     }
-    let dispatch: IDispatch = unsafe { CoCreateInstance(&class, None, CLSCTX_LOCAL_SERVER) }
-        .map_err(|err| ComError::from_windows(&err).at(app, Stage::Start))?;
+    let dispatch: IDispatch =
+        unsafe { CoCreateInstance(&raw const class, None, CLSCTX_LOCAL_SERVER) }
+            .map_err(|err| ComError::from_windows(&err).at(app, Stage::Start))?;
     let application = Object { dispatch, deadline };
     // The process just started, known before any call is made to it, so a call that hangs can
     // be ended. If two started at once (the user opened Word just then), its main window says.
@@ -772,82 +400,4 @@ pub fn export_pdf(
         export(app, document, output).map_err(at(Stage::Export))?;
     }
     Ok(())
-}
-
-/// Ends an Office process this app started, if it's still Office (a process id can be reused)
-/// and nobody is using it (no main window showing other than the conversion's own).
-pub fn end_process(app: OfficeApp, pid: u32, own_windows: &[isize]) {
-    if someone_elses_window(&shown_windows(app, pid), own_windows) {
-        return;
-    }
-    let access = PROCESS_ACCESS_RIGHTS(PROCESS_TERMINATE.0 | PROCESS_QUERY_LIMITED_INFORMATION.0);
-    let Ok(handle) = (unsafe { OpenProcess(access, false, pid) }) else {
-        return;
-    };
-    let mut name = [0u16; 1024];
-    let mut length = name.len() as u32;
-    let found = unsafe {
-        QueryFullProcessImageNameW(
-            handle,
-            PROCESS_NAME_WIN32,
-            PWSTR(name.as_mut_ptr()),
-            &mut length,
-        )
-    }
-    .is_ok();
-    let program = String::from_utf16_lossy(&name[..length as usize]);
-    let is_office = found
-        && Path::new(&program)
-            .file_name()
-            .is_some_and(|file| file.eq_ignore_ascii_case(app.executable()));
-    unsafe {
-        if is_office {
-            let _ = TerminateProcess(handle, 1);
-        }
-        let _ = CloseHandle(handle);
-    }
-}
-
-/// The default value of a key under HKEY_CLASSES_ROOT, in the 64-bit registry or the 32-bit
-/// one (32-bit Office on 64-bit Windows registers there, and COM still starts it).
-pub fn read_class_value(subkey: &str) -> Option<String> {
-    [RRF_SUBKEY_WOW6464KEY, RRF_SUBKEY_WOW6432KEY]
-        .into_iter()
-        .find_map(|view| read_string(subkey, REG_ROUTINE_FLAGS(RRF_RT_REG_SZ.0 | view.0)))
-}
-
-fn read_string(subkey: &str, flags: REG_ROUTINE_FLAGS) -> Option<String> {
-    let key = HSTRING::from(subkey);
-    let mut size = 0u32;
-    let status = unsafe {
-        RegGetValueW(
-            HKEY_CLASSES_ROOT,
-            &key,
-            PCWSTR::null(),
-            flags,
-            None,
-            None,
-            Some(&mut size),
-        )
-    };
-    if status != ERROR_SUCCESS || size == 0 {
-        return None;
-    }
-    let mut buffer = vec![0u16; (size as usize).div_ceil(2)];
-    let status = unsafe {
-        RegGetValueW(
-            HKEY_CLASSES_ROOT,
-            &key,
-            PCWSTR::null(),
-            flags,
-            None,
-            Some(buffer.as_mut_ptr().cast()),
-            Some(&mut size),
-        )
-    };
-    if status != ERROR_SUCCESS {
-        return None;
-    }
-    let end = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
-    Some(String::from_utf16_lossy(&buffer[..end]))
 }

@@ -23,6 +23,8 @@
 #   SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG and SIGNPATH_SIGNING_POLICY_SLUG.
 # - Update signing (Tauri's updater, minisign) of the final installer, which is what makes
 #   latest.json: secrets TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
+# - Package signing (GPG) of the .rpm: secrets RPM_GPG_PRIVATE_KEY and RPM_GPG_PASSPHRASE. The
+#   public key becomes one of the release's files.
 #
 # Actions are pinned to full commit SHAs (the comment names the version); Dependabot updates
 # them. The release build doesn't use a Rust cache, so nothing from earlier runs goes into it.
@@ -267,7 +269,7 @@ jobs:
   # The Linux packages. Built on an older Ubuntu on purpose: a binary links against the glibc
   # (and WebKitGTK) of the machine that built it and runs on that version or newer, so the
   # oldest runner we can use gives the widest range of Linux systems. (22.04 has WebKitGTK 4.1.)
-  # Not code-signed (Linux has no equivalent); the AppImage is signed for the in-app updater.
+  # The AppImage is signed for the in-app updater and the .rpm with GPG, when their keys are set up.
   build-linux:
     needs: [ checks, prepare ]
     runs-on: ubuntu-22.04
@@ -289,7 +291,7 @@ jobs:
       - run: >-
           sudo apt-get update && sudo apt-get install -y --no-install-recommends
           libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
-          libssl-dev patchelf build-essential pkg-config file
+          libssl-dev patchelf build-essential pkg-config file rpm
       - run: bun install --frozen-lockfile
       # The bundle targets (AppImage, .deb, .rpm) come from tauri.linux.conf.json. The
       # binary keeps Tauri's bundle-type marker, so an installed AppImage looks itself up as
@@ -312,6 +314,17 @@ jobs:
               "../../dist/PDFoctopus_${VERSION}_amd64.AppImage"
           else
             echo "::warning title=No update signature::The update signing key isn't set up, so the AppImage isn't signed for updates and latest.json has no Linux entry. See RELEASING.md."
+          fi
+      - name: "Package signing: sign the .rpm"
+        env:
+          RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
+          RPM_GPG_PASSPHRASE: ${{ secrets.RPM_GPG_PASSPHRASE }}
+        run: |
+          if [ -n "$RPM_GPG_PRIVATE_KEY" ] && [ -n "$RPM_GPG_PASSPHRASE" ]; then
+            apps/desktop/release/sign-rpm.sh \
+              "dist/PDFoctopus-${VERSION}-1.x86_64.rpm" dist/PDFoctopus-rpm-signing-key.asc
+          else
+            echo "::warning title=.rpm not signed::RPM_GPG_PRIVATE_KEY and RPM_GPG_PASSPHRASE aren't both set, so the .rpm isn't signed. See RELEASING.md."
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
