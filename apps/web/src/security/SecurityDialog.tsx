@@ -55,7 +55,9 @@ export function SecurityDialog({
   const [problem, setProblem] = useState<string | null>(null);
 
   const close = () => {
-    if (!busy) onCancel();
+    if (!busy) {
+      onCancel();
+    }
   };
 
   if (!security.canChange) {
@@ -65,7 +67,9 @@ export function SecurityDialog({
           className="pdfo-field-form"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!busy && unlock) onUnlock(unlock);
+            if (!busy && unlock) {
+              onUnlock(unlock);
+            }
           }}
         >
           <p>
@@ -78,7 +82,7 @@ export function SecurityDialog({
               type="password"
               value={unlock}
               autoComplete="off"
-              // biome-ignore lint/a11y/noAutofocus: the only thing to fill in
+              // the only thing to fill in
               autoFocus
               onChange={(e) => setUnlock(e.target.value)}
             />
@@ -105,16 +109,24 @@ export function SecurityDialog({
     security.pending === "protect" || (security.encrypted && security.pending !== "remove");
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy) {
+      return;
+    }
     if (!requireOpen && !restrict) {
       setProblem(
         "Tick at least one: a password to open the file, or limits on what people can do.",
       );
       return;
     }
-    if (requireOpen && !open1) return setProblem("Type the password to open the file.");
-    if (requireOpen && open1 !== open2) return setProblem("The two open passwords don't match.");
-    if (restrict && !owner1) return setProblem("Type a permissions password.");
+    if (requireOpen && !open1) {
+      return setProblem("Type the password to open the file.");
+    }
+    if (requireOpen && open1 !== open2) {
+      return setProblem("The two open passwords don't match.");
+    }
+    if (restrict && !owner1) {
+      return setProblem("Type a permissions password.");
+    }
     if (restrict && owner1 !== owner2) {
       return setProblem("The two permissions passwords don't match.");
     }
@@ -244,7 +256,9 @@ export function SecurityDialog({
 
 /** One line on what the file has now, and what saving will do. */
 function describe(s: SecurityInfo): string {
-  if (s.pending === "remove") return "Saving will remove this file's password.";
+  if (s.pending === "remove") {
+    return "Saving will remove this file's password.";
+  }
   if (s.pending === "protect") {
     return s.pendingOpenPassword
       ? "Saving will add a password to open the file."

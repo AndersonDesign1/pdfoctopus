@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { type ErrorBody, HEADERS, LIMITS, type Status } from "@pdfoctopus/convert-api";
+import type { ErrorBody, Status } from "@pdfoctopus/convert-api";
+import { HEADERS, LIMITS } from "@pdfoctopus/convert-api";
 import { describe, expect, test, vi } from "vitest";
-import { crossSite, type Deps, handleApi } from "./handler";
+import type { Deps } from "./handler";
+import { crossSite, handleApi } from "./handler";
 import type { Counts, Reservation } from "./limits";
 
 const NOW = Date.parse("2026-12-07T10:00:00Z");

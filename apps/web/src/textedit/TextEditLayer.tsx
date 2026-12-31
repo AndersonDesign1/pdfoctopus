@@ -12,16 +12,11 @@
 
 import type { PageText, ParagraphInfo, TextLineInfo } from "@pdfoctopus/core";
 import { MAX_LINE_TEXT, MAX_PARAGRAPH_TEXT } from "@pdfoctopus/core";
-import {
-  type CSSProperties,
-  type KeyboardEvent,
-  type MouseEvent,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { lineKey, paragraphKey } from "./keys";
-import { caretAt, type LineSpan, lineFromParagraph, lineSpans, spliceLine } from "./paragraphText";
+import type { LineSpan } from "./paragraphText";
+import { caretAt, lineFromParagraph, lineSpans, spliceLine } from "./paragraphText";
 import type { LineParagraph } from "./warnings";
 
 /** A line (or the paragraph it's in) being edited, and the text typed so far. */
@@ -109,10 +104,14 @@ export function TextEditLayer({
     listRef
       .current()
       .then((found) => {
-        if (live) setPage(found);
+        if (live) {
+          setPage(found);
+        }
       })
       .catch(() => {
-        if (live) setPage({ lines: [], paragraphs: [], signed: false });
+        if (live) {
+          setPage({ lines: [], paragraphs: [], signed: false });
+        }
       });
     return () => {
       live = false;
@@ -132,10 +131,14 @@ export function TextEditLayer({
   const caretRef = useRef(editing?.caret);
   caretRef.current = editing?.caret;
   useEffect(() => {
-    if (editingKey === undefined || !loaded) return;
+    if (editingKey === undefined || !loaded) {
+      return;
+    }
     const box = input.current ?? area.current;
     box?.focus();
-    if (freshRef.current && input.current) input.current.select();
+    if (freshRef.current && input.current) {
+      input.current.select();
+    }
     const caret = caretRef.current;
     if (area.current && caret !== undefined) {
       area.current.setSelectionRange(caret, caret);
@@ -145,7 +148,9 @@ export function TextEditLayer({
     }
   }, [editingKey, loaded]);
 
-  if (!page) return null;
+  if (!page) {
+    return null;
+  }
 
   const paragraphOf = (line: TextLineInfo) =>
     page.paragraphs.find((p) => p.lines.includes(line.id)) ?? null;
@@ -183,7 +188,9 @@ export function TextEditLayer({
 
   /** Go from the paragraph's box back to the one line, if what's been typed fits in it. */
   const openLine = () => {
-    if (!editing?.paragraph) return;
+    if (!editing?.paragraph) {
+      return;
+    }
     const para = editing.paragraph;
     const span = spanOf(para, editing.line);
     const text = span
@@ -217,7 +224,9 @@ export function TextEditLayer({
     editing.text.trim().length > editing.line.text.trim().length;
 
   const commit = async () => {
-    if (!editing || busy) return;
+    if (!editing || busy) {
+      return;
+    }
     if (editing.text === original) {
       setEditing(null);
       return;
@@ -230,8 +239,11 @@ export function TextEditLayer({
     const done = paragraph
       ? await onEditParagraph(paragraph, editing.line, editing.text, page.signed)
       : await onEdit(editing.line, editing.text, page.signed, lineContext, flow);
-    if (done) setEditing(null);
-    else (input.current ?? area.current)?.focus();
+    if (done) {
+      setEditing(null);
+    } else {
+      (input.current ?? area.current)?.focus();
+    }
   };
 
   const cancelKey = (e: KeyboardEvent) => {
@@ -244,7 +256,9 @@ export function TextEditLayer({
   return (
     <div className="pdfo-text-edit-layer">
       {page.lines.map((line) => {
-        if (hidden.has(line.id)) return null;
+        if (hidden.has(line.id)) {
+          return null;
+        }
         const [x0, y0, x1, y1] = line.rect;
         const box: CSSProperties = {
           left: (x0 - PAD) * scale,
@@ -466,7 +480,9 @@ function roomInParagraph(line: TextLineInfo, paragraph: ParagraphInfo): number |
   const [lx0, ly0, lx1, ly1] = line.rect;
   const [px0, py0, px1, py1] = paragraph.rect;
   const rtl = line.direction === "rtl";
-  if (rtl && line.rotation !== 0) return null;
+  if (rtl && line.rotation !== 0) {
+    return null;
+  }
   switch (line.rotation) {
     case 90:
       return py1 - ly0;
@@ -481,7 +497,9 @@ function roomInParagraph(line: TextLineInfo, paragraph: ParagraphInfo): number |
 
 /** How far along a line it was clicked, in reading order, from 0 to 1 (0 from the keyboard). */
 function alongLine(e: MouseEvent<HTMLElement>, line: TextLineInfo): number {
-  if (e.detail === 0) return 0;
+  if (e.detail === 0) {
+    return 0;
+  }
   const box = e.currentTarget.getBoundingClientRect();
   const x = box.width ? (e.clientX - box.left) / box.width : 0;
   const y = box.height ? (e.clientY - box.top) / box.height : 0;
@@ -510,7 +528,7 @@ function switchStyle(line: Pick<TextLineInfo, "rect" | "rotation">, scale: numbe
     left: (left - PAD) * scale,
     top: (top - PAD) * scale - 26,
     transform: line.rotation ? `rotate(${line.rotation}deg)` : undefined,
-    transformOrigin: `0 26px`,
+    transformOrigin: "0 26px",
   };
 }
 

@@ -142,6 +142,8 @@ export function dayOf(now: number): string {
 
 /** Conversions left today for one person: whichever of their own and everyone's is lower. */
 export function leftToday(status: Pick<Status, "ipLeft" | "globalLeft">): number | null {
-  if (status.ipLeft === null || status.globalLeft === null) return null;
+  if (status.ipLeft === null || status.globalLeft === null) {
+    return null;
+  }
   return Math.max(0, Math.min(status.ipLeft, status.globalLeft));
 }

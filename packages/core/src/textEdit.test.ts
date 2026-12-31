@@ -9,28 +9,36 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as mupdf from "mupdf";
 import { afterEach, describe, expect, it } from "vitest";
-import { PdfEngine, type TextEditResult } from "./engine";
-import { contentLines, type TextLineInfo, uprightRectangle } from "./textEdit";
+import type { TextEditResult } from "./engine";
+import { PdfEngine } from "./engine";
+import type { TextLineInfo } from "./textEdit";
+import { contentLines, uprightRectangle } from "./textEdit";
 
 const fixtures = join(import.meta.dirname, "..", "..", "..", "fixtures");
 const fixture = (name: string) => new Uint8Array(readFileSync(join(fixtures, name)));
 
 const opened: PdfEngine[] = [];
 afterEach(() => {
-  for (const engine of opened.splice(0)) engine.close();
+  for (const engine of opened.splice(0)) {
+    engine.close();
+  }
 });
 
 function open(bytes: Uint8Array, password?: string): PdfEngine {
   const engine = new PdfEngine();
   opened.push(engine);
   const result = engine.open(bytes);
-  if (result.needsPassword) engine.authenticate(password ?? "");
+  if (result.needsPassword) {
+    engine.authenticate(password ?? "");
+  }
   return engine;
 }
 
 function lineWith(engine: PdfEngine, text: string, page = 0): TextLineInfo {
   const line = engine.listTextLines(page).lines.find((l) => l.text === text);
-  if (!line) throw new Error(`No line "${text}"`);
+  if (!line) {
+    throw new Error(`No line "${text}"`);
+  }
   return line;
 }
 
@@ -339,14 +347,18 @@ function makePdf({ content, rotate = 0 }: PageSpec): Uint8Array {
     small.put("FirstChar", 32);
     small.put("LastChar", 72);
     const smallWidths = pdf.newArray();
-    for (let code = 32; code <= 72; code++) smallWidths.push(code === 32 ? 250 : 600);
+    for (let code = 32; code <= 72; code++) {
+      smallWidths.push(code === 32 ? 250 : 600);
+    }
     small.put("Widths", smallWidths);
     const smallEncoding = pdf.newDictionary();
     const smallDiff = pdf.newArray();
     smallDiff.push(32);
     smallDiff.push(pdf.newName("space"));
     smallDiff.push(65);
-    for (const name of ["A", "B", "C", "D", "E", "F", "G", "H"]) smallDiff.push(pdf.newName(name));
+    for (const name of ["A", "B", "C", "D", "E", "F", "G", "H"]) {
+      smallDiff.push(pdf.newName(name));
+    }
     smallEncoding.put("Differences", smallDiff);
     small.put("Encoding", smallEncoding);
     fonts.put("F2", pdf.addObject(small));
@@ -358,10 +370,14 @@ function makePdf({ content, rotate = 0 }: PageSpec): Uint8Array {
     t3.put("Type", pdf.newName("Font"));
     t3.put("Subtype", pdf.newName("Type3"));
     const bbox = pdf.newArray();
-    for (const v of [0, 0, 750, 750]) bbox.push(v);
+    for (const v of [0, 0, 750, 750]) {
+      bbox.push(v);
+    }
     t3.put("FontBBox", bbox);
     const fm = pdf.newArray();
-    for (const v of [0.001, 0, 0, 0.001, 0, 0]) fm.push(v);
+    for (const v of [0.001, 0, 0, 0.001, 0, 0]) {
+      fm.push(v);
+    }
     t3.put("FontMatrix", fm);
     t3.put("CharProcs", procs);
     const enc = pdf.newDictionary();
@@ -388,7 +404,9 @@ function makePdf({ content, rotate = 0 }: PageSpec): Uint8Array {
     formDict.put("Type", pdf.newName("XObject"));
     formDict.put("Subtype", pdf.newName("Form"));
     const fbox = pdf.newArray();
-    for (const v of [0, 0, 400, 400]) fbox.push(v);
+    for (const v of [0, 0, 400, 400]) {
+      fbox.push(v);
+    }
     formDict.put("BBox", fbox);
     formDict.put("Resources", formResources);
     const form = pdf.addStream("BT /F1 12 Tf 40 40 Td (Inside a form) Tj ET", formDict);
@@ -402,7 +420,9 @@ function makePdf({ content, rotate = 0 }: PageSpec): Uint8Array {
     const page = pdf.addPage([0, 0, 400, 400], rotate, resources, parts[0] as string);
     if (parts.length > 1) {
       const array = pdf.newArray();
-      for (const part of parts) array.push(pdf.addStream(part, pdf.newDictionary()));
+      for (const part of parts) {
+        array.push(pdf.addStream(part, pdf.newDictionary()));
+      }
       page.put("Contents", array);
     }
     pdf.insertPage(-1, page);
@@ -416,13 +436,17 @@ function makePdf({ content, rotate = 0 }: PageSpec): Uint8Array {
 function reasonFor(spec: PageSpec, start: string): string | null {
   const engine = open(makePdf(spec));
   const line = engine.listTextLines(0).lines.find((l) => l.text.startsWith(start));
-  if (!line) throw new Error(`No line starting "${start}"`);
+  if (!line) {
+    throw new Error(`No line starting "${start}"`);
+  }
   return line.reason;
 }
 
 function expectSameRect(a: readonly number[] | undefined, b: readonly number[] | undefined) {
   expect(a).toHaveLength(4);
-  for (let i = 0; i < 4; i++) expect(a?.[i]).toBeCloseTo(b?.[i] as number, 3);
+  for (let i = 0; i < 4; i++) {
+    expect(a?.[i]).toBeCloseTo(b?.[i] as number, 3);
+  }
 }
 
 describe("what can't be edited, and why", () => {
@@ -687,7 +711,9 @@ describe("every fixture", () => {
     const list = (dir: string): string[] =>
       readdirSync(dir).flatMap((n) => {
         const p = join(dir, n);
-        if (statSync(p).isDirectory()) return n === "scripts" ? [] : list(p);
+        if (statSync(p).isDirectory()) {
+          return n === "scripts" ? [] : list(p);
+        }
         return n.endsWith(".pdf") ? [p] : [];
       });
     const passwords: Record<string, string> = {
@@ -729,7 +755,9 @@ describe("every fixture", () => {
           }
           pages++;
           editable += lines.filter((l) => l.editable).length;
-          for (const l of lines) expect(l.editable || (l.reason?.length ?? 0) > 10).toBe(true);
+          for (const l of lines) {
+            expect(l.editable || (l.reason?.length ?? 0) > 10).toBe(true);
+          }
         }
       } finally {
         engine.close();

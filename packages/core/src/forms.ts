@@ -44,9 +44,13 @@ export function isFillable(kind: FieldKind): boolean {
 export function fieldOf(widget: mupdf.PDFObject): mupdf.PDFObject {
   let node = widget;
   for (let depth = 0; depth < 32; depth++) {
-    if (!node.get("T").isNull()) return node;
+    if (!node.get("T").isNull()) {
+      return node;
+    }
     const parent = node.get("Parent");
-    if (parent.isNull()) break;
+    if (parent.isNull()) {
+      break;
+    }
     node = parent;
   }
   return node;
@@ -57,7 +61,9 @@ export function fieldObjects(field: mupdf.PDFObject): mupdf.PDFObject[] {
   const out: mupdf.PDFObject[] = [field];
   const walk = (node: mupdf.PDFObject, depth: number) => {
     const kids = node.get("Kids");
-    if (!kids.isArray() || depth > 32) return;
+    if (!kids.isArray() || depth > 32) {
+      return;
+    }
     for (let i = 0; i < kids.length; i++) {
       const kid = kids.get(i);
       out.push(kid);
@@ -90,8 +96,11 @@ export function snapshotField(pdf: mupdf.PDFDocument, objects: mupdf.PDFObject[]
 export function restoreField(pdf: mupdf.PDFDocument, snapshot: FieldSnapshot): void {
   for (const { object, entries } of snapshot) {
     for (const [key, v] of entries) {
-      if (v === null) object.delete(key);
-      else object.put(key, copyDirect(pdf, v));
+      if (v === null) {
+        object.delete(key);
+      } else {
+        object.put(key, copyDirect(pdf, v));
+      }
     }
   }
 }

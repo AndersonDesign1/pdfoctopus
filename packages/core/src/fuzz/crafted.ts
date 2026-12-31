@@ -5,7 +5,8 @@
 // image a billion pixels wide or a filter with impossible parameters. The fuzzer runs every
 // one of them, and mutates them too.
 
-import { onePage, type RawObject, rawPdf, stream } from "./rawPdf";
+import type { RawObject } from "./rawPdf";
+import { onePage, rawPdf, stream } from "./rawPdf";
 
 export interface CraftedPdf {
   name: string;
@@ -144,8 +145,9 @@ export function craftedPdfs(): CraftedPdf[] {
       () => {
         const depth = 400;
         const objects: RawObject[] = [CATALOG];
-        for (let i = 0; i < depth; i++)
+        for (let i = 0; i < depth; i++) {
           objects.push(`<</Type /Pages /Kids [${i + 3} 0 R] /Count 1>>`);
+        }
         objects.push(`<</Type /Page /Parent ${depth + 1} 0 R /MediaBox [0 0 99 99]>>`);
         return rawPdf(objects);
       },
@@ -447,7 +449,7 @@ export function craftedPdfs(): CraftedPdf[] {
     [
       "annots-many",
       () =>
-        page("", `/Annots [${"6 0 R ".repeat(5_000)}]`, [
+        page("", `/Annots [${"6 0 R ".repeat(5000)}]`, [
           "<</Type /Annot /Subtype /Square /Rect [10 10 50 50]>>",
         ]),
     ],
@@ -489,7 +491,7 @@ export function craftedPdfs(): CraftedPdf[] {
     [
       "field-deep-tree",
       () => {
-        const depth = 2_000;
+        const depth = 2000;
         const objects = onePage("");
         objects[0] = "<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [6 0 R]>>>>";
         objects[2] = `<<${PAGE} /Contents 4 0 R /Annots [${depth + 5} 0 R]>>`;
@@ -574,7 +576,9 @@ export function craftedPdfs(): CraftedPdf[] {
       "no-xref-many-objects",
       () => {
         const objects: RawObject[] = onePage("BT ET");
-        for (let i = 0; i < 20_000; i++) objects.push(`<</N ${i} /Ref ${i + 7} 0 R>>`);
+        for (let i = 0; i < 20_000; i++) {
+          objects.push(`<</N ${i} /Ref ${i + 7} 0 R>>`);
+        }
         return rawPdf(objects, { noXref: true });
       },
     ],
@@ -583,7 +587,9 @@ export function craftedPdfs(): CraftedPdf[] {
       () => {
         const objects: RawObject[] = onePage("BT ET");
         objects[2] = `<<${PAGE} /Contents 4 0 R /Resources 6 0 R>>`;
-        for (let i = 0; i < 5_000; i++) objects.push(`${i + 7} 0 R`);
+        for (let i = 0; i < 5000; i++) {
+          objects.push(`${i + 7} 0 R`);
+        }
         objects.push("<<>>");
         return rawPdf(objects);
       },
@@ -943,7 +949,7 @@ function filterCases(): [string, () => Uint8Array][] {
     ["filter-not-a-name", () => content("/Filter [1 (x) <<>>]", "BT ET")],
     [
       "filter-chain-long",
-      () => content(`/Filter [${"/ASCIIHexDecode ".repeat(5_000)}]`, "4254204554>"),
+      () => content(`/Filter [${"/ASCIIHexDecode ".repeat(5000)}]`, "4254204554>"),
     ],
     [
       "filter-predictor-bad",
@@ -969,7 +975,7 @@ function filterCases(): [string, () => Uint8Array][] {
           "\x80\x0b\x60\x50\x22\x0c\x0c\x85\x01",
         ),
     ],
-    ["filter-lzw-garbage", () => content("/Filter /LZWDecode", "\xff".repeat(4_000))],
+    ["filter-lzw-garbage", () => content("/Filter /LZWDecode", "\xff".repeat(4000))],
     ["filter-runlength-garbage", () => content("/Filter /RunLengthDecode", "\x81A\x7fB\x80")],
     ["filter-ascii85-garbage", () => content("/Filter /ASCII85Decode", "zzzz!!!!~~~~uuuuuu<~")],
     ["filter-asciihex-odd", () => content("/Filter /ASCIIHexDecode", "4254204554 4")],

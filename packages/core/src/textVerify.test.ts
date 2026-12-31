@@ -17,7 +17,9 @@ const invoice = new Uint8Array(
 
 const opened: PdfEngine[] = [];
 afterEach(() => {
-  for (const engine of opened.splice(0)) engine.close();
+  for (const engine of opened.splice(0)) {
+    engine.close();
+  }
 });
 
 function open(): PdfEngine {
@@ -45,7 +47,9 @@ function drawMore(pdf: mupdf.PDFDocument, index: number, operators: string, befo
   const extra = pdf.addStream(operators, pdf.newDictionary());
   const list = pdf.newArray();
   const existing = old.isArray() ? Array.from({ length: old.length }, (_, i) => old.get(i)) : [old];
-  for (const part of before ? [extra, ...existing] : [...existing, extra]) list.push(part);
+  for (const part of before ? [extra, ...existing] : [...existing, extra]) {
+    list.push(part);
+  }
   page.put("Contents", list);
 }
 
@@ -88,7 +92,9 @@ function refused(
 ) {
   const engine = open();
   const line = engine.listTextLines(0).lines.find((l) => l.text === "Northwind Paper Co.");
-  if (!line) throw new Error("no line");
+  if (!line) {
+    throw new Error("no line");
+  }
   const lines = engine.listTextLines(0).lines;
   const streams = content(engine);
   const history = engine.history();
@@ -125,7 +131,9 @@ describe("verifying a text edit", () => {
   it("keeps an edit that passes every check", () => {
     const engine = open();
     const line = engine.listTextLines(0).lines.find((l) => l.text === "Northwind Paper Co.");
-    if (!line) throw new Error("no line");
+    if (!line) {
+      throw new Error("no line");
+    }
     const result = engine.editTextLine(0, line.id, line.text, "Northwind Paper Ltd.");
     expect(result.history.canUndo).toBe(true);
   });
@@ -163,7 +171,9 @@ describe("verifying a text edit: more cases", () => {
   it("refuses a shortened line when the old line is left in place", () => {
     const engine = open();
     const line = engine.listTextLines(0).lines.find((l) => l.text === "Northwind Paper Co.");
-    if (!line) throw new Error("no line");
+    if (!line) {
+      throw new Error("no line");
+    }
     // biome-ignore lint/suspicious/noExplicitAny: the engine's open document, for reading.
     const original = ((engine as any).requirePdf() as mupdf.PDFDocument)
       .findPage(0)
@@ -193,7 +203,9 @@ describe("verifying a text edit: a check that throws", () => {
   function setup() {
     const engine = open();
     const line = engine.listTextLines(0).lines.find((l) => l.text === "Northwind Paper Co.");
-    if (!line) throw new Error("no line");
+    if (!line) {
+      throw new Error("no line");
+    }
     // biome-ignore lint/suspicious/noExplicitAny: the engine's open document, for reading.
     const pdf = (engine as any).requirePdf() as mupdf.PDFDocument;
     const deleted = vi.spyOn(pdf, "deleteObject");
@@ -263,7 +275,9 @@ function openPage(content: string): PdfEngine {
 
 function lineOf(engine: PdfEngine, text: string) {
   const line = engine.listTextLines(0).lines.find((l) => l.text === text);
-  if (!line) throw new Error(`no line ${text}`);
+  if (!line) {
+    throw new Error(`no line ${text}`);
+  }
   return line;
 }
 
@@ -366,7 +380,9 @@ describe("verifying a text edit: exactly what was typed", () => {
         `0 g BT /F1 12 Tf 40 300 Td (Label) Tj ET 0.5 g BT /F1 12 Tf ${40 + gap + 24} 300 Td (hint) Tj ET`,
       );
       const line = engine.listTextLines(0).lines.find((l) => l.text.startsWith("Label"));
-      if (!line) throw new Error("no line");
+      if (!line) {
+        throw new Error("no line");
+      }
       engine.editTextLine(0, line.id, line.text, line.text.replace("Label", "Lab"));
       expect(engine.listTextLines(0).lines.some((l) => l.text.includes("hint"))).toBe(true);
     }

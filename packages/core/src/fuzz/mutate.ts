@@ -13,7 +13,9 @@ const decoder = new TextDecoder("latin1");
 const toText = (bytes: Uint8Array) => decoder.decode(bytes);
 const toBytes = (text: string) => {
   const out = new Uint8Array(text.length);
-  for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i) & 0xff;
+  for (let i = 0; i < text.length; i++) {
+    out[i] = text.charCodeAt(i) & 0xff;
+  }
   return out;
 };
 
@@ -33,7 +35,9 @@ function matches(text: string, pattern: RegExp): RegExpExecArray[] {
   pattern.lastIndex = 0;
   for (let m = pattern.exec(text); m && out.length < 100_000; m = pattern.exec(text)) {
     out.push(m);
-    if (m[0].length === 0) pattern.lastIndex++;
+    if (m[0].length === 0) {
+      pattern.lastIndex++;
+    }
   }
   return out;
 }
@@ -47,7 +51,9 @@ function replaceOne(
 ): Uint8Array {
   const text = toText(bytes);
   const found = matches(text, pattern);
-  if (found.length === 0) return flipBytes(bytes, rng);
+  if (found.length === 0) {
+    return flipBytes(bytes, rng);
+  }
   const m = rng.pick(found);
   return toBytes(text.slice(0, m.index) + replace(m) + text.slice(m.index + m[0].length));
 }
@@ -85,7 +91,9 @@ function evilNumber(rng: Rng, original?: number): string {
 // ---- Blind byte damage ------------------------------------------------------------------
 
 export const flipBytes: Mutator = (bytes, rng) => {
-  if (bytes.length === 0) return Uint8Array.of(rng.int(256));
+  if (bytes.length === 0) {
+    return Uint8Array.of(rng.int(256));
+  }
   const out = bytes.slice();
   const count = rng.range(1, 32);
   for (let i = 0; i < count; i++) {
@@ -98,7 +106,9 @@ export const flipBytes: Mutator = (bytes, rng) => {
 export const truncate: Mutator = (bytes, rng) => bytes.slice(0, rng.int(bytes.length));
 
 export const deleteRange: Mutator = (bytes, rng) => {
-  if (bytes.length < 2) return bytes.slice();
+  if (bytes.length < 2) {
+    return bytes.slice();
+  }
   const start = rng.int(bytes.length);
   const length = rng.range(
     1,
@@ -108,18 +118,22 @@ export const deleteRange: Mutator = (bytes, rng) => {
 };
 
 export const duplicateRange: Mutator = (bytes, rng) => {
-  if (bytes.length < 2) return bytes.slice();
+  if (bytes.length < 2) {
+    return bytes.slice();
+  }
   const start = rng.int(bytes.length);
   const length = rng.range(1, Math.max(1, Math.min(bytes.length - start, 4096)));
   const at = rng.int(bytes.length);
   const copy = bytes.slice(start, start + length);
   const times = rng.chance(0.2) ? rng.range(2, 50) : 1;
-  return concat(bytes.subarray(0, at), ...Array<Uint8Array>(times).fill(copy), bytes.subarray(at));
+  return concat(bytes.subarray(0, at), ...new Array(times).fill(copy), bytes.subarray(at));
 };
 
 /** Overwrite a run of bytes with one value (a run of zeros, spaces or 0xFF). */
 export const smearRange: Mutator = (bytes, rng) => {
-  if (bytes.length === 0) return bytes.slice();
+  if (bytes.length === 0) {
+    return bytes.slice();
+  }
   const out = bytes.slice();
   const start = rng.int(out.length);
   out.fill(rng.pick([0, 0x20, 0xff, 0x28, 0x5b]), start, start + rng.range(1, 512));
@@ -173,11 +187,15 @@ export const corruptLength: Mutator = (bytes, rng) =>
 export const swapObjectNumbers: Mutator = (bytes, rng) => {
   const text = toText(bytes);
   const headers = matches(text, /(?<!\d)(\d{1,10}) (\d{1,5}) obj/g);
-  if (headers.length < 2) return flipBytes(bytes, rng);
+  if (headers.length < 2) {
+    return flipBytes(bytes, rng);
+  }
   const a = rng.pick(headers);
   const b = rng.pick(headers);
   const [first, second] = a.index < b.index ? [a, b] : [b, a];
-  if (first === second) return flipBytes(bytes, rng);
+  if (first === second) {
+    return flipBytes(bytes, rng);
+  }
   return toBytes(
     text.slice(0, first.index) +
       second[0] +
@@ -193,7 +211,7 @@ export const redirectReference: Mutator = (bytes, rng) => {
   const objects = matches(text, /(?<!\d)(\d{1,10}) 0 obj/g).map((m) => Number(m[1]));
   return replaceOne(bytes, rng, /(?<!\d)(\d{1,10}) (\d{1,5}) R/g, () => {
     const target =
-      objects.length && rng.chance(0.8) ? rng.pick(objects) : rng.pick([0, 999999, 2147483647]);
+      objects.length && rng.chance(0.8) ? rng.pick(objects) : rng.pick([0, 999_999, 2_147_483_647]);
     return `${target} 0 R`;
   });
 };
@@ -202,10 +220,14 @@ export const redirectReference: Mutator = (bytes, rng) => {
 export const makeLoop: Mutator = (bytes, rng) => {
   const text = toText(bytes);
   const headers = matches(text, /(?<!\d)(\d{1,10}) 0 obj/g);
-  if (headers.length === 0) return flipBytes(bytes, rng);
+  if (headers.length === 0) {
+    return flipBytes(bytes, rng);
+  }
   const header = rng.pick(headers);
   const end = text.indexOf("endobj", header.index);
-  if (end < 0) return flipBytes(bytes, rng);
+  if (end < 0) {
+    return flipBytes(bytes, rng);
+  }
   const body = text.slice(header.index, end);
   const self = `${header[1]} 0 R`;
   const keys = [
@@ -234,7 +256,7 @@ export const deepNesting: Mutator = (bytes, rng) => {
   const text = toText(bytes);
   const spots = matches(text, /<<|\[/g);
   const at = spots.length ? rng.pick(spots).index : rng.int(text.length);
-  const depth = rng.pick([100, 1_000, 10_000, 100_000]);
+  const depth = rng.pick([100, 1000, 10_000, 100_000]);
   const [open, close] = rng.chance(0.5) ? ["[", "]"] : ["<</A ", ">>"];
   const insertion = `/Deep ${open.repeat(depth)}1${rng.chance(0.7) ? close.repeat(depth) : ""} `;
   const offset = text.startsWith("<<", at) ? at + 2 : at + 1;
@@ -287,7 +309,9 @@ export const badFilter: Mutator = (bytes, rng) => {
       : `/Filter ${rng.pick(FILTERS)}${rng.chance(0.5) ? ` ${params}` : ""}`;
     return toBytes(text.slice(0, m.index) + replacement + text.slice(m.index + m[0].length));
   }
-  if (streams.length === 0) return flipBytes(bytes, rng);
+  if (streams.length === 0) {
+    return flipBytes(bytes, rng);
+  }
   // Just before the stream dictionary's closing ">>".
   const m = rng.pick(streams);
   const insertion = ` /Filter ${rng.pick(FILTERS)} ${rng.chance(0.5) ? params : ""}`;
@@ -365,14 +389,20 @@ export const breakImage: Mutator = (bytes, rng) =>
 export const garbleStream: Mutator = (bytes, rng) => {
   const text = toText(bytes);
   const streams = matches(text, /stream\r?\n/g);
-  if (streams.length === 0) return flipBytes(bytes, rng);
+  if (streams.length === 0) {
+    return flipBytes(bytes, rng);
+  }
   const m = rng.pick(streams);
   const start = m.index + m[0].length;
   const end = text.indexOf("endstream", start);
-  if (end <= start) return flipBytes(bytes, rng);
+  if (end <= start) {
+    return flipBytes(bytes, rng);
+  }
   const out = bytes.slice();
   const count = rng.range(1, 64);
-  for (let i = 0; i < count; i++) out[start + rng.int(end - start)] = rng.int(256);
+  for (let i = 0; i < count; i++) {
+    out[start + rng.int(end - start)] = rng.int(256);
+  }
   return out;
 };
 
@@ -380,7 +410,9 @@ export const garbleStream: Mutator = (bytes, rng) => {
 export const breakContent: Mutator = (bytes, rng) => {
   const text = toText(bytes);
   const streams = matches(text, /stream\r?\n/g);
-  if (streams.length === 0) return flipBytes(bytes, rng);
+  if (streams.length === 0) {
+    return flipBytes(bytes, rng);
+  }
   const m = rng.pick(streams);
   const start = m.index + m[0].length;
   const junk = rng.pick([

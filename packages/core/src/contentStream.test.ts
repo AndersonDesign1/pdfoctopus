@@ -3,20 +3,22 @@
 // The content stream parser: tokens, strings, arrays, inline images, byte ranges and limits.
 
 import { describe, expect, it } from "vitest";
+import type { Operand } from "./contentStream";
 import {
   ContentStreamError,
   DEFAULT_LIMITS,
   formatName,
   formatNumber,
   hexString,
-  type Operand,
   parseContent,
   parseContentStreams,
 } from "./contentStream";
 
 const bytes = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
 const text = (o: Operand | undefined) => {
-  if (o?.kind !== "string") throw new Error(`Not a string: ${JSON.stringify(o)}`);
+  if (o?.kind !== "string") {
+    throw new Error(`Not a string: ${JSON.stringify(o)}`);
+  }
   return String.fromCharCode(...o.bytes);
 };
 
@@ -52,7 +54,7 @@ describe("parseContent", () => {
       "a(b)c",
       "x(y(z))w",
       "\n\r\t\b\f\\",
-      "A0" + "18",
+      "A018",
       "abcd",
       "q",
     ]);
@@ -82,7 +84,9 @@ describe("parseContent", () => {
     expect(op?.start).toBe(0);
     const arr = op?.operands[0];
     expect(arr?.kind).toBe("array");
-    if (arr?.kind !== "array") return;
+    if (arr?.kind !== "array") {
+      return;
+    }
     expect(arr.items.map((i) => (i.kind === "number" ? i.value : text(i)))).toEqual([
       "A",
       -120,
@@ -99,7 +103,9 @@ describe("parseContent", () => {
     expect(op?.operands[0]).toEqual({ kind: "name", value: "Span" });
     const dict = op?.operands[1];
     expect(dict?.kind).toBe("dict");
-    if (dict?.kind !== "dict") return;
+    if (dict?.kind !== "dict") {
+      return;
+    }
     expect(text(dict.entries.get("ActualText"))).toBe("fi");
     expect(dict.entries.get("Lang")).toEqual({ kind: "name", value: "en-GB" });
     expect(dict.entries.get("On")).toEqual({ kind: "bool", value: true });
@@ -189,7 +195,7 @@ describe("writing", () => {
     expect(formatNumber(1 / 3)).toBe("0.33333");
     expect(formatNumber(1e-9)).toBe("0");
     expect(formatNumber(-1e-9)).toBe("0");
-    expect(formatNumber(123456.789)).toBe("123456.789");
+    expect(formatNumber(123_456.789)).toBe("123456.789");
     expect(() => formatNumber(Number.NaN)).toThrow();
   });
 

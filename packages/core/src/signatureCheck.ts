@@ -109,7 +109,9 @@ const REVISION_END = /startxref\s+\d+\s*%%EOF(?:\r\n|\r|\n)?$/;
  * string or stream, doesn't count.
  */
 export function endsRevisionAt(bytes: Uint8Array, end: number): boolean {
-  if (end < 5 || end > bytes.length) return false;
+  if (end < 5 || end > bytes.length) {
+    return false;
+  }
   return REVISION_END.test(latin1.decode(bytes.subarray(Math.max(0, end - 64), end)));
 }
 
@@ -122,12 +124,20 @@ export function revisionEnds(bytes: Uint8Array): number[] {
   const marker = [0x25, 0x25, 0x45, 0x4f, 0x46]; // %%EOF
   let seen = 0;
   for (let i = 0; i + 5 <= bytes.length && seen < 100_000; i++) {
-    if (bytes[i] !== 0x25) continue;
+    if (bytes[i] !== 0x25) {
+      continue;
+    }
     let k = 1;
-    while (k < 5 && bytes[i + k] === marker[k]) k++;
-    if (k < 5) continue;
+    while (k < 5 && bytes[i + k] === marker[k]) {
+      k++;
+    }
+    if (k < 5) {
+      continue;
+    }
     seen++;
-    if (endsRevisionAt(bytes, i + 5)) out.push(i + 5);
+    if (endsRevisionAt(bytes, i + 5)) {
+      out.push(i + 5);
+    }
   }
   return out;
 }
@@ -141,8 +151,12 @@ function isWhite(c: number): boolean {
 }
 
 function hexValue(c: number): number {
-  if (c <= 0x39) return c - 0x30;
-  if (c <= 0x46) return c - 0x41 + 10;
+  if (c <= 0x39) {
+    return c - 0x30;
+  }
+  if (c <= 0x46) {
+    return c - 0x41 + 10;
+  }
   return c - 0x61 + 10;
 }
 
@@ -151,10 +165,15 @@ export function decodeHex(bytes: Uint8Array, from: number, to: number): Uint8Arr
   const digits: number[] = [];
   for (let i = from; i < to; i++) {
     const c = bytes[i] as number;
-    if (isHexDigit(c)) digits.push(hexValue(c));
-    else if (!isWhite(c)) return null;
+    if (isHexDigit(c)) {
+      digits.push(hexValue(c));
+    } else if (!isWhite(c)) {
+      return null;
+    }
   }
-  if (digits.length % 2) digits.push(0);
+  if (digits.length % 2) {
+    digits.push(0);
+  }
   const out = new Uint8Array(digits.length / 2);
   for (let i = 0; i < out.length; i++) {
     out[i] = ((digits[2 * i] as number) << 4) | (digits[2 * i + 1] as number);
@@ -164,13 +183,21 @@ export function decodeHex(bytes: Uint8Array, from: number, to: number): Uint8Arr
 
 /** The length of the DER element at the start of `der` (tag, length and value), or null. */
 export function derLength(der: Uint8Array): number | null {
-  if (der.length < 2) return null;
+  if (der.length < 2) {
+    return null;
+  }
   const first = der[1] as number;
-  if (first < 0x80) return 2 + first <= der.length ? 2 + first : null;
+  if (first < 0x80) {
+    return 2 + first <= der.length ? 2 + first : null;
+  }
   const n = first & 0x7f;
-  if (n === 0 || n > 4 || der.length < 2 + n) return null;
+  if (n === 0 || n > 4 || der.length < 2 + n) {
+    return null;
+  }
   let length = 0;
-  for (let i = 0; i < n; i++) length = length * 256 + (der[2 + i] as number);
+  for (let i = 0; i < n; i++) {
+    length = length * 256 + (der[2 + i] as number);
+  }
   const total = 2 + n + length;
   return total <= der.length ? total : null;
 }
@@ -190,7 +217,9 @@ export function checkByteRange(
   if (!range.every((v) => Number.isSafeInteger(v) && v >= 0)) {
     return { contents: none, problems: ["Its byte range isn't valid."] };
   }
-  if (a !== 0) problems.push("Its byte range doesn't start at the beginning of the file.");
+  if (a !== 0) {
+    problems.push("Its byte range doesn't start at the beginning of the file.");
+  }
   const end = b + bLength;
   if (aLength < 1 || b <= aLength || end > bytes.length) {
     problems.push("Its byte range doesn't fit the file.");
@@ -216,8 +245,9 @@ export function checkByteRange(
     problems.push("The signature can't be read.");
     return { contents: none, problems };
   }
-  if (!endsRevisionAt(bytes, end))
+  if (!endsRevisionAt(bytes, end)) {
     problems.push("Its byte range doesn't end where a saved version ends.");
+  }
   return { contents: decoded.slice(0, length), problems };
 }
 
@@ -227,7 +257,9 @@ export function parsePdfDate(text: string): number | undefined {
     /^(?:D:)?(\d{4})(\d{2})?(\d{2})?(\d{2})?(\d{2})?(\d{2})?\s*(?:([Zz+-])(\d{2})?'?(\d{2})?'?)?/.exec(
       text.trim(),
     );
-  if (!m) return undefined;
+  if (!m) {
+    return undefined;
+  }
   const n = (s: string | undefined, d: number) => (s === undefined ? d : Number(s));
   let t = Date.UTC(n(m[1], 0), n(m[2], 1) - 1, n(m[3], 1), n(m[4], 0), n(m[5], 0), n(m[6], 0));
   if (m[7] === "+" || m[7] === "-") {
@@ -239,8 +271,12 @@ export function parsePdfDate(text: string): number | undefined {
 
 function text(obj: mupdf.PDFObject, key: string): string | undefined {
   const v = obj.get(key);
-  if (v.isString()) return v.asString().slice(0, 500) || undefined;
-  if (v.isName()) return v.asName().slice(0, 500) || undefined;
+  if (v.isString()) {
+    return v.asString().slice(0, 500) || undefined;
+  }
+  if (v.isName()) {
+    return v.asName().slice(0, 500) || undefined;
+  }
   return undefined;
 }
 
@@ -253,20 +289,28 @@ interface SignedField {
 /** Every field with a signature dictionary as its value, from the form's field tree. */
 export function signedFields(pdf: mupdf.PDFDocument): SignedField[] {
   const form = pdf.getTrailer().get("Root").get("AcroForm");
-  if (!form.isDictionary()) return [];
+  if (!form.isDictionary()) {
+    return [];
+  }
   const out: SignedField[] = [];
   const seen = new Set<number>();
   const seenValues = new Set<number>();
   let visited = 0;
   const walk = (node: mupdf.PDFObject, prefix: string, ft: string, depth: number) => {
-    if (depth > 32 || visited++ > MAX_FIELDS) return;
+    if (depth > 32 || visited++ > MAX_FIELDS) {
+      return;
+    }
     if (node.isIndirect()) {
       const num = node.asIndirect();
-      if (seen.has(num)) return;
+      if (seen.has(num)) {
+        return;
+      }
       seen.add(num);
     }
     const dict = resolved(node);
-    if (!dict.isDictionary()) return;
+    if (!dict.isDictionary()) {
+      return;
+    }
     const t = dict.get("T");
     const name = t.isString() ? (prefix ? `${prefix}.${t.asString()}` : t.asString()) : prefix;
     const type = dict.get("FT").isName() ? dict.get("FT").asName() : ft;
@@ -274,7 +318,9 @@ export function signedFields(pdf: mupdf.PDFDocument): SignedField[] {
     if (type === "Sig" && resolved(value).isDictionary()) {
       const num = value.isIndirect() ? value.asIndirect() : -1;
       if (num < 0 || !seenValues.has(num)) {
-        if (num >= 0) seenValues.add(num);
+        if (num >= 0) {
+          seenValues.add(num);
+        }
         const kids = dict.get("Kids");
         const widget = kids.isArray() && kids.length > 0 ? resolved(kids.get(0)) : dict;
         out.push({ name: name || "(unnamed)", signature: resolved(value), widget });
@@ -283,11 +329,17 @@ export function signedFields(pdf: mupdf.PDFDocument): SignedField[] {
     }
     const kids = dict.get("Kids");
     if (kids.isArray()) {
-      for (let i = 0; i < kids.length; i++) walk(kids.get(i), name, type, depth + 1);
+      for (let i = 0; i < kids.length; i++) {
+        walk(kids.get(i), name, type, depth + 1);
+      }
     }
   };
   const fields = form.get("Fields");
-  if (fields.isArray()) for (let i = 0; i < fields.length; i++) walk(fields.get(i), "", "", 0);
+  if (fields.isArray()) {
+    for (let i = 0; i < fields.length; i++) {
+      walk(fields.get(i), "", "", 0);
+    }
+  }
   return out;
 }
 
@@ -297,22 +349,30 @@ function pageNumbers(pdf: mupdf.PDFDocument): Map<number, number> {
   const count = Math.min(pdf.countPages(), 10_000);
   for (let i = 0; i < count; i++) {
     const page = pdf.findPage(i);
-    if (page.isIndirect()) out.set(page.asIndirect(), i);
+    if (page.isIndirect()) {
+      out.set(page.asIndirect(), i);
+    }
   }
   return out;
 }
 
 function pageOf(widget: mupdf.PDFObject, pages: Map<number, number>): number | null {
   const p = widget.get("P");
-  if (p.isIndirect()) return pages.get(p.asIndirect()) ?? null;
+  if (p.isIndirect()) {
+    return pages.get(p.asIndirect()) ?? null;
+  }
   return null;
 }
 
 function readByteRange(sig: mupdf.PDFObject): ByteRange | null {
   const r = sig.get("ByteRange");
-  if (!r.isArray() || r.length !== 4) return null;
+  if (!r.isArray() || r.length !== 4) {
+    return null;
+  }
   const values = [0, 1, 2, 3].map((i) => r.get(i));
-  if (!values.every((v) => v.isNumber())) return null;
+  if (!values.every((v) => v.isNumber())) {
+    return null;
+  }
   return values.map((v) => v.asNumber()) as unknown as ByteRange;
 }
 
@@ -325,15 +385,23 @@ function changedKeys(a: mupdf.PDFObject, b: mupdf.PDFObject): Set<string> {
   const out = new Set<string>();
   b.forEach((v, k) => {
     const key = String(k);
-    if (before.get(key) !== v.toString(true)) out.add(key);
+    if (before.get(key) !== v.toString(true)) {
+      out.add(key);
+    }
     before.delete(key);
   });
-  for (const key of before.keys()) out.add(key);
+  for (const key of before.keys()) {
+    out.add(key);
+  }
   return out;
 }
 
 function only(keys: Set<string>, allowed: string[]): boolean {
-  for (const k of keys) if (!allowed.includes(k)) return false;
+  for (const k of keys) {
+    if (!allowed.includes(k)) {
+      return false;
+    }
+  }
   return true;
 }
 
@@ -347,7 +415,9 @@ function fieldType(obj: mupdf.PDFObject): string | null {
   let node = obj;
   for (let depth = 0; depth < 32 && node.isDictionary(); depth++) {
     const ft = nameOf(node, "FT");
-    if (ft) return ft;
+    if (ft) {
+      return ft;
+    }
     node = resolved(node.get("Parent"));
   }
   return null;
@@ -393,14 +463,24 @@ export function sameStream(
 ): "same" | "different" | "over" {
   const stated = statedLength(a) + statedLength(b);
   budget.bytes -= stated;
-  if (budget.bytes < 0) return "over";
+  if (budget.bytes < 0) {
+    return "over";
+  }
   const x = a.readRawStream().asUint8Array();
   const y = b.readRawStream().asUint8Array();
   // A /Length that understates the stream doesn't get round the budget.
   budget.bytes -= Math.max(0, x.length + y.length - stated);
-  if (budget.bytes < 0) return "over";
-  if (x.length !== y.length) return "different";
-  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return "different";
+  if (budget.bytes < 0) {
+    return "over";
+  }
+  if (x.length !== y.length) {
+    return "different";
+  }
+  for (let i = 0; i < x.length; i++) {
+    if (x[i] !== y[i]) {
+      return "different";
+    }
+  }
   return "same";
 }
 
@@ -409,17 +489,25 @@ function appearanceStreams(pdf: mupdf.PDFDocument): Map<number, boolean> {
   const out = new Map<number, boolean>();
   const count = Math.min(pdf.countPages(), 10_000);
   const add = (v: mupdf.PDFObject, widget: boolean) => {
-    if (v.isIndirect()) out.set(v.asIndirect(), widget);
+    if (v.isIndirect()) {
+      out.set(v.asIndirect(), widget);
+    }
   };
   for (let i = 0; i < count && out.size < 100_000; i++) {
     const annots = resolved(pdf.findPage(i).get("Annots"));
-    if (!annots.isArray()) continue;
+    if (!annots.isArray()) {
+      continue;
+    }
     for (let k = 0; k < annots.length && k < 10_000; k++) {
       const annot = resolved(annots.get(k));
-      if (!annot.isDictionary()) continue;
+      if (!annot.isDictionary()) {
+        continue;
+      }
       const widget = nameOf(annot, "Subtype") === "Widget";
       const ap = resolved(annot.get("AP"));
-      if (!ap.isDictionary()) continue;
+      if (!ap.isDictionary()) {
+        continue;
+      }
       for (const key of ["N", "D", "R"]) {
         const entry = ap.get(key);
         add(entry, widget);
@@ -477,48 +565,70 @@ export function compareVersions(
     b: mupdf.PDFObject | null,
     isStream: boolean,
   ): Change | null => {
-    if (!b) return { level: "other", note: "Parts of the document were removed." };
+    if (!b) {
+      return { level: "other", note: "Parts of the document were removed." };
+    }
     const type = nameOf(b, "Type");
     const subtype = nameOf(b, "Subtype");
     // A cross-reference or object stream the update added. An object that was in the signed
     // version is never let off this way, whatever its /Type now says: replacing a page's
     // content with a stream marked /Type /XRef must still count as a change.
-    if (!a && (type === "XRef" || type === "ObjStm")) return null;
-    if (num === infoNum) return null;
+    if (!a && (type === "XRef" || type === "ObjStm")) {
+      return null;
+    }
+    if (num === infoNum) {
+      return null;
+    }
     if (num === rootNum) {
       const keys = a ? changedKeys(a, b) : new Set(["*"]);
-      if (only(keys, ["AcroForm", "DSS"])) return { level: "signatures", note: "" };
+      if (only(keys, ["AcroForm", "DSS"])) {
+        return { level: "signatures", note: "" };
+      }
       return { level: "other", note: "The document's settings were changed." };
     }
     if (num === formNum && b.isDictionary() && !isStream) {
       const keys = a ? changedKeys(a, b) : new Set(["Fields", "SigFlags"]);
-      if (only(keys, ["Fields", "SigFlags"])) return { level: "signatures", note: "" };
+      if (only(keys, ["Fields", "SigFlags"])) {
+        return { level: "signatures", note: "" };
+      }
       if (only(keys, ["Fields", "SigFlags", "NeedAppearances", "DR", "DA"])) {
         return { level: "form", note: "Form fields were filled in." };
       }
       return { level: "other", note: "The form was changed." };
     }
     if (type === "Page") {
-      if (!a) return { level: "other", note: "A page was added." };
+      if (!a) {
+        return { level: "other", note: "A page was added." };
+      }
       const keys = changedKeys(a, b);
       const page = pages.get(num);
       const where = page === undefined ? "A page" : `Page ${page + 1}`;
-      if (!only(keys, ["Annots"])) return { level: "other", note: `${where} was changed.` };
+      if (!only(keys, ["Annots"])) {
+        return { level: "other", note: `${where} was changed.` };
+      }
       // Annotations added to the page are judged on their own; removed ones count here.
       const refs = (o: mupdf.PDFObject) => {
         const list = resolved(o.get("Annots"));
         const set = new Set<string>();
-        if (list.isArray()) for (let i = 0; i < list.length; i++) set.add(list.get(i).toString());
+        if (list.isArray()) {
+          for (let i = 0; i < list.length; i++) {
+            set.add(list.get(i).toString());
+          }
+        }
         return set;
       };
       const now = refs(b);
       for (const r of refs(a)) {
-        if (!now.has(r)) return { level: "annotations", note: "Comments or mark-up were removed." };
+        if (!now.has(r)) {
+          return { level: "annotations", note: "Comments or mark-up were removed." };
+        }
       }
       return null;
     }
     if (type === "Sig" || (b.isDictionary() && !b.get("ByteRange").isNull())) {
-      if (a) return { level: "other", note: "An earlier signature's details were changed." };
+      if (a) {
+        return { level: "other", note: "An earlier signature's details were changed." };
+      }
       return { level: "signatures", note: "Another signature was added." };
     }
     if (type === "Annot" || (subtype && ANNOTATION_TYPES.has(subtype) && !isStream)) {
@@ -530,7 +640,9 @@ export function compareVersions(
       }
       const ft = fieldType(b);
       if (!a) {
-        if (ft === "Sig") return { level: "signatures", note: "Another signature was added." };
+        if (ft === "Sig") {
+          return { level: "signatures", note: "Another signature was added." };
+        }
         return { level: "other", note: "A form field was added." };
       }
       const keys = changedKeys(a, b);
@@ -546,23 +658,34 @@ export function compareVersions(
       // A form field that isn't also a widget.
       const ft = fieldType(b);
       if (!a) {
-        if (ft === "Sig") return { level: "signatures", note: "Another signature was added." };
+        if (ft === "Sig") {
+          return { level: "signatures", note: "Another signature was added." };
+        }
         return { level: "other", note: "A form field was added." };
       }
       const keys = changedKeys(a, b);
-      if (only(keys, ["Kids"]) && ft === "Sig") return { level: "signatures", note: "" };
-      if (only(keys, ["V", "Kids"])) return { level: "form", note: "Form fields were filled in." };
+      if (only(keys, ["Kids"]) && ft === "Sig") {
+        return { level: "signatures", note: "" };
+      }
+      if (only(keys, ["V", "Kids"])) {
+        return { level: "form", note: "Form fields were filled in." };
+      }
       return { level: "other", note: "A form field was changed." };
     }
     // Anything new not covered above (fonts, pictures, appearances) can only be seen through
     // a changed object, which is judged on its own.
-    if (!a) return null;
+    if (!a) {
+      return null;
+    }
     if (isStream) {
       streams ??= appearanceStreams(signed);
       const widget = streams.get(num);
-      if (widget === true) return { level: "form", note: "Form fields were filled in." };
-      if (widget === false)
+      if (widget === true) {
+        return { level: "form", note: "Form fields were filled in." };
+      }
+      if (widget === false) {
         return { level: "annotations", note: "Comments or mark-up were changed." };
+      }
     }
     return { level: "other", note: "The content of the document was changed." };
   };
@@ -570,9 +693,15 @@ export function compareVersions(
   let level = "none" as ChangeLevel;
   const notes: string[] = [];
   const record = (change: Change | null) => {
-    if (!change) return;
-    if (RANK[change.level] > RANK[level]) level = change.level;
-    if (change.note && !notes.includes(change.note) && notes.length < 6) notes.push(change.note);
+    if (!change) {
+      return;
+    }
+    if (RANK[change.level] > RANK[level]) {
+      level = change.level;
+    }
+    if (change.note && !notes.includes(change.note) && notes.length < 6) {
+      notes.push(change.note);
+    }
   };
   const last = Math.max(oldCount, newCount);
   for (let num = 1; num < last; num++) {
@@ -583,20 +712,33 @@ export function compareVersions(
     const after = afterRef?.resolve() ?? null;
     const a = before && !before.isNull() ? before : null;
     const b = after && !after.isNull() ? after : null;
-    if (!a && !b) continue;
+    if (!a && !b) {
+      continue;
+    }
     const isStream = !!(b && afterRef?.isStream());
-    if (a && b && beforeRef && afterRef) {
-      if (a.toString(true) === b.toString(true) && beforeRef.isStream() === isStream) {
-        if (!isStream) continue;
-        const same = sameStream(beforeRef, afterRef, budget);
-        if (same === "over") {
-          return { level: "unknown", notes: ["The file is too large to compare."] };
-        }
-        if (same === "same") continue;
+    if (
+      a &&
+      b &&
+      beforeRef &&
+      afterRef &&
+      a.toString(true) === b.toString(true) &&
+      beforeRef.isStream() === isStream
+    ) {
+      if (!isStream) {
+        continue;
+      }
+      const same = sameStream(beforeRef, afterRef, budget);
+      if (same === "over") {
+        return { level: "unknown", notes: ["The file is too large to compare."] };
+      }
+      if (same === "same") {
+        continue;
       }
     }
     record(classify(num, a, b, isStream));
-    if (level === "other" && notes.length >= 6) break;
+    if (level === "other" && notes.length >= 6) {
+      break;
+    }
   }
   return { level, notes };
 }
@@ -647,8 +789,12 @@ function readSignature(
     const own = contents.isString() ? contents.asByteString() : new Uint8Array(0);
     const n = report.contents.length;
     let same = own.length >= n;
-    for (let i = 0; same && i < n; i++) same = own[i] === report.contents[i];
-    if (!same) report.problems.push("Its byte range doesn't point at its own signature.");
+    for (let i = 0; same && i < n; i++) {
+      same = own[i] === report.contents[i];
+    }
+    if (!same) {
+      report.problems.push("Its byte range doesn't point at its own signature.");
+    }
   }
   const end = range[2] + range[3];
   report.coversWholeFile = end === bytes.length;
@@ -666,7 +812,9 @@ export function inspectSignatures(
   current: mupdf.PDFDocument,
 ): SignatureInspection {
   const fields = signedFields(current);
-  if (fields.length === 0) return { file: null, signatures: [], truncated: false, skipped: 0 };
+  if (fields.length === 0) {
+    return { file: null, signatures: [], truncated: false, skipped: 0 };
+  }
   const skipped = Math.max(0, fields.length - MAX_SIGNATURES);
   const truncated = skipped > 0;
   const eofs = revisionEnds(bytes);
@@ -683,7 +831,9 @@ export function inspectSignatures(
   // share the result.
   const results = new Map<number, { level: ChangeLevel; notes: string[]; pages: number | null }>();
   for (const report of reports) {
-    if (!report.byteRange || report.contents.length === 0) continue;
+    if (!report.byteRange || report.contents.length === 0) {
+      continue;
+    }
     if (report.coversWholeFile) {
       report.changes = "none";
       report.signedPages = current.countPages();

@@ -69,8 +69,12 @@ export class BitmapCache {
   closest(index: number, scale: number): CachedBitmap | undefined {
     let best: CachedBitmap | undefined;
     for (const [key, entry] of this.entries) {
-      if (!key.startsWith(`${index}@`)) continue;
-      if (!best || Math.abs(entry.scale - scale) < Math.abs(best.scale - scale)) best = entry;
+      if (!key.startsWith(`${index}@`)) {
+        continue;
+      }
+      if (!best || Math.abs(entry.scale - scale) < Math.abs(best.scale - scale)) {
+        best = entry;
+      }
     }
     return best;
   }
@@ -80,7 +84,9 @@ export class BitmapCache {
     if (existing) {
       this.entries.delete(key);
       this.bytes -= bytesOf(existing.bitmap);
-      if (existing.bitmap !== entry.bitmap) existing.bitmap.close();
+      if (existing.bitmap !== entry.bitmap) {
+        existing.bitmap.close();
+      }
     }
     this.entries.set(key, entry);
     this.bytes += bytesOf(entry.bitmap);
@@ -93,7 +99,9 @@ export class BitmapCache {
   }
 
   clear(): void {
-    for (const entry of this.entries.values()) entry.bitmap.close();
+    for (const entry of this.entries.values()) {
+      entry.bitmap.close();
+    }
     this.entries.clear();
     this.bytes = 0;
   }
@@ -129,7 +137,9 @@ export class PageRenderer {
 
   /** Switch to (or stay on) a look; the other look's cache and queued renders are dropped. */
   private switchLook(dark: boolean): void {
-    if (dark === this.dark) return;
+    if (dark === this.dark) {
+      return;
+    }
     this.dark = dark;
     this.caches.page.clear();
     this.caches.thumb.clear();
@@ -167,7 +177,9 @@ export class PageRenderer {
     this.switchLook(dark);
     const key = PageRenderer.key(index, scale);
     const hit = this.caches[kind].get(key);
-    if (hit) return hit.bitmap;
+    if (hit) {
+      return hit.bitmap;
+    }
     const bitmap = await this.queue.request({
       key: `${kind}:${dark ? "dark:" : ""}${key}`,
       index,

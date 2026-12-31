@@ -3,8 +3,10 @@
 // A signature (or initials, or a date) waiting to be put on the page: drag it to move it,
 // drag its corner to resize it, then apply. Nothing changes in the PDF until Apply.
 
-import { type PointerEvent as ReactPointerEvent, useEffect, useRef } from "react";
-import { clampRect, type PageRect, placementKey, resizeRect } from "./ink";
+import type { PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef } from "react";
+import type { PageRect } from "./ink";
+import { clampRect, placementKey, resizeRect } from "./ink";
 
 export interface PlacementProps {
   rect: PageRect;
@@ -52,17 +54,23 @@ export function Placement({
     const placement = box?.parentElement;
     return () => {
       const focus = document.activeElement;
-      if (focus && focus !== document.body && !placement?.contains(focus)) return;
+      if (focus && focus !== document.body && !placement?.contains(focus)) {
+        return;
+      }
       requestAnimationFrame(() => {
         const now = document.activeElement;
-        if (now && now !== document.body) return;
+        if (now && now !== document.body) {
+          return;
+        }
         document.getElementById("pdfo-document")?.focus({ preventScroll: true });
       });
     };
   }, []);
 
   function begin(e: ReactPointerEvent, mode: Drag["mode"]) {
-    if (e.button !== 0 || busy) return;
+    if (e.button !== 0 || busy) {
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -74,7 +82,9 @@ export function Placement({
 
   function move(e: ReactPointerEvent) {
     const d = drag.current;
-    if (!d) return;
+    if (!d) {
+      return;
+    }
     const dx = (e.clientX - d.startX) / scale;
     if (d.mode === "move") {
       const dy = (e.clientY - d.startY) / scale;
@@ -94,6 +104,7 @@ export function Placement({
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: only stops clicks reaching the page below; the stamp handles the keyboard itself
     // biome-ignore lint/a11y/noStaticElementInteractions: as above
+    // biome-ignore lint/a11y/noNoninteractiveElementInteractions: only a shortcut or a pause for the pointer; the keyboard has its own way
     <div
       className="pdfo-placement"
       style={{
@@ -117,15 +128,23 @@ export function Placement({
         onPointerCancel={end}
         onKeyDown={(e) => {
           // Ctrl/Cmd/Alt combinations are the browser's and the app's (zoom, undo), not the stamp's.
-          if (e.ctrlKey || e.metaKey || e.altKey) return;
+          if (e.ctrlKey || e.metaKey || e.altKey) {
+            return;
+          }
           const action = placementKey(e.key, e.shiftKey, rect, page);
-          if (!action) return;
+          if (!action) {
+            return;
+          }
           // Keep these keys from also scrolling the view or changing page.
           e.preventDefault();
           e.stopPropagation();
-          if (action.type === "change") onChange(action.rect);
-          else if (action.type === "apply" && !busy) onApply();
-          else if (action.type === "cancel" && !busy) onCancel();
+          if (action.type === "change") {
+            onChange(action.rect);
+          } else if (action.type === "apply" && !busy) {
+            onApply();
+          } else if (action.type === "cancel" && !busy) {
+            onCancel();
+          }
         }}
       >
         <img src={imageUrl} alt="" draggable={false} />

@@ -7,14 +7,9 @@
 // move and resize it with the Select tool. Highlights and pen drawings need a pointer.
 
 import type { AnnotationSpec, PagePoint, RgbColor } from "@pdfoctopus/core";
-import {
-  type ReactNode,
-  type PointerEvent as ReactPointerEvent,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
+import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import type { Tool } from "./tools";
 import {
   clampPoint,
   cssColor,
@@ -23,7 +18,6 @@ import {
   isClick,
   keyboardGesture,
   TEXT_SIZE,
-  type Tool,
   thinStroke,
 } from "./tools";
 
@@ -54,7 +48,12 @@ export interface AnnotateLayerProps {
   centre?(): PagePoint | null;
 }
 
-type Drag = { start: PagePoint; current: PagePoint; points: PagePoint[]; pointer: number };
+interface Drag {
+  start: PagePoint;
+  current: PagePoint;
+  points: PagePoint[];
+  pointer: number;
+}
 
 export type Editor =
   { kind: "note"; at: PagePoint } | { kind: "text"; rect: [number, number, number, number] };
@@ -84,7 +83,9 @@ export function AnnotateLayer({
     // also disabled while the edit runs). Once the edit is over, worked or not, the page's
     // button gets the focus back, so keyboard users carry on from where they were. Only if the
     // focus is nowhere by then: never taken from wherever the user has moved on to.
-    if (keyboard && done) void done.then(() => refocusAddButton(pageIndex));
+    if (keyboard && done) {
+      void done.then(() => refocusAddButton(pageIndex));
+    }
   }
   const layerRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -109,7 +110,9 @@ export function AnnotateLayer({
   // editor reports, so another page's layer appearing doesn't clear it.
   const draftOpen = editor !== null;
   useEffect(() => {
-    if (!draftOpen) return;
+    if (!draftOpen) {
+      return;
+    }
     onDraftChange?.(pageIndex);
     return () => onDraftChange?.(null);
   }, [draftOpen, onDraftChange, pageIndex]);
@@ -120,7 +123,9 @@ export function AnnotateLayer({
   const asking = useRef(false);
   function previewText(from: PagePoint, to: PagePoint) {
     want.current = { from, to, gesture: gesture.current };
-    if (asking.current) return;
+    if (asking.current) {
+      return;
+    }
     asking.current = true;
     const ask = async () => {
       while (want.current) {
@@ -132,7 +137,9 @@ export function AnnotateLayer({
         } catch {
           // No preview this time; the drag still works.
         }
-        if (next.gesture === gesture.current) setQuads(quads);
+        if (next.gesture === gesture.current) {
+          setQuads(quads);
+        }
       }
       asking.current = false;
     };
@@ -145,7 +152,9 @@ export function AnnotateLayer({
   }
 
   function down(e: ReactPointerEvent) {
-    if (e.button !== 0 || busy || blocked || drag || editor) return;
+    if (e.button !== 0 || busy || blocked || drag || editor) {
+      return;
+    }
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     const p = point(e);
@@ -155,7 +164,9 @@ export function AnnotateLayer({
   }
 
   function move(e: ReactPointerEvent) {
-    if (!drag || e.pointerId !== drag.pointer) return;
+    if (!drag || e.pointerId !== drag.pointer) {
+      return;
+    }
     const events = tool.gesture === "ink" ? (e.nativeEvent.getCoalescedEvents?.() ?? []) : [];
     const added = events.length
       ? events.map((ev) => {
@@ -166,17 +177,21 @@ export function AnnotateLayer({
           );
         })
       : [point(e)];
-    const current = added[added.length - 1] as PagePoint;
+    const current = added.at(-1) as PagePoint;
     setDrag({
       ...drag,
       current,
       points: tool.gesture === "ink" ? [...drag.points, ...added] : drag.points,
     });
-    if (tool.gesture === "text") previewText(drag.start, current);
+    if (tool.gesture === "text") {
+      previewText(drag.start, current);
+    }
   }
 
   function up(e: ReactPointerEvent) {
-    if (!drag || e.pointerId !== drag.pointer) return;
+    if (!drag || e.pointerId !== drag.pointer) {
+      return;
+    }
     const end = point(e);
     gesture.current++;
     setDrag(null);
@@ -227,13 +242,16 @@ export function AnnotateLayer({
           const rect = dragRect(start, end, page);
           if (tool.id === "whiteout" || tool.id === "redact") {
             onCommit({ ...base, kind: tool.id, rect });
-          } else
+          } else {
             onCommit({ ...base, kind: tool.id as "rectangle" | "ellipse", rect, color, width });
+          }
         }
         break;
       case "point":
         // A note goes where you click; a drag isn't a click.
-        if (click) setEditor({ kind: "note", at: start });
+        if (click) {
+          setEditor({ kind: "note", at: start });
+        }
         break;
     }
   }
@@ -332,7 +350,9 @@ export function AnnotateLayer({
           onClick={() => {
             const at = centre?.();
             const g = at && keyboardGesture(tool, at, page);
-            if (!g) return;
+            if (!g) {
+              return;
+            }
             fromKeyboard.current = true;
             finish(g.start, g.end, [g.start]);
           }}
@@ -374,7 +394,9 @@ export function AnnotateLayer({
           onCancel={() => {
             setEditor(null);
             // Back to the button that opened the editor, if it was the keyboard's.
-            if (fromKeyboard.current) requestAnimationFrame(() => addButton.current?.focus());
+            if (fromKeyboard.current) {
+              requestAnimationFrame(() => addButton.current?.focus());
+            }
             fromKeyboard.current = false;
           }}
           onDone={(text) => {
@@ -405,12 +427,17 @@ export function AnnotateLayer({
 function refocusAddButton(pageIndex: number, frames = 30) {
   requestAnimationFrame(() => {
     const now = document.activeElement;
-    if (now && now !== document.body) return;
+    if (now && now !== document.body) {
+      return;
+    }
     const button = document.querySelector<HTMLButtonElement>(
       `[data-keyboard-add-page="${pageIndex}"]`,
     );
-    if (button && !button.disabled) button.focus();
-    else if (frames > 0) refocusAddButton(pageIndex, frames - 1);
+    if (button && !button.disabled) {
+      button.focus();
+    } else if (frames > 0) {
+      refocusAddButton(pageIndex, frames - 1);
+    }
   });
 }
 
@@ -468,7 +495,7 @@ export function TextEditor({
       </label>
       <textarea
         id={id}
-        // biome-ignore lint/a11y/noAutofocus: the user just asked to type here
+        // the user just asked to type here
         autoFocus
         rows={editor.kind === "note" ? 4 : 2}
         value={text}
@@ -483,7 +510,9 @@ export function TextEditor({
           } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
             // Like the Add button: wait while something else is being done.
-            if (text.trim() && !busy) onDone(text);
+            if (text.trim() && !busy) {
+              onDone(text);
+            }
           }
         }}
       />

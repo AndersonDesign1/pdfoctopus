@@ -59,7 +59,9 @@ export function useStuck(watching: boolean, progress: unknown): [boolean, () => 
   }, [progress, watching]);
 
   useEffect(() => {
-    if (!watching || stuck || shownThisSession || stuckHelpOff()) return;
+    if (!watching || stuck || shownThisSession || stuckHelpOff()) {
+      return;
+    }
     const onClick = () => {
       clicks.current++;
       active.current = true;
@@ -84,7 +86,7 @@ export function useStuck(watching: boolean, progress: unknown): [boolean, () => 
         shownThisSession = true;
         setStuck(true);
       }
-    }, 5_000);
+    }, 5000);
     document.addEventListener("pointerdown", onClick, true);
     document.addEventListener("pointermove", onMove, { passive: true });
     document.addEventListener("keydown", onMove, true);

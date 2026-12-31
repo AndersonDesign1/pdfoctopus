@@ -23,16 +23,28 @@ export function composing(e: KeyInfo, active: boolean): boolean {
 
 /** The line box: Enter applies, Escape cancels. */
 export function lineKey(e: KeyInfo, active = false): EditKey {
-  if (composing(e, active)) return null;
-  if (e.key === "Enter") return "apply";
-  if (e.key === "Escape") return "cancel";
+  if (composing(e, active)) {
+    return null;
+  }
+  if (e.key === "Enter") {
+    return "apply";
+  }
+  if (e.key === "Escape") {
+    return "cancel";
+  }
   return null;
 }
 
 /** The paragraph box: Ctrl+Enter (Cmd+Enter) applies, Escape cancels, Enter is a line break. */
 export function paragraphKey(e: KeyInfo, active = false): EditKey {
-  if (composing(e, active)) return null;
-  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) return "apply";
-  if (e.key === "Escape") return "cancel";
+  if (composing(e, active)) {
+    return null;
+  }
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+    return "apply";
+  }
+  if (e.key === "Escape") {
+    return "cancel";
+  }
   return null;
 }

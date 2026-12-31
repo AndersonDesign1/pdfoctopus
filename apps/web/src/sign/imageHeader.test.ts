@@ -10,14 +10,14 @@ const bytes = (...parts: (number[] | string)[]) =>
 const be32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
 const be16 = (n: number) => [(n >>> 8) & 255, n & 255];
 const le16 = (n: number) => [n & 255, (n >>> 8) & 255];
-const le32 = (n: number) => [...le16(n & 0xffff), ...le16(n >>> 16)];
+const le32 = (n: number) => [...le16(n & 0xff_ff), ...le16(n >>> 16)];
 
 describe("readPictureHeader", () => {
   it("reads a PNG's size, including a huge one", () => {
     const png = (w: number, h: number) =>
       bytes([0x89], "PNG", [13, 10, 26, 10], be32(13), "IHDR", be32(w), be32(h), [8, 6, 0, 0, 0]);
     expect(readPictureHeader(png(640, 480))).toEqual({ format: "png", width: 640, height: 480 });
-    expect(readPictureHeader(png(100000, 100000))).toMatchObject({ width: 100000 });
+    expect(readPictureHeader(png(100_000, 100_000))).toMatchObject({ width: 100_000 });
   });
 
   it("reads GIF and BMP sizes", () => {

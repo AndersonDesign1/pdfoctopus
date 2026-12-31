@@ -8,7 +8,8 @@ import Mini from "../components/Mini.astro";
 import Nav from "../components/Nav.astro";
 import { APP } from "../data";
 import Base from "../layouts/Base.astro";
-import { type ToolPage, toolPage, tools } from "../tools";
+import type { ToolPage } from "../tools";
+import { toolPage, tools } from "../tools";
 
 export function getStaticPaths() {
   return tools.map((tool) => ({ params: { tool: tool.slug }, props: { tool } }));

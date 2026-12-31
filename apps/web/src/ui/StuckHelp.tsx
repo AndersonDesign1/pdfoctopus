@@ -6,7 +6,8 @@
 // so it can't get in the way of whatever they were trying.
 
 import { useEffect, useRef } from "react";
-import { Icon, type IconName } from "./icons";
+import type { IconName } from "./icons";
+import { Icon } from "./icons";
 import { turnStuckHelpOff } from "./stuck";
 import "./StuckHelp.css";
 
@@ -40,8 +41,9 @@ export function StuckHelp({
       if (
         e.key === "Escape" &&
         !document.querySelector("dialog[open], [role='dialog'], .menu-list")
-      )
+      ) {
         onClose();
+      }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);

@@ -15,7 +15,9 @@ test("an unsaved edit is offered back after the tab is reloaded, and discarding 
   const layer = page.locator(".pdfo-annotate-layer").first();
   await expect(layer).toBeVisible();
   const at = await layer.boundingBox();
-  if (!at) throw new Error("No page to draw on");
+  if (!at) {
+    throw new Error("No page to draw on");
+  }
   await page.mouse.move(at.x + 100, at.y + 100);
   await page.mouse.down();
   await page.mouse.move(at.x + 220, at.y + 180, { steps: 6 });

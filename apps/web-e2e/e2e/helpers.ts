@@ -4,7 +4,8 @@
 
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 
 /** A file in the repository's fixtures folder. */
 export function fixture(path: string): string {
@@ -50,14 +51,18 @@ export async function pickJob(page: Page, job: Job): Promise<void> {
 /** Open the More menu (Open, New, Save as, Export, Properties, Redo, find, theme, tour). */
 export async function openFileMenu(page: Page): Promise<void> {
   const file = page.getByRole("button", { name: "More", exact: true });
-  if ((await file.getAttribute("aria-expanded")) !== "true") await file.click();
+  if ((await file.getAttribute("aria-expanded")) !== "true") {
+    await file.click();
+  }
   await expect(page.locator("#pdfo-file-menu")).toBeVisible();
 }
 
 /** Bring out the find box (the view bar's search button), unless it's out already. */
 export async function openFind(page: Page): Promise<void> {
   const box = page.getByRole("searchbox", { name: "Find in document" });
-  if (await box.count()) return;
+  if (await box.count()) {
+    return;
+  }
   await page.getByRole("button", { name: "Find in document" }).click();
   await expect(box).toBeFocused();
 }
@@ -112,10 +117,11 @@ export async function audit(page: Page, state: string): Promise<Finding[]> {
           .getAnimations()
           .every(
             (a) =>
-              a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity,
+              a.playState !== "running" ||
+              a.effect?.getComputedTiming().iterations === Number.POSITIVE_INFINITY,
           ),
       undefined,
-      { timeout: 5_000 },
+      { timeout: 5000 },
     )
     .catch(() => {});
   const app = await new AxeBuilder({ page }).withTags(TAGS).exclude(".pdfo-page").analyze();
@@ -173,7 +179,9 @@ export async function rectangleDetails(page: Page): Promise<void> {
   const layer = page.locator(".pdfo-annotate-layer").first();
   await expect(layer).toBeVisible();
   const at = await layer.boundingBox();
-  if (!at) throw new Error("No page to draw on");
+  if (!at) {
+    throw new Error("No page to draw on");
+  }
   await page.mouse.move(at.x + 100, at.y + 100);
   await page.mouse.down();
   await page.mouse.move(at.x + 220, at.y + 180, { steps: 6 });
@@ -185,7 +193,9 @@ export async function rectangleDetails(page: Page): Promise<void> {
   // The layer reads the page's annotations first: click until the selection shows.
   await expect(async () => {
     const box = await select.boundingBox();
-    if (!box) throw new Error("No selection layer");
+    if (!box) {
+      throw new Error("No selection layer");
+    }
     await page.mouse.click(box.x + 160, box.y + 140);
     await expect(details).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: 15_000 });

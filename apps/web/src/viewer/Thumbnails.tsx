@@ -8,16 +8,8 @@
 // pages (see thumbnailKey in selection.ts).
 
 import type { PageSize } from "@pdfoctopus/core";
-import {
-  type DragEvent,
-  type KeyboardEvent,
-  type MouseEvent,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import type { DragEvent, KeyboardEvent, MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { computeLayout, renderScale, visibleRange } from "./layout";
 import { PageCanvas } from "./PageCanvas";
 import type { PageRenderer } from "./renderer";
@@ -76,14 +68,18 @@ export function Thumbnails({
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (!el) return;
+    if (!el) {
+      return;
+    }
     const update = () => setHeight(el.clientHeight);
     update();
     const observer = new ResizeObserver(update);
     observer.observe(el);
     let frame = 0;
     const onScroll = () => {
-      if (frame) return;
+      if (frame) {
+        return;
+      }
       frame = requestAnimationFrame(() => {
         frame = 0;
         setScrollTop(el.scrollTop);
@@ -102,7 +98,9 @@ export function Thumbnails({
     const el = scrollRef.current;
     const top = layout.tops[current];
     const h = layout.heights[current];
-    if (!el || top === undefined || h === undefined) return;
+    if (!el || top === undefined || h === undefined) {
+      return;
+    }
     if (top < el.scrollTop || top + h + LAYOUT.gap > el.scrollTop + el.clientHeight) {
       el.scrollTop = top - el.clientHeight / 3;
     }
@@ -118,20 +116,27 @@ export function Thumbnails({
   const [focusIndex, setFocusIndex] = useState(current);
   const focusTarget = Math.min(Math.max(0, focusIndex), pages.length - 1);
   useEffect(() => {
-    if (!scrollRef.current?.contains(document.activeElement)) setFocusIndex(current);
+    if (!scrollRef.current?.contains(document.activeElement)) {
+      setFocusIndex(current);
+    }
   }, [current]);
   /** Set when the keys move the focus: it's moved once that thumbnail is in view. */
   const moveFocus = useRef(false);
   useLayoutEffect(() => {
-    if (!moveFocus.current) return;
+    if (!moveFocus.current) {
+      return;
+    }
     moveFocus.current = false;
     const el = scrollRef.current;
     const top = layout.tops[focusTarget];
     const h = layout.heights[focusTarget];
-    if (!el || top === undefined || h === undefined) return;
+    if (!el || top === undefined || h === undefined) {
+      return;
+    }
     // The label under the thumbnail is in the gap below it.
-    if (top - LAYOUT.padding < el.scrollTop) el.scrollTop = top - LAYOUT.padding;
-    else if (top + h + LAYOUT.gap > el.scrollTop + el.clientHeight) {
+    if (top - LAYOUT.padding < el.scrollTop) {
+      el.scrollTop = top - LAYOUT.padding;
+    } else if (top + h + LAYOUT.gap > el.scrollTop + el.clientHeight) {
       el.scrollTop = top + h + LAYOUT.gap - el.clientHeight;
     }
     el.querySelector<HTMLElement>(`[data-index="${focusTarget}"]`)?.focus({ preventScroll: true });
@@ -140,7 +145,9 @@ export function Thumbnails({
   function focusPage(index: number) {
     // Already there (an arrow at either end): nothing to do, and no flag left over to pull the
     // focus back here on some later render.
-    if (index === focusTarget) return;
+    if (index === focusTarget) {
+      return;
+    }
     moveFocus.current = true;
     setFocusIndex(index);
   }
@@ -172,7 +179,9 @@ export function Thumbnails({
         onClickPage(index, { toggle: true, range: false });
       }
       onClickPage(action.index, action.modifiers);
-    } else if (action.show) onShowPage?.(action.index);
+    } else if (action.show) {
+      onShowPage?.(action.index);
+    }
     focusPage(action.index);
   }
 
@@ -193,7 +202,9 @@ export function Thumbnails({
   const isPageDrag = (e: DragEvent) => Array.from(e.dataTransfer.types).includes(DRAG_TYPE);
 
   function onDragStart(e: DragEvent<HTMLButtonElement>, index: number) {
-    if (!onMovePages) return;
+    if (!onMovePages) {
+      return;
+    }
     // Drag the whole selection when the page is part of it, otherwise just this page.
     const moving = selectedSet.has(index) ? [...selected] : [index];
     dragPages.current = moving;
@@ -203,18 +214,27 @@ export function Thumbnails({
   }
 
   function onDragOver(e: DragEvent<HTMLElement>) {
-    if (!dragPages.current || !isPageDrag(e)) return;
+    if (!dragPages.current || !isPageDrag(e)) {
+      return;
+    }
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
     const el = scrollRef.current;
-    if (!el) return;
+    if (!el) {
+      return;
+    }
     const rect = el.getBoundingClientRect();
     // Scroll while hovering near the top or bottom edge.
-    if (e.clientY < rect.top + EDGE) el.scrollTop -= 12;
-    else if (e.clientY > rect.bottom - EDGE) el.scrollTop += 12;
+    if (e.clientY < rect.top + EDGE) {
+      el.scrollTop -= 12;
+    } else if (e.clientY > rect.bottom - EDGE) {
+      el.scrollTop += 12;
+    }
     const y = e.clientY - rect.top + el.scrollTop;
     const index = dropIndexAt(y, layout.tops, layout.heights);
-    if (index !== dropBefore) setDropBefore(index);
+    if (index !== dropBefore) {
+      setDropBefore(index);
+    }
   }
 
   function endDrag() {
@@ -224,11 +244,15 @@ export function Thumbnails({
 
   function onDrop(e: DragEvent<HTMLElement>) {
     const moving = dragPages.current;
-    if (!moving || !isPageDrag(e)) return;
+    if (!moving || !isPageDrag(e)) {
+      return;
+    }
     e.preventDefault();
     const target = dropBefore;
     endDrag();
-    if (target !== null) onMovePages?.(moving, target);
+    if (target !== null) {
+      onMovePages?.(moving, target);
+    }
   }
 
   function onClick(e: MouseEvent<HTMLButtonElement>, index: number) {
@@ -247,17 +271,25 @@ export function Thumbnails({
   const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
   const items = [];
   const shown: number[] = [];
-  for (let i = first; i <= last; i++) shown.push(i);
+  for (let i = first; i <= last; i++) {
+    shown.push(i);
+  }
   // The thumbnail Tab goes to is always there, even when scrolled away.
-  if (height > 0 && pages.length > 0 && !shown.includes(focusTarget)) shown.push(focusTarget);
+  if (height > 0 && pages.length > 0 && !shown.includes(focusTarget)) {
+    shown.push(focusTarget);
+  }
   for (const i of shown) {
     const width = layout.widths[i] as number;
     const h = layout.heights[i] as number;
     const name = labels[i] ?? String(i + 1);
     const isSelected = selectedSet.has(i);
     const classes = ["pdfo-thumb"];
-    if (i === current) classes.push("current");
-    if (isSelected) classes.push("selected");
+    if (i === current) {
+      classes.push("current");
+    }
+    if (isSelected) {
+      classes.push("selected");
+    }
     items.push(
       <button
         key={i}
@@ -293,6 +325,7 @@ export function Thumbnails({
   }
 
   return (
+    // biome-ignore lint/a11y/noNoninteractiveElementInteractions: only a shortcut or a pause for the pointer; the keyboard has its own way
     <nav
       ref={scrollRef}
       id="pdfo-thumbs"
@@ -301,7 +334,9 @@ export function Thumbnails({
       onDragOver={onDragOver}
       onDragLeave={(e) => {
         // Only when leaving the sidebar itself, not when moving between thumbnails.
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropBefore(null);
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setDropBefore(null);
+        }
       }}
       onDrop={onDrop}
       onKeyDown={onKey}

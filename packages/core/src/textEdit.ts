@@ -17,13 +17,12 @@
 
 import * as mupdf from "mupdf";
 import { copyContainer } from "./annotationObjects";
+import type { Operand, Operation } from "./contentStream";
 import {
   ContentStreamError,
   formatName,
   formatNumber,
   hexString,
-  type Operand,
-  type Operation,
   parseContentStreams,
 } from "./contentStream";
 import {
@@ -40,12 +39,10 @@ import {
   toVisual,
   unshapeArabic,
 } from "./scripts";
+import type { FontInfo, FontStyle, StandardFont } from "./textFonts";
 import {
-  type FontInfo,
-  type FontStyle,
   loadFont,
   readableFontName,
-  type StandardFont,
   standardFontFor,
   standardFontInfo,
   standardFontObject,
@@ -142,17 +139,27 @@ function finiteMatrix(m: readonly number[]): boolean {
 export function readingRotation(m: Matrix6): 0 | 90 | 180 | 270 | null {
   const [a, b, c, d] = m;
   const size = Math.max(Math.hypot(a, b), Math.hypot(c, d));
-  if (!(size > 0)) return null;
+  if (!(size > 0)) {
+    return null;
+  }
   const eps = 1e-3 * size;
   // Device space has y going down, so upright text has a > 0 and d < 0.
   if (Math.abs(b) <= eps && Math.abs(c) <= eps) {
-    if (a > 0 && d < 0) return 0;
-    if (a < 0 && d > 0) return 180;
+    if (a > 0 && d < 0) {
+      return 0;
+    }
+    if (a < 0 && d > 0) {
+      return 180;
+    }
     return null;
   }
   if (Math.abs(a) <= eps && Math.abs(d) <= eps) {
-    if (b > 0 && c > 0) return 90;
-    if (b < 0 && c < 0) return 270;
+    if (b > 0 && c > 0) {
+      return 90;
+    }
+    if (b < 0 && c < 0) {
+      return 270;
+    }
   }
   return null;
 }
@@ -165,21 +172,27 @@ export function uprightRectangle(points: readonly (readonly [number, number])[])
   const eps = 1e-3;
   const pts = [...points];
   const [fx, fy] = pts[0] ?? [0, 0];
-  const last = pts[pts.length - 1];
+  const last = pts.at(-1);
   if (pts.length === 5 && last && Math.abs(last[0] - fx) < eps && Math.abs(last[1] - fy) < eps) {
     pts.pop();
   }
-  if (pts.length !== 4) return false;
+  if (pts.length !== 4) {
+    return false;
+  }
   for (let i = 0; i < 4; i++) {
     const [ax, ay] = pts[i] as [number, number];
     const [bx, by] = pts[(i + 1) % 4] as [number, number];
     const across = Math.abs(ay - by) < eps && Math.abs(ax - bx) >= eps;
     const down = Math.abs(ax - bx) < eps && Math.abs(ay - by) >= eps;
-    if (!across && !down) return false;
+    if (!across && !down) {
+      return false;
+    }
     // Sides alternate: across, down, across, down (or the other way).
     const cy = (pts[(i + 2) % 4] as [number, number])[1];
     const nextAcross = Math.abs(by - cy) < eps;
-    if (across === nextAcross) return false;
+    if (across === nextAcross) {
+      return false;
+    }
   }
   return true;
 }
@@ -226,7 +239,9 @@ export function rectToFrame(rotation: number, r: Rect4): Rect4 {
 }
 
 function intersect(a: Rect4 | null, b: Rect4): Rect4 {
-  if (!a) return b;
+  if (!a) {
+    return b;
+  }
   return [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])];
 }
 
@@ -313,7 +328,9 @@ function readLines(stext: mupdf.StructuredText): PageLine[] {
     },
     onChar(c, origin, font, size, quad, color, bidi) {
       const l = line as PageLine | null;
-      if (!l || ++count > MAX_GLYPHS) return;
+      if (!l || ++count > MAX_GLYPHS) {
+        return;
+      }
       if (l.chars.length === 0) {
         l.size = size;
         l.fontName = font.getName();
@@ -325,7 +342,9 @@ function readLines(stext: mupdf.StructuredText): PageLine[] {
         };
         l.color = rgb(color);
       }
-      if (bidi % 2 === 1) l.rtl = true;
+      if (bidi % 2 === 1) {
+        l.rtl = true;
+      }
       l.text += c;
       const xs = [quad[0], quad[2], quad[4], quad[6]] as number[];
       const ys = [quad[1], quad[3], quad[5], quad[7]] as number[];
@@ -340,7 +359,9 @@ function readLines(stext: mupdf.StructuredText): PageLine[] {
     },
     endLine() {
       const l = line as PageLine | null;
-      if (l && l.chars.length > 0 && lines.length < MAX_LINES) lines.push(l);
+      if (l && l.chars.length > 0 && lines.length < MAX_LINES) {
+        lines.push(l);
+      }
       line = null;
     },
   });
@@ -349,8 +370,9 @@ function readLines(stext: mupdf.StructuredText): PageLine[] {
 
 function rgb(color: readonly number[]): [number, number, number] {
   const clamp = (v: number) => Math.min(Math.max(Number.isFinite(v) ? v : 0, 0), 1);
-  if (color.length === 3)
+  if (color.length === 3) {
     return [clamp(color[0] as number), clamp(color[1] as number), clamp(color[2] as number)];
+  }
   if (color.length === 1) {
     const g = clamp(color[0] as number);
     return [g, g, g];
@@ -459,9 +481,13 @@ interface State {
 function operandText(operands: Operand[]): string | null {
   const parts: string[] = [];
   for (const o of operands) {
-    if (o.kind === "number" && Number.isFinite(o.value)) parts.push(formatNumber(o.value));
-    else if (o.kind === "name") parts.push(formatName(o.value));
-    else return null;
+    if (o.kind === "number" && Number.isFinite(o.value)) {
+      parts.push(formatNumber(o.value));
+    } else if (o.kind === "name") {
+      parts.push(formatName(o.value));
+    } else {
+      return null;
+    }
   }
   return parts.join(" ");
 }
@@ -469,12 +495,16 @@ function operandText(operands: Operand[]): string | null {
 export class Unreadable extends Error {}
 
 function num(o: Operand | undefined): number {
-  if (o?.kind !== "number" || !Number.isFinite(o.value)) throw new Unreadable("");
+  if (o?.kind !== "number" || !Number.isFinite(o.value)) {
+    throw new Unreadable("");
+  }
   return o.value;
 }
 
 function nums(op: Operation, count: number): number[] {
-  if (op.operands.length !== count) throw new Unreadable("");
+  if (op.operands.length !== count) {
+    throw new Unreadable("");
+  }
   return op.operands.map(num);
 }
 
@@ -541,9 +571,13 @@ export function analysePage(pdf: mupdf.PDFDocument, index: number): PageAnalysis
       analysis.streams = readStreams(pageObj);
       walk = new Walk(resources.isDictionary() ? resources : null, transform);
       const parsed = parseContentStreams(analysis.streams.map((s) => s.bytes));
-      for (const { operation, stream } of parsed) walk.step(operation, stream);
+      for (const { operation, stream } of parsed) {
+        walk.step(operation, stream);
+      }
     } catch (err) {
-      if (!(err instanceof Unreadable || err instanceof ContentStreamError)) throw err;
+      if (!(err instanceof Unreadable || err instanceof ContentStreamError)) {
+        throw err;
+      }
       analysis.problem =
         err instanceof Unreadable && err.message
           ? err.message
@@ -555,7 +589,11 @@ export function analysePage(pdf: mupdf.PDFDocument, index: number): PageAnalysis
       const merged = mergeLines(raw, walk.ops);
       analysis.lines = merged.lines;
       analysis.groupOf = merged.groupOf;
-      for (const g of walk.glyphs) if (g.line >= 0) g.line = merged.groupOf[g.line] as number;
+      for (const g of walk.glyphs) {
+        if (g.line >= 0) {
+          g.line = merged.groupOf[g.line] as number;
+        }
+      }
       analysis.glyphs = walk.glyphs;
       analysis.marks = [...walk.marks, ...walk.forms];
       analysis.marksFull = walk.marksFull;
@@ -567,7 +605,9 @@ export function analysePage(pdf: mupdf.PDFDocument, index: number): PageAnalysis
       const verdict = analysis.problem
         ? { reason: analysis.problem, ops: [] }
         : judgeLine(walk as Walk, lines, i, stacked);
-      if (verdict.reason === null) analysis.lineOps.set(i, verdict.ops);
+      if (verdict.reason === null) {
+        analysis.lineOps.set(i, verdict.ops);
+      }
       analysis.infos.push(describeLine(line, i, bounds, verdict.reason, verdict.ops));
     }
     return analysis;
@@ -595,7 +635,9 @@ export function drawnGlyphs(pdf: mupdf.PDFDocument, index: number): Glyph[] | nu
     }
     return walk.glyphs;
   } catch (err) {
-    if (err instanceof Unreadable || err instanceof ContentStreamError) return null;
+    if (err instanceof Unreadable || err instanceof ContentStreamError) {
+      return null;
+    }
     throw err;
   } finally {
     page.destroy();
@@ -608,16 +650,20 @@ export function readStreams(
   const contents = pageObj.get("Contents");
   const objects: mupdf.PDFObject[] = [];
   if (contents.isArray()) {
-    if (contents.length > MAX_STREAMS)
+    if (contents.length > MAX_STREAMS) {
       throw new Unreadable("This page has too many content streams to edit.");
-    for (let i = 0; i < contents.length; i++) objects.push(contents.get(i));
+    }
+    for (let i = 0; i < contents.length; i++) {
+      objects.push(contents.get(i));
+    }
   } else if (!contents.isNull()) {
     objects.push(contents);
   }
   let total = 0;
   return objects.map((object) => {
-    if (!object.isStream())
+    if (!object.isStream()) {
       throw new Unreadable("This page's content can't be read, so its text can't be edited.");
+    }
     const buffer = object.readStream();
     try {
       const bytes = buffer.asUint8Array().slice();
@@ -661,7 +707,7 @@ export class Walk {
     stroke: "",
     strokeCs: "",
   };
-  private stack: State[] = [];
+  private readonly stack: State[] = [];
   private tm: Matrix6 = IDENTITY;
   private tlm: Matrix6 = IDENTITY;
   /** How far the text matrix is along the line from the text line matrix, in text space. */
@@ -677,8 +723,8 @@ export class Walk {
   /** False once the path has a curve, a second part, or more points than a rectangle. */
   private pathRect = true;
   private pendingClip = false;
-  private marked: Marked[] = [];
-  private fonts = new Map<string, FontInfo | null>();
+  private readonly marked: Marked[] = [];
+  private readonly fonts = new Map<string, FontInfo | null>();
 
   constructor(
     private readonly resources: mupdf.PDFObject | null,
@@ -693,8 +739,9 @@ export class Walk {
     const s = this.state;
     switch (op.op) {
       case "q":
-        if (this.stack.length >= MAX_STATE_DEPTH)
+        if (this.stack.length >= MAX_STATE_DEPTH) {
           throw new Unreadable("This page's content is nested too deeply to edit.");
+        }
         this.stack.push({ ...s });
         break;
       case "Q":
@@ -702,7 +749,9 @@ export class Walk {
         break;
       case "cm": {
         const m = nums(op, 6) as Matrix6;
-        if (!finiteMatrix(m)) throw new Unreadable("");
+        if (!finiteMatrix(m)) {
+          throw new Unreadable("");
+        }
         s.ctm = mul(m, s.ctm);
         break;
       }
@@ -716,7 +765,9 @@ export class Walk {
         break;
       case "ET":
         this.inText = false;
-        if (this.clipInText) s.textClip = true;
+        if (this.clipInText) {
+          s.textClip = true;
+        }
         break;
       case "Tc":
         s.tc = nums(op, 1)[0] as number;
@@ -767,7 +818,9 @@ export class Walk {
         break;
       case "Tf": {
         const [name, size] = op.operands;
-        if (op.operands.length !== 2 || name?.kind !== "name") throw new Unreadable("");
+        if (op.operands.length !== 2 || name?.kind !== "name") {
+          throw new Unreadable("");
+        }
         s.fs = num(size);
         s.fontResource = name.value;
         s.font = this.font(name.value);
@@ -786,7 +839,9 @@ export class Walk {
       }
       case "Tm": {
         const m = nums(op, 6) as Matrix6;
-        if (!finiteMatrix(m)) throw new Unreadable("");
+        if (!finiteMatrix(m)) {
+          throw new Unreadable("");
+        }
         this.tm = m;
         this.tlm = m;
         this.lineX = 0;
@@ -805,7 +860,9 @@ export class Walk {
         break;
       case "m":
         // A second part (subpath) means the clip isn't one rectangle.
-        if (this.path) this.pathRect = false;
+        if (this.path) {
+          this.pathRect = false;
+        }
         this.addPoints(op, 2, true);
         break;
       case "l":
@@ -826,7 +883,9 @@ export class Walk {
           break;
         }
         const [x, y, w, h] = op.operands.map(num) as [number, number, number, number];
-        if (this.path) this.pathRect = false;
+        if (this.path) {
+          this.pathRect = false;
+        }
         // Corners in order round the rectangle.
         this.addPoint(x, y, true);
         this.addPoint(x + w, y, true);
@@ -850,13 +909,17 @@ export class Walk {
       case "B*":
       case "b":
       case "b*":
-        if (op.op !== "n" && this.path && !this.pathBroken) this.mark(this.path);
+        if (op.op !== "n" && this.path && !this.pathBroken) {
+          this.mark(this.path);
+        }
         if (this.pendingClip) {
           // An unreadable path clips to who knows what: nothing under it is edited.
           s.clip = this.pathBroken || !this.path ? [0, 0, 0, 0] : intersect(s.clip, this.path);
           // Any other shape (a curve, a slanted or rotated rectangle, several parts) is only
           // known by its bounding box, which may show more than the shape does.
-          if (!this.pathRect || !uprightRectangle(this.pathPoints)) s.clipShaped = true;
+          if (!this.pathRect || !uprightRectangle(this.pathPoints)) {
+            s.clipShaped = true;
+          }
         }
         this.path = null;
         this.pathBroken = false;
@@ -875,7 +938,9 @@ export class Walk {
         break;
       case "EMC": {
         const m = this.marked.pop();
-        if (m) m.end = { stream, start: op.start, end: op.end };
+        if (m) {
+          m.end = { stream, start: op.start, end: op.end };
+        }
         break;
       }
       case "Do":
@@ -896,13 +961,18 @@ export class Walk {
   /** A colour operator as text to write back, after its colour space's operator if any. */
   private colour(op: Operation, space: string): string | null {
     const operands = operandText(op.operands);
-    if (operands === null) return null;
+    if (operands === null) {
+      return null;
+    }
     return [space, operands, op.op].filter(Boolean).join(" ");
   }
 
   private mark(box: Rect4): void {
-    if (this.marks.length < MAX_MARKS) this.marks.push(box);
-    else this.marksFull = true;
+    if (this.marks.length < MAX_MARKS) {
+      this.marks.push(box);
+    } else {
+      this.marksFull = true;
+    }
   }
 
   private unitSquare(m: Matrix6): Rect4 {
@@ -928,38 +998,50 @@ export class Walk {
       return;
     }
     const v = op.operands.map(num);
-    for (let i = 0; i < count; i += 2) this.addPoint(v[i] as number, v[i + 1] as number, corner);
+    for (let i = 0; i < count; i += 2) {
+      this.addPoint(v[i] as number, v[i + 1] as number, corner);
+    }
   }
 
   private addPoint(x: number, y: number, corner = false): void {
     const [px, py] = apply(this.device(), x, y);
     if (corner && this.pathRect) {
-      if (this.pathPoints.length < 5) this.pathPoints.push([px, py]);
-      else this.pathRect = false;
+      if (this.pathPoints.length < 5) {
+        this.pathPoints.push([px, py]);
+      } else {
+        this.pathRect = false;
+      }
     }
-    if (!this.path) this.path = [px, py, px, py];
-    else {
+    if (this.path) {
       this.path = [
         Math.min(this.path[0], px),
         Math.min(this.path[1], py),
         Math.max(this.path[2], px),
         Math.max(this.path[3], py),
       ];
+    } else {
+      this.path = [px, py, px, py];
     }
   }
 
   private font(name: string): FontInfo | null {
-    if (this.fonts.has(name)) return this.fonts.get(name) ?? null;
+    if (this.fonts.has(name)) {
+      return this.fonts.get(name) ?? null;
+    }
     let info: FontInfo | null = null;
     const fonts = this.resources?.get("Font");
     const object = fonts?.isDictionary() ? fonts.get(name) : null;
-    if (object?.resolve().isDictionary()) info = loadFont(object);
+    if (object?.resolve().isDictionary()) {
+      info = loadFont(object);
+    }
     this.fonts.set(name, info);
     return info;
   }
 
   private hasActualText(props: Operand | undefined): boolean {
-    if (props?.kind === "dict") return props.entries.has("ActualText");
+    if (props?.kind === "dict") {
+      return props.entries.has("ActualText");
+    }
     if (props?.kind === "name") {
       const properties = this.resources?.get("Properties");
       const p = properties?.isDictionary() ? properties.get(props.value) : null;
@@ -970,16 +1052,22 @@ export class Walk {
 
   private drawObject(op: Operation): void {
     const name = op.operands[0];
-    if (name?.kind !== "name") return;
+    if (name?.kind !== "name") {
+      return;
+    }
     const xobjects = this.resources?.get("XObject");
     const object = xobjects?.isDictionary() ? xobjects.get(name.value) : null;
-    if (!object?.isStream()) return;
+    if (!object?.isStream()) {
+      return;
+    }
     const subtype = object.get("Subtype");
     if (subtype.isName() && subtype.asName() === "Image") {
       this.mark(this.unitSquare(this.device()));
       return;
     }
-    if (!subtype.isName() || subtype.asName() !== "Form") return;
+    if (!subtype.isName() || subtype.asName() !== "Form") {
+      return;
+    }
     const bbox = object.get("BBox");
     const matrix = object.get("Matrix");
     let m: Matrix6 = IDENTITY;
@@ -987,7 +1075,9 @@ export class Walk {
       const v = [0, 1, 2, 3, 4, 5].map((i) =>
         matrix.get(i).isNumber() ? matrix.get(i).asNumber() : 0,
       );
-      if (finiteMatrix(v)) m = v as Matrix6;
+      if (finiteMatrix(v)) {
+        m = v as Matrix6;
+      }
     }
     const d = mul(m, this.device());
     if (bbox.isArray() && bbox.length === 4) {
@@ -1011,7 +1101,9 @@ export class Walk {
 
   private graphicsState(op: Operation): void {
     const name = op.operands[0];
-    if (name?.kind !== "name") return;
+    if (name?.kind !== "name") {
+      return;
+    }
     const states = this.resources?.get("ExtGState");
     const gs = states?.isDictionary() ? states.get(name.value) : null;
     if (gs?.isDictionary() && !gs.get("Font").isNull()) {
@@ -1023,19 +1115,27 @@ export class Walk {
 
   private show(op: Operation, stream: number): void {
     const s = this.state;
-    if (!this.inText) throw new Unreadable("");
+    if (!this.inText) {
+      throw new Unreadable("");
+    }
     if (op.op === "'" || op.op === '"') {
       if (op.op === '"') {
-        if (op.operands.length !== 3) throw new Unreadable("");
+        if (op.operands.length !== 3) {
+          throw new Unreadable("");
+        }
         s.tw = num(op.operands[0]);
         s.tc = num(op.operands[1]);
       }
       this.moveLine(0, -s.tl);
     }
-    const shown = op.operands[op.operands.length - 1];
+    const shown = op.operands.at(-1);
     const expected = op.op === '"' ? 3 : 1;
-    if (op.operands.length !== expected || !shown) throw new Unreadable("");
-    if (op.op === "TJ" ? shown.kind !== "array" : shown.kind !== "string") throw new Unreadable("");
+    if (op.operands.length !== expected || !shown) {
+      throw new Unreadable("");
+    }
+    if (op.op === "TJ" ? shown.kind !== "array" : shown.kind !== "string") {
+      throw new Unreadable("");
+    }
 
     const font = s.font?.measurable ? s.font : null;
     const known = this.tmKnown && font !== null && s.fs !== 0 && s.th !== 0 && !op.split;
@@ -1070,9 +1170,13 @@ export class Walk {
       marked: [...this.marked],
       known,
     };
-    for (const m of this.marked) m.ops.push(record);
+    for (const m of this.marked) {
+      m.ops.push(record);
+    }
     this.ops.push(record);
-    if (s.tr >= 4) this.clipInText = true;
+    if (s.tr >= 4) {
+      this.clipInText = true;
+    }
     if (!known || !font) {
       // Where later text in this text object goes isn't known until it's positioned again.
       this.tmKnown = false;
@@ -1089,7 +1193,9 @@ export class Walk {
         record.items.push({ value: item.value, tx });
         continue;
       }
-      if (item.kind !== "string") throw new Unreadable("");
+      if (item.kind !== "string") {
+        throw new Unreadable("");
+      }
       const bytes = item.bytes;
       const step = font.twoByte ? 2 : 1;
       if (bytes.length % step !== 0) {
@@ -1107,8 +1213,9 @@ export class Walk {
         const [x, y] = apply(mul(mul(scale, this.tm), device), 0, 0);
         this.advance(record, tx);
         const [ex, ey] = apply(mul(mul(scale, this.tm), device), 0, 0);
-        if (this.glyphs.length >= MAX_GLYPHS)
+        if (this.glyphs.length >= MAX_GLYPHS) {
           throw new Unreadable("This page has too much text to edit.");
+        }
         const glyph: Glyph = { op: record, code, text: font.unicode(code), x, y, ex, ey, line: -1 };
         record.glyphs.push(glyph);
         record.items.push({ glyph, bytes: bytes.subarray(i, i + step), tx });
@@ -1135,8 +1242,11 @@ function matchGlyphs(glyphs: Glyph[], lines: PageLine[]): void {
     for (const ch of line.chars) {
       const key = `${Math.round(ch.x)}:${Math.round(ch.y)}`;
       const cell = grid.get(key);
-      if (cell) cell.push(ch);
-      else grid.set(key, [ch]);
+      if (cell) {
+        cell.push(ch);
+      } else {
+        grid.set(key, [ch]);
+      }
     }
   }
   for (const g of glyphs) {
@@ -1148,7 +1258,9 @@ function matchGlyphs(glyphs: Glyph[], lines: PageLine[]): void {
       for (let dy = -1; dy <= 1; dy++) {
         for (const ch of grid.get(`${cx + dx}:${cy + dy}`) ?? []) {
           const d = Math.hypot(ch.x - g.x, ch.y - g.y);
-          if (d > MATCH_TOLERANCE) continue;
+          if (d > MATCH_TOLERANCE) {
+            continue;
+          }
           // The same character wins over a nearer different one (text drawn over text).
           const score = d + (g.text && g.text[0] === ch.c ? 0 : 1);
           if (score < bestScore) {
@@ -1158,7 +1270,9 @@ function matchGlyphs(glyphs: Glyph[], lines: PageLine[]): void {
         }
       }
     }
-    if (best) g.line = best.line;
+    if (best) {
+      g.line = best.line;
+    }
   }
 }
 
@@ -1178,17 +1292,24 @@ function rangeIn(op: ShowOp, id: number, line: PageLine): [number, number] | nul
   let to = -1;
   op.items.forEach((item, i) => {
     if ("glyph" in item && item.glyph.line === id) {
-      if (from < 0) from = i;
+      if (from < 0) {
+        from = i;
+      }
       to = i;
     }
   });
-  if (from < 0) return null;
+  if (from < 0) {
+    return null;
+  }
   for (let i = from; i <= to; i++) {
     const item = op.items[i] as Item;
-    if (!("glyph" in item) || item.glyph.line === id) continue;
+    if (!("glyph" in item) || item.glyph.line === id) {
+      continue;
+    }
     const g = item.glyph;
-    if (g.line >= 0 || !(g.x >= near[0] && g.x <= near[2] && g.y >= near[1] && g.y <= near[3]))
+    if (g.line >= 0 || !(g.x >= near[0] && g.x <= near[2] && g.y >= near[1] && g.y <= near[3])) {
       return null;
+    }
   }
   return [from, to];
 }
@@ -1202,14 +1323,20 @@ function mergeLines(raw: PageLine[], ops: ShowOp[]): { lines: PageLine[]; groupO
   const parent = raw.map((_, i) => i);
   const find = (i: number): number => {
     let r = i;
-    while (parent[r] !== r) r = parent[r] as number;
+    while (parent[r] !== r) {
+      r = parent[r] as number;
+    }
     parent[i] = r;
     return r;
   };
   for (const op of ops) {
-    if (!op.trm || readingRotation(op.trm) === null) continue;
+    if (!op.trm || readingRotation(op.trm) === null) {
+      continue;
+    }
     const touched = [...new Set(op.glyphs.map((g) => g.line).filter((l) => l >= 0))];
-    if (touched.length < 2) continue;
+    if (touched.length < 2) {
+      continue;
+    }
     const rotation = readingRotation(op.trm) as number;
     const boxes = touched
       .map((l) => ({ l, box: rectToFrame(rotation, (raw[l] as PageLine).bbox) }))
@@ -1226,21 +1353,30 @@ function mergeLines(raw: PageLine[], ops: ShowOp[]): { lines: PageLine[]; groupO
         close = false;
       }
     }
-    if (!close) continue;
-    for (const l of touched) parent[find(l)] = find(touched[0] as number);
+    if (!close) {
+      continue;
+    }
+    for (const l of touched) {
+      parent[find(l)] = find(touched[0] as number);
+    }
   }
   const groups = new Map<number, number[]>();
   raw.forEach((_, i) => {
     const r = find(i);
     const g = groups.get(r);
-    if (g) g.push(i);
-    else groups.set(r, [i]);
+    if (g) {
+      g.push(i);
+    } else {
+      groups.set(r, [i]);
+    }
   });
   const lines: PageLine[] = [];
   const groupOf = raw.map(() => 0);
   for (const members of groups.values()) {
     const index = lines.length;
-    for (const m of members) groupOf[m] = index;
+    for (const m of members) {
+      groupOf[m] = index;
+    }
     if (members.length === 1) {
       const only = raw[members[0] as number] as PageLine;
       lines.push({ ...only, chars: only.chars.map((c) => ({ ...c, line: index })) });
@@ -1252,14 +1388,21 @@ function mergeLines(raw: PageLine[], ops: ShowOp[]): { lines: PageLine[]; groupO
     const dx = (first.chars[1]?.x ?? first.chars[0]?.x ?? 0) - (first.chars[0]?.x ?? 0);
     const dy = (first.chars[1]?.y ?? first.chars[0]?.y ?? 0) - (first.chars[0]?.y ?? 0);
     const along = (l: PageLine) => (l.chars[0] ? l.chars[0].x * dx + l.chars[0].y * dy : 0);
-    if (dx !== 0 || dy !== 0) parts.sort((a, b) => along(a) - along(b));
-    else parts.sort((a, b) => a.bbox[0] - b.bbox[0]);
+    if (dx !== 0 || dy !== 0) {
+      parts.sort((a, b) => along(a) - along(b));
+    } else {
+      parts.sort((a, b) => a.bbox[0] - b.bbox[0]);
+    }
     let text = "";
     const chars: PageChar[] = [];
     for (const part of parts) {
-      if (text && !/\s$/.test(text) && !/^\s/.test(part.text)) text += " ";
+      if (text && !/\s$/.test(text) && !/^\s/.test(part.text)) {
+        text += " ";
+      }
       text += part.text;
-      for (const c of part.chars) chars.push({ ...c, line: index });
+      for (const c of part.chars) {
+        chars.push({ ...c, line: index });
+      }
     }
     const lead = parts[0] as PageLine;
     lines.push({
@@ -1285,17 +1428,23 @@ function mergeLines(raw: PageLine[], ops: ShowOp[]): { lines: PageLine[]; groupO
 function verticalStacks(lines: PageLine[]): Set<number> {
   const single: number[] = [];
   lines.forEach((l, i) => {
-    if (single.length < 5000 && [...l.text.trim()].length === 1 && CJK.test(l.text)) single.push(i);
+    if (single.length < 5000 && [...l.text.trim()].length === 1 && CJK.test(l.text)) {
+      single.push(i);
+    }
   });
   const out = new Set<number>();
   for (const i of single) {
     const a = (lines[i] as PageLine).bbox;
     for (const j of single) {
-      if (i === j) continue;
+      if (i === j) {
+        continue;
+      }
       const b = (lines[j] as PageLine).bbox;
       const size = Math.max(a[3] - a[1], b[3] - b[1]);
       const centres = Math.abs((a[1] + a[3]) / 2 - (b[1] + b[3]) / 2);
-      if (a[0] < b[2] && b[0] < a[2] && centres <= 1.6 * size) out.add(i);
+      if (a[0] < b[2] && b[0] < a[2] && centres <= 1.6 * size) {
+        out.add(i);
+      }
     }
   }
   return out;
@@ -1313,7 +1462,9 @@ function judgeLine(
 ): { reason: string | null; ops: ShowOp[] } {
   const line = lines[index] as PageLine;
   const no = (reason: string) => ({ reason, ops: [] });
-  if (line.wmode !== 0) return no("Vertical text can't be edited yet.");
+  if (line.wmode !== 0) {
+    return no("Vertical text can't be edited yet.");
+  }
   if (stacked.has(index)) {
     return no(VERTICAL_REASON);
   }
@@ -1330,9 +1481,13 @@ function judgeLine(
   // Every character must come from a glyph found here, except spaces MuPDF adds between words
   // and the extra letters of a ligature (which sit inside its glyph's width).
   for (const ch of line.chars) {
-    if (/\s/.test(ch.c)) continue;
+    if (/\s/.test(ch.c)) {
+      continue;
+    }
     const covered = glyphs.some((g) => {
-      if (Math.hypot(g.x - ch.x, g.y - ch.y) <= MATCH_TOLERANCE) return true;
+      if (Math.hypot(g.x - ch.x, g.y - ch.y) <= MATCH_TOLERANCE) {
+        return true;
+      }
       const minX = Math.min(g.x, g.ex) - MATCH_TOLERANCE;
       const maxX = Math.max(g.x, g.ex) + MATCH_TOLERANCE;
       const minY = Math.min(g.y, g.ey) - MATCH_TOLERANCE;
@@ -1348,7 +1503,11 @@ function judgeLine(
     }
   }
   const ops: ShowOp[] = [];
-  for (const g of glyphs) if (!ops.includes(g.op)) ops.push(g.op);
+  for (const g of glyphs) {
+    if (!ops.includes(g.op)) {
+      ops.push(g.op);
+    }
+  }
   ops.sort((a, b) => a.stream - b.stream || a.start - b.start);
   let rotation: number | null = null;
   for (const op of ops) {
@@ -1368,12 +1527,16 @@ function judgeLine(
         "This text is invisible (often the searchable text of a scan), so editing it wouldn't change what you see.",
       );
     }
-    if (op.tr > 3) return no("This text is used as a clipping shape, which can't be edited.");
+    if (op.tr > 3) {
+      return no("This text is used as a clipping shape, which can't be edited.");
+    }
     const r = readingRotation(op.trm);
-    if (r === null)
+    if (r === null) {
       return no("This text is slanted, stretched or mirrored, which can't be edited yet.");
-    if (rotation !== null && r !== rotation)
+    }
+    if (rotation !== null && r !== rotation) {
       return no("This line turns part way along, which can't be edited.");
+    }
     rotation = r;
     if (op.textClip || (op.clip && !contains(op.clip, line.bbox, 1))) {
       return no("Part of this text is hidden (clipped), so it can't be edited safely.");
@@ -1381,7 +1544,9 @@ function judgeLine(
   }
   if (isRightToLeft(line)) {
     const reason = readRightToLeft(line, glyphs, rotation ?? 0);
-    if (reason) return no(reason);
+    if (reason) {
+      return no(reason);
+    }
   }
   return { reason: null, ops };
 }
@@ -1406,7 +1571,9 @@ function readRightToLeft(line: PageLine, glyphs: Glyph[], rotation: number): str
   const along = (x: number, y: number) => toFrame(rotation, x, y)[0];
   // Within each operator, the line's glyphs left to right, as they're seen.
   const byOp = new Map<ShowOp, Glyph[]>();
-  for (const g of glyphs) byOp.set(g.op, [...(byOp.get(g.op) ?? []), g]);
+  for (const g of glyphs) {
+    byOp.set(g.op, [...(byOp.get(g.op) ?? []), g]);
+  }
   for (const list of byOp.values()) {
     for (let i = 1; i < list.length; i++) {
       const a = list[i - 1] as Glyph;
@@ -1425,8 +1592,12 @@ function readRightToLeft(line: PageLine, glyphs: Glyph[], rotation: number): str
   // The glyphs left to right, with the spaces MuPDF found between words that aren't drawn.
   const items = glyphs.map((g) => ({ x: along(g.x, g.y), text: g.text }));
   for (const ch of line.chars) {
-    if (ch.c !== " ") continue;
-    if (glyphs.some((g) => Math.hypot(g.x - ch.x, g.y - ch.y) <= MATCH_TOLERANCE)) continue;
+    if (ch.c !== " ") {
+      continue;
+    }
+    if (glyphs.some((g) => Math.hypot(g.x - ch.x, g.y - ch.y) <= MATCH_TOLERANCE)) {
+      continue;
+    }
     items.push({ x: along(ch.x, ch.y), text: " " });
   }
   items.sort((a, b) => a.x - b.x);
@@ -1439,9 +1610,13 @@ function readRightToLeft(line: PageLine, glyphs: Glyph[], rotation: number): str
     // Arabic can only be written again where the font says which joined form each glyph is.
     // A plain letter is its isolated form (as a font draws it on its own); the forms must be
     // just the ones shaping the letters here gives, so new text comes out the same way.
-    if (glyphs.some((g) => !g.op.font?.arabicForms)) return RESHAPE_REASON;
+    if (glyphs.some((g) => !g.op.font?.arabicForms)) {
+      return RESHAPE_REASON;
+    }
     const asDrawn = [...logical].map((c) => (needsShaping(c) ? isolatedForm(c) : c)).join("");
-    if (shapeArabic(unshapeArabic(logical)) !== asDrawn) return RESHAPE_REASON;
+    if (shapeArabic(unshapeArabic(logical)) !== asDrawn) {
+      return RESHAPE_REASON;
+    }
   }
   line.logical = unshapeArabic(logical);
   return null;
@@ -1514,25 +1689,33 @@ export interface EditPlan {
 
 /** Check new text for a line: one line, no control characters, not too long. */
 export function checkNewText(text: string): string {
-  if (typeof text !== "string") throw new Error("The new text must be text");
-  if (/[\r\n\u2028\u2029]/.test(text))
+  if (typeof text !== "string") {
+    throw new Error("The new text must be text");
+  }
+  if (/[\r\n\u2028\u2029]/.test(text)) {
     throw new Error("Type one line only. Splitting a line isn't supported yet.");
+  }
   // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are refused.
-  if (/[\u0000-\u001f\u007f]/.test(text))
+  if (/[\u0000-\u001f\u007f]/.test(text)) {
     throw new Error("The new text has a character that can't be written.");
-  if ([...text].length > MAX_LINE_TEXT)
+  }
+  if ([...text].length > MAX_LINE_TEXT) {
     throw new Error(`The new text is too long (${MAX_LINE_TEXT} characters at most).`);
-  if (BIDI_CONTROL.test(text))
+  }
+  if (BIDI_CONTROL.test(text)) {
     throw new Error(
       "The new text has a character that sets the direction of text, which can't be written.",
     );
+  }
   return text;
 }
 
 /** Refuse text a line can't take for its direction: right-to-left text in a left-to-right line,
  * and vowel marks (which would need placing over their letters). */
 export function checkDirection(setup: Pick<LineSetup, "rtl">, text: string): void {
-  if (MARKS.test(text)) throw new Error("Vowel marks can't be written yet.");
+  if (MARKS.test(text)) {
+    throw new Error("Vowel marks can't be written yet.");
+  }
   if (!setup.rtl && RTL.test(text)) {
     throw new Error(
       "Right-to-left text can only be written in a line that already reads right to left.",
@@ -1545,7 +1728,9 @@ export function checkDirection(setup: Pick<LineSetup, "rtl">, text: string): voi
  * letters in their joined forms, left to right as it's seen.
  */
 export function drawnOrder(rtl: boolean, text: string, font?: FontInfo): string {
-  if (!rtl) return text;
+  if (!rtl) {
+    return text;
+  }
   let shaped = shapeArabic(text);
   if (font?.arabicForms) {
     // A font that maps joined forms gives a letter's isolated form as the plain letter.
@@ -1578,14 +1763,18 @@ function lineOwners(setup: LineSetup): { c: string; op: ShowOp }[] | null {
     let bestScore = Number.POSITIVE_INFINITY;
     for (const g of glyphs) {
       const d = Math.hypot(g.x - ch.x, g.y - ch.y);
-      if (d > MATCH_TOLERANCE) continue;
+      if (d > MATCH_TOLERANCE) {
+        continue;
+      }
       const score = d + (g.text && g.text[0] === ch.c ? 0 : 1);
       if (score < bestScore) {
         bestScore = score;
         best = g;
       }
     }
-    if (best) return best.op;
+    if (best) {
+      return best.op;
+    }
     // The extra letters of a ligature sit inside their glyph's width.
     const inside = glyphs.find(
       (g) =>
@@ -1604,22 +1793,34 @@ function lineOwners(setup: LineSetup): { c: string; op: ShowOp }[] | null {
       entries.push({ c: " ", op: null });
       at++;
     }
-    if (!line.text.startsWith(ch.c, at)) return null;
-    for (const c of ch.c) entries.push({ c, op: ownerOf(ch) });
+    if (!line.text.startsWith(ch.c, at)) {
+      return null;
+    }
+    for (const c of ch.c) {
+      entries.push({ c, op: ownerOf(ch) });
+    }
     at += ch.c.length;
   }
-  if (at !== line.text.length) return null;
+  if (at !== line.text.length) {
+    return null;
+  }
   // Spaces no glyph draws belong to the character before (or after, at the start).
   let known: ShowOp | null = null;
   for (const e of entries) {
-    if (e.op) known = e.op;
-    else e.op = known;
+    if (e.op) {
+      known = e.op;
+    } else {
+      e.op = known;
+    }
   }
   known = null;
   for (let i = entries.length - 1; i >= 0; i--) {
     const e = entries[i] as { c: string; op: ShowOp | null };
-    if (e.op) known = e.op;
-    else e.op = known;
+    if (e.op) {
+      known = e.op;
+    } else {
+      e.op = known;
+    }
   }
   return entries.every((e) => e.op) ? (entries as { c: string; op: ShowOp }[]) : null;
 }
@@ -1634,30 +1835,36 @@ function lineColours(
   drawn: string[],
 ): { owners: ShowOp[]; paints: string[] } | null {
   const paints = new Set(setup.ops.map((op) => op.paint));
-  if (paints.size < 2 || paints.has(null)) return null;
+  if (paints.size < 2 || paints.has(null)) {
+    return null;
+  }
   const old = lineOwners(setup);
-  if (!old) return null;
+  if (!old) {
+    return null;
+  }
   const was = old.map((e) => e.c);
   let p = 0;
-  while (p < was.length && p < drawn.length && was[p] === drawn[p]) p++;
+  while (p < was.length && p < drawn.length && was[p] === drawn[p]) {
+    p++;
+  }
   let s = 0;
-  while (
-    s < was.length - p &&
-    s < drawn.length - p &&
-    was[was.length - 1 - s] === drawn[drawn.length - 1 - s]
-  ) {
+  while (s < was.length - p && s < drawn.length - p && was.at(-(1 + s)) === drawn.at(-(1 + s))) {
     s++;
   }
   // The changed part goes to whoever drew the first character it replaces. When it only adds,
   // it takes the paint of the character before it (so text typed before a grey word isn't
   // grey), or of the one after it at the very start of the line.
   const replaces = p + s < was.length;
-  const middle = (replaces || p === 0 ? (old[p] ?? old[old.length - 1]) : old[p - 1]) as {
+  const middle = (replaces || p === 0 ? (old[p] ?? old.at(-1)) : old[p - 1]) as {
     op: ShowOp;
   };
   const owners = drawn.map((_, j) => {
-    if (j < p) return (old[j] as { op: ShowOp }).op;
-    if (j >= drawn.length - s) return (old[was.length - (drawn.length - j)] as { op: ShowOp }).op;
+    if (j < p) {
+      return (old[j] as { op: ShowOp }).op;
+    }
+    if (j >= drawn.length - s) {
+      return (old[was.length - (drawn.length - j)] as { op: ShowOp }).op;
+    }
     return middle.op;
   });
   return { owners, paints: owners.map((op) => op.paint as string) };
@@ -1688,12 +1895,18 @@ function planLayered(
   const page = rectToFrame(rotation, analysis.bounds);
   let limit = page[2];
   for (let i = 0; i < analysis.lines.length; i++) {
-    if (i === setup.id) continue;
+    if (i === setup.id) {
+      continue;
+    }
     const other = rectToFrame(rotation, (analysis.lines[i] as PageLine).bbox);
     const overlap = Math.min(other[3], lineBox[3]) - Math.max(other[1], lineBox[1]);
     const smaller = Math.min(other[3] - other[1], lineBox[3] - lineBox[1]);
-    if (overlap <= smaller / 2) continue;
-    if (other[0] >= lineBox[2] - 1) limit = Math.min(limit, other[0]);
+    if (overlap <= smaller / 2) {
+      continue;
+    }
+    if (other[0] >= lineBox[2] - 1) {
+      limit = Math.min(limit, other[0]);
+    }
   }
 
   const subs: LineSetup[] = [];
@@ -1716,7 +1929,9 @@ function planLayered(
     if (mine === was) {
       const [from, to] = setup.ranges.get(op) as [number, number];
       let kept = 0;
-      for (let i = from; i <= to; i++) kept += (op.items[i] as Item).tx;
+      for (let i = from; i <= to; i++) {
+        kept += (op.items[i] as Item).tx;
+      }
       const trm = op.trm as Matrix6;
       const unit = Math.hypot(trm[0], trm[1]) / (op.fs * op.th);
       ends.push(along(op) + Math.abs(kept * unit));
@@ -1738,30 +1953,48 @@ function planLayered(
     };
     const fonts = pickFonts(sub, mine);
     if (fonts.fallback) {
-      if (fallback && fallback !== fonts.fallback) return null;
+      if (fallback && fallback !== fonts.fallback) {
+        return null;
+      }
       fallback = fonts.fallback;
     }
-    for (const c of fonts.missing) if (!missing.includes(c)) missing.push(c);
+    for (const c of fonts.missing) {
+      if (!missing.includes(c)) {
+        missing.push(c);
+      }
+    }
     const encoded = encode(mine, fonts.fonts, op, setup.spaceGap, sub.font.twoByte);
-    if (encoded.usesOwn) usesOwn = true;
+    if (encoded.usesOwn) {
+      usesOwn = true;
+    }
     const wide = Math.abs(encoded.advance * sub.unit);
     let drawn = 0;
-    for (let i = range[0]; i <= range[1]; i++) drawn += (op.items[i] as Item).tx;
+    for (let i = range[0]; i <= range[1]; i++) {
+      drawn += (op.items[i] as Item).tx;
+    }
     const oldWide = Math.abs(drawn * sub.unit);
     const last = sub.start >= lastStart - 1e-6;
     // Ops drawn after it stay where they are: this one can't grow into them.
-    if (!last && wide > oldWide + 0.5) return null;
+    if (!last && wide > oldWide + 0.5) {
+      return null;
+    }
     const space = last ? Math.max(0, limit - sub.start - 1) : oldWide + 0.5;
-    if (wide > space && wide > oldWide + 0.5) tooWide = true;
+    if (wide > space && wide > oldWide + 0.5) {
+      tooWide = true;
+    }
     checkClips(sub, wide, oldWide);
     ends.push(sub.start + wide);
     reach = Math.max(reach, sub.start + wide);
     subs.push(sub);
     work.push({ sub, encoded });
   }
-  if (work.length === 0) return null;
+  if (work.length === 0) {
+    return null;
+  }
   const fontName = fallback ? freeFontName(analysis, fallback) : null;
-  for (const { sub, encoded } of work) lineReplacements(sub, encoded, fontName, edits);
+  for (const { sub, encoded } of work) {
+    lineReplacements(sub, encoded, fontName, edits);
+  }
   const first = (work[0] as { sub: LineSetup }).sub;
   const keys = new Set(setup.ops.map((op) => `${op.fontResource}@${op.fs}`));
   // The whole new line, from where it starts, and the room it has from the same place.
@@ -1804,7 +2037,9 @@ export function planLineEdit(analysis: PageAnalysis, id: number, newText: string
   const colours = setup.rtl ? null : lineColours(setup, [...drawn]);
   if (colours) {
     const layered = planLayered(analysis, text, setup, colours.owners);
-    if (layered) return layered;
+    if (layered) {
+      return layered;
+    }
   }
   const fonts = pickFonts(setup, drawn);
   let encoded = encode(drawn, fonts.fonts, first, setup.spaceGap, setup.font.twoByte, {
@@ -1818,13 +2053,21 @@ export function planLineEdit(analysis: PageAnalysis, id: number, newText: string
   const page = rectToFrame(rotation, analysis.bounds);
   let limit = setup.rtl ? page[0] : page[2];
   for (let i = 0; i < analysis.lines.length; i++) {
-    if (i === id) continue;
+    if (i === id) {
+      continue;
+    }
     const other = rectToFrame(rotation, (analysis.lines[i] as PageLine).bbox);
     const overlap = Math.min(other[3], lineBox[3]) - Math.max(other[1], lineBox[1]);
     const smaller = Math.min(other[3] - other[1], lineBox[3] - lineBox[1]);
-    if (overlap <= smaller / 2) continue;
-    if (!setup.rtl && other[0] >= lineBox[2] - 1) limit = Math.min(limit, other[0]);
-    if (setup.rtl && other[2] <= lineBox[0] + 1) limit = Math.max(limit, other[2]);
+    if (overlap <= smaller / 2) {
+      continue;
+    }
+    if (!setup.rtl && other[0] >= lineBox[2] - 1) {
+      limit = Math.min(limit, other[0]);
+    }
+    if (setup.rtl && other[2] <= lineBox[0] + 1) {
+      limit = Math.max(limit, other[2]);
+    }
   }
   const room = Math.max(0, setup.rtl ? setup.end - limit - 1 : limit - start - 1);
   const oldWidth = (setup.rtl ? setup.end : lineBox[2]) - start;
@@ -1897,8 +2140,9 @@ export interface LineSetup {
 export function prepareLine(analysis: PageAnalysis, id: number): LineSetup {
   const info = analysis.infos[id];
   const ops = analysis.lineOps.get(id);
-  if (!info || !ops || ops.length === 0)
+  if (!info || !ops || ops.length === 0) {
     throw new Error(info?.reason ?? "That line isn't on the page");
+  }
   const line = analysis.lines[id] as PageLine;
   const rtl = isRightToLeft(line);
   const glyphs = ops.flatMap((op) => op.glyphs.filter((g) => g.line === id));
@@ -1962,7 +2206,9 @@ export function pickFonts(
 ): FontChoice {
   const { font, first, spaceGap } = setup;
   const own = encode(text, [[0, font]], first, spaceGap, font.twoByte);
-  if (own.missing.length === 0) return { fonts: [[0, font]], fallback: null, missing: [] };
+  if (own.missing.length === 0) {
+    return { fonts: [[0, font]], fallback: null, missing: [] };
+  }
   const fallback = pickStandardFont(font, setup.line, setup.ops, setup.id);
   const standard = standardFontInfo(fallback);
   // A paragraph keeps its own font for the characters it has (mixFirst).
@@ -1980,7 +2226,9 @@ export function pickFonts(
     ];
     encoded = encode(text, fonts, first, spaceGap, font.twoByte);
   }
-  if (encoded.missing.length > 0) throw missingError(encoded.missing, where);
+  if (encoded.missing.length > 0) {
+    throw missingError(encoded.missing, where);
+  }
   return { fonts, fallback, missing: own.missing };
 }
 
@@ -2053,11 +2301,17 @@ export function lineReplacements(
     const before = showItems(op.items.slice(0, from));
     const after = op.items.slice(to + 1);
     let drawn = 0;
-    for (let i = from; i <= to; i++) drawn += (op.items[i] as Item).tx;
+    for (let i = from; i <= to; i++) {
+      drawn += (op.items[i] as Item).tx;
+    }
     const parts: string[] = [];
     const prefix = linePrefix(op);
-    if (prefix) parts.push(prefix);
-    if (before) parts.push(`[${before}] TJ`);
+    if (prefix) {
+      parts.push(prefix);
+    }
+    if (before) {
+      parts.push(`[${before}] TJ`);
+    }
     let advance = 0;
     if (op === setup.first) {
       parts.push(...drawRuns(encoded.pieces, op, setup.font, standardName));
@@ -2068,8 +2322,12 @@ export function lineReplacements(
     const rest = [Math.abs(n) > 1e-4 ? formatNumber(n) : "", showItems(after)]
       .filter(Boolean)
       .join(" ");
-    if (rest) parts.push(`[${rest}] TJ`);
-    if (op === setup.first && tail) parts.push(tail);
+    if (rest) {
+      parts.push(`[${rest}] TJ`);
+    }
+    if (op === setup.first && tail) {
+      parts.push(tail);
+    }
     addEdit(edits, op, parts.join(" "));
   }
 }
@@ -2086,7 +2344,11 @@ export function addEdit(edits: EditMap, place: Place, text: string): void {
  */
 export function finishEdits(edits: EditMap, setups: LineSetup[]): EditMap {
   const ranges = new Map<ShowOp, [number, number]>();
-  for (const s of setups) for (const [op, r] of s.ranges) ranges.set(op, r);
+  for (const s of setups) {
+    for (const [op, r] of s.ranges) {
+      ranges.set(op, r);
+    }
+  }
   const whole = (o: ShowOp) => {
     const r = ranges.get(o);
     return r !== undefined && r[0] === 0 && r[1] === o.items.length - 1;
@@ -2094,7 +2356,9 @@ export function finishEdits(edits: EditMap, setups: LineSetup[]): EditMap {
   const seen = new Set<Marked>();
   for (const op of ranges.keys()) {
     for (const m of op.marked) {
-      if (seen.has(m) || !m.actualText || !m.end) continue;
+      if (seen.has(m) || !m.actualText || !m.end) {
+        continue;
+      }
       seen.add(m);
       if (m.ops.every(whole)) {
         addEdit(edits, m.begin, "");
@@ -2117,16 +2381,22 @@ export function firstGlyphOf(line: PageLine, ops: ShowOp[], id: number): Glyph {
   // The glyph drawing the line's first character; the new text starts where its op starts.
   const all = ops.flatMap((op) => op.glyphs.filter((g) => g.line === id));
   for (const ch of line.chars) {
-    if (/\s/.test(ch.c)) continue;
+    if (/\s/.test(ch.c)) {
+      continue;
+    }
     const g = all.find((g) => Math.hypot(g.x - ch.x, g.y - ch.y) <= MATCH_TOLERANCE);
-    if (g) return g;
+    if (g) {
+      return g;
+    }
   }
   return all[0] as Glyph;
 }
 
 /** Operators that an op does before drawing (a line move for ' and "), kept as they were. */
 export function linePrefix(op: ShowOp): string {
-  if (op.op === "'") return "T* ";
+  if (op.op === "'") {
+    return "T* ";
+  }
   if (op.op === '"') {
     const [aw, ac] = op.operands as [Operand, Operand];
     return `${formatNumber(num(aw))} Tw ${formatNumber(num(ac))} Tc T* `;
@@ -2143,11 +2413,15 @@ export function showItems(items: Item[]): string {
       run.push(...item.bytes);
       continue;
     }
-    if (run.length > 0) parts.push(hexString(run));
+    if (run.length > 0) {
+      parts.push(hexString(run));
+    }
     run = [];
     parts.push(formatNumber(item.value));
   }
-  if (run.length > 0) parts.push(hexString(run));
+  if (run.length > 0) {
+    parts.push(hexString(run));
+  }
   return parts.join(" ");
 }
 
@@ -2160,8 +2434,11 @@ function showPieces(pieces: Piece[], twoByte: boolean): string {
     }
     const bytes: number[] = [];
     for (const code of p.codes) {
-      if (twoByte) bytes.push(code >> 8, code & 0xff);
-      else bytes.push(code);
+      if (twoByte) {
+        bytes.push(code >> 8, code & 0xff);
+      } else {
+        bytes.push(code);
+      }
     }
     parts.push(hexString(bytes));
   }
@@ -2192,10 +2469,15 @@ export function encode(
   // A move before the text (to align it) and after each space or each character (to justify
   // it), in thousandths of the font size.
   const gap = (value: number) => {
-    if (Math.abs(value) < 1e-3) return;
-    const last = pieces[pieces.length - 1];
-    if (last && "gap" in last) last.gap += value;
-    else pieces.push({ gap: value });
+    if (Math.abs(value) < 1e-3) {
+      return;
+    }
+    const last = pieces.at(-1);
+    if (last && "gap" in last) {
+      last.gap += value;
+    } else {
+      pieces.push({ gap: value });
+    }
     advance += (value / 1000) * op.fs * op.th;
   };
   gap(extra.lead ?? 0);
@@ -2203,8 +2485,12 @@ export function encode(
   chars.forEach((ch, i) => {
     const normal = ch === "\u00a0" ? " " : ch;
     encodeChar(ch, normal, extra.paints?.[i] ?? undefined);
-    if (normal === " " && extra.space) gap(extra.space);
-    if (extra.letter && i < chars.length - 1) gap(extra.letter);
+    if (normal === " " && extra.space) {
+      gap(extra.space);
+    }
+    if (extra.letter && i < chars.length - 1) {
+      gap(extra.letter);
+    }
   });
   return { pieces, advance, missing, usesOwn };
 
@@ -2228,12 +2514,15 @@ export function encode(
       }
       return;
     }
-    if (font === 0) usesOwn = true;
-    const last = pieces[pieces.length - 1];
-    if (last && "codes" in last && last.font === font && last.paint === paint)
+    if (font === 0) {
+      usesOwn = true;
+    }
+    const last = pieces.at(-1);
+    if (last && "codes" in last && last.font === font && last.paint === paint) {
       last.codes.push(code);
-    else
+    } else {
       pieces.push(paint === undefined ? { font, codes: [code] } : { font, codes: [code], paint });
+    }
     // Word spacing: only for a one-byte space, and not while a standard font stands in.
     const tw = !info.twoByte && code === 32 && !(font === 1 && ownTwoByte) ? op.tw : 0;
     advance += ((info.width(code) / 1000) * op.fs + op.tc + tw) * op.th;
@@ -2291,40 +2580,55 @@ export function drawRuns(
   let paint = op.paint;
   const size = formatNumber(op.fs);
   const flush = () => {
-    if (run.length > 0) parts.push(`[${showPieces(run, current === 0 && own.twoByte)}] TJ`);
+    if (run.length > 0) {
+      parts.push(`[${showPieces(run, current === 0 && own.twoByte)}] TJ`);
+    }
     run = [];
   };
   // Word spacing never applied to the two-byte font's spaces, so it's off for the standard one.
   const resetTw = own.twoByte && op.tw !== 0;
   const switchTo = (font: number) => {
     flush();
-    if (font === current || !standardName) return;
+    if (font === current || !standardName) {
+      return;
+    }
     if (font === 1) {
-      if (resetTw) parts.push("0 Tw");
+      if (resetTw) {
+        parts.push("0 Tw");
+      }
       parts.push(`${formatName(standardName)} ${size} Tf`);
     } else {
       parts.push(`${formatName(op.fontResource as string)} ${size} Tf`);
-      if (resetTw) parts.push(`${formatNumber(op.tw)} Tw`);
+      if (resetTw) {
+        parts.push(`${formatNumber(op.tw)} Tw`);
+      }
     }
     current = font;
   };
   for (const piece of pieces) {
-    if ("codes" in piece && piece.font !== current) switchTo(piece.font);
+    if ("codes" in piece && piece.font !== current) {
+      switchTo(piece.font);
+    }
     if ("codes" in piece && piece.paint !== undefined && piece.paint !== paint) {
       flush();
       parts.push(piece.paint);
-      if (hideNewText) parts.push("3 Tr");
+      if (hideNewText) {
+        parts.push("3 Tr");
+      }
       paint = piece.paint;
     }
     run.push(piece);
   }
   switchTo(0);
   flush();
-  if (paint !== op.paint && op.paint !== null) parts.push(op.paint);
+  if (paint !== op.paint && op.paint !== null) {
+    parts.push(op.paint);
+  }
   if (hideNewText) {
     parts.unshift("3 Tr");
-    if (paint === op.paint || op.paint === null)
+    if (paint === op.paint || op.paint === null) {
       parts.push(op.paint ?? `${formatNumber(op.tr)} Tr`);
+    }
   }
   return parts;
 }
@@ -2334,19 +2638,29 @@ function estimateSpace(line: PageLine, ops: ShowOp[], id: number): number {
   const op = ops[0] as ShowOp;
   const unit = Math.hypot((op.trm as Matrix6)[0], (op.trm as Matrix6)[1]);
   const space = op.font?.encode(" ");
-  if (space !== null && space !== undefined && op.font) return op.font.width(space);
+  if (space !== null && space !== undefined && op.font) {
+    return op.font.width(space);
+  }
   const glyphs = ops.flatMap((o) => o.glyphs.filter((g) => g.line === id));
   const gaps: number[] = [];
   for (let i = 0; i + 1 < line.chars.length; i++) {
     const ch = line.chars[i] as PageChar;
-    if (ch.c !== " ") continue;
+    if (ch.c !== " ") {
+      continue;
+    }
     const before = glyphs.find((g) => Math.hypot(g.ex - ch.x, g.ey - ch.y) <= 0.5);
     const next = line.chars[i + 1] as PageChar;
-    if (!before) continue;
+    if (!before) {
+      continue;
+    }
     const gap = Math.hypot(next.x - before.ex, next.y - before.ey);
-    if (gap > 0 && unit > 0) gaps.push((gap / unit) * 1000);
+    if (gap > 0 && unit > 0) {
+      gaps.push((gap / unit) * 1000);
+    }
   }
-  if (gaps.length === 0) return 300;
+  if (gaps.length === 0) {
+    return 300;
+  }
   gaps.sort((a, b) => a - b);
   return Math.min(Math.max(gaps[Math.floor(gaps.length / 2)] as number, 150), 600);
 }
@@ -2393,8 +2707,10 @@ export function freeFontName(analysis: PageAnalysis, font: StandardFont): string
 
 export function quoteList(chars: string[]): string {
   const q = chars.map((c) => `“${c}”`);
-  if (q.length === 1) return q[0] as string;
-  return `${q.slice(0, -1).join(", ")} and ${q[q.length - 1]}`;
+  if (q.length === 1) {
+    return q[0] as string;
+  }
+  return `${q.slice(0, -1).join(", ")} and ${q.at(-1)}`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2428,7 +2744,9 @@ export function makeEdit(
   let contents: mupdf.PDFObject;
   if (old.isArray()) {
     contents = pdf.newArray();
-    for (let i = 0; i < old.length; i++) contents.push(replaced.get(i) ?? old.get(i));
+    for (let i = 0; i < old.length; i++) {
+      contents.push(replaced.get(i) ?? old.get(i));
+    }
   } else {
     contents = replaced.get(0) ?? old;
   }
@@ -2465,9 +2783,12 @@ export function splice(
     parts.push(bytes.subarray(at, e.start));
     let text = e.text;
     // Keep tokens apart from whatever is next to them.
-    if (text && regular(bytes[e.start - 1]) && regular(text.charCodeAt(0))) text = ` ${text}`;
-    if (text && regular(bytes[e.end]) && regular(text.charCodeAt(text.length - 1)))
+    if (text && regular(bytes[e.start - 1]) && regular(text.charCodeAt(0))) {
+      text = ` ${text}`;
+    }
+    if (text && regular(bytes[e.end]) && regular(text.charCodeAt(text.length - 1))) {
       text = `${text} `;
+    }
     parts.push(latin1Bytes(text));
     at = e.end;
   }
@@ -2483,7 +2804,9 @@ export function splice(
 
 function latin1Bytes(s: string): Uint8Array {
   const out = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i) & 0xff;
+  for (let i = 0; i < s.length; i++) {
+    out[i] = s.charCodeAt(i) & 0xff;
+  }
   return out;
 }
 
@@ -2497,8 +2820,11 @@ export function partnerless(a: PageChar[], b: PageChar[], within = 0.1): Set<Pag
   for (const ch of b) {
     const key = `${cell(ch.x)}:${cell(ch.y)}`;
     const list = grid.get(key);
-    if (list) list.push(ch);
-    else grid.set(key, [ch]);
+    if (list) {
+      list.push(ch);
+    } else {
+      grid.set(key, [ch]);
+    }
   }
   const used = new Set<PageChar>();
   const missing = new Set<PageChar>();
@@ -2507,15 +2833,21 @@ export function partnerless(a: PageChar[], b: PageChar[], within = 0.1): Set<Pag
     for (let dx = -1; dx <= 1 && !found; dx++) {
       for (let dy = -1; dy <= 1 && !found; dy++) {
         for (const h of grid.get(`${cell(ch.x) + dx}:${cell(ch.y) + dy}`) ?? []) {
-          if (used.has(h) || h.c !== ch.c) continue;
-          if (Math.abs(h.x - ch.x) > within || Math.abs(h.y - ch.y) > within) continue;
+          if (used.has(h) || h.c !== ch.c) {
+            continue;
+          }
+          if (Math.abs(h.x - ch.x) > within || Math.abs(h.y - ch.y) > within) {
+            continue;
+          }
           used.add(h);
           found = true;
           break;
         }
       }
     }
-    if (!found) missing.add(ch);
+    if (!found) {
+      missing.add(ch);
+    }
   }
   return missing;
 }
@@ -2564,34 +2896,49 @@ export function editLooksRight(
   const afterTexts = givenTexts ?? after.map((l) => l.text);
   const squash = (s: string) => s.replace(/\s+/g, "");
   for (let i = 0; i < before.raw.length; i++) {
-    if (before.groupOf[i] === id) continue;
+    if (before.groupOf[i] === id) {
+      continue;
+    }
     const old = before.raw[i] as PageLine;
     const want = squash(old.text);
-    if (!want) continue;
+    if (!want) {
+      continue;
+    }
     const found = after.some(
       (l) => squash(l.text).includes(want) && contains(l.bbox, old.bbox, 0.6),
     );
-    if (!found) return false;
+    if (!found) {
+      return false;
+    }
   }
   const wanted = squash(newText);
   // The edited line's old words must be gone from where they were, unless the new text has
   // them (shortening "Paper Co." to "Paper" must not leave the old line behind).
   if (before.infos[id]?.direction !== "rtl") {
     for (let i = 0; i < before.raw.length; i++) {
-      if (before.groupOf[i] !== id) continue;
+      if (before.groupOf[i] !== id) {
+        continue;
+      }
       const old = before.raw[i] as PageLine;
       const was = squash(old.text);
-      if (!was || wanted.includes(was)) continue;
-      if (after.some((l) => squash(l.text).includes(was) && contains(l.bbox, old.bbox, 0.6)))
+      if (!was || wanted.includes(was)) {
+        continue;
+      }
+      if (after.some((l) => squash(l.text).includes(was) && contains(l.bbox, old.bbox, 0.6))) {
         return false;
+      }
     }
   }
-  if (!wanted) return true;
+  if (!wanted) {
+    return true;
+  }
   // Text read right to left or turned can't be isolated in reading order: it only has to be
   // somewhere in the lines.
   const loose = givenTexts !== undefined;
   const turned = (before.infos[id]?.rotation ?? 0) !== 0;
-  if ((loose || turned) && afterTexts.some((t) => squash(t).includes(wanted))) return true;
+  if ((loose || turned) && afterTexts.some((t) => squash(t).includes(wanted))) {
+    return true;
+  }
   const rows = before.raw.filter((_, i) => before.groupOf[i] === id).map((l) => l.bbox);
   const top = Math.min(...rows.map((r) => r[1]));
   const bottom = Math.max(...rows.map((r) => r[3]));
@@ -2611,7 +2958,9 @@ export function editLooksRight(
         ),
     )
     .sort((a, b) => a.l.bbox[0] - b.l.bbox[0]);
-  if (loose || turned) return squash(near.map((n) => n.t).join(" ")).includes(wanted);
+  if (loose || turned) {
+    return squash(near.map((n) => n.t).join(" ")).includes(wanted);
+  }
   // Exactly what was typed, once the text already beside it is taken out: "Hix" is not "Hi".
   const ordered = near
     .map((n) => n.l)

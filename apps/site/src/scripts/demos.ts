@@ -23,7 +23,7 @@ const loops = (el: HTMLElement) =>
       (a): a is CSSAnimation =>
         a instanceof CSSAnimation &&
         a.animationName !== "blink" &&
-        a.effect?.getTiming().iterations === Infinity,
+        a.effect?.getTiming().iterations === Number.POSITIVE_INFINITY,
     );
 const length = (a: Animation) => Number(a.effect?.getTiming().duration) || 0;
 
@@ -42,7 +42,9 @@ function hold(el: HTMLElement): void {
 
 function play(el: HTMLElement): void {
   const all = loops(el);
-  if (!all.length || timers.has(el)) return;
+  if (!all.length || timers.has(el)) {
+    return;
+  }
   played.add(el);
   for (const a of all) {
     a.currentTime = 0;
@@ -70,17 +72,25 @@ if (demos.length) {
     },
     { threshold: 0.5 },
   );
-  if (fine) for (const el of demos) el.addEventListener("pointerenter", () => play(el));
+  if (fine) {
+    for (const el of demos) {
+      el.addEventListener("pointerenter", () => play(el));
+    }
+  }
 
   // Under reduced motion the CSS turns the loops off. When motion is allowed (at load, or
   // after the setting changes back) the browser makes them anew, running, so hold them again.
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const start = () => {
-    if (motion.matches) return;
+    if (motion.matches) {
+      return;
+    }
     for (const el of demos) {
       clearTimeout(timers.get(el));
       hold(el);
-      if (!played.has(el)) io.observe(el);
+      if (!played.has(el)) {
+        io.observe(el);
+      }
     }
   };
   motion.addEventListener("change", () => requestAnimationFrame(start));

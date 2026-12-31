@@ -8,7 +8,8 @@
 
 import { useId, useState } from "react";
 import { Modal } from "../ui/Dialogs";
-import { convertingMessage, OFFICE_APP_NAMES, type OfficeApp } from "./convert";
+import type { OfficeApp } from "./convert";
+import { convertingMessage, OFFICE_APP_NAMES } from "./convert";
 
 export function ConvertingDialog({
   fileName,
@@ -25,7 +26,9 @@ export function ConvertingDialog({
   const [cancelling, setCancelling] = useState(false);
   const descriptionId = useId();
   const cancel = () => {
-    if (cancelling) return;
+    if (cancelling) {
+      return;
+    }
     setCancelling(true);
     onCancel();
   };

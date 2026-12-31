@@ -11,7 +11,8 @@ import { join } from "node:path";
 import { PdfEngine } from "@pdfoctopus/core/engine";
 import { errorProblem, FIXTURES_DIR, mutate, Rng } from "@pdfoctopus/core/fuzz";
 import { describe, expect, test } from "vitest";
-import { checkSignatures, type SignatureInput } from "./index";
+import type { SignatureInput } from "./index";
+import { checkSignatures } from "./index";
 
 const SIGNED = [
   "generated/signed.pdf",
@@ -41,7 +42,9 @@ async function panel(bytes: Uint8Array, damageSignature?: Rng): Promise<string |
   } finally {
     engine.close();
   }
-  if (!inspection.file) return null;
+  if (!inspection.file) {
+    return null;
+  }
   let signatures: SignatureInput[] = inspection.signatures;
   const rng = damageSignature;
   if (rng) {
@@ -54,7 +57,9 @@ async function panel(bytes: Uint8Array, damageSignature?: Rng): Promise<string |
     return `checkSignatures threw: ${err instanceof Error ? `${err.name}: ${err.message}` : String(err)}`;
   }
   for (const s of checked) {
-    if (!STATUSES.includes(s.status)) return `status ${s.status}`;
+    if (!STATUSES.includes(s.status)) {
+      return `status ${s.status}`;
+    }
     for (const text of [...s.problems, ...s.check.problems, ...s.check.warnings]) {
       if (typeof text !== "string" || !text.trim() || INTERNAL.test(text)) {
         return `problem text: ${String(text)}`;
@@ -71,12 +76,14 @@ describe("signature panel fuzz", () => {
     test(
       `${name}: damaged files`,
       async () => {
-        const rng = new Rng(0x5160 + name.length + SEED);
+        const rng = new Rng(0x51_60 + name.length + SEED);
         const failures: string[] = [];
         for (let i = 0; i < 12 * SCALE; i++) {
           const { bytes, steps } = mutate(original, rng);
           const problem = await panel(bytes);
-          if (problem) failures.push(`#${i} (${steps.join("+")}): ${problem}`);
+          if (problem) {
+            failures.push(`#${i} (${steps.join("+")}): ${problem}`);
+          }
         }
         expect(failures).toEqual([]);
       },
@@ -86,11 +93,13 @@ describe("signature panel fuzz", () => {
     test(
       `${name}: damaged signatures`,
       async () => {
-        const rng = new Rng(0xc35 + name.length + SEED);
+        const rng = new Rng(0xc_35 + name.length + SEED);
         const failures: string[] = [];
         for (let i = 0; i < 25 * SCALE; i++) {
           const problem = await panel(original, rng);
-          if (problem) failures.push(`#${i}: ${problem}`);
+          if (problem) {
+            failures.push(`#${i}: ${problem}`);
+          }
         }
         expect(failures).toEqual([]);
       },

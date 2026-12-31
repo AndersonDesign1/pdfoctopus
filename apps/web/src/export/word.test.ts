@@ -3,7 +3,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
-import { ExportDialog, type ExportProgress } from "./ExportDialog";
+import type { ExportProgress } from "./ExportDialog";
+import { ExportDialog } from "./ExportDialog";
 import { skippedPicturesNote, WORD_LABEL, WORD_NOTE, wordFileName } from "./word";
 
 /** The export dialog's markup. */

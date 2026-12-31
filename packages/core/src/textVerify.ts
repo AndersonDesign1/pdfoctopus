@@ -14,15 +14,8 @@
 // never touches. That keeps the comparison to one cheap render each way.
 
 import * as mupdf from "mupdf";
-import {
-  type PageAnalysis,
-  type PageChar,
-  type PageLine,
-  partnerless,
-  quoteList,
-  type Rect4,
-  replacementReadback,
-} from "./textEdit";
+import type { PageAnalysis, PageChar, PageLine, Rect4 } from "./textEdit";
+import { partnerless, quoteList, replacementReadback } from "./textEdit";
 import { EDIT_REFUSED_PREFIX } from "./textLimits";
 
 /** The page's content (no annotations) drawn on white at one pixel a point. */
@@ -127,13 +120,19 @@ function inside(x: number, y: number, r: Rect4): boolean {
 
 function letterCounts(s: string): Map<string, number> {
   const counts = new Map<string, number>();
-  for (const c of squash(s)) counts.set(c, (counts.get(c) ?? 0) + 1);
+  for (const c of squash(s)) {
+    counts.set(c, (counts.get(c) ?? 0) + 1);
+  }
   return counts;
 }
 
 /** Whether every letter in `want` is in `have`, as often as it's wanted. */
 function hasLetters(want: Map<string, number>, have: Map<string, number>): boolean {
-  for (const [c, n] of want) if ((have.get(c) ?? 0) < n) return false;
+  for (const [c, n] of want) {
+    if ((have.get(c) ?? 0) < n) {
+      return false;
+    }
+  }
   return true;
 }
 
@@ -153,7 +152,9 @@ function pixelBox(pix: ContentPixels, box: Rect4): [number, number, number, numb
  */
 function hasInk(pix: ContentPixels, box: Rect4): boolean {
   const at = pixelBox(pix, box);
-  if (!at) return true; // Off the page: the text-reading checks cover it.
+  if (!at) {
+    return true; // Off the page: the text-reading checks cover it.
+  }
   const lo = [255, 255, 255];
   const hi = [0, 0, 0];
   for (let y = at[1]; y < at[3]; y++) {
@@ -161,8 +162,12 @@ function hasInk(pix: ContentPixels, box: Rect4): boolean {
       const i = (y * pix.width + x) * 3;
       for (let c = 0; c < 3; c++) {
         const v = pix.pixels[i + c] as number;
-        if (v < (lo[c] as number)) lo[c] = v;
-        if (v > (hi[c] as number)) hi[c] = v;
+        if (v < (lo[c] as number)) {
+          lo[c] = v;
+        }
+        if (v > (hi[c] as number)) {
+          hi[c] = v;
+        }
       }
     }
   }
@@ -176,15 +181,20 @@ function hasInk(pix: ContentPixels, box: Rect4): boolean {
  */
 function drawsInk(hidden: ContentPixels, after: ContentPixels, box: Rect4): boolean {
   const at = pixelBox(after, box);
-  if (!at) return true; // Off the page: the text-reading checks cover it.
+  if (!at) {
+    return true; // Off the page: the text-reading checks cover it.
+  }
   // Not like for like (the edit changed the page's size): the page is refused anyway.
-  if (hidden.width !== after.width || hidden.height !== after.height) return hasInk(after, box);
+  if (hidden.width !== after.width || hidden.height !== after.height) {
+    return hasInk(after, box);
+  }
   for (let y = at[1]; y < at[3]; y++) {
     for (let x = at[0]; x < at[2]; x++) {
       const i = (y * after.width + x) * 3;
       for (let c = 0; c < 3; c++) {
-        if (Math.abs((after.pixels[i + c] as number) - (hidden.pixels[i + c] as number)) >= INK)
+        if (Math.abs((after.pixels[i + c] as number) - (hidden.pixels[i + c] as number)) >= INK) {
           return true;
+        }
       }
     }
   }
@@ -218,15 +228,22 @@ export function verifyTextEdit(input: VerifyInput): string | null {
   // The lines now on the page that weren't there before, by what they say and where.
   const unchanged = new Map<string, Rect4[]>();
   for (let i = 0; i < before.raw.length; i++) {
-    if (group.has(before.groupOf[i] as number)) continue;
+    if (group.has(before.groupOf[i] as number)) {
+      continue;
+    }
     const l = before.raw[i] as PageLine;
     const list = unchanged.get(l.text);
-    if (list) list.push(l.bbox);
-    else unchanged.set(l.text, [l.bbox]);
+    if (list) {
+      list.push(l.bbox);
+    } else {
+      unchanged.set(l.text, [l.bbox]);
+    }
   }
   const fresh = afterLines.filter(
     (l) =>
-      !(unchanged.get(l.text) ?? []).some((b) => b.every((v, k) => Math.abs(v - l.bbox[k]!) < 0.5)),
+      !(unchanged.get(l.text) ?? []).some((b) =>
+        b.every((v, k) => Math.abs(v - (l.bbox[k] as number)) < 0.5),
+      ),
   );
   const freshChars = fresh.flatMap((l) => l.chars).filter((ch) => inside(ch.x, ch.y, padded));
   // 1. Glyphs really drawn.
@@ -245,23 +262,41 @@ export function verifyTextEdit(input: VerifyInput): string | null {
     input.rewritten.some((g) => Math.abs(g.x - ch.x) < 0.5 && Math.abs(g.y - ch.y) < 0.5);
   for (const ch of freshChars) {
     // White text (a hidden note on a white page) leaves nothing to see however it's drawn.
-    if (!visible(ch.c) || ch.c === "\uFFFD" || ch.color.every((v) => v >= 0.95)) continue;
+    if (!visible(ch.c) || ch.c === "\uFFFD" || ch.color.every((v) => v >= 0.95)) {
+      continue;
+    }
     const letters = squash(ch.c);
-    if (![...letters].every((c) => typedLetters.has(c))) continue;
+    if (![...letters].every((c) => typedLetters.has(c))) {
+      continue;
+    }
     // A box with no width (the second letter of a ligature) has no ink of its own to find.
     const flat = (ch.box[2] - ch.box[0]) * (ch.box[3] - ch.box[1]) < 1;
     const shows =
       flat || !(redrawn.has(ch) || wasRewritten(ch))
         ? hasInk(afterPixels, ch.box)
         : drawsInk(input.hiddenPixels, afterPixels, ch.box);
-    if (!shows) for (const c of letters) hidden.add(c);
+    if (!shows) {
+      for (const c of letters) {
+        hidden.add(c);
+      }
+    }
   }
   if (freshChars.some((ch) => ch.c === "\uFFFD")) {
     // A glyph the font hasn't (.notdef) reads back as U+FFFD: name the typed letters not found.
     const have = new Map<string, number>();
-    for (const ch of freshChars) for (const c of squash(ch.c)) have.set(c, (have.get(c) ?? 0) + 1);
-    for (const [c, n] of typedLetters) if ((have.get(c) ?? 0) < n) cannot.add(c);
-    if (cannot.size === 0) cannot.add("some of the characters");
+    for (const ch of freshChars) {
+      for (const c of squash(ch.c)) {
+        have.set(c, (have.get(c) ?? 0) + 1);
+      }
+    }
+    for (const [c, n] of typedLetters) {
+      if ((have.get(c) ?? 0) < n) {
+        cannot.add(c);
+      }
+    }
+    if (cannot.size === 0) {
+      cannot.add("some of the characters");
+    }
   }
   if (cannot.size > 0) {
     const list = [...cannot];
@@ -278,7 +313,11 @@ export function verifyTextEdit(input: VerifyInput): string | null {
   //    contains what was typed if the old line is left in place).
   const want = squash(input.typed);
   const have = new Map<string, number>();
-  for (const ch of freshChars) for (const c of squash(ch.c)) have.set(c, (have.get(c) ?? 0) + 1);
+  for (const ch of freshChars) {
+    for (const c of squash(ch.c)) {
+      have.set(c, (have.get(c) ?? 0) + 1);
+    }
+  }
   const letters = hasLetters(letterCounts(input.typed), have);
   const near = fresh
     .filter((l) => inside((l.bbox[0] + l.bbox[2]) / 2, (l.bbox[1] + l.bbox[3]) / 2, padded))
@@ -294,10 +333,14 @@ export function verifyTextEdit(input: VerifyInput): string | null {
   if (ok && !input.lettersOnly && !input.mayOverlap) {
     for (const i of input.oldLines) {
       const old = squash((before.lines[i] as PageLine).text);
-      if (old && !want.includes(old) && seen.includes(old)) ok = false;
+      if (old && !want.includes(old) && seen.includes(old)) {
+        ok = false;
+      }
     }
   }
-  if (!ok) return `${EDIT_REFUSED_PREFIX} the page wouldn't show what you typed.`;
+  if (!ok) {
+    return `${EDIT_REFUSED_PREFIX} the page wouldn't show what you typed.`;
+  }
 
   // 3. Nothing else changed: the text read outside the region, and the pixels.
   const outside = (ch: PageChar) => !inside(ch.x, ch.y, padded) && !/\s/.test(ch.c);
@@ -308,11 +351,14 @@ export function verifyTextEdit(input: VerifyInput): string | null {
   const now = afterLines.flatMap((l) => l.chars).filter(outside);
   const changed = unmatched(was, now) + unmatched(now, was) > 0;
   const other = `${EDIT_REFUSED_PREFIX} the edit would have changed other parts of the page.`;
-  if (changed) return other;
+  if (changed) {
+    return other;
+  }
   const { width, height, pixels } = afterPixels;
   const old_ = input.beforePixels;
-  if (old_.width !== width || old_.height !== height || old_.scale !== afterPixels.scale)
+  if (old_.width !== width || old_.height !== height || old_.scale !== afterPixels.scale) {
     return other;
+  }
   const k = afterPixels.scale;
   const x0 = (box[0] - REGION_PADDING) * k - afterPixels.originX;
   const y0 = (box[1] - REGION_PADDING) * k - afterPixels.originY;
@@ -323,14 +369,17 @@ export function verifyTextEdit(input: VerifyInput): string | null {
     const rowInside = y + 1 >= y0 && y <= y1;
     for (let x = 0; x < width; x++) {
       // A pixel straddling the region's edge counts as inside it.
-      if (rowInside && x + 1 >= x0 && x <= x1) continue;
+      if (rowInside && x + 1 >= x0 && x <= x1) {
+        continue;
+      }
       const i = (y * width + x) * 3;
       if (
-        Math.abs((pixels[i] as number) - (old_.pixels[i] as number)) > PIXEL_THRESHOLD ||
-        Math.abs((pixels[i + 1] as number) - (old_.pixels[i + 1] as number)) > PIXEL_THRESHOLD ||
-        Math.abs((pixels[i + 2] as number) - (old_.pixels[i + 2] as number)) > PIXEL_THRESHOLD
+        (Math.abs((pixels[i] as number) - (old_.pixels[i] as number)) > PIXEL_THRESHOLD ||
+          Math.abs((pixels[i + 1] as number) - (old_.pixels[i + 1] as number)) > PIXEL_THRESHOLD ||
+          Math.abs((pixels[i + 2] as number) - (old_.pixels[i + 2] as number)) > PIXEL_THRESHOLD) &&
+        ++differing > PIXEL_TOLERANCE
       ) {
-        if (++differing > PIXEL_TOLERANCE) return other;
+        return other;
       }
     }
   }

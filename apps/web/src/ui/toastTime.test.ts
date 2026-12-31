@@ -12,7 +12,7 @@ describe("toastTime", () => {
   it("gives longer messages more time, up to a limit", () => {
     const short = toastTime({ text: "Moved 1 page.", alert: false }) ?? 0;
     const long = toastTime({ text: "word ".repeat(25), alert: false }) ?? 0;
-    expect(short).toBeGreaterThanOrEqual(5_000);
+    expect(short).toBeGreaterThanOrEqual(5000);
     expect(long).toBeGreaterThan(short);
     expect(toastTime({ text: "word ".repeat(500), alert: false })).toBe(20_000);
   });

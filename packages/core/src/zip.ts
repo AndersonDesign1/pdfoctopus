@@ -20,9 +20,9 @@ export interface ZipEntry {
 }
 
 /** The largest archive written, in bytes (ZIP without ZIP64 counts to 4 GB). */
-export const MAX_ZIP_BYTES = 0xffff_fffe;
+export const MAX_ZIP_BYTES = 0xff_ff_ff_fe;
 /** The most files in one archive (without ZIP64). */
-export const MAX_ZIP_FILES = 0xffff;
+export const MAX_ZIP_FILES = 0xff_ff;
 
 let crcTable: Uint32Array | null = null;
 
@@ -32,16 +32,18 @@ export function crc32(bytes: Uint8Array): number {
     crcTable = new Uint32Array(256);
     for (let n = 0; n < 256; n++) {
       let c = n;
-      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      for (let k = 0; k < 8; k++) {
+        c = c & 1 ? 0xed_b8_83_20 ^ (c >>> 1) : c >>> 1;
+      }
       crcTable[n] = c >>> 0;
     }
   }
   const table = crcTable;
-  let crc = 0xffffffff;
+  let crc = 0xff_ff_ff_ff;
   for (let i = 0; i < bytes.length; i++) {
     crc = (table[(crc ^ (bytes[i] as number)) & 0xff] as number) ^ (crc >>> 8);
   }
-  return (crc ^ 0xffffffff) >>> 0;
+  return (crc ^ 0xff_ff_ff_ff) >>> 0;
 }
 
 /** A date and time in MS-DOS format (local time, two-second steps, from 1980). */
@@ -55,13 +57,17 @@ function dosDateTime(date: Date): { time: number; date: number } {
 
 /** A ZIP archive of the files, in order. Names are stored as UTF-8. */
 export function zipFiles(entries: readonly ZipEntry[], now = new Date()): Uint8Array {
-  if (entries.length > MAX_ZIP_FILES) throw new Error("Too many files for one ZIP archive");
+  if (entries.length > MAX_ZIP_FILES) {
+    throw new Error("Too many files for one ZIP archive");
+  }
   const encoder = new TextEncoder();
   const names = entries.map((e) => encoder.encode(e.name));
   let total = 22;
   for (const [i, e] of entries.entries()) {
     const n = (names[i] as Uint8Array).length;
-    if (n > 0xffff) throw new Error("A file name is too long");
+    if (n > 0xff_ff) {
+      throw new Error("A file name is too long");
+    }
     total += 30 + n + e.bytes.length + 46 + n;
     if (e.inflatedSize !== undefined && e.crc === undefined) {
       throw new Error("A deflated file needs its CRC-32");
@@ -75,7 +81,7 @@ export function zipFiles(entries: readonly ZipEntry[], now = new Date()): Uint8A
   const view = new DataView(out.buffer);
   const { time, date } = dosDateTime(now);
   // Bit 11: the names are UTF-8.
-  const FLAGS = 0x0800;
+  const FLAGS = 0x08_00;
   const offsets: number[] = [];
   const crcs: number[] = [];
   let p = 0;
@@ -84,7 +90,7 @@ export function zipFiles(entries: readonly ZipEntry[], now = new Date()): Uint8A
     const crc = e.crc ?? crc32(e.bytes);
     offsets.push(p);
     crcs.push(crc);
-    view.setUint32(p, 0x04034b50, true); // local file header
+    view.setUint32(p, 0x04_03_4b_50, true); // local file header
     view.setUint16(p + 4, 20, true); // version needed (2.0)
     view.setUint16(p + 6, FLAGS, true);
     view.setUint16(p + 8, e.inflatedSize === undefined ? 0 : 8, true); // stored or deflated
@@ -102,7 +108,7 @@ export function zipFiles(entries: readonly ZipEntry[], now = new Date()): Uint8A
   const directory = p;
   for (const [i, e] of entries.entries()) {
     const name = names[i] as Uint8Array;
-    view.setUint32(p, 0x02014b50, true); // central directory header
+    view.setUint32(p, 0x02_01_4b_50, true); // central directory header
     view.setUint16(p + 4, 20, true); // made by
     view.setUint16(p + 6, 20, true); // version needed
     view.setUint16(p + 8, FLAGS, true);
@@ -118,7 +124,7 @@ export function zipFiles(entries: readonly ZipEntry[], now = new Date()): Uint8A
     out.set(name, p + 46);
     p += 46 + name.length;
   }
-  view.setUint32(p, 0x06054b50, true); // end of central directory
+  view.setUint32(p, 0x06_05_4b_50, true); // end of central directory
   view.setUint16(p + 8, entries.length, true);
   view.setUint16(p + 10, entries.length, true);
   view.setUint32(p + 12, p - directory, true);
@@ -149,19 +155,21 @@ export function readZip(archive: Uint8Array): ZipPart[] {
   const bad = (why: string) => new Error(`Not a readable ZIP archive: ${why}`);
   // The end of central directory record: the last 22 bytes, or more with a comment.
   let end = -1;
-  for (let p = archive.length - 22; p >= Math.max(0, archive.length - 22 - 0xffff); p--) {
-    if (view.getUint32(p, true) === 0x06054b50) {
+  for (let p = archive.length - 22; p >= Math.max(0, archive.length - 22 - 0xff_ff); p--) {
+    if (view.getUint32(p, true) === 0x06_05_4b_50) {
       end = p;
       break;
     }
   }
-  if (end < 0) throw bad("no end of central directory");
+  if (end < 0) {
+    throw bad("no end of central directory");
+  }
   const count = view.getUint16(end + 10, true);
   let p = view.getUint32(end + 16, true);
   const decoder = new TextDecoder();
   const parts: ZipPart[] = [];
   for (let i = 0; i < count; i++) {
-    if (p + 46 > archive.length || view.getUint32(p, true) !== 0x02014b50) {
+    if (p + 46 > archive.length || view.getUint32(p, true) !== 0x02_01_4b_50) {
       throw bad("a damaged central directory");
     }
     const flags = view.getUint16(p + 8, true);
@@ -174,13 +182,19 @@ export function readZip(archive: Uint8Array): ZipPart[] {
     const comment = view.getUint16(p + 32, true);
     const local = view.getUint32(p + 42, true);
     const name = decoder.decode(archive.subarray(p + 46, p + 46 + nameLength));
-    if (flags & 1) throw bad(`${name} is encrypted`);
-    if (method !== 0 && method !== 8) throw bad(`${name} is compressed in an unknown way`);
-    if (local + 30 > archive.length || view.getUint32(local, true) !== 0x04034b50) {
+    if (flags & 1) {
+      throw bad(`${name} is encrypted`);
+    }
+    if (method !== 0 && method !== 8) {
+      throw bad(`${name} is compressed in an unknown way`);
+    }
+    if (local + 30 > archive.length || view.getUint32(local, true) !== 0x04_03_4b_50) {
       throw bad(`${name} is missing`);
     }
     const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
-    if (start + stored > archive.length) throw bad(`${name} is cut short`);
+    if (start + stored > archive.length) {
+      throw bad(`${name} is cut short`);
+    }
     parts.push({ name, method, crc, size, data: archive.subarray(start, start + stored) });
     p += 46 + nameLength + extra + comment;
   }
@@ -189,7 +203,9 @@ export function readZip(archive: Uint8Array): ZipPart[] {
 
 /** A part's bytes, inflated if they're deflated, and checked against its size and CRC-32. */
 export async function inflatePart(part: ZipPart, limit = MAX_ZIP_BYTES): Promise<Uint8Array> {
-  if (part.size > limit) throw new Error(`${part.name} is too large`);
+  if (part.size > limit) {
+    throw new Error(`${part.name} is too large`);
+  }
   const bytes =
     part.method === 0
       ? part.data

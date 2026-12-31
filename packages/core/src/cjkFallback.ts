@@ -36,22 +36,30 @@ function readFont(url: string): Uint8Array | null {
     ).process?.getBuiltinModule?.("node:fs");
     return fs ? new Uint8Array(fs.readFileSync(new URL(url))) : null;
   }
-  if (typeof XMLHttpRequest === "undefined") return null;
+  if (typeof XMLHttpRequest === "undefined") {
+    return null;
+  }
   const request = new XMLHttpRequest();
   request.open("GET", url, false);
   // Bytes as text, one character per byte: the only way a synchronous request can return
   // binary data outside a worker too.
   request.overrideMimeType("text/plain; charset=x-user-defined");
   request.send();
-  if (request.status !== 200 && !(request.status === 0 && request.responseText)) return null;
+  if (request.status !== 200 && !(request.status === 0 && request.responseText)) {
+    return null;
+  }
   const text = request.responseText;
   const bytes = new Uint8Array(text.length);
-  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i) & 0xff;
+  for (let i = 0; i < text.length; i++) {
+    bytes[i] = text.charCodeAt(i) & 0xff;
+  }
   return bytes;
 }
 
 function cjkFont(): mupdf.Font | null {
-  if (font !== undefined) return font;
+  if (font !== undefined) {
+    return font;
+  }
   try {
     const bytes = readFont(cjkFontUrl);
     // Kept for as long as the engine runs: MuPDF holds on to the fonts it's given.
@@ -61,7 +69,9 @@ function cjkFont(): mupdf.Font | null {
   }
   // Not found (offline, say): asked again next time, so the text shows once it can be read.
   const found = font;
-  if (!found) font = undefined;
+  if (!found) {
+    font = undefined;
+  }
   return found;
 }
 

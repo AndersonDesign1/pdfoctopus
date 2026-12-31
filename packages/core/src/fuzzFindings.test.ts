@@ -11,7 +11,8 @@ import { createBlankPdf, PdfEngine } from "./engine";
 import { errorCode } from "./errors";
 import { expand } from "./fuzz/corpus";
 import { craftedPdfs } from "./fuzz/crafted";
-import { type RawObject, rawPdf, stream } from "./fuzz/rawPdf";
+import type { RawObject } from "./fuzz/rawPdf";
+import { rawPdf, stream } from "./fuzz/rawPdf";
 import { LINKED_TOO_DEEPLY, linkedTooDeeply, MAX_LINK_DEPTH } from "./linkDepth";
 
 const CATALOG = "<</Type /Catalog /Pages 2 0 R>>";
@@ -21,13 +22,17 @@ const page = (rest: string) =>
 
 function crafted(name: string): Uint8Array {
   const file = craftedPdfs().find((c) => c.name === name);
-  if (!file) throw new Error(`No hand-made file called ${name}`);
+  if (!file) {
+    throw new Error(`No hand-made file called ${name}`);
+  }
   return file.bytes;
 }
 
 function openRaw(bytes: Uint8Array): mupdf.PDFDocument {
   const pdf = mupdf.Document.openDocument(bytes, "application/pdf").asPDF();
-  if (!pdf) throw new Error("Not a PDF");
+  if (!pdf) {
+    throw new Error("Not a PDF");
+  }
   return pdf;
 }
 
@@ -305,7 +310,7 @@ describe("objects linked in a long chain", () => {
 
   it("rewrites one with 5,000", () => {
     const engine = new PdfEngine();
-    engine.open(chain(5_000));
+    engine.open(chain(5000));
     expect(engine.save({ incremental: false }).length).toBeGreaterThan(0);
     engine.close();
   });

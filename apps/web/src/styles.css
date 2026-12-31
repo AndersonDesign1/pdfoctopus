@@ -23,8 +23,10 @@
   --error: #c62828;
   --hit: rgb(255 214 0 / 0.4);
   --hit-current: rgb(255 120 0 / 0.55);
-  --page-shadow: 0 1px 2px rgb(17 17 24 / 0.06), 0 8px 28px rgb(17 17 24 / 0.08);
-  --float-shadow: 0 0 0 1px rgb(17 17 24 / 0.05), 0 12px 32px rgb(17 17 24 / 0.12);
+  --page-shadow:
+    0 1px 2px rgb(17 17 24 / 0.06), 0 8px 28px rgb(17 17 24 / 0.08);
+  --float-shadow:
+    0 0 0 1px rgb(17 17 24 / 0.05), 0 12px 32px rgb(17 17 24 / 0.12);
   --display: Outfit, Inter, system-ui, sans-serif;
   color-scheme: light;
   font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -44,8 +46,10 @@
     --float: #1a1a23;
     --border: #262632;
     --control-border: #7d839b;
-    --page-shadow: 0 0 0 1px rgb(255 255 255 / 0.04), 0 12px 40px rgb(0 0 0 / 0.5);
-    --float-shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 16px 40px rgb(0 0 0 / 0.5);
+    --page-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.04), 0 12px 40px rgb(0 0 0 / 0.5);
+    --float-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.06), 0 16px 40px rgb(0 0 0 / 0.5);
     color-scheme: dark;
   }
 }
@@ -63,8 +67,10 @@
   --float: #1a1a23;
   --border: #262632;
   --control-border: #7d839b;
-  --page-shadow: 0 0 0 1px rgb(255 255 255 / 0.04), 0 12px 40px rgb(0 0 0 / 0.5);
-  --float-shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 16px 40px rgb(0 0 0 / 0.5);
+  --page-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.04), 0 12px 40px rgb(0 0 0 / 0.5);
+  --float-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.06), 0 16px 40px rgb(0 0 0 / 0.5);
   color-scheme: dark;
 }
 
@@ -2524,8 +2530,9 @@ textarea.pdfo-form-text {
   box-shadow: var(--page-shadow);
   transform: rotate(4deg);
   background-image:
-    linear-gradient(var(--accent), var(--accent)), linear-gradient(#e6e6ee, #e6e6ee),
-    linear-gradient(#e6e6ee, #e6e6ee), linear-gradient(#e6e6ee, #e6e6ee);
+    linear-gradient(var(--accent), var(--accent)),
+    linear-gradient(#e6e6ee, #e6e6ee), linear-gradient(#e6e6ee, #e6e6ee),
+    linear-gradient(#e6e6ee, #e6e6ee);
   background-repeat: no-repeat;
   background-size:
     55% 5px,
@@ -3006,7 +3013,11 @@ textarea.pdfo-form-text {
   .pdfo-details {
     top: auto;
     right: 8px;
-    bottom: calc(var(--dock-room, 150px) + env(safe-area-inset-bottom, 0px) - 16px);
+    bottom: calc(
+      var(--dock-room, 150px) +
+      env(safe-area-inset-bottom, 0px) -
+      16px
+    );
     width: calc(100% - 16px);
     max-height: 55%;
   }

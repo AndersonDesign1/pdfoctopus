@@ -78,7 +78,9 @@ function placeCard(hole: Box | null, vw: number, vh: number): { top: number; lef
 
 function place(hole: Box | null, vw: number, vh: number): { top: number; left: number } {
   const width = Math.min(CARD_WIDTH, vw - 2 * GAP);
-  if (!hole) return { top: Math.max(GAP, vh / 2 - 180), left: (vw - width) / 2 };
+  if (!hole) {
+    return { top: Math.max(GAP, vh / 2 - 180), left: (vw - width) / 2 };
+  }
   const left = Math.min(Math.max(GAP, hole.left + hole.width / 2 - width / 2), vw - width - GAP);
   // Above the target when there's room (the dock is at the bottom), otherwise below it, or
   // beside it when it's tall (the page list).
@@ -86,7 +88,9 @@ function place(hole: Box | null, vw: number, vh: number): { top: number; left: n
     const beside = hole.left + hole.width + GAP;
     return { top: Math.max(GAP, hole.top + 24), left: Math.min(beside, vw - width - GAP) };
   }
-  if (hole.top > 360) return { top: Math.max(GAP, hole.top - GAP - 320), left };
+  if (hole.top > 360) {
+    return { top: Math.max(GAP, hole.top - GAP - 320), left };
+  }
   return { top: Math.min(hole.top + hole.height + GAP, vh - 340), left };
 }
 
@@ -131,9 +135,7 @@ export function Tour({ onClose }: { onClose(): void }) {
     const measure = () => {
       setViewport({ vw: window.innerWidth, vh: window.innerHeight });
       const el = step?.target ? document.querySelector(step.target) : null;
-      if (!el) {
-        setHole(null);
-      } else {
+      if (el) {
         const r = el.getBoundingClientRect();
         setHole({
           top: r.top - PAD,
@@ -141,6 +143,8 @@ export function Tour({ onClose }: { onClose(): void }) {
           width: r.width + 2 * PAD,
           height: r.height + 2 * PAD,
         });
+      } else {
+        setHole(null);
       }
     };
     measure();
@@ -150,7 +154,9 @@ export function Tour({ onClose }: { onClose(): void }) {
 
   // Each new step puts the focus back on Next, so Enter walks through the tour.
   useEffect(() => {
-    if (index >= 0) next.current?.focus();
+    if (index >= 0) {
+      next.current?.focus();
+    }
   }, [index]);
 
   useEffect(() => {
@@ -164,7 +170,9 @@ export function Tour({ onClose }: { onClose(): void }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [close]);
 
-  if (!step) return null;
+  if (!step) {
+    return null;
+  }
   const last = index === steps.length - 1;
   const { vw, vh } = viewport;
   const card = placeCard(hole, vw, vh);

@@ -77,11 +77,16 @@ export function pageAtOffset(layout: Layout, y: number): number {
   const { tops } = layout;
   let lo = 0;
   let hi = tops.length - 1;
-  if (hi < 0) return 0;
+  if (hi < 0) {
+    return 0;
+  }
   while (lo < hi) {
     const mid = (lo + hi + 1) >> 1;
-    if ((tops[mid] as number) <= y) lo = mid;
-    else hi = mid - 1;
+    if ((tops[mid] as number) <= y) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
   }
   return lo;
 }
@@ -93,7 +98,9 @@ export function visibleRange(
   viewportHeight: number,
 ): { first: number; last: number } {
   const count = layout.tops.length;
-  if (count === 0) return { first: 0, last: -1 };
+  if (count === 0) {
+    return { first: 0, last: -1 };
+  }
   let first = pageAtOffset(layout, scrollTop);
   // The page found may end above the viewport (we're in the gap below it).
   if ((layout.tops[first] as number) + (layout.heights[first] as number) < scrollTop) {
@@ -112,12 +119,16 @@ export function visibleRange(
  */
 export function currentPage(layout: Layout, scrollTop: number, viewportHeight: number): number {
   const { first, last } = visibleRange(layout, scrollTop, viewportHeight);
-  if (last < first) return 0;
+  if (last < first) {
+    return 0;
+  }
   for (let i = first; i <= last; i++) {
     const top = layout.tops[i] as number;
     const height = layout.heights[i] as number;
     const visible = Math.min(top + height, scrollTop + viewportHeight) - Math.max(top, scrollTop);
-    if (visible >= Math.min(height, viewportHeight) / 2) return i;
+    if (visible >= Math.min(height, viewportHeight) / 2) {
+      return i;
+    }
   }
   return last;
 }
@@ -145,8 +156,12 @@ export interface Anchor {
 
 /** Split a position along one axis into a fraction of the page plus a fixed overhang. */
 function splitAxis(pos: number, start: number, size: number): [frac: number, offset: number] {
-  if (pos < start) return [0, pos - start];
-  if (pos > start + size) return [1, pos - (start + size)];
+  if (pos < start) {
+    return [0, pos - start];
+  }
+  if (pos > start + size) {
+    return [1, pos - (start + size)];
+  }
   return [(pos - start) / size, 0];
 }
 
@@ -158,7 +173,9 @@ export function anchorAt(
   viewportX: number,
   viewportY: number,
 ): Anchor | null {
-  if (layout.tops.length === 0) return null;
+  if (layout.tops.length === 0) {
+    return null;
+  }
   const y = scroll.top + viewportY;
   const page = pageAtOffset(layout, y);
   const x = scroll.left + viewportX;
@@ -206,7 +223,9 @@ export function fitScale(
   const availableWidth = Math.max(1, viewport.width - 2 * padding);
   const availableHeight = Math.max(1, viewport.height - 2 * padding);
   const byWidth = availableWidth / page.width;
-  if (mode === "fit-width") return clampScale(byWidth);
+  if (mode === "fit-width") {
+    return clampScale(byWidth);
+  }
   return clampScale(Math.min(byWidth, availableHeight / page.height));
 }
 

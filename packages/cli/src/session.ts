@@ -4,8 +4,8 @@
 // right place without ever overwriting something by accident.
 
 import { randomBytes } from "node:crypto";
+import type { BigIntStats } from "node:fs";
 import {
-  type BigIntStats,
   closeSync,
   fchmodSync,
   fchownSync,
@@ -21,7 +21,8 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { IncrementalSaveError } from "@pdfoctopus/core";
-import { type DocumentInfo, PdfEngine } from "@pdfoctopus/core/engine";
+import type { DocumentInfo } from "@pdfoctopus/core/engine";
+import { PdfEngine } from "@pdfoctopus/core/engine";
 import type { Confiner } from "./confine";
 import { asCliError, CliError, fileError, passwordError, usageError } from "./errors";
 
@@ -58,8 +59,12 @@ export function cleanPassword(text: string): string {
 }
 
 export function readPassword(ctx: Ctx, p: PasswordParams): string | null {
-  if (p.password !== undefined) return p.password;
-  if (!p.password_file) return null;
+  if (p.password !== undefined) {
+    return p.password;
+  }
+  if (!p.password_file) {
+    return null;
+  }
   const path = ctx.confine.existing(p.password_file);
   // Only the first line is the password; anything after it is a comment or a stray line.
   return (readFileSync(path, "utf8").split(/\r?\n/, 1)[0] as string).replace(/\r$/, "");
@@ -128,7 +133,9 @@ export function openPdf(ctx: Ctx, file: string, p: PasswordParams): OpenDoc {
         );
       }
       const info = engine.authenticate(password);
-      if (!info) throw passwordError(`That isn't the password for ${file}`);
+      if (!info) {
+        throw passwordError(`That isn't the password for ${file}`);
+      }
       return { engine, info, path, size: bytes.byteLength, stamp };
     }
     const { needsPassword: _unused, ...opening } = opened;
@@ -137,12 +144,16 @@ export function openPdf(ctx: Ctx, file: string, p: PasswordParams): OpenDoc {
     // them with the password the caller gave. Without one it stays open for what it allows.
     if (info.security.encrypted && !info.security.canChange) {
       const owner = readPassword(ctx, p);
-      if (owner !== null) info = engine.unlockPermissions(owner) ?? info;
+      if (owner !== null) {
+        info = engine.unlockPermissions(owner) ?? info;
+      }
     }
     return { engine, info, path, size: bytes.byteLength, stamp };
   } catch (err) {
     engine.close();
-    if (err instanceof CliError) throw err;
+    if (err instanceof CliError) {
+      throw err;
+    }
     const error = asCliError(err);
     // A damaged or non-PDF file says so in plain words, not in the engine's.
     if (error.exitCode === 2) {
@@ -172,10 +183,16 @@ export interface Target {
 
 export function chooseTarget(ctx: Ctx, input: string, p: OutputParams): Target {
   const inputReal = ctx.confine.existing(input);
-  if (p.output && p.in_place) throw usageError("Use either --output or --in-place, not both");
-  if (p.in_place) return { path: inputReal, inPlace: true };
+  if (p.output && p.in_place) {
+    throw usageError("Use either --output or --in-place, not both");
+  }
+  if (p.in_place) {
+    return { path: inputReal, inPlace: true };
+  }
   if (!p.output) {
-    if (p.dry_run) return { path: null, inPlace: false };
+    if (p.dry_run) {
+      return { path: null, inPlace: false };
+    }
     throw usageError("Say where to write the result: --output <file>, or --in-place");
   }
   const path = ctx.confine.forWrite(p.output);
@@ -273,17 +290,25 @@ export function replaceFile(
   let staged = false;
   try {
     const current = statSync(path, { bigint: true, throwIfNoEntry: false });
-    if (!current && !allowMissing) throw stale();
-    if (current && expected && !sameStamp(stampOf(current), expected)) throw stale();
+    if (!current && !allowMissing) {
+      throw stale();
+    }
+    if (current && expected && !sameStamp(stampOf(current), expected)) {
+      throw stale();
+    }
     createFile(temp, bytes, current);
     staged = true;
     if (expected) {
       const again = statSync(path, { bigint: true, throwIfNoEntry: false });
-      if (!again || !sameStamp(stampOf(again), expected)) throw stale();
+      if (!again || !sameStamp(stampOf(again), expected)) {
+        throw stale();
+      }
     }
     renameSync(temp, path);
   } catch (err) {
-    if (staged) removeQuietly(temp);
+    if (staged) {
+      removeQuietly(temp);
+    }
     throw err instanceof CliError
       ? err
       : fileError(`Can't write ${path}: ${(err as Error).message}`);
@@ -304,7 +329,9 @@ export interface Staged {
 export function writeAll(files: { path: string; bytes: Uint8Array }[], force: boolean | undefined) {
   const staged: Staged[] = [];
   const cleanup = () => {
-    for (const s of staged) removeQuietly(s.temp);
+    for (const s of staged) {
+      removeQuietly(s.temp);
+    }
   };
   try {
     for (const f of files) {
@@ -357,7 +384,9 @@ export function writeAll(files: { path: string; bytes: Uint8Array }[], force: bo
     }
   } catch (err) {
     // Undo before the staged copies go, so their inode numbers are still in use.
-    for (const c of created) unpublish(c);
+    for (const c of created) {
+      unpublish(c);
+    }
     cleanup();
     throw err instanceof CliError
       ? err
@@ -376,7 +405,9 @@ function linkNew(temp: string, path: string): "linked" | "exists" | "unsupported
     return "linked";
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
-    if (code === "EEXIST") return "exists";
+    if (code === "EEXIST") {
+      return "exists";
+    }
     if (code === "EPERM" || code === "ENOTSUP" || code === "EOPNOTSUPP" || code === "ENOSYS") {
       return "unsupported";
     }
@@ -473,8 +504,11 @@ export function editPdf(
     }
     const written = !p.dry_run && target.path !== null;
     if (written && target.path) {
-      if (target.inPlace) replaceFile(target.path, bytes, doc.stamp);
-      else writeNew(target.path, bytes, p.force);
+      if (target.inPlace) {
+        replaceFile(target.path, bytes, doc.stamp);
+      } else {
+        writeNew(target.path, bytes, p.force);
+      }
     }
     return {
       schema,

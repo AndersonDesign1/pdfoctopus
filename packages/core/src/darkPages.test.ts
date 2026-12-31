@@ -79,7 +79,9 @@ function picturePdf(fit: "picture" | "paper", alpha = false): Uint8Array {
   if (alpha) {
     // clear() leaves the alpha opaque: make every pixel see-through.
     const px = pix.getPixels();
-    for (let i = 3; i < px.length; i += 4) px[i] = 0;
+    for (let i = 3; i < px.length; i += 4) {
+      px[i] = 0;
+    }
   }
   const bytes = pix.asPNG().slice();
   pix.destroy();

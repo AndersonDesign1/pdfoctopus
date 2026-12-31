@@ -7,7 +7,8 @@
  * converted as they are now, with any unsaved changes and without a password.
  */
 
-import { exportStem, type WordFormat } from "@pdfoctopus/core";
+import type { WordFormat } from "@pdfoctopus/core";
+import { exportStem } from "@pdfoctopus/core";
 import type { FileKind } from "../saveFile";
 
 export type { WordFormat };
@@ -38,7 +39,9 @@ export function wordFileName(fileName: string, format: WordFormat): string {
 
 /** What to add to the "Exported" message when pictures were left out. */
 export function skippedPicturesNote(skipped: number): string {
-  if (skipped === 0) return "";
+  if (skipped === 0) {
+    return "";
+  }
   return skipped === 1
     ? " One picture couldn't be read and was left out."
     : ` ${skipped} pictures couldn't be read and were left out.`;

@@ -4,7 +4,8 @@
 // the button that opened them), the page list, page navigation, zoom, search, and adding a
 // shape without a pointer.
 
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import {
   chooseFile,
   openFileMenu,
@@ -18,7 +19,9 @@ import {
 /** Press Tab until `target` has the focus (failing after `limit` presses). */
 async function tabTo(page: Page, target: Locator, limit = 80, key = "Tab"): Promise<void> {
   for (let i = 0; i < limit; i++) {
-    if (await target.evaluate((el) => el === document.activeElement).catch(() => false)) return;
+    if (await target.evaluate((el) => el === document.activeElement).catch(() => false)) {
+      return;
+    }
     await page.keyboard.press(key);
   }
   await expect(target).toBeFocused();
@@ -218,7 +221,9 @@ test("a range from the keyboard starts at the focused page", async ({ page }) =>
   await thumb(1).focus();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Space"); // page 2 selected
-  for (let i = 0; i < 3; i++) await page.keyboard.press("Control+ArrowDown");
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("Control+ArrowDown");
+  }
   await expect(thumb(5)).toBeFocused();
   await page.keyboard.press("Shift+ArrowDown");
   // Pages 5 and 6, not 2 to 6.
@@ -339,7 +344,9 @@ test("quick arrow keys on the opacity slider each count", async ({ page }) => {
 
   // Faster than a change is saved and the page redrawn: the slider mustn't go back to the
   // opacity the rectangle had before, or the next key would start from there.
-  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowLeft");
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("ArrowLeft");
+  }
   await expect(page.getByRole("status")).toHaveText(/^Set the rectangle to 85% opacity/);
   await expect(opacity).toHaveValue("85");
   await expect(opacity).toBeFocused();
@@ -360,7 +367,9 @@ test("a comment saved while the opacity is going in isn't lost when the panel is
   await panel.evaluate((section) => {
     const slider = section.querySelector<HTMLInputElement>('input[type="range"]');
     const words = section.querySelector<HTMLTextAreaElement>("textarea");
-    if (!slider || !words) throw new Error("No slider or comment box");
+    if (!slider || !words) {
+      throw new Error("No slider or comment box");
+    }
     const setValue = (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
       const proto = Object.getPrototypeOf(el) as object;
       Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(el, value);
@@ -473,7 +482,7 @@ test("a message waits while the keyboard is on it, even when the pointer leaves"
   await close.hover();
   await page.mouse.move(5, 400);
   // Longer than "Rotated 1 page." is shown for (toastTime.ts).
-  await page.waitForTimeout(6_500);
+  await page.waitForTimeout(6500);
   await expect(close).toBeFocused();
 });
 
@@ -493,7 +502,9 @@ for (const size of [
     await expect(button).toBeVisible();
     await page.waitForTimeout(500);
     const [a, b] = [await toast.boundingBox(), await button.boundingBox()];
-    if (!a || !b) throw new Error("Not on screen");
+    if (!a || !b) {
+      throw new Error("Not on screen");
+    }
     const apart =
       a.x >= b.x + b.width ||
       b.x >= a.x + a.width ||

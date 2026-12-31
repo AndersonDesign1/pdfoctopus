@@ -5,15 +5,8 @@
 // as the certificate says; it isn't checked against a trust list (the browser has none).
 
 import { Modal } from "../ui/Dialogs";
-import {
-  bannerFor,
-  type CheckedSignature,
-  coverageOf,
-  signerName,
-  statusOf,
-  type Tone,
-  timestampOf,
-} from "./summary";
+import type { CheckedSignature, Tone } from "./summary";
+import { bannerFor, coverageOf, signerName, statusOf, timestampOf } from "./summary";
 
 /** The signatures of the open file: being checked, checked, or failed to check. */
 export type SignaturesState =
@@ -40,7 +33,9 @@ export function SignatureBanner({ state, onShow }: { state: SignaturesState; onS
     text = "This file is signed, but its signatures couldn't be checked.";
   } else {
     const banner = bannerFor(state.signatures, state.skipped);
-    if (!banner) return null;
+    if (!banner) {
+      return null;
+    }
     tone = banner.tone;
     text = banner.text;
   }
@@ -56,7 +51,9 @@ export function SignatureBanner({ state, onShow }: { state: SignaturesState; onS
 }
 
 function formatTime(ms: number | undefined): string | undefined {
-  if (ms === undefined) return undefined;
+  if (ms === undefined) {
+    return undefined;
+  }
   return new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 

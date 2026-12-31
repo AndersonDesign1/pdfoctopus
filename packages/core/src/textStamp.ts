@@ -6,19 +6,24 @@
 // PDF viewer has the fonts.
 
 import * as mupdf from "mupdf";
-import { BORDER, layoutStamp, RADIUS, type StampLayout } from "./stampRules";
+import type { StampLayout } from "./stampRules";
+import { BORDER, layoutStamp, RADIUS } from "./stampRules";
 
 /** Width of a line of text at size 1, from the font's own metrics. */
 export function textWidth(font: mupdf.Font, text: string): number {
   let width = 0;
-  for (const ch of text) width += font.advanceGlyph(font.encodeCharacter(ch.codePointAt(0) ?? 32));
+  for (const ch of text) {
+    width += font.advanceGlyph(font.encodeCharacter(ch.codePointAt(0) ?? 32));
+  }
   return width;
 }
 
 /** Text as a PDF hex string in WinAnsi (the same as Latin-1 for the characters allowed). */
 function hexString(text: string): string {
   let hex = "";
-  for (const ch of text) hex += (ch.codePointAt(0) ?? 32).toString(16).padStart(2, "0");
+  for (const ch of text) {
+    hex += (ch.codePointAt(0) ?? 32).toString(16).padStart(2, "0");
+  }
   return `<${hex}>`;
 }
 
@@ -94,7 +99,9 @@ export function stampAppearance(
   };
   const fonts = pdf.newDictionary();
   fonts.put("F1", font("Helvetica-Bold"));
-  if (detail) fonts.put("F2", font("Helvetica"));
+  if (detail) {
+    fonts.put("F2", font("Helvetica"));
+  }
   const resources = pdf.newDictionary();
   resources.put("Font", fonts);
 
@@ -102,7 +109,9 @@ export function stampAppearance(
   form.put("Type", pdf.newName("XObject"));
   form.put("Subtype", pdf.newName("Form"));
   const bbox = pdf.newArray();
-  for (const v of [0, 0, boxWidth, boxHeight]) bbox.push(v);
+  for (const v of [0, 0, boxWidth, boxHeight]) {
+    bbox.push(v);
+  }
   form.put("BBox", bbox);
   form.put("Resources", resources);
   if (rotation !== 0) {
@@ -110,7 +119,9 @@ export function stampAppearance(
     const c = Math.round(Math.cos(t));
     const s = Math.round(Math.sin(t));
     const matrix = pdf.newArray();
-    for (const v of [c, s, -s, c, 0, 0]) matrix.push(v);
+    for (const v of [c, s, -s, c, 0, 0]) {
+      matrix.push(v);
+    }
     form.put("Matrix", matrix);
   }
   return pdf.addStream(ops.join("\n"), form);

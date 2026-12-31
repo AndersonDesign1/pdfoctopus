@@ -3,7 +3,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [ main ]
   pull_request:
   # The release workflow (release.yml) runs these same checks before it builds the installer.
   workflow_call:

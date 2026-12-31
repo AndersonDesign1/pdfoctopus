@@ -126,7 +126,9 @@ describe("the engine", () => {
     const close = text.indexOf("]", at);
     const fake = "/ByteRange[0 10 20 30";
     const padded = fake + " ".repeat(close - at - fake.length);
-    for (let i = 0; i < padded.length; i++) bytes[at + i] = padded.charCodeAt(i);
+    for (let i = 0; i < padded.length; i++) {
+      bytes[at + i] = padded.charCodeAt(i);
+    }
     const engine = new PdfEngine();
     engine.open(bytes);
     const [signature] = engine.inspectSignatures().signatures;
@@ -145,7 +147,7 @@ describe("comparing versions", () => {
       const contents = pdf.findPage(0).get("Contents");
       const stream = contents.isArray() ? contents.get(0) : contents;
       const raw = stream.readRawStream().asUint8Array().slice();
-      raw[raw.length - 1] = (raw[raw.length - 1] as number) ^ 1;
+      raw[raw.length - 1] = (raw.at(-1) as number) ^ 1;
       // Same length and filter, so the stream's dictionary doesn't change.
       stream.writeRawStream(raw);
       const out = pdf.saveToBuffer("incremental");

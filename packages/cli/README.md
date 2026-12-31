@@ -73,7 +73,12 @@ Add it to an agent client (for example Claude Desktop's or Claude Code's MCP set
   "mcpServers": {
     "pdfoctopus": {
       "command": "bun",
-      "args": ["/path/to/pdfoctopus/packages/cli/src/main.ts", "mcp", "--root", "/path/to/pdfs"]
+      "args": [
+        "/path/to/pdfoctopus/packages/cli/src/main.ts",
+        "mcp",
+        "--root",
+        "/path/to/pdfs"
+      ]
     }
   }
 }

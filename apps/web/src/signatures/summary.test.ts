@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, test } from "vitest";
-import { bannerFor, type CheckedSignature, coverageOf, statusOf, timestampOf } from "./summary";
+import type { CheckedSignature } from "./summary";
+import { bannerFor, coverageOf, statusOf, timestampOf } from "./summary";
 
 function signature(over: Partial<CheckedSignature> = {}): CheckedSignature {
   return {

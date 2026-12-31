@@ -10,7 +10,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import * as mupdf from "mupdf";
 import { describe, expect, it } from "vitest";
-import { type AnnotationInfo, createBlankPdf, PdfEngine } from "./engine";
+import type { AnnotationInfo } from "./engine";
+import { createBlankPdf, PdfEngine } from "./engine";
 import { IncrementalSaveError } from "./errors";
 
 const fixturesDir = join(import.meta.dirname, "..", "..", "..", "fixtures");
@@ -39,7 +40,9 @@ const PASSWORDS: Record<string, string> = {
 function listPdfs(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
-    if (statSync(path).isDirectory()) return name === "scripts" ? [] : listPdfs(path);
+    if (statSync(path).isDirectory()) {
+      return name === "scripts" ? [] : listPdfs(path);
+    }
     return name.endsWith(".pdf") ? [path] : [];
   });
 }
@@ -56,7 +59,9 @@ function openAndRender(name: string, path: string): number {
   try {
     const opened = engine.open(new Uint8Array(readFileSync(path)));
     const info = opened.needsPassword ? engine.authenticate(PASSWORDS[name] ?? "") : opened;
-    if (!info) throw new Error(`No working password for ${name}`);
+    if (!info) {
+      throw new Error(`No working password for ${name}`);
+    }
     expect(info.pages).toHaveLength(info.pageCount);
     const page = engine.renderPage(0, 0.25);
     expect(page.pixels.length).toBe(page.width * page.height * 4);
@@ -76,7 +81,9 @@ describe("fixtures", () => {
 
   it("lists only existing files as expected failures", () => {
     const names = new Set(files.map((f) => f.name));
-    for (const name of Object.keys(EXPECTED_TO_FAIL)) expect(names).toContain(name);
+    for (const name of Object.keys(EXPECTED_TO_FAIL)) {
+      expect(names).toContain(name);
+    }
   });
 
   const opening = files.filter((f) => !(f.name in EXPECTED_TO_FAIL));
@@ -119,7 +126,9 @@ function runPageTools(name: string, path: string): void {
     engine.insertPdfs(engine.pageCount, [{ bytes: createBlankPdf(2) }]);
     engine.movePages([engine.pageCount - 1], 0);
     engine.deletePages([0]);
-    if (engine.pageCount > 1) engine.deletePages([1]);
+    if (engine.pageCount > 1) {
+      engine.deletePages([1]);
+    }
     expect(engine.pageCount).toBe(count + 1);
     // A signature in the middle of the first page, whatever its size (some fixtures have
     // pages only a few points across) and rotation.
@@ -178,9 +187,13 @@ function runPageTools(name: string, path: string): void {
     expect(split.map((bytes) => reopenedPageCount(bytes, password))).toEqual([1, 2]);
 
     // Undo everything, then redo it, and the page count must follow.
-    while (engine.history().canUndo) engine.undo();
+    while (engine.history().canUndo) {
+      engine.undo();
+    }
     expect(engine.pageCount).toBe(count);
-    while (engine.history().canRedo) engine.redo();
+    while (engine.history().canRedo) {
+      engine.redo();
+    }
     expect(engine.pageCount).toBe(count + 1);
 
     let saved: Uint8Array;
@@ -192,7 +205,9 @@ function runPageTools(name: string, path: string): void {
       expect(again.slice(0, original.length)).toEqual(original);
       expect(needsRepair(again, password)).toBe(false);
     } catch (err) {
-      if (!(err instanceof IncrementalSaveError)) throw err;
+      if (!(err instanceof IncrementalSaveError)) {
+        throw err;
+      }
       saved = engine.save({ incremental: false });
     }
 
@@ -229,7 +244,9 @@ function runPageTools(name: string, path: string): void {
 function annotationsOnFirstPage(bytes: Uint8Array, password?: string): string[] {
   const doc = mupdf.Document.openDocument(bytes, "application/pdf");
   try {
-    if (doc.needsPassword()) doc.authenticatePassword(password ?? "");
+    if (doc.needsPassword()) {
+      doc.authenticatePassword(password ?? "");
+    }
     const annots = doc.asPDF()?.findPage(0).get("Annots");
     const out: string[] = [];
     if (annots?.isArray()) {
@@ -249,7 +266,9 @@ function annotationsOnFirstPage(bytes: Uint8Array, password?: string): string[] 
 function needsRepair(bytes: Uint8Array, password?: string): boolean {
   const doc = mupdf.Document.openDocument(bytes, "application/pdf");
   try {
-    if (doc.needsPassword()) doc.authenticatePassword(password ?? "");
+    if (doc.needsPassword()) {
+      doc.authenticatePassword(password ?? "");
+    }
     const pdf = doc.asPDF() as mupdf.PDFDocument;
     pdf.countPages();
     return pdf.wasRepaired();
@@ -277,12 +296,18 @@ function hasSignatureStamp(
 ): boolean {
   const doc = mupdf.Document.openDocument(bytes, "application/pdf");
   try {
-    if (doc.needsPassword()) doc.authenticatePassword(password ?? "");
+    if (doc.needsPassword()) {
+      doc.authenticatePassword(password ?? "");
+    }
     const annots = doc.asPDF()?.findPage(0).get("Annots");
-    if (!annots?.isArray()) return false;
+    if (!annots?.isArray()) {
+      return false;
+    }
     for (let i = 0; i < annots.length; i++) {
       const name = annots.get(i).resolve().get("Name");
-      if (name.isName() && name.asName() === stampName) return true;
+      if (name.isName() && name.asName() === stampName) {
+        return true;
+      }
     }
     return false;
   } finally {
@@ -366,13 +391,17 @@ describe("redaction on every fixture", () => {
 function realWord(bytes: Uint8Array, password: string | undefined): string | null {
   const doc = mupdf.Document.openDocument(bytes.slice(), "application/pdf");
   try {
-    if (doc.needsPassword() && !doc.authenticatePassword(password ?? "")) return null;
+    if (doc.needsPassword() && !doc.authenticatePassword(password ?? "")) {
+      return null;
+    }
     for (let i = 0; i < Math.min(doc.countPages(), 5); i++) {
       const page = doc.loadPage(i);
       try {
         const words = page.toStructuredText("").asText().split(/\s+/);
         const word = words.find((w) => /^[A-Za-z]{5,12}$/.test(w));
-        if (word) return word;
+        if (word) {
+          return word;
+        }
       } finally {
         page.destroy();
       }
@@ -394,7 +423,9 @@ describe("redaction is verified on every fixture", () => {
       const original = new Uint8Array(readFileSync(path));
       const password = PASSWORDS[name];
       const word = realWord(original, password);
-      if (!word) return; // a scan or a file without text: the box test above covers it
+      if (!word) {
+        return; // a scan or a file without text: the box test above covers it
+      }
       const engine = new PdfEngine();
       try {
         const opened = engine.open(original.slice());
@@ -404,14 +435,18 @@ describe("redaction is verified on every fixture", () => {
         const before = engine.search(word).hits;
         const first = before[0];
         // The word came from this file's own text, so search must find it.
-        if (!first) throw new Error(`Search did not find "${word}", a word read from ${name}`);
+        if (!first) {
+          throw new Error(`Search did not find "${word}", a word read from ${name}`);
+        }
         engine.markForRedaction([{ page: first.page, quads: first.quads }]);
         try {
           const result = engine.applyRedactions();
           expect(result.verification.areas).toBeGreaterThanOrEqual(1);
         } catch (err) {
           // A form field under the mark is refused on purpose (see redaction.test.ts).
-          if (err instanceof Error && /covers a form field/.test(err.message)) return;
+          if (err instanceof Error && /covers a form field/.test(err.message)) {
+            return;
+          }
           throw err;
         }
         expect(engine.search(word).hits.length).toBeLessThan(before.length);
@@ -444,30 +479,48 @@ describe("forms on every fixture", () => {
         // The first page with fields, if any.
         let page = -1;
         for (let i = 0; i < engine.pageCount && page < 0; i++) {
-          if (engine.listFields(i).length > 0) page = i;
+          if (engine.listFields(i).length > 0) {
+            page = i;
+          }
         }
-        if (page < 0) return;
+        if (page < 0) {
+          return;
+        }
         const fields = engine.listFields(page).filter((f) => !f.readOnly);
         const text = fields.find((f) => f.kind === "text" && (f.maxLength ?? 99) >= 4);
         const box = fields.find((f) => f.kind === "checkbox");
-        if (text) engine.setFieldValue(page, text.id, "Test");
-        if (box) engine.setFieldValue(page, box.id, !box.checked);
-        if (!text && !box) return;
+        if (text) {
+          engine.setFieldValue(page, text.id, "Test");
+        }
+        if (box) {
+          engine.setFieldValue(page, box.id, !box.checked);
+        }
+        if (!text && !box) {
+          return;
+        }
         let saved: Uint8Array;
         try {
           saved = engine.save();
         } catch (err) {
-          if (!(err instanceof IncrementalSaveError)) throw err;
+          if (!(err instanceof IncrementalSaveError)) {
+            throw err;
+          }
           saved = engine.save({ incremental: false });
         }
         expect(needsRepair(saved, password)).toBe(false);
         const check = new PdfEngine();
         try {
           const reopened = check.open(saved);
-          if (reopened.needsPassword) check.authenticate(password ?? "");
+          if (reopened.needsPassword) {
+            check.authenticate(password ?? "");
+          }
           const after = check.listFields(page);
-          if (text) expect(after.find((f) => f.id === text.id)?.value).toBe("Test");
-          if (box) expect(after.find((f) => f.id === box.id)?.checked).toBe(!box.checked);
+          if (text) {
+            expect(after.find((f) => f.id === text.id)?.value).toBe("Test");
+          }
+          if (box) {
+            expect(after.find((f) => f.id === box.id)?.checked).toBe(!box.checked);
+          }
         } finally {
           check.close();
         }
@@ -493,7 +546,9 @@ describe("compress on every fixture", () => {
         // A file with a password is compressed once its password is set to be removed.
         const security = engine.info().security;
         if (security.encrypted) {
-          if (!security.canChange) return;
+          if (!security.canChange) {
+            return;
+          }
           engine.removePassword();
         }
         const copy = engine.compressedCopy("smallest").bytes;

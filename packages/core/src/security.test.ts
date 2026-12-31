@@ -7,11 +7,14 @@
 import * as mupdf from "mupdf";
 import { afterEach, describe, expect, it } from "vitest";
 import { createBlankPdf, PdfEngine } from "./engine";
-import { ALL_PERMISSIONS, type Permissions, permissionBits, permissionsFrom } from "./security";
+import type { Permissions } from "./security";
+import { ALL_PERMISSIONS, permissionBits, permissionsFrom } from "./security";
 
 const opened: PdfEngine[] = [];
 afterEach(() => {
-  for (const engine of opened.splice(0)) engine.close();
+  for (const engine of opened.splice(0)) {
+    engine.close();
+  }
 });
 
 function open(bytes: Uint8Array): PdfEngine {

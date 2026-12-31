@@ -24,11 +24,17 @@ export function useTheme(): [Theme, (theme: Theme) => void] {
   // A layout effect runs before the first paint, so a saved dark theme never flashes light.
   useLayoutEffect(() => {
     const root = document.documentElement;
-    if (theme === "system") delete root.dataset.theme;
-    else root.dataset.theme = theme;
+    if (theme === "system") {
+      delete root.dataset.theme;
+    } else {
+      root.dataset.theme = theme;
+    }
     try {
-      if (theme === "system") localStorage.removeItem(KEY);
-      else localStorage.setItem(KEY, theme);
+      if (theme === "system") {
+        localStorage.removeItem(KEY);
+      } else {
+        localStorage.setItem(KEY, theme);
+      }
     } catch {
       // Not remembered this time; the theme still applies.
     }

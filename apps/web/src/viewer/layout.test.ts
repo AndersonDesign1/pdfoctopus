@@ -78,7 +78,9 @@ describe("zoom anchoring", () => {
     const before = computeLayout([page], 1, opts);
     // Pointer at x=750, y=300 in the viewport, not scrolled.
     const anchor = anchorAt(before, { top: 0, left: 0 }, viewportWidth, 750, 300);
-    if (!anchor) throw new Error("no anchor");
+    if (!anchor) {
+      throw new Error("no anchor");
+    }
     const pointOnPage = 750 - pageLeft(before, 0, viewportWidth);
     const after = computeLayout([page], 2, opts);
     const scroll = scrollForAnchor(after, anchor, viewportWidth);
@@ -97,7 +99,9 @@ describe("zoom anchoring in the gaps", () => {
     // A point in the gap below page 0, 4 px under it.
     const gapY = (before.tops[0] as number) + (before.heights[0] as number) + 4;
     const anchor = anchorAt(before, { top: gapY - 100, left: 0 }, 1000, 500, 100);
-    if (!anchor) throw new Error("no anchor");
+    if (!anchor) {
+      throw new Error("no anchor");
+    }
     const after = computeLayout(pages2, 4, opts);
     const scroll = scrollForAnchor(after, anchor, 1000);
     const y = scroll.top + 100;

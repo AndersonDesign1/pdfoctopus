@@ -98,7 +98,9 @@ export const SERVER_OFFICE: OfficeAvailability = {
 
 /** Asks the desktop app which Office apps are installed. Never starts any of them. */
 export async function officeAvailability(): Promise<OfficeAvailability> {
-  if (!isTauri()) return NO_OFFICE;
+  if (!isTauri()) {
+    return NO_OFFICE;
+  }
   try {
     return { ...NO_OFFICE, ...(await invoke<OfficeAvailability>("office_apps")) };
   } catch {
@@ -138,9 +140,13 @@ export type OpenRoute =
  * conversion server does, once the user agrees (App.tsx asks first).
  */
 export function routeFile(fileName: string, type: string): OpenRoute {
-  if (isPdfName(fileName, type)) return { kind: "pdf" };
+  if (isPdfName(fileName, type)) {
+    return { kind: "pdf" };
+  }
   const app = officeAppFor(fileName);
-  if (!app) return { kind: "refuse", message: `${fileName} isn't a PDF.` };
+  if (!app) {
+    return { kind: "refuse", message: `${fileName} isn't a PDF.` };
+  }
   return { kind: "convert", app };
 }
 
@@ -184,7 +190,9 @@ export class OfficeConversionError extends Error {
 
 /** The desktop app's error (`{ code, message }`), or anything else thrown, as one error. */
 export function conversionError(err: unknown): OfficeConversionError {
-  if (err instanceof OfficeConversionError) return err;
+  if (err instanceof OfficeConversionError) {
+    return err;
+  }
   if (
     typeof err === "object" &&
     err !== null &&
@@ -217,7 +225,9 @@ async function convertOnTheServer(file: File, signal?: AbortSignal): Promise<Uin
     const bytes = new Uint8Array(await file.arrayBuffer());
     return (await convertOnServer({ kind: "office", type }, bytes, signal)).bytes;
   } catch (err) {
-    if (err instanceof ServerConvertError) throw new OfficeConversionError(err.code, err.message);
+    if (err instanceof ServerConvertError) {
+      throw new OfficeConversionError(err.code, err.message);
+    }
     throw conversionError(err);
   }
 }
@@ -227,17 +237,25 @@ async function convertOnTheServer(file: File, signal?: AbortSignal): Promise<Uin
  * server (call it there only once the user has agreed). Throws an OfficeConversionError.
  */
 export async function convertOfficeFile(file: File, signal?: AbortSignal): Promise<Uint8Array> {
-  if (signal?.aborted) throw cancelled();
-  if (!isTauri()) return convertOnTheServer(file, signal);
+  if (signal?.aborted) {
+    throw cancelled();
+  }
+  if (!isTauri()) {
+    return convertOnTheServer(file, signal);
+  }
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     // Cancelled while the file was being read: Office is never started.
-    if (signal?.aborted) throw cancelled();
+    if (signal?.aborted) {
+      throw cancelled();
+    }
     const pdf = await invoke<ArrayBuffer>("convert_office", bytes, {
       headers: { "x-file-name": encodeURIComponent(file.name) },
     });
     // Cancelled too late to stop Office: the PDF is dropped.
-    if (signal?.aborted) throw cancelled();
+    if (signal?.aborted) {
+      throw cancelled();
+    }
     return new Uint8Array(pdf);
   } catch (err) {
     throw conversionError(err);
@@ -276,12 +294,16 @@ export function startOfficeConversion(file: File): OfficeConversion {
   return {
     result,
     cancel() {
-      if (abort.signal.aborted) return;
+      if (abort.signal.aborted) {
+        return;
+      }
       abort.abort();
       // In the browser, aborting stops the upload, or the wait for the answer. A conversion
       // the server has already started is ended by the Worker when the request goes away, and
       // still counts (PRIVACY.md); its file is never shown.
-      if (!isTauri()) return;
+      if (!isTauri()) {
+        return;
+      }
       // The file may still be on its way to the native side, which registers the conversion
       // only once it has it: keep asking until it's cancelled there, or over.
       const send = async () => {

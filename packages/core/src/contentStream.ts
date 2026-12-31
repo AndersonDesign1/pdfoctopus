@@ -56,16 +56,26 @@ export class ContentStreamError extends Error {
 }
 
 const WHITESPACE = new Uint8Array(256);
-for (const c of [0, 9, 10, 12, 13, 32]) WHITESPACE[c] = 1;
+for (const c of [0, 9, 10, 12, 13, 32]) {
+  WHITESPACE[c] = 1;
+}
 const DELIMITER = new Uint8Array(256);
-for (const c of "()<>[]{}/%") DELIMITER[c.charCodeAt(0)] = 1;
+for (const c of "()<>[]{}/%") {
+  DELIMITER[c.charCodeAt(0)] = 1;
+}
 
 const isRegular = (c: number) => !WHITESPACE[c] && !DELIMITER[c];
 
 function hexValue(c: number): number {
-  if (c >= 48 && c <= 57) return c - 48;
-  if (c >= 65 && c <= 70) return c - 55;
-  if (c >= 97 && c <= 102) return c - 87;
+  if (c >= 48 && c <= 57) {
+    return c - 48;
+  }
+  if (c >= 65 && c <= 70) {
+    return c - 55;
+  }
+  if (c >= 97 && c <= 102) {
+    return c - 87;
+  }
   return -1;
 }
 
@@ -85,11 +95,19 @@ export class Lexer {
   next(): Token | null {
     const b = this.bytes;
     const n = b.length;
-    for (;;) {
-      while (this.pos < n && WHITESPACE[b[this.pos] as number]) this.pos++;
-      if (this.pos >= n) return null;
-      if (b[this.pos] !== 37 /* % */) break;
-      while (this.pos < n && b[this.pos] !== 10 && b[this.pos] !== 13) this.pos++;
+    while (true) {
+      while (this.pos < n && WHITESPACE[b[this.pos] as number]) {
+        this.pos++;
+      }
+      if (this.pos >= n) {
+        return null;
+      }
+      if (b[this.pos] !== 37 /* % */) {
+        break;
+      }
+      while (this.pos < n && b[this.pos] !== 10 && b[this.pos] !== 13) {
+        this.pos++;
+      }
     }
     const start = this.pos;
     const c = b[start] as number;
@@ -121,15 +139,20 @@ export class Lexer {
       case 125 /* } */:
         throw new ContentStreamError(`Unexpected "${String.fromCharCode(c)}" at byte ${start}`);
     }
-    while (this.pos < n && isRegular(b[this.pos] as number)) this.pos++;
+    while (this.pos < n && isRegular(b[this.pos] as number)) {
+      this.pos++;
+    }
     const word = latin1(b, start, this.pos);
     const end = this.pos;
-    if (NUMBER.test(word))
+    if (NUMBER.test(word)) {
       return { type: "object", value: { kind: "number", value: Number(word) }, start, end };
+    }
     if (word === "true" || word === "false") {
       return { type: "object", value: { kind: "bool", value: word === "true" }, start, end };
     }
-    if (word === "null") return { type: "object", value: { kind: "null" }, start, end };
+    if (word === "null") {
+      return { type: "object", value: { kind: "null" }, start, end };
+    }
     return { type: "keyword", value: word, start, end };
   }
 
@@ -145,10 +168,14 @@ export class Lexer {
         depth++;
         out.push(c);
       } else if (c === 41) {
-        if (--depth === 0) return { kind: "string", bytes: Uint8Array.from(out), hex: false };
+        if (--depth === 0) {
+          return { kind: "string", bytes: Uint8Array.from(out), hex: false };
+        }
         out.push(c);
       } else if (c === 92 /* \ */) {
-        if (this.pos >= n) break;
+        if (this.pos >= n) {
+          break;
+        }
         const e = b[this.pos++] as number;
         switch (e) {
           case 110:
@@ -168,7 +195,9 @@ export class Lexer {
             break;
           case 13:
             // A line continuation: backslash and end of line add nothing.
-            if (b[this.pos] === 10) this.pos++;
+            if (b[this.pos] === 10) {
+              this.pos++;
+            }
             break;
           case 10:
             break;
@@ -177,7 +206,9 @@ export class Lexer {
               let v = e - 48;
               for (let i = 0; i < 2 && this.pos < n; i++) {
                 const d = b[this.pos] as number;
-                if (d < 48 || d > 55) break;
+                if (d < 48 || d > 55) {
+                  break;
+                }
                 v = v * 8 + d - 48;
                 this.pos++;
               }
@@ -189,7 +220,9 @@ export class Lexer {
         }
       } else if (c === 13) {
         // An end of line inside a string is read as a single line feed.
-        if (b[this.pos] === 10) this.pos++;
+        if (b[this.pos] === 10) {
+          this.pos++;
+        }
         out.push(10);
       } else {
         out.push(c);
@@ -207,15 +240,21 @@ export class Lexer {
     while (this.pos < n) {
       const c = b[this.pos++] as number;
       if (c === 62) {
-        if (high >= 0) out.push(high << 4);
+        if (high >= 0) {
+          out.push(high << 4);
+        }
         return { kind: "string", bytes: Uint8Array.from(out), hex: true };
       }
-      if (WHITESPACE[c]) continue;
+      if (WHITESPACE[c]) {
+        continue;
+      }
       const v = hexValue(c);
-      if (v < 0)
+      if (v < 0) {
         throw new ContentStreamError(`Bad character in a hex string at byte ${this.pos - 1}`);
-      if (high < 0) high = v;
-      else {
+      }
+      if (high < 0) {
+        high = v;
+      } else {
         out.push((high << 4) | v);
         high = -1;
       }
@@ -247,7 +286,9 @@ export class Lexer {
 
 function latin1(b: Uint8Array, start: number, end: number): string {
   let s = "";
-  for (let i = start; i < end; i++) s += String.fromCharCode(b[i] as number);
+  for (let i = start; i < end; i++) {
+    s += String.fromCharCode(b[i] as number);
+  }
   return s;
 }
 
@@ -278,9 +319,13 @@ export function parseContentStreams(
   let total = 0;
   streams.forEach((bytes, stream) => {
     total += bytes.length;
-    if (total > limits.maxBytes) throw new ContentStreamError("The page's content is too large");
+    if (total > limits.maxBytes) {
+      throw new ContentStreamError("The page's content is too large");
+    }
     const { ops, trailing } = parseStream(bytes, limits, carry);
-    for (const operation of ops) out.push({ operation, stream });
+    for (const operation of ops) {
+      out.push({ operation, stream });
+    }
     if (out.length > limits.maxOperations) {
       throw new ContentStreamError("The page's content is too complex");
     }
@@ -297,8 +342,9 @@ function parseStream(
   limits: ParseLimits,
   carry: Operand[],
 ): { ops: Operation[]; trailing: Operand[] } {
-  if (bytes.length > limits.maxBytes)
+  if (bytes.length > limits.maxBytes) {
     throw new ContentStreamError("The page's content is too large");
+  }
   const lexer = new Lexer(bytes);
   const ops: Operation[] = [];
   let operands: Operand[] = [...carry];
@@ -311,41 +357,52 @@ function parseStream(
   const stack: Frame[] = [];
 
   const push = (value: Operand, start: number) => {
-    if (++objects > limits.maxObjects)
+    if (++objects > limits.maxObjects) {
       throw new ContentStreamError("The page's content is too complex");
-    const top = stack[stack.length - 1];
-    if (top) top.items.push(value);
-    else {
-      if (operandStart < 0) operandStart = start;
+    }
+    const top = stack.at(-1);
+    if (top) {
+      top.items.push(value);
+    } else {
+      if (operandStart < 0) {
+        operandStart = start;
+      }
       operands.push(value);
     }
   };
 
-  for (;;) {
+  while (true) {
     const token = lexer.next();
-    if (!token) break;
+    if (!token) {
+      break;
+    }
     switch (token.type) {
       case "object":
         push(token.value, token.start);
         break;
       case "open-array":
       case "open-dict":
-        if (stack.length >= limits.maxDepth)
+        if (stack.length >= limits.maxDepth) {
           throw new ContentStreamError("The page's content is nested too deeply");
-        if (stack.length === 0 && operandStart < 0) operandStart = token.start;
+        }
+        if (stack.length === 0 && operandStart < 0) {
+          operandStart = token.start;
+        }
         stack.push({ kind: token.type === "open-array" ? "array" : "dict", items: [] });
         break;
       case "close-array": {
         const frame = stack.pop();
-        if (frame?.kind !== "array")
+        if (frame?.kind !== "array") {
           throw new ContentStreamError(`Unexpected "]" at byte ${token.start}`);
+        }
         push({ kind: "array", items: frame.items }, token.start);
         break;
       }
       case "close-dict": {
         const frame = stack.pop();
-        if (frame?.kind !== "dict")
+        if (frame?.kind !== "dict") {
           throw new ContentStreamError(`Unexpected ">>" at byte ${token.start}`);
+        }
         push(toDict(frame.items), token.start);
         break;
       }
@@ -353,16 +410,21 @@ function parseStream(
         if (stack.length > 0) {
           throw new ContentStreamError(`Operator "${token.value}" inside an array or dictionary`);
         }
-        if (ops.length >= limits.maxOperations)
+        if (ops.length >= limits.maxOperations) {
           throw new ContentStreamError("The page's content is too complex");
+        }
         const start = operandStart >= 0 ? operandStart : token.start;
         if (token.value === "BI") {
-          if (operands.length > 0) throw new ContentStreamError("Operands before an inline image");
+          if (operands.length > 0) {
+            throw new ContentStreamError("Operands before an inline image");
+          }
           const image = readInlineImage(lexer, limits);
           ops.push({ op: "BI", operands: [image], start: token.start, end: lexer.pos });
         } else {
           const operation: Operation = { op: token.value, operands, start, end: token.end };
-          if (carried) operation.split = true;
+          if (carried) {
+            operation.split = true;
+          }
           ops.push(operation);
         }
         operands = [];
@@ -371,16 +433,22 @@ function parseStream(
       }
     }
   }
-  if (stack.length > 0) throw new ContentStreamError("An array or dictionary isn't closed");
+  if (stack.length > 0) {
+    throw new ContentStreamError("An array or dictionary isn't closed");
+  }
   return { ops, trailing: operands };
 }
 
 function toDict(items: Operand[]): Operand {
-  if (items.length % 2 !== 0) throw new ContentStreamError("A dictionary has a key with no value");
+  if (items.length % 2 !== 0) {
+    throw new ContentStreamError("A dictionary has a key with no value");
+  }
   const entries = new Map<string, Operand>();
   for (let i = 0; i < items.length; i += 2) {
     const key = items[i] as Operand;
-    if (key.kind !== "name") throw new ContentStreamError("A dictionary key isn't a name");
+    if (key.kind !== "name") {
+      throw new ContentStreamError("A dictionary key isn't a name");
+    }
     entries.set(key.value, items[i + 1] as Operand);
   }
   return { kind: "dict", entries };
@@ -395,10 +463,14 @@ function toDict(items: Operand[]): Operand {
  */
 function readInlineImage(lexer: Lexer, limits: ParseLimits): Operand {
   const items: Operand[] = [];
-  for (;;) {
+  while (true) {
     const token = lexer.next();
-    if (!token) throw new ContentStreamError("An inline image isn't finished");
-    if (token.type === "keyword" && token.value === "ID") break;
+    if (!token) {
+      throw new ContentStreamError("An inline image isn't finished");
+    }
+    if (token.type === "keyword" && token.value === "ID") {
+      break;
+    }
     if (token.type === "object") {
       items.push(token.value);
     } else if (token.type === "open-array") {
@@ -406,21 +478,29 @@ function readInlineImage(lexer: Lexer, limits: ParseLimits): Operand {
     } else {
       throw new ContentStreamError("An inline image's dictionary can't be read");
     }
-    if (items.length > 200)
+    if (items.length > 200) {
       throw new ContentStreamError("An inline image's dictionary is too long");
+    }
   }
   const dict = toDict(items);
   const b = lexer.bytes;
   const n = b.length;
   // One whitespace byte follows ID (CR LF counts as one in practice too).
   let pos = lexer.pos;
-  if (b[pos] === 13 && b[pos + 1] === 10) pos += 2;
-  else if (WHITESPACE[b[pos] as number]) pos++;
+  if (b[pos] === 13 && b[pos + 1] === 10) {
+    pos += 2;
+  } else if (WHITESPACE[b[pos] as number]) {
+    pos++;
+  }
   for (let i = pos; i + 1 < n; i++) {
-    if (b[i] !== 69 || b[i + 1] !== 73) continue; // "EI"
+    if (b[i] !== 69 || b[i + 1] !== 73) {
+      continue; // "EI"
+    }
     const before = i === pos || WHITESPACE[b[i - 1] as number];
     const after = i + 2 >= n || WHITESPACE[b[i + 2] as number];
-    if (!before || !after || !looksLikeContent(b, i + 2)) continue;
+    if (!before || !after || !looksLikeContent(b, i + 2)) {
+      continue;
+    }
     lexer.pos = i + 2;
     return dict;
   }
@@ -428,17 +508,28 @@ function readInlineImage(lexer: Lexer, limits: ParseLimits): Operand {
 }
 
 function readArray(lexer: Lexer, limits: ParseLimits, depth: number): Operand {
-  if (depth > limits.maxDepth)
+  if (depth > limits.maxDepth) {
     throw new ContentStreamError("The page's content is nested too deeply");
+  }
   const items: Operand[] = [];
-  for (;;) {
+  while (true) {
     const token = lexer.next();
-    if (!token) throw new ContentStreamError("An array isn't closed");
-    if (token.type === "close-array") return { kind: "array", items };
-    if (token.type === "object") items.push(token.value);
-    else if (token.type === "open-array") items.push(readArray(lexer, limits, depth + 1));
-    else throw new ContentStreamError("An array can't be read");
-    if (items.length > 10_000) throw new ContentStreamError("An array is too long");
+    if (!token) {
+      throw new ContentStreamError("An array isn't closed");
+    }
+    if (token.type === "close-array") {
+      return { kind: "array", items };
+    }
+    if (token.type === "object") {
+      items.push(token.value);
+    } else if (token.type === "open-array") {
+      items.push(readArray(lexer, limits, depth + 1));
+    } else {
+      throw new ContentStreamError("An array can't be read");
+    }
+    if (items.length > 10_000) {
+      throw new ContentStreamError("An array is too long");
+    }
   }
 }
 
@@ -447,8 +538,12 @@ function looksLikeContent(b: Uint8Array, from: number): boolean {
   const end = Math.min(b.length, from + 32);
   for (let i = from; i < end; i++) {
     const c = b[i] as number;
-    if (WHITESPACE[c]) continue;
-    if (c < 32 || c > 126) return false;
+    if (WHITESPACE[c]) {
+      continue;
+    }
+    if (c < 32 || c > 126) {
+      return false;
+    }
   }
   return true;
 }
@@ -458,9 +553,13 @@ function looksLikeContent(b: Uint8Array, from: number): boolean {
 
 /** A number as short PDF text: no exponent, at most 5 decimals, no trailing zeros. */
 export function formatNumber(v: number): string {
-  if (!Number.isFinite(v)) throw new Error("Not a finite number");
-  const rounded = Math.round(v * 100000) / 100000;
-  if (Object.is(rounded, -0) || rounded === 0) return "0";
+  if (!Number.isFinite(v)) {
+    throw new Error("Not a finite number");
+  }
+  const rounded = Math.round(v * 100_000) / 100_000;
+  if (Object.is(rounded, -0) || rounded === 0) {
+    return "0";
+  }
   let s = rounded.toFixed(5);
   s = s.replace(/0+$/, "").replace(/\.$/, "");
   return s;
@@ -469,7 +568,9 @@ export function formatNumber(v: number): string {
 /** Bytes as a PDF hex string, e.g. <0041>. */
 export function hexString(bytes: Uint8Array | readonly number[]): string {
   let s = "<";
-  for (const v of bytes) s += (v & 0xff).toString(16).padStart(2, "0").toUpperCase();
+  for (const v of bytes) {
+    s += (v & 0xff).toString(16).padStart(2, "0").toUpperCase();
+  }
   return `${s}>`;
 }
 
@@ -478,8 +579,11 @@ export function formatName(name: string): string {
   let s = "/";
   for (const ch of name) {
     const c = ch.charCodeAt(0);
-    if (c > 32 && c < 127 && isRegular(c) && ch !== "#") s += ch;
-    else s += `#${(c & 0xff).toString(16).padStart(2, "0")}`;
+    if (c > 32 && c < 127 && isRegular(c) && ch !== "#") {
+      s += ch;
+    } else {
+      s += `#${(c & 0xff).toString(16).padStart(2, "0")}`;
+    }
   }
   return s;
 }

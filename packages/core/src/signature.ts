@@ -73,16 +73,24 @@ export function findPlaceholders(
   const digits = signatureSize * 2;
   let contents = -1;
   for (let i = from; i + digits + 1 < bytes.length; i++) {
-    if (bytes[i] !== LT || bytes[i + 1] !== ZERO) continue;
+    if (bytes[i] !== LT || bytes[i + 1] !== ZERO) {
+      continue;
+    }
     let j = i + 1;
-    while (j < bytes.length && bytes[j] === ZERO) j++;
+    while (j < bytes.length && bytes[j] === ZERO) {
+      j++;
+    }
     if (j - i - 1 === digits && bytes[j] === GT) {
-      if (contents >= 0) throw new Error("The saved file has two signature placeholders");
+      if (contents >= 0) {
+        throw new Error("The saved file has two signature placeholders");
+      }
       contents = i;
     }
     i = j - 1;
   }
-  if (contents < 0) throw new Error("The space for the signature wasn't found in the saved file");
+  if (contents < 0) {
+    throw new Error("The space for the signature wasn't found in the saved file");
+  }
   return {
     byteRangeStart: from + open,
     byteRangeEnd: from + close + 1,
@@ -104,9 +112,13 @@ export function writeByteRange(bytes: Uint8Array, at: SignaturePlaceholders): By
   const range = byteRangeFor(bytes.length, at);
   const width = at.byteRangeEnd - at.byteRangeStart;
   const body = `[${range.join(" ")}`;
-  if (body.length + 1 > width) throw new Error("The signature's byte range doesn't fit");
+  if (body.length + 1 > width) {
+    throw new Error("The signature's byte range doesn't fit");
+  }
   const text = `${body}${" ".repeat(width - body.length - 1)}]`;
-  for (let i = 0; i < width; i++) bytes[at.byteRangeStart + i] = text.charCodeAt(i);
+  for (let i = 0; i < width; i++) {
+    bytes[at.byteRangeStart + i] = text.charCodeAt(i);
+  }
   return range;
 }
 
@@ -132,7 +144,9 @@ export function writeSignature(
   signature: Uint8Array,
 ): void {
   const room = (at.contentsEnd - at.contentsStart - 2) / 2;
-  if (signature.length === 0) throw new Error("The signature is empty");
+  if (signature.length === 0) {
+    throw new Error("The signature is empty");
+  }
   if (signature.length > room) {
     throw new Error(
       `The signature is ${signature.length} bytes, but only ${room} were set aside for it`,

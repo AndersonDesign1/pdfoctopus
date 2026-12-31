@@ -25,7 +25,9 @@ export function summarize(markdown: string): Release[] {
   let group: Release["groups"][number] | undefined;
   let item: string[] | undefined;
   const flush = () => {
-    if (!item || !group) return;
+    if (!item || !group) {
+      return;
+    }
     const text = item.join(" ");
     // The bold name when the item has one, otherwise the whole item.
     const m = /^\*\*(.+?):?\*\*/.exec(text);

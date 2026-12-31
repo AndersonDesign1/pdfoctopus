@@ -50,11 +50,15 @@ const files = import.meta.glob<{ default: ToolPage }>(["./*.ts", "!./index.ts"],
 const bySlug = new Map(Object.values(files).map((f) => [f.default.slug, f.default]));
 
 export const tools: ToolPage[] = ORDER.flatMap((slug) => bySlug.get(slug) ?? []);
-if (tools.length !== bySlug.size) throw new Error("A tool page is missing from ORDER");
+if (tools.length !== bySlug.size) {
+  throw new Error("A tool page is missing from ORDER");
+}
 
 /** The page for a slug another page names; a wrong one stops the build. */
 export function toolPage(slug: string): ToolPage {
   const page = bySlug.get(slug);
-  if (!page) throw new Error(`No tool page called ${slug}`);
+  if (!page) {
+    throw new Error(`No tool page called ${slug}`);
+  }
   return page;
 }

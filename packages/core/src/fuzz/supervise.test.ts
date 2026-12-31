@@ -6,7 +6,8 @@
 import { EventEmitter } from "node:events";
 import { Worker } from "node:worker_threads";
 import { describe, expect, it } from "vitest";
-import { type Failure, type RunnerMessage, supervise, type ThreadLike } from "./supervise";
+import type { Failure, RunnerMessage, ThreadLike } from "./supervise";
+import { supervise } from "./supervise";
 
 /** A thread that sends `messages`, then does `then` ("hang" loops for ever). */
 function fakeThread(messages: RunnerMessage[], then: "hang" | "die" | "finish") {

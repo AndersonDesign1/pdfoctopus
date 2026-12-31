@@ -70,7 +70,9 @@ self.addEventListener("install", (event) => {
             if (path.startsWith(ASSETS)) {
               const existing = await caches.match(path, MATCH);
               const type = existing?.headers.get("content-type") ?? "";
-              if (existing && !type.includes("text/html")) return tryPut(cache, path, existing);
+              if (existing && !type.includes("text/html")) {
+                return tryPut(cache, path, existing);
+              }
             }
             // A failed download fails the install: the browser keeps the current version
             // and tries again later, rather than activating one that can't work offline.
@@ -78,7 +80,9 @@ self.addEventListener("install", (event) => {
             // has just downloaded most of them (MuPDF's .wasm included), and they never change.
             const hashed = path.startsWith(ASSETS);
             const response = await fetch(path, { cache: hashed ? "default" : "no-cache" });
-            if (!response.ok) throw new Error(`Could not download ${path}: ${response.status}`);
+            if (!response.ok) {
+              throw new Error(`Could not download ${path}: ${response.status}`);
+            }
             // With single-page-app fallback, a missing file comes back as the HTML page with
             // status 200. Never store that under any name but the page's (BASE).
             const type = response.headers.get("content-type") ?? "";
@@ -93,7 +97,9 @@ self.addEventListener("install", (event) => {
           KEEP.map(async (path) => {
             const existing = await caches.match(path, MATCH);
             const type = existing?.headers.get("content-type") ?? "";
-            if (existing && !type.includes("text/html")) await tryPut(cache, path, existing);
+            if (existing && !type.includes("text/html")) {
+              await tryPut(cache, path, existing);
+            }
           }),
         );
       } catch (err) {
@@ -113,11 +119,17 @@ self.addEventListener("install", (event) => {
  */
 async function deleteOldCaches() {
   // A newer version installing or waiting has a cache of its own, which isn't an old one.
-  if (self.registration.installing || self.registration.waiting) return;
+  if (self.registration.installing || self.registration.waiting) {
+    return;
+  }
   const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-  if (windows.length > 1) return;
+  if (windows.length > 1) {
+    return;
+  }
   for (const key of await caches.keys()) {
-    if (key.startsWith("pdfoctopus-") && key !== CACHE) await caches.delete(key);
+    if (key.startsWith("pdfoctopus-") && key !== CACHE) {
+      await caches.delete(key);
+    }
   }
 }
 
@@ -153,22 +165,33 @@ function notFound() {
  */
 async function savedCopy(request) {
   const own = await (await caches.open(CACHE)).match(request, MATCH);
-  if (own && !isHtml(own)) return own;
-  for (const key of await caches.keys()) {
-    if (key === CACHE || !key.startsWith("pdfoctopus-")) continue;
-    const other = await (await caches.open(key)).match(request, MATCH);
-    if (other && !isHtml(other)) return other;
+  if (own && !isHtml(own)) {
+    return own;
   }
-  return undefined;
+  for (const key of await caches.keys()) {
+    if (key === CACHE || !key.startsWith("pdfoctopus-")) {
+      continue;
+    }
+    const other = await (await caches.open(key)).match(request, MATCH);
+    if (other && !isHtml(other)) {
+      return other;
+    }
+  }
 }
 
 async function cacheFirst(request) {
   const cached = await savedCopy(request);
-  if (cached) return cached;
+  if (cached) {
+    return cached;
+  }
   const response = await fetch(request);
   // The page in place of a missing file. (An error keeps its status, even as an HTML page.)
-  if (response.ok && isHtml(response)) return notFound();
-  if (response.ok) await tryPut(await caches.open(CACHE), request, response.clone());
+  if (response.ok && isHtml(response)) {
+    return notFound();
+  }
+  if (response.ok) {
+    await tryPut(await caches.open(CACHE), request, response.clone());
+  }
   return response;
 }
 
@@ -185,10 +208,14 @@ async function pageNetworkFirst(request, event) {
   event.waitUntil(deleteOldCaches());
   const cached = await cache.match(BASE, MATCH);
   const network = fetch(request).then(async (response) => {
-    if (response.ok && isHtml(response)) await tryPut(cache, BASE, response.clone());
+    if (response.ok && isHtml(response)) {
+      await tryPut(cache, BASE, response.clone());
+    }
     return response;
   });
-  if (!cached) return network;
+  if (!cached) {
+    return network;
+  }
   network.catch(() => {}); // Handled below; this only stops a late failure being reported.
   let timer;
   const timeout = new Promise((resolve) => {
@@ -211,12 +238,18 @@ async function networkFirst(request) {
     response = await fetch(request);
   } catch (err) {
     const cached = await savedCopy(request);
-    if (cached) return cached;
+    if (cached) {
+      return cached;
+    }
     throw err;
   }
   // The page in place of a missing file: not served, and not stored under its name.
-  if (response.ok && isHtml(response)) return notFound();
-  if (response.ok) await tryPut(await caches.open(CACHE), request, response.clone());
+  if (response.ok && isHtml(response)) {
+    return notFound();
+  }
+  if (response.ok) {
+    await tryPut(await caches.open(CACHE), request, response.clone());
+  }
   return response;
 }
 
@@ -225,13 +258,17 @@ async function networkFirst(request) {
 // opens in the meantime, deleteOldCaches keeps the old files for it.) The tab has already
 // checked that it has nothing unsaved.
 self.addEventListener("message", (event) => {
-  if (event.data?.type !== "update-now") return;
+  if (event.data?.type !== "update-now") {
+    return;
+  }
   const port = event.ports[0];
   event.waitUntil(
     (async () => {
       const tabs = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       const alone = tabs.length <= 1;
-      if (alone) await self.skipWaiting();
+      if (alone) {
+        await self.skipWaiting();
+      }
       port?.postMessage({ updating: alone });
     })(),
   );
@@ -239,12 +276,20 @@ self.addEventListener("message", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET") return;
+  if (request.method !== "GET") {
+    return;
+  }
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
-  if (url.pathname === `${BASE}sw.js`) return;
+  if (url.origin !== self.location.origin) {
+    return;
+  }
+  if (url.pathname === `${BASE}sw.js`) {
+    return;
+  }
   // The conversion API (services/convert): always the network, never cached.
-  if (url.pathname.startsWith("/api/")) return;
+  if (url.pathname.startsWith("/api/")) {
+    return;
+  }
 
   if (url.pathname.startsWith(ASSETS)) {
     event.respondWith(cacheFirst(request));

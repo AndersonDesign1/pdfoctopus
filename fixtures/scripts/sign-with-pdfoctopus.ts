@@ -16,12 +16,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PdfEngine } from "../../packages/core/src/engine";
-import {
-  loadDigitalId,
-  type SigningIdentity,
-  signWithRoom,
-  type TimestampOptions,
-} from "../../packages/sign/src/index";
+import type { SigningIdentity, TimestampOptions } from "../../packages/sign/src/index";
+import { loadDigitalId, signWithRoom } from "../../packages/sign/src/index";
 import { testTsa, testTsaRoot } from "../../packages/sign/src/testTsa";
 
 const fixtures = join(import.meta.dir, "..");
@@ -88,7 +84,7 @@ engine.close();
 // PAdES B-T: the same invoice signed again from scratch, with a trusted timestamp a few
 // seconds after the claimed signing time.
 const signedAt = new Date("2026-11-19T12:10:00Z");
-const tsa = await testTsa({ now: () => new Date(signedAt.getTime() + 5_000) });
+const tsa = await testTsa({ now: () => new Date(signedAt.getTime() + 5000) });
 const timestamped = new PdfEngine();
 timestamped.open(new Uint8Array(readFileSync(join(fixtures, "generated/invoice.pdf"))));
 const bt = await sign(timestamped, rsa, [40, 720, 250, 790], "Approved", signedAt, {

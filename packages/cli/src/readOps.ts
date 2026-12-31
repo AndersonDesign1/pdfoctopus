@@ -6,7 +6,8 @@
 import type { PdfEngine } from "@pdfoctopus/core/engine";
 import { usageError } from "./errors";
 import { onePage, selectPages } from "./pages";
-import { type Ctx, isSameFile, type PasswordParams, withPdf, writeNew } from "./session";
+import type { Ctx, PasswordParams } from "./session";
+import { isSameFile, withPdf, writeNew } from "./session";
 
 export interface FileParams extends PasswordParams {
   file: string;
@@ -77,7 +78,9 @@ export interface SearchParams extends FileParams {
 }
 
 export function search(ctx: Ctx, p: SearchParams) {
-  if (!p.query?.trim()) throw usageError("Give some text to search for");
+  if (!p.query?.trim()) {
+    throw usageError("Give some text to search for");
+  }
   return withPdf(ctx, p.file, p, ({ engine }) => {
     const { hits, truncated } = engine.search(p.query);
     return {
@@ -106,7 +109,9 @@ const MAX_PIXELS = 40_000_000;
 
 export function render(ctx: Ctx, p: RenderParams) {
   const scale = p.scale ?? 1.5;
-  if (!(scale >= 0.1 && scale <= 8)) throw usageError("--scale must be between 0.1 and 8");
+  if (!(scale >= 0.1 && scale <= 8)) {
+    throw usageError("--scale must be between 0.1 and 8");
+  }
   // Checked before the work, so a refused output doesn't cost a render.
   const target = p.output ? ctx.confine.forWrite(p.output) : null;
   // Never write picture bytes over the PDF being read.
@@ -122,7 +127,9 @@ export function render(ctx: Ctx, p: RenderParams) {
     }
     const png = engine.renderPagePng(index, scale);
     const written = !!target && !p.dry_run;
-    if (target && written) writeNew(target, png, p.force);
+    if (target && written) {
+      writeNew(target, png, p.force);
+    }
     return {
       result: {
         schema: "pdfoctopus.render/1",

@@ -17,8 +17,10 @@
 import { DurableObject } from "cloudflare:workers";
 import { Container } from "@cloudflare/containers";
 import { LIMITS } from "@pdfoctopus/convert-api";
-import { type Deps, handleApi } from "./handler";
-import { type Counts, LimitBook, type Reservation, scheduleReset } from "./limits";
+import type { Deps } from "./handler";
+import { handleApi } from "./handler";
+import type { Counts, Reservation } from "./limits";
+import { LimitBook, scheduleReset } from "./limits";
 
 export interface Env {
   ASSETS: Fetcher;
@@ -72,7 +74,9 @@ export class ConvertLimits extends DurableObject<Env> {
   async alarm(): Promise<void> {
     await this.book.rollover();
     // Today's counts (made just after midnight, before this alarm) get an alarm of their own.
-    if (await this.book.hasDayData()) await scheduleReset(this.ctx.storage, Date.now());
+    if (await this.book.hasDayData()) {
+      await scheduleReset(this.ctx.storage, Date.now());
+    }
   }
 }
 
@@ -80,14 +84,18 @@ function deps(env: Env): Deps {
   const { CONVERTER, LIMITS: BOOK, CONVERT_RATE } = env;
   const enabled = env.CONVERSIONS_ENABLED === "true" && !!CONVERTER && !!BOOK && !!CONVERT_RATE;
   const book = () => {
-    if (!BOOK) throw new Error("no LIMITS binding");
+    if (!BOOK) {
+      throw new Error("no LIMITS binding");
+    }
     return BOOK.getByName("global");
   };
   return {
     enabled,
     now: Date.now,
     async rateLimit(key) {
-      if (!CONVERT_RATE) return false;
+      if (!CONVERT_RATE) {
+        return false;
+      }
       return (await CONVERT_RATE.limit({ key })).success;
     },
     limits: {
@@ -97,7 +105,9 @@ function deps(env: Env): Deps {
       finish: (lease, counted, ip) => book().finish(lease, counted, ip) as Promise<Counts>,
     },
     convert(slot, job, file, signal) {
-      if (!CONVERTER) throw new Error("no CONVERTER binding");
+      if (!CONVERTER) {
+        throw new Error("no CONVERTER binding");
+      }
       const path = `/office-to-pdf?type=${encodeURIComponent(job.type)}`;
       return CONVERTER.getByName(`convert-${slot}`).fetch(
         new Request(`http://convert${path}`, {
@@ -116,7 +126,9 @@ export default {
   async fetch(request, env): Promise<Response> {
     const { pathname } = new URL(request.url);
     // Only /api/* runs this Worker (`run_worker_first`); anything else is a static file.
-    if (!pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+    if (!pathname.startsWith("/api/")) {
+      return env.ASSETS.fetch(request);
+    }
     // Only used to count (hashed); never logged or stored as it is.
     const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
     return handleApi(request, ip, deps(env));

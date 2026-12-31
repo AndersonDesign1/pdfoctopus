@@ -42,7 +42,9 @@ const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 /** True for a data: URL whose payload decodes and starts like a PNG file. */
 function isPngDataUrl(url: string): boolean {
-  if (!url.startsWith(PNG_PREFIX)) return false;
+  if (!url.startsWith(PNG_PREFIX)) {
+    return false;
+  }
   try {
     // Decoding all of it also catches a payload that was cut off or damaged.
     const binary = atob(url.slice(PNG_PREFIX.length));
@@ -70,9 +72,13 @@ function isSaved(value: unknown): value is SavedSignature {
 export function loadSaved(store = defaultStore()): SavedSignature[] {
   try {
     const raw = store?.getItem(STORAGE_KEY);
-    if (!raw) return [];
+    if (!raw) {
+      return [];
+    }
     const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
     return parsed.filter(isSaved).sort((a, b) => b.savedAt - a.savedAt);
   } catch {
     return [];
@@ -81,7 +87,9 @@ export function loadSaved(store = defaultStore()): SavedSignature[] {
 
 /** Write the list. Returns false if it couldn't be stored (no storage, or it's full). */
 function write(list: SavedSignature[], store: KeyValueStore | null): boolean {
-  if (!store) return false;
+  if (!store) {
+    return false;
+  }
   try {
     store.setItem(STORAGE_KEY, JSON.stringify(list));
     return true;
@@ -112,8 +120,12 @@ export function addSaved(
   }
   // If storage is full, forget the oldest ones until the new one fits.
   while (kept.length > 0) {
-    if (write(kept, store)) return kept;
-    if (kept.length === 1) break;
+    if (write(kept, store)) {
+      return kept;
+    }
+    if (kept.length === 1) {
+      break;
+    }
     kept.pop();
   }
   return null;

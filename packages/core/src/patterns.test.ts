@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { findPatternMatches, ibanValid, luhnValid, type PatternKind } from "./patterns";
+import type { PatternKind } from "./patterns";
+import { findPatternMatches, ibanValid, luhnValid } from "./patterns";
 
 /** The matched strings of one pattern in some text. */
 function found(kind: PatternKind, text: string): string[] {

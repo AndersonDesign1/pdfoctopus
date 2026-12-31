@@ -7,8 +7,10 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { type Confiner, createConfiner } from "./confine";
-import { annotate, compress, editText, form, type PagesParams, pages, redact } from "./editOps";
+import type { Confiner } from "./confine";
+import { createConfiner } from "./confine";
+import type { PagesParams } from "./editOps";
+import { annotate, compress, editText, form, pages, redact } from "./editOps";
 import { asCliError } from "./errors";
 import { info, render, search, text } from "./readOps";
 import type { Ctx } from "./session";

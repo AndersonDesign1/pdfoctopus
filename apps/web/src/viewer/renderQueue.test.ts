@@ -68,7 +68,9 @@ describe("RenderQueue", () => {
     let n = 0;
     const queue = new RenderQueue(async (index: number) => {
       n++;
-      if (index === 1) throw new Error("bad page");
+      if (index === 1) {
+        throw new Error("bad page");
+      }
       return "ok";
     });
     const bad = queue.request({ key: "a", index: 1, scale: 1, priority: 0 });

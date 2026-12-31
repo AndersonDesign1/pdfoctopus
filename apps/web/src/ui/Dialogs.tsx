@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {
-  type DocumentInfo,
-  describePages,
-  parsePageRanges,
-  splitEvery,
-  splitSingle,
-} from "@pdfoctopus/core";
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import type { DocumentInfo } from "@pdfoctopus/core";
+import { describePages, parsePageRanges, splitEvery, splitSingle } from "@pdfoctopus/core";
+import type { ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { takeKeyboard } from "../windowFocus";
 import {
   alreadyThere,
@@ -42,7 +38,9 @@ export function Modal({
     const dialog = ref.current;
     // What had the focus before the dialog opened (the dialog itself is not shown yet).
     const opener = document.activeElement;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+    }
     // The browser focuses the first control; a dialog can mark a better one (React doesn't
     // write `autofocus` into the page, so the dialog can't see that).
     dialog?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
@@ -50,14 +48,20 @@ export function Modal({
       // Removing an open dialog leaves the focus nowhere: give it back, unless it has already
       // moved on (to another dialog, say), or what had it is gone.
       const focus = document.activeElement;
-      if (focus && focus !== document.body && !dialog?.contains(focus)) return;
-      if (!(opener instanceof HTMLElement) || opener === document.body) return;
+      if (focus && focus !== document.body && !dialog?.contains(focus)) {
+        return;
+      }
+      if (!(opener instanceof HTMLElement) || opener === document.body) {
+        return;
+      }
       // After this render. The button may be disabled for a moment by what the dialog started
       // (a page move, say): wait for it, for up to two seconds, unless the focus moves on.
       let tries = 0;
       const giveBack = () => {
         const now = document.activeElement;
-        if ((now && now !== document.body) || !opener.isConnected) return;
+        if ((now && now !== document.body) || !opener.isConnected) {
+          return;
+        }
         if ((opener as HTMLButtonElement).disabled && tries++ < 40) {
           setTimeout(giveBack, 50);
           return;
@@ -101,7 +105,9 @@ export function PasswordDialog({
   // The field is disabled during the check, which drops focus; put it back after a wrong
   // password so the user can simply type again.
   useEffect(() => {
-    if (wrong && !checking) inputRef.current?.focus();
+    if (wrong && !checking) {
+      inputRef.current?.focus();
+    }
   }, [wrong, checking]);
   // It often opens straight after the file picker, which can keep the keyboard (Windows).
   useEffect(() => {
@@ -238,8 +244,12 @@ export function SplitDialog({
 
   const plan = useMemo((): { groups: number[][] } | { error: string } => {
     try {
-      if (mode === "ranges") return { groups: parsePageRanges(ranges, pageCount) };
-      if (mode === "every") return { groups: splitEvery(Number(every), pageCount) };
+      if (mode === "ranges") {
+        return { groups: parsePageRanges(ranges, pageCount) };
+      }
+      if (mode === "every") {
+        return { groups: splitEvery(Number(every), pageCount) };
+      }
       return { groups: splitSingle(pageCount) };
     } catch (err) {
       return { error: err instanceof Error ? err.message : String(err) };
@@ -252,7 +262,9 @@ export function SplitDialog({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (groups.length) onSplit(groups, groups.map(describePages));
+          if (groups.length) {
+            onSplit(groups, groups.map(describePages));
+          }
         }}
       >
         <fieldset className="pdfo-fieldset">
@@ -369,7 +381,9 @@ export function InsertPdfDialog({
 
   const move = (from: number, to: number) =>
     setFiles((list) => {
-      if (to < 0 || to >= list.length) return list;
+      if (to < 0 || to >= list.length) {
+        return list;
+      }
       const next = [...list];
       const [item] = next.splice(from, 1);
       next.splice(to, 0, item as ChosenPdf);
@@ -378,7 +392,9 @@ export function InsertPdfDialog({
 
   // Adding can't be stopped half-way, so the dialog can't be closed while it runs.
   const cancel = () => {
-    if (!busy) onCancel();
+    if (!busy) {
+      onCancel();
+    }
   };
 
   return (
@@ -386,7 +402,9 @@ export function InsertPdfDialog({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (files.length && !busy) onInsert(files, position);
+          if (files.length && !busy) {
+            onInsert(files, position);
+          }
         }}
       >
         <label className="button secondary">
@@ -512,7 +530,9 @@ export function MovePagesDialog({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (typeof result === "number" && !already) onMove(result);
+          if (typeof result === "number" && !already) {
+            onMove(result);
+          }
         }}
       >
         <p id={descriptionId}>

@@ -2,16 +2,8 @@
 
 import { LIMITS } from "@pdfoctopus/convert-api";
 import { describe, expect, test } from "vitest";
-import {
-  ALARM_DELAY_MS,
-  hashIp,
-  LEASE_MS,
-  LimitBook,
-  type LimitOptions,
-  rateKeyFor,
-  type Store,
-  scheduleReset,
-} from "./limits";
+import type { LimitOptions, Store } from "./limits";
+import { ALARM_DELAY_MS, hashIp, LEASE_MS, LimitBook, rateKeyFor, scheduleReset } from "./limits";
 
 /** The Durable Object's storage, in memory. */
 class MemoryStore implements Store {
@@ -24,13 +16,19 @@ class MemoryStore implements Store {
   }
   async delete(keys: string[]) {
     let n = 0;
-    for (const key of keys) if (this.data.delete(key)) n++;
+    for (const key of keys) {
+      if (this.data.delete(key)) {
+        n++;
+      }
+    }
     return n;
   }
   async list<T>({ prefix }: { prefix: string }) {
     const out = new Map<string, T>();
     for (const [key, value] of [...this.data].sort(([a], [b]) => a.localeCompare(b))) {
-      if (key.startsWith(prefix)) out.set(key, value as T);
+      if (key.startsWith(prefix)) {
+        out.set(key, value as T);
+      }
     }
     return out;
   }
@@ -65,7 +63,9 @@ describe("daily counts", () => {
     const { book } = setup();
     const r = await book.reserve("203.0.113.1");
     expect(r).toMatchObject({ ok: true, slot: 0, ipLeft: 2, globalLeft: 4 });
-    if (!r.ok) throw new Error();
+    if (!r.ok) {
+      throw new Error();
+    }
     expect(await book.finish(r.lease, true, "203.0.113.1")).toMatchObject({
       ipLeft: 2,
       globalLeft: 4,
@@ -77,7 +77,9 @@ describe("daily counts", () => {
     const { book } = setup();
     for (let i = 0; i < 3; i++) {
       const r = await book.reserve("203.0.113.1");
-      if (!r.ok) throw new Error("refused too soon");
+      if (!r.ok) {
+        throw new Error("refused too soon");
+      }
       await book.finish(r.lease, true, "203.0.113.1");
     }
     expect(await book.reserve("203.0.113.1")).toEqual({
@@ -95,7 +97,9 @@ describe("daily counts", () => {
     const { book } = setup({ ...SMALL, dailyGlobal: 2 });
     for (const ip of ["192.0.2.1", "192.0.2.2"]) {
       const r = await book.reserve(ip);
-      if (!r.ok) throw new Error();
+      if (!r.ok) {
+        throw new Error();
+      }
       await book.finish(r.lease, true, ip);
     }
     expect(await book.reserve("192.0.2.3")).toMatchObject({
@@ -110,7 +114,9 @@ describe("daily counts", () => {
   test("a conversion the server never ran is handed back", async () => {
     const { book } = setup();
     const r = await book.reserve("203.0.113.1");
-    if (!r.ok) throw new Error();
+    if (!r.ok) {
+      throw new Error();
+    }
     expect(await book.finish(r.lease, false, "203.0.113.1")).toMatchObject({
       ipLeft: 3,
       globalLeft: 5,
@@ -123,7 +129,9 @@ describe("daily counts", () => {
     const { book, clock, store } = setup();
     for (let i = 0; i < 3; i++) {
       const r = await book.reserve("203.0.113.1");
-      if (!r.ok) throw new Error();
+      if (!r.ok) {
+        throw new Error();
+      }
       await book.finish(r.lease, true, "203.0.113.1");
     }
     expect(await book.reserve("203.0.113.1")).toMatchObject({ ok: false, reason: "daily_ip" });
@@ -148,7 +156,9 @@ describe("daily counts", () => {
   test("the alarm's rollover alone deletes yesterday's counts", async () => {
     const { book, clock, store } = setup();
     const r = await book.reserve("203.0.113.1");
-    if (!r.ok) throw new Error();
+    if (!r.ok) {
+      throw new Error();
+    }
     await book.finish(r.lease, true, "203.0.113.1");
     clock.now = Date.parse("2026-12-08T00:01:00Z");
     await book.rollover();
@@ -158,7 +168,9 @@ describe("daily counts", () => {
   test("a conversion counted yesterday isn't handed back to today", async () => {
     const { book, clock } = setup();
     const r = await book.reserve("203.0.113.1");
-    if (!r.ok) throw new Error();
+    if (!r.ok) {
+      throw new Error();
+    }
     clock.now = Date.parse("2026-12-08T00:00:05Z");
     expect(await book.finish(r.lease, false, "203.0.113.1")).toMatchObject({
       ipLeft: 3,
@@ -171,7 +183,9 @@ describe("no address is stored", () => {
   test("only salted hashes of addresses are kept", async () => {
     const { book, store } = setup();
     const r = await book.reserve("203.0.113.1");
-    if (!r.ok) throw new Error();
+    if (!r.ok) {
+      throw new Error();
+    }
     const everything = JSON.stringify([...store.data]);
     expect(everything).not.toContain("203.0.113.1");
     const hash = await hashIp("salt-1", "203.0.113.1");
@@ -226,7 +240,9 @@ describe("conversion servers", () => {
     });
     // Busy refusals aren't counted.
     expect(await book.status("192.0.2.3")).toMatchObject({ ipLeft: 3, globalLeft: 3 });
-    if (!a.ok) throw new Error();
+    if (!a.ok) {
+      throw new Error();
+    }
     await book.finish(a.lease, true, "192.0.2.1");
     expect(await book.reserve("192.0.2.3")).toMatchObject({ ok: true, slot: 0 });
   });

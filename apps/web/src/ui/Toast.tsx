@@ -7,7 +7,8 @@
 
 import { useEffect, useState } from "react";
 import { Icon } from "./icons";
-import { isOngoing, type ToastMessage, toastTime } from "./toastTime";
+import type { ToastMessage } from "./toastTime";
+import { isOngoing, toastTime } from "./toastTime";
 
 /** `message` is a new object each time, so the same words said twice show twice. */
 export function Toast({ message }: { message: ToastMessage }) {
@@ -22,7 +23,9 @@ export function Toast({ message }: { message: ToastMessage }) {
 
   useEffect(() => {
     const time = toastTime(message);
-    if (!shown || held || time === null) return;
+    if (!shown || held || time === null) {
+      return;
+    }
     const timer = setTimeout(() => setClosed(message), time);
     return () => clearTimeout(timer);
   }, [message, shown, held]);
@@ -39,6 +42,7 @@ export function Toast({ message }: { message: ToastMessage }) {
   const tone = alert ? "error" : isOngoing(text) ? "ongoing" : "done";
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: only pauses the timer while it's read
+    // biome-ignore lint/a11y/noNoninteractiveElementInteractions: only a shortcut or a pause for the pointer; the keyboard has its own way
     <div
       className={shown ? `pdfo-toast ${tone}` : "visually-hidden"}
       onPointerEnter={() => setHovered(true)}

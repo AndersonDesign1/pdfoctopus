@@ -4,32 +4,21 @@
 // scan of one. Signatures can be remembered on this device and picked again next time.
 
 import type { SignatureFieldInfo } from "@pdfoctopus/core";
-import {
-  type PointerEvent as ReactPointerEvent,
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Modal } from "../ui/Dialogs";
 import { TabList, tabId } from "../ui/Tabs";
-import { type CertificateChoice, CertificatePanel } from "./CertificatePanel";
+import type { CertificateChoice } from "./CertificatePanel";
+import { CertificatePanel } from "./CertificatePanel";
 import type { InkPoint } from "./ink";
-import {
-  addSaved,
-  loadSaved,
-  removeSaved,
-  type SavedKind,
-  type SavedSignature,
-} from "./savedSignatures";
+import type { SavedKind, SavedSignature } from "./savedSignatures";
+import { addSaved, loadSaved, removeSaved } from "./savedSignatures";
+import type { SignatureFont, StampImage } from "./stampImage";
 import {
   drawStrokes,
   INK_COLOURS,
   pictureToStamp,
   SIGNATURE_FONTS,
-  type SignatureFont,
-  type StampImage,
   stampFromDataUrl,
   strokesToStamp,
   textToStamp,
@@ -96,12 +85,18 @@ export function SignDialog({
     setUploaded(null);
     pictureToStamp(picture, removePaper).then(
       (img) => {
-        if (!current) return;
+        if (!current) {
+          return;
+        }
         setUploaded(img);
-        if (!img) setError("Nothing was found in that picture. Try one with darker ink.");
+        if (!img) {
+          setError("Nothing was found in that picture. Try one with darker ink.");
+        }
       },
       (err: unknown) => {
-        if (!current) return;
+        if (!current) {
+          return;
+        }
         setUploaded(null);
         setError(err instanceof Error ? err.message : String(err));
       },
@@ -133,10 +128,16 @@ export function SignDialog({
     setWorking(true);
     try {
       let image: StampImage | null = null;
-      if (tab === "draw") image = strokesToStamp(strokes, PAD, colour, PEN_WIDTH[kind]);
-      else if (tab === "type") image = await textToStamp(typed, font, colour);
-      else if (tab === "upload") image = uploaded;
-      if (!open.current) return;
+      if (tab === "draw") {
+        image = strokesToStamp(strokes, PAD, colour, PEN_WIDTH[kind]);
+      } else if (tab === "type") {
+        image = await textToStamp(typed, font, colour);
+      } else if (tab === "upload") {
+        image = uploaded;
+      }
+      if (!open.current) {
+        return;
+      }
       if (!image) {
         setError(`There's no ${noun} to use yet.`);
         return;
@@ -149,14 +150,18 @@ export function SignDialog({
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
-      if (open.current) setWorking(false);
+      if (open.current) {
+        setWorking(false);
+      }
     }
   }
 
   const tabs: Tab[] = saved.length
     ? ["saved", "draw", "type", "upload"]
     : ["draw", "type", "upload"];
-  if (kind === "signature" && onCertificate) tabs.push("certificate");
+  if (kind === "signature" && onCertificate) {
+    tabs.push("certificate");
+  }
   const baseId = useId();
 
   return (
@@ -186,7 +191,9 @@ export function SignDialog({
               const next = removeSaved(s.id).filter((x) => x.kind === kind);
               setSaved(next);
               // The Saved tab disappears with its last item.
-              if (next.length === 0) setTab("draw");
+              if (next.length === 0) {
+                setTab("draw");
+              }
             }}
           />
         )}
@@ -424,12 +431,18 @@ function DrawPad({
   const redraw = useCallback(() => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx) return;
+    if (!canvas || !ctx) {
+      return;
+    }
     const dpr = window.devicePixelRatio || 1;
     const width = Math.round(PAD.width * dpr);
     const height = Math.round(PAD.height * dpr);
-    if (canvas.width !== width) canvas.width = width;
-    if (canvas.height !== height) canvas.height = height;
+    if (canvas.width !== width) {
+      canvas.width = width;
+    }
+    if (canvas.height !== height) {
+      canvas.height = height;
+    }
     ctx.clearRect(0, 0, width, height);
     const all = active.current ? [...strokes, active.current] : strokes;
     drawStrokes(ctx, all, colour, penWidth, dpr);
@@ -451,7 +464,9 @@ function DrawPad({
   }
 
   function scheduleRedraw() {
-    if (frame.current) return;
+    if (frame.current) {
+      return;
+    }
     frame.current = requestAnimationFrame(() => {
       frame.current = 0;
       redraw();
@@ -459,11 +474,15 @@ function DrawPad({
   }
 
   function finish(e: ReactPointerEvent) {
-    if (e.pointerId !== activePointer.current) return;
+    if (e.pointerId !== activePointer.current) {
+      return;
+    }
     activePointer.current = null;
     const stroke = active.current;
     active.current = null;
-    if (stroke?.length) onChange([...strokes, stroke]);
+    if (stroke?.length) {
+      onChange([...strokes, stroke]);
+    }
   }
 
   return (
@@ -474,7 +493,9 @@ function DrawPad({
         role="img"
         style={{ aspectRatio: `${PAD.width} / ${PAD.height}` }}
         onPointerDown={(e) => {
-          if (e.button !== 0 || active.current) return;
+          if (e.button !== 0 || active.current) {
+            return;
+          }
           e.currentTarget.setPointerCapture(e.pointerId);
           activePointer.current = e.pointerId;
           active.current = [point(e)];
@@ -482,10 +503,14 @@ function DrawPad({
         }}
         onPointerMove={(e) => {
           const stroke = active.current;
-          if (!stroke || e.pointerId !== activePointer.current) return;
+          if (!stroke || e.pointerId !== activePointer.current) {
+            return;
+          }
           // Coalesced events give every point the pen passed through, not one per frame.
           const events = e.nativeEvent.getCoalescedEvents?.() ?? [];
-          for (const ev of events.length ? events : [e.nativeEvent]) stroke.push(point(ev));
+          for (const ev of events.length ? events : [e.nativeEvent]) {
+            stroke.push(point(ev));
+          }
           scheduleRedraw();
         }}
         onPointerUp={finish}

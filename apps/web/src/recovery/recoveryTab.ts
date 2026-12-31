@@ -15,7 +15,9 @@ const lockName = (owner: string) => `pdfoctopus-tab-${owner}`;
 
 /** Start holding this tab's lock. A browser without Web Locks just can't tell tabs apart. */
 export function holdTabLock(): void {
-  if (typeof navigator === "undefined" || !navigator.locks) return;
+  if (typeof navigator === "undefined" || !navigator.locks) {
+    return;
+  }
   // Never resolves, so the lock is held until the tab goes.
   void navigator.locks.request(lockName(tabId), () => new Promise<never>(() => {}));
 }
@@ -27,11 +29,15 @@ export function holdTabLock(): void {
  */
 export async function openTabs(): Promise<Set<string>> {
   const open = new Set<string>([tabId]);
-  if (typeof navigator === "undefined" || !navigator.locks) return open;
+  if (typeof navigator === "undefined" || !navigator.locks) {
+    return open;
+  }
   const { held } = await navigator.locks.query();
   const prefix = "pdfoctopus-tab-";
   for (const lock of held ?? []) {
-    if (lock.name?.startsWith(prefix)) open.add(lock.name.slice(prefix.length));
+    if (lock.name?.startsWith(prefix)) {
+      open.add(lock.name.slice(prefix.length));
+    }
   }
   return open;
 }

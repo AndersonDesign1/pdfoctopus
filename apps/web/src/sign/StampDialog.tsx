@@ -3,7 +3,8 @@
 // Choose a stamp ("APPROVED", "DRAFT", or your own words), its colour and an optional second
 // line such as today's date, then place it on the page like a signature.
 
-import { cleanStampText, MAX_STAMP_DETAIL, MAX_STAMP_TEXT, type RgbColor } from "@pdfoctopus/core";
+import type { RgbColor } from "@pdfoctopus/core";
+import { cleanStampText, MAX_STAMP_DETAIL, MAX_STAMP_TEXT } from "@pdfoctopus/core";
 import { useMemo, useState } from "react";
 import { cssColor } from "../annotate/tools";
 import { Modal } from "../ui/Dialogs";

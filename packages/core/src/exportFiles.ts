@@ -90,7 +90,9 @@ export function exportFileName(
   const stem = exportStem(fileName);
   const type = EXPORT_TYPES[format];
   if (filePerPage(format)) {
-    if (pages.length === 1) return pageFileName(stem, pages[0] ?? 0, pageCount, type.extension);
+    if (pages.length === 1) {
+      return pageFileName(stem, pages[0] ?? 0, pageCount, type.extension);
+    }
     return `${stem}-${type.extension}.zip`;
   }
   return `${stem}.${type.extension}`;
@@ -153,7 +155,9 @@ export function assembleExport(
   pages: readonly ExportedPage[],
   pageCount: number,
 ): ExportFile {
-  if (pages.length === 0) throw new Error("Choose at least one page");
+  if (pages.length === 0) {
+    throw new Error("Choose at least one page");
+  }
   const stem = exportStem(fileName);
   const type = EXPORT_TYPES[format];
   const name = exportFileName(
@@ -164,7 +168,9 @@ export function assembleExport(
   );
   const file = (bytes: Uint8Array, t: typeof type) => ({ name, bytes, ...t });
   if (filePerPage(format)) {
-    if (pages.length === 1) return file((pages[0] as ExportedPage).bytes, type);
+    if (pages.length === 1) {
+      return file((pages[0] as ExportedPage).bytes, type);
+    }
     const zip = zipFiles(
       pages.map((p) => ({
         name: pageFileName(stem, p.page, pageCount, type.extension),

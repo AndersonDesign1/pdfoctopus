@@ -4,7 +4,8 @@
 // (WinAnsi, MacRoman, Standard, Differences with glyph names), and ToUnicode CMaps. Pure
 // functions, no MuPDF.
 
-import { ContentStreamError, type Operand, parseContent } from "./contentStream";
+import type { Operand } from "./contentStream";
+import { ContentStreamError, parseContent } from "./contentStream";
 
 export type BaseEncoding = "WinAnsiEncoding" | "MacRomanEncoding" | "StandardEncoding";
 
@@ -104,16 +105,24 @@ export function standardTable(): CodeTable {
       250: "œ",
       251: "ß",
     };
-    for (const [code, ch] of Object.entries(upper)) t[Number(code)] = ch;
+    for (const [code, ch] of Object.entries(upper)) {
+      t[Number(code)] = ch;
+    }
     standard = t;
   }
   return standard;
 }
 
 export function baseTable(name: string): CodeTable | null {
-  if (name === "WinAnsiEncoding") return winAnsiTable();
-  if (name === "MacRomanEncoding") return macRomanTable();
-  if (name === "StandardEncoding") return standardTable();
+  if (name === "WinAnsiEncoding") {
+    return winAnsiTable();
+  }
+  if (name === "MacRomanEncoding") {
+    return macRomanTable();
+  }
+  if (name === "StandardEncoding") {
+    return standardTable();
+  }
   return null;
 }
 
@@ -187,22 +196,31 @@ const EXTRA_NAMES: Record<string, string> = {
 let glyphNames: Map<string, string> | undefined;
 
 function glyphNameTable(): Map<string, string> {
-  if (glyphNames) return glyphNames;
+  if (glyphNames) {
+    return glyphNames;
+  }
   const map = new Map<string, string>();
-  for (const [i, name] of ASCII_NAMES.split(" ").entries())
+  for (const [i, name] of ASCII_NAMES.split(" ").entries()) {
     map.set(name, String.fromCharCode(32 + i));
-  for (const [i, name] of ASCII_NAMES_2.split(" ").entries())
+  }
+  for (const [i, name] of ASCII_NAMES_2.split(" ").entries()) {
     map.set(name, String.fromCharCode(91 + i));
-  for (const [i, name] of ASCII_NAMES_3.split(" ").entries())
+  }
+  for (const [i, name] of ASCII_NAMES_3.split(" ").entries()) {
     map.set(name, String.fromCharCode(123 + i));
+  }
   for (let i = 0; i < 26; i++) {
     map.set(String.fromCharCode(65 + i), String.fromCharCode(65 + i));
     map.set(String.fromCharCode(97 + i), String.fromCharCode(97 + i));
   }
   LATIN1_UPPER.split(" ").forEach((name, i) => {
-    if (i > 0) map.set(name, String.fromCharCode(0xa0 + i));
+    if (i > 0) {
+      map.set(name, String.fromCharCode(0xa0 + i));
+    }
   });
-  for (const [name, ch] of Object.entries(EXTRA_NAMES)) map.set(name, ch);
+  for (const [name, ch] of Object.entries(EXTRA_NAMES)) {
+    map.set(name, ch);
+  }
   glyphNames = map;
   return map;
 }
@@ -210,17 +228,25 @@ function glyphNameTable(): Map<string, string> {
 /** The text a glyph name stands for, e.g. "eacute" → "é", "uni20AC" → "€"; "" if unknown. */
 export function glyphNameToUnicode(name: string): string {
   const known = glyphNameTable().get(name);
-  if (known !== undefined) return known;
+  if (known !== undefined) {
+    return known;
+  }
   // "a.sc", "f_i" and the like: only the simple forms are read.
   let m = /^uni([0-9A-F]{4})$/.exec(name);
-  if (m) return fromCodePoint(Number.parseInt(m[1] as string, 16));
+  if (m) {
+    return fromCodePoint(Number.parseInt(m[1] as string, 16));
+  }
   m = /^u([0-9A-F]{4,6})$/.exec(name);
-  if (m) return fromCodePoint(Number.parseInt(m[1] as string, 16));
+  if (m) {
+    return fromCodePoint(Number.parseInt(m[1] as string, 16));
+  }
   return "";
 }
 
 function fromCodePoint(cp: number): string {
-  if (cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return "";
+  if (cp > 0x10_ff_ff || (cp >= 0xd8_00 && cp <= 0xdf_ff)) {
+    return "";
+  }
   return String.fromCodePoint(cp);
 }
 
@@ -244,7 +270,9 @@ export function simpleEncoding(
       table[code] = glyphNameToUnicode(item);
       fromDifferences.add(code);
     }
-    if (code >= 0) code++;
+    if (code >= 0) {
+      code++;
+    }
   }
   return { table, fromDifferences };
 }
@@ -280,16 +308,22 @@ export function parseToUnicode(data: Uint8Array): UnicodeMap | null {
   try {
     ops = parseContent(data);
   } catch (err) {
-    if (err instanceof ContentStreamError) return null;
+    if (err instanceof ContentStreamError) {
+      return null;
+    }
     throw err;
   }
   const single = new Map<string, string>(); // `${bytes}:${code}` → text
   const ranges: Range[] = [];
   let count = 0;
   const codeOf = (o: Operand | undefined): { code: number; bytes: number } | null => {
-    if (o?.kind !== "string" || o.bytes.length === 0 || o.bytes.length > 4) return null;
+    if (o?.kind !== "string" || o.bytes.length === 0 || o.bytes.length > 4) {
+      return null;
+    }
     let code = 0;
-    for (const b of o.bytes) code = code * 256 + b;
+    for (const b of o.bytes) {
+      code = code * 256 + b;
+    }
     return { code, bytes: o.bytes.length };
   };
   for (const op of ops) {
@@ -297,8 +331,12 @@ export function parseToUnicode(data: Uint8Array): UnicodeMap | null {
       for (let i = 0; i + 1 < op.operands.length; i += 2) {
         const src = codeOf(op.operands[i]);
         const dst = op.operands[i + 1];
-        if (!src || dst?.kind !== "string") continue;
-        if (++count > MAX_CMAP_ENTRIES) return null;
+        if (!src || dst?.kind !== "string") {
+          continue;
+        }
+        if (++count > MAX_CMAP_ENTRIES) {
+          return null;
+        }
         single.set(`${src.bytes}:${src.code}`, utf16(dst.bytes));
       }
     } else if (op.op === "endbfrange") {
@@ -306,8 +344,12 @@ export function parseToUnicode(data: Uint8Array): UnicodeMap | null {
         const lo = codeOf(op.operands[i]);
         const hi = codeOf(op.operands[i + 1]);
         const dst = op.operands[i + 2];
-        if (!lo || !hi || lo.bytes !== hi.bytes || hi.code < lo.code) continue;
-        if (++count > MAX_CMAP_ENTRIES) return null;
+        if (!lo || !hi || lo.bytes !== hi.bytes || hi.code < lo.code) {
+          continue;
+        }
+        if (++count > MAX_CMAP_ENTRIES) {
+          return null;
+        }
         if (dst?.kind === "string" && dst.bytes.length >= 2) {
           ranges.push({ lo: lo.code, hi: hi.code, bytes: lo.bytes, start: units(dst.bytes) });
         } else if (dst?.kind === "array") {
@@ -321,24 +363,31 @@ export function parseToUnicode(data: Uint8Array): UnicodeMap | null {
   const arabicForms =
     [...single.values()].some((t) => ARABIC_FORM.test(t)) ||
     ranges.some((r) => {
-      if (r.list) return r.list.some((t) => ARABIC_FORM.test(t));
+      if (r.list) {
+        return r.list.some((t) => ARABIC_FORM.test(t));
+      }
       const start = r.start as number[];
       const first = start[0] as number;
-      return start.length === 1 && first <= 0xfefc && first + (r.hi - r.lo) >= 0xfb50;
+      return start.length === 1 && first <= 0xfe_fc && first + (r.hi - r.lo) >= 0xfb_50;
     });
   return {
     arabicForms,
     lookup(code, bytes) {
       const s = single.get(`${bytes}:${code}`);
-      if (s !== undefined) return s;
+      if (s !== undefined) {
+        return s;
+      }
       for (const r of ranges) {
-        if (r.bytes !== bytes || code < r.lo || code > r.hi) continue;
-        if (r.list) return r.list[code - r.lo];
+        if (r.bytes !== bytes || code < r.lo || code > r.hi) {
+          continue;
+        }
+        if (r.list) {
+          return r.list[code - r.lo];
+        }
         const u = [...(r.start as number[])];
-        u[u.length - 1] = (u[u.length - 1] as number) + (code - r.lo);
+        u[u.length - 1] = (u.at(-1) as number) + (code - r.lo);
         return String.fromCharCode(...u);
       }
-      return undefined;
     },
     find(text) {
       if (!reverse) {
@@ -347,26 +396,44 @@ export function parseToUnicode(data: Uint8Array): UnicodeMap | null {
           const [bytes, code] = key.split(":").map(Number) as [number, number];
           // The lowest code wins, as a stable choice when several codes map to one character.
           const known = reverse.get(value);
-          if (!known || code < known.code) reverse.set(value, { code, bytes });
+          if (!known || code < known.code) {
+            reverse.set(value, { code, bytes });
+          }
         }
       }
       const hit = reverse.get(text);
-      if (hit) return hit;
-      if ([...text].length !== 1) return null;
+      if (hit) {
+        return hit;
+      }
+      if ([...text].length !== 1) {
+        return null;
+      }
       const units16 = textUnits(text);
       for (const r of ranges) {
         if (r.list) {
           const i = r.list.indexOf(text);
-          if (i >= 0) return { code: r.lo + i, bytes: r.bytes };
+          if (i >= 0) {
+            return { code: r.lo + i, bytes: r.bytes };
+          }
           continue;
         }
         const start = r.start as number[];
-        if (units16.length !== start.length) continue;
+        if (units16.length !== start.length) {
+          continue;
+        }
         let same = true;
-        for (let k = 0; k < start.length - 1; k++) if (units16[k] !== start[k]) same = false;
-        if (!same) continue;
-        const delta = (units16[units16.length - 1] as number) - (start[start.length - 1] as number);
-        if (delta >= 0 && delta <= r.hi - r.lo) return { code: r.lo + delta, bytes: r.bytes };
+        for (let k = 0; k < start.length - 1; k++) {
+          if (units16[k] !== start[k]) {
+            same = false;
+          }
+        }
+        if (!same) {
+          continue;
+        }
+        const delta = (units16.at(-1) as number) - (start.at(-1) as number);
+        if (delta >= 0 && delta <= r.hi - r.lo) {
+          return { code: r.lo + delta, bytes: r.bytes };
+        }
       }
       return null;
     },
@@ -375,19 +442,24 @@ export function parseToUnicode(data: Uint8Array): UnicodeMap | null {
 
 function units(bytes: Uint8Array): number[] {
   const u: number[] = [];
-  for (let i = 0; i + 1 < bytes.length; i += 2)
+  for (let i = 0; i + 1 < bytes.length; i += 2) {
     u.push(((bytes[i] as number) << 8) | (bytes[i + 1] as number));
+  }
   return u;
 }
 
 function textUnits(text: string): number[] {
   const u: number[] = [];
-  for (let i = 0; i < text.length; i++) u.push(text.charCodeAt(i));
+  for (let i = 0; i < text.length; i++) {
+    u.push(text.charCodeAt(i));
+  }
   return u;
 }
 
 function utf16(bytes: Uint8Array): string {
-  if (bytes.length === 1) return String.fromCharCode(bytes[0] as number);
+  if (bytes.length === 1) {
+    return String.fromCharCode(bytes[0] as number);
+  }
   return String.fromCharCode(...units(bytes));
 }
 
@@ -403,7 +475,9 @@ export function trueTypeGlyphs(data: Uint8Array): ((gid: number) => boolean) | n
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   try {
     const version = view.getUint32(0);
-    if (version !== 0x00010000 && version !== 0x74727565) return null;
+    if (version !== 0x00_01_00_00 && version !== 0x74_72_75_65) {
+      return null;
+    }
     const tables = new Map<string, number>();
     const count = Math.min(view.getUint16(4), 200);
     for (let i = 0; i < count; i++) {
@@ -414,10 +488,14 @@ export function trueTypeGlyphs(data: Uint8Array): ((gid: number) => boolean) | n
     const head = tables.get("head");
     const maxp = tables.get("maxp");
     const loca = tables.get("loca");
-    if (head === undefined || maxp === undefined || loca === undefined) return null;
+    if (head === undefined || maxp === undefined || loca === undefined) {
+      return null;
+    }
     const long = view.getUint16(head + 50) === 1;
     const glyphs = view.getUint16(maxp + 4);
-    if (loca + (glyphs + 1) * (long ? 4 : 2) > data.length) return null;
+    if (loca + (glyphs + 1) * (long ? 4 : 2) > data.length) {
+      return null;
+    }
     const offset = (gid: number) =>
       long ? view.getUint32(loca + gid * 4) : view.getUint16(loca + gid * 2) * 2;
     return (gid) =>

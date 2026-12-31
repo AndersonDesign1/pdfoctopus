@@ -8,7 +8,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as mupdf from "mupdf";
 import { afterEach, describe, expect, it } from "vitest";
-import { createBlankPdf, type FormField, PdfEngine } from "./engine";
+import type { FormField } from "./engine";
+import { createBlankPdf, PdfEngine } from "./engine";
 import type { NewField } from "./formBuild";
 
 const fixtures = join(import.meta.dirname, "..", "..", "..", "fixtures");
@@ -31,7 +32,9 @@ function tweakFirstField(
 
 const opened: PdfEngine[] = [];
 afterEach(() => {
-  for (const engine of opened.splice(0)) engine.close();
+  for (const engine of opened.splice(0)) {
+    engine.close();
+  }
 });
 
 function open(bytes: Uint8Array): PdfEngine {
@@ -45,7 +48,9 @@ const blank = () => open(createBlankPdf(2));
 
 function byName(engine: PdfEngine, name: string, page = 0): FormField {
   const found = engine.listFields(page).find((f) => f.name === name);
-  if (!found) throw new Error(`No field called ${name}`);
+  if (!found) {
+    throw new Error(`No field called ${name}`);
+  }
   return found;
 }
 
@@ -98,9 +103,13 @@ describe("addField", () => {
 
     engine.undo();
     expect(engine.info().form.fields).toBe(4);
-    for (let i = 0; i < 4; i++) engine.undo();
+    for (let i = 0; i < 4; i++) {
+      engine.undo();
+    }
     expect(engine.info().form.fields).toBe(0);
-    for (let i = 0; i < 5; i++) engine.redo();
+    for (let i = 0; i < 5; i++) {
+      engine.redo();
+    }
     expect(engine.info().form.fields).toBe(5);
   });
 
@@ -476,7 +485,7 @@ describe("updateField", () => {
     expect(() => engine.updateField(0, a.id, { name: "B" })).toThrow(/already a field called "B"/);
     expect(() => engine.updateField(0, b.id, { defaultValue: "x" })).toThrow(/default value/);
     expect(() => engine.updateField(0, a.id, { options: ["x"] })).toThrow(/options/);
-    expect(() => engine.updateField(0, 99999, { required: true })).toThrow(/not on the page/);
+    expect(() => engine.updateField(0, 99_999, { required: true })).toThrow(/not on the page/);
     expect(engine.history()).toEqual(history);
     // Nothing that changes nothing is recorded either.
     engine.updateField(0, a.id, { name: "A", required: false });
@@ -540,7 +549,9 @@ describe("deleteField", () => {
       w.put("Type", pdf.newName("Annot"));
       w.put("Subtype", pdf.newName("Widget"));
       const rect = pdf.newArray();
-      for (const n of [x, 20, x + 20, 40]) rect.push(n);
+      for (const n of [x, 20, x + 20, 40]) {
+        rect.push(n);
+      }
       w.put("Rect", rect);
       w.put("P", page);
       w.put("Parent", parent);

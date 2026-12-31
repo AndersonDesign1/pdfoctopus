@@ -70,7 +70,9 @@ export function createPdf(spec: CreateSpec): Uint8Array {
 
 function pageSize(format: PageFormat): [number, number] {
   const size = PAPER_SIZES[format.paper];
-  if (!size) throw new Error("Unknown paper size");
+  if (!size) {
+    throw new Error("Unknown paper size");
+  }
   const [w, h] = size;
   return format.landscape ? [h, w] : [w, h];
 }
@@ -101,12 +103,18 @@ function blankPdf(format: PageFormat, pages: number): Uint8Array {
 }
 
 function picturesPdf(pictures: PictureSpec[], layout: PictureLayout): Uint8Array {
-  if (pictures.length === 0) throw new Error("Choose at least one picture");
-  if (pictures.length > MAX_PICTURES) throw new Error(`${MAX_PICTURES} pictures at most`);
+  if (pictures.length === 0) {
+    throw new Error("Choose at least one picture");
+  }
+  if (pictures.length > MAX_PICTURES) {
+    throw new Error(`${MAX_PICTURES} pictures at most`);
+  }
   const pdf = new mupdf.PDFDocument();
   try {
     for (const picture of pictures) {
-      if (!(picture.width > 0 && picture.height > 0)) throw new Error("A picture has no size");
+      if (!(picture.width > 0 && picture.height > 0)) {
+        throw new Error("A picture has no size");
+      }
       const image = new mupdf.Image(picture.bytes);
       let pageW: number;
       let pageH: number;
@@ -120,9 +128,12 @@ function picturesPdf(pictures: PictureSpec[], layout: PictureLayout): Uint8Array
           72 / PICTURE_DPI,
           MAX_PAGE / Math.max(picture.width, picture.height),
         );
-        pageW = w = picture.width * scale;
-        pageH = h = picture.height * scale;
-        x = y = 0;
+        w = picture.width * scale;
+        pageW = w;
+        h = picture.height * scale;
+        pageH = h;
+        x = 0;
+        y = 0;
       } else {
         // On paper, turned to suit the picture, scaled to fit within the margins and centred.
         const [pw, ph] = pageSize({
@@ -169,7 +180,9 @@ a { color: #1a55c4 }
 
 /** The HTML a text, Markdown or HTML source is laid out as. */
 export function sourceToHtml(source: string, kind: TextKind): string {
-  if (kind === "html") return `<style>@page { margin: ${MARGIN}pt }</style>\n${source}`;
+  if (kind === "html") {
+    return `<style>@page { margin: ${MARGIN}pt }</style>\n${source}`;
+  }
   const body =
     kind === "markdown"
       ? markdownToHtml(source)
@@ -178,9 +191,12 @@ export function sourceToHtml(source: string, kind: TextKind): string {
 }
 
 function textPdf(source: string, kind: TextKind, format: PageFormat): Uint8Array {
-  if (source.trim().length === 0) throw new Error("There's no text to make a PDF from");
-  if (source.length > MAX_TEXT)
+  if (source.trim().length === 0) {
+    throw new Error("There's no text to make a PDF from");
+  }
+  if (source.length > MAX_TEXT) {
     throw new Error("The text is too long (5 million characters at most)");
+  }
   const [w, h] = pageSize(format);
   const html = new TextEncoder().encode(sourceToHtml(source, kind));
   const doc = mupdf.Document.openDocument(html, "text/html");
@@ -199,7 +215,9 @@ function textPdf(source: string, kind: TextKind, format: PageFormat): Uint8Array
         writer.endPage();
         for (const link of page.getLinks()) {
           const uri = link.getURI();
-          if (/^(https?:|mailto:)/i.test(uri)) links.push({ page: i, rect: link.getBounds(), uri });
+          if (/^(https?:|mailto:)/i.test(uri)) {
+            links.push({ page: i, rect: link.getBounds(), uri });
+          }
         }
       } finally {
         page.destroy();

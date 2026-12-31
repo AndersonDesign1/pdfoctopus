@@ -59,11 +59,17 @@ export class LineChanges {
     const glyphs = glyphsOf(text, ctm);
     const first = this.next;
     this.next += glyphs.length;
-    if (!glyphs.some((_glyph, i) => this.taken.has(first + i))) return undefined;
+    if (!glyphs.some((_glyph, i) => this.taken.has(first + i))) {
+      return undefined;
+    }
     const changed = new mupdf.Text();
     glyphs.forEach((glyph, i) => {
-      if (!this.taken.has(first + i)) show(changed, glyph);
-      for (const moved of this.lines.get(first + i) ?? []) show(changed, moved);
+      if (!this.taken.has(first + i)) {
+        show(changed, glyph);
+      }
+      for (const moved of this.lines.get(first + i) ?? []) {
+        show(changed, moved);
+      }
     });
     return changed;
   }
@@ -97,10 +103,16 @@ function show(text: mupdf.Text, glyph: Glyph): void {
  */
 export function withLigaturesClosed(text: mupdf.Text, ctm: mupdf.Matrix): mupdf.Text | undefined {
   const glyphs = glyphsOf(text, ctm);
-  if (!glyphs.some((glyph) => glyph.chars.length > 1)) return undefined;
-  if (!setWithFontWidths(glyphs)) return undefined;
+  if (!glyphs.some((glyph) => glyph.chars.length > 1)) {
+    return undefined;
+  }
+  if (!setWithFontWidths(glyphs)) {
+    return undefined;
+  }
   const closed = new mupdf.Text();
-  for (const glyph of glyphs) show(closed, glyph);
+  for (const glyph of glyphs) {
+    show(closed, glyph);
+  }
   return closed;
 }
 
@@ -119,7 +131,9 @@ function setWithFontWidths(glyphs: readonly Glyph[]): boolean {
   glyphs.forEach(({ font, trm, gid, wmode }, i) => {
     const next = glyphs[i + 1];
     const size = Math.hypot(trm[0], trm[1]);
-    if (!next || gid < 0 || wmode !== 0 || size === 0) return;
+    if (!next || gid < 0 || wmode !== 0 || size === 0) {
+      return;
+    }
     const along = ((next.trm[4] - trm[4]) * trm[0] + (next.trm[5] - trm[5]) * trm[1]) / size ** 2;
     off.push(Math.abs(along - font.advanceGlyph(gid, 0)));
   });
@@ -146,7 +160,7 @@ function glyphsOf(text: mupdf.Text, ctm: mupdf.Matrix): Glyph[] {
 
 const charOf = (glyph: Glyph) => {
   const code = glyph.chars[0] as number;
-  return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "\ufffd";
+  return code > 0 && code <= 0x10_ff_ff ? String.fromCodePoint(code) : "\ufffd";
 };
 
 /**
@@ -156,14 +170,18 @@ const charOf = (glyph: Glyph) => {
 export function readingOrderOf(page: mupdf.Page, tools: ReadingTools): LineChanges | undefined {
   const structured = page.toStructuredText("");
   try {
-    if (!RTL.test(structured.asText())) return undefined;
+    if (!RTL.test(structured.asText())) {
+      return undefined;
+    }
   } finally {
     structured.destroy();
   }
   const glyphs: Glyph[] = [];
   const add = (text: mupdf.Text, ctm: mupdf.Matrix) => glyphs.push(...glyphsOf(text, ctm));
   const release = (...objects: { destroy(): void }[]) => {
-    for (const object of objects) object.destroy();
+    for (const object of objects) {
+      object.destroy();
+    }
   };
   // The same texts, in the same order, as toWordDevice passes on.
   const device = new mupdf.Device({
@@ -200,9 +218,13 @@ export function readingOrderOf(page: mupdf.Page, tools: ReadingTools): LineChang
   const taken = new Set<number>();
   const lines = new Map<number, Glyph[]>();
   for (const line of linesOf(glyphs)) {
-    if (!line.some((p) => RTL.test(charOf(p.glyph)))) continue;
+    if (!line.some((p) => RTL.test(charOf(p.glyph)))) {
+      continue;
+    }
     const all = line.flatMap((p) => [p, ...p.marks]);
-    for (const p of all) taken.add(p.index);
+    for (const p of all) {
+      taken.add(p.index);
+    }
     lines.set(Math.min(...all.map((p) => p.index)), inReadingOrder(line, tools));
   }
   return new LineChanges(taken, lines);
@@ -215,7 +237,9 @@ function linesOf(glyphs: Glyph[]): Placed[][] {
   glyphs.forEach((glyph, index) => {
     const [a, b, , , e, f] = glyph.trm;
     const size = Math.hypot(a, b);
-    if (!(size > 0) || glyph.wmode !== 0) return;
+    if (!(size > 0) || glyph.wmode !== 0) {
+      return;
+    }
     const [ux, uy] = [a / size, b / size];
     const angle = Math.round((Math.atan2(uy, ux) * 180) / Math.PI);
     const width = glyph.gid >= 0 ? glyph.font.advanceGlyph(glyph.gid, 0) * size : 0;
@@ -231,7 +255,9 @@ function linesOf(glyphs: Glyph[]): Placed[][] {
       for (i++; i < entries.length; i++) {
         const last = row.at(-1) as (typeof entries)[number];
         const entry = entries[i] as (typeof entries)[number];
-        if (entry.across - last.across > 0.2 * Math.min(entry.size, last.size)) break;
+        if (entry.across - last.across > 0.2 * Math.min(entry.size, last.size)) {
+          break;
+        }
         row.push(entry);
       }
       lines.push(...splitRow(row));
@@ -267,7 +293,9 @@ function splitRow(row: { placed: Placed; size: number }[]): Placed[][] {
     line.push(placed);
     end = line.length === 1 ? placed.at + placed.width : Math.max(end, placed.at + placed.width);
   }
-  if (line.length > 0) lines.push(line);
+  if (line.length > 0) {
+    lines.push(line);
+  }
   // A vowel point goes with the letter it's drawn over.
   for (const { placed } of marks) {
     let nearest: Placed | undefined;
@@ -309,8 +337,8 @@ export function readingOrder(
     const part = visual.slice(from, to);
     const lv = levels(part);
     // The positions, reordered as the characters are.
-    const positions = part.map((_ch, i) => String.fromCodePoint(0x10000 + i));
-    const read = reorder(positions, lv).map((p) => (p.codePointAt(0) as number) - 0x10000);
+    const positions = part.map((_ch, i) => String.fromCodePoint(0x1_00_00 + i));
+    const read = reorder(positions, lv).map((p) => (p.codePointAt(0) as number) - 0x1_00_00);
     reorder(part, lv).forEach((ch, i) => {
       chars[from + i] = ch;
       order[from + i] = from + (read[i] as number);
@@ -319,14 +347,20 @@ export function readingOrder(
       leftToRight[from + i] = level === 2;
     });
   };
-  if (!strong.some(isRight)) return { order, chars, leftToRight };
-  if (isRight(strong[0] as number) || isRight(strong[strong.length - 1] as number)) {
+  if (!strong.some(isRight)) {
+    return { order, chars, leftToRight };
+  }
+  if (isRight(strong[0] as number) || isRight(strong.at(-1) as number)) {
     turn(0, visual.length);
   } else {
     for (let s = 0; s < strong.length; s++) {
-      if (!isRight(strong[s] as number)) continue;
+      if (!isRight(strong[s] as number)) {
+        continue;
+      }
       const from = strong[s] as number;
-      while (s + 1 < strong.length && isRight(strong[s + 1] as number)) s++;
+      while (s + 1 < strong.length && isRight(strong[s + 1] as number)) {
+        s++;
+      }
       turn(from, (strong[s] as number) + 1);
     }
   }
@@ -350,12 +384,17 @@ function inReadingOrder(line: Placed[], tools: ReadingTools): Glyph[] {
   order.forEach((i, k) => {
     const previous = order[k - 1];
     if (previous !== undefined) {
-      if (previous === i - 1) at += gap(previous);
-      else at += leftToRight[i] && !leftToRight[previous] ? gap(previous - 1) : gap(i);
+      if (previous === i - 1) {
+        at += gap(previous);
+      } else {
+        at += leftToRight[i] && !leftToRight[previous] ? gap(previous - 1) : gap(i);
+      }
     }
     const placed = get(i);
     for (const part of [placed, ...placed.marks]) {
-      if (part.glyph.chars.length === 0) continue;
+      if (part.glyph.chars.length === 0) {
+        continue;
+      }
       const by = at - placed.at;
       const [a, b, c, d, e, f] = part.glyph.trm;
       const size = Math.hypot(a, b);
@@ -386,13 +425,16 @@ function readsRightToLeft(xml: string): boolean {
     .replace(/&\w+;/g, "");
   let balance = 0;
   for (const ch of text) {
-    if (RTL.test(ch)) balance++;
-    else if (/\p{L}/u.test(ch)) balance--;
+    if (RTL.test(ch)) {
+      balance++;
+    } else if (/\p{L}/u.test(ch)) {
+      balance--;
+    }
   }
   return balance > 0;
 }
 
-const safeChar = (code: number) => (code <= 0x10ffff ? String.fromCodePoint(code) : "");
+const safeChar = (code: number) => (code <= 0x10_ff_ff ? String.fromCodePoint(code) : "");
 
 /** A paragraph's opening tag, and what follows up to the next paragraph's start or end. */
 const paragraphs = (tag: string) =>
@@ -405,14 +447,17 @@ const paragraphs = (tag: string) =>
  */
 export function rightToLeftWord(xml: string): string {
   return xml.replace(paragraphs("w:p"), (whole, open: string, inside: string) => {
-    if (!readsRightToLeft(inside)) return whole;
+    if (!readsRightToLeft(inside)) {
+      return whole;
+    }
     const sides: Record<string, string> = { left: "right", right: "left" };
     const marked = /^\s*<w:pPr>/.test(inside)
       ? inside
           .replace("<w:pPr>", "<w:pPr><w:bidi/>")
-          .replace(/(<w:jc w:val=")(left|right)"/, (_jc, jc: string, side: string) => {
-            return `${jc}${sides[side]}"`;
-          })
+          .replace(
+            /(<w:jc w:val=")(left|right)"/,
+            (_jc, jc: string, side: string) => `${jc}${sides[side]}"`,
+          )
       : `<w:pPr><w:bidi/></w:pPr>${inside}`;
     return (
       open +
@@ -434,13 +479,17 @@ export function rightToLeftWord(xml: string): string {
 export function rightToLeftOpenDocument(xml: string): string {
   const used = new Map<string, string>();
   const text = xml.replace(paragraphs("text:p"), (whole, open: string, inside: string) => {
-    if (!readsRightToLeft(inside)) return whole;
+    if (!readsRightToLeft(inside)) {
+      return whole;
+    }
     const align = /text:style-name="align\.(\w+)"/.exec(open)?.[1] ?? "start";
     const name = `rtl.${align}`;
     used.set(name, align);
     return `<text:p text:style-name="${name}">${inside}`;
   });
-  if (used.size === 0) return xml;
+  if (used.size === 0) {
+    return xml;
+  }
   const end = "</office:automatic-styles>";
   const styles = [...used].map(
     ([name, align]) =>

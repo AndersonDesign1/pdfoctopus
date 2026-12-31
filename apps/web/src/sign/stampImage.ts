@@ -4,10 +4,10 @@
 // stamped on the page. Everything happens on canvases in this browser; nothing is uploaded.
 
 import { HEADER_BYTES, readPictureHeader } from "./imageHeader";
+import type { InkPoint } from "./ink";
 import {
   contentBounds,
   fitWithin,
-  type InkPoint,
   padBox,
   removeBackground,
   smoothStroke,
@@ -63,7 +63,9 @@ function newCanvas(width: number, height: number): HTMLCanvasElement {
 
 function context(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) throw new Error("This browser can't draw images");
+  if (!ctx) {
+    throw new Error("This browser can't draw images");
+  }
   return ctx;
 }
 
@@ -71,7 +73,9 @@ function dataUrlToBytes(dataUrl: string): Uint8Array {
   const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
   return bytes;
 }
 
@@ -89,7 +93,9 @@ export function trimToStamp(canvas: HTMLCanvasElement, margin = 4): StampImage |
   const { width, height } = canvas;
   const pixels = ctx.getImageData(0, 0, width, height).data;
   const bounds = contentBounds(pixels, width, height);
-  if (!bounds) return null;
+  if (!bounds) {
+    return null;
+  }
   const box = padBox(bounds, margin, width, height);
   const out = newCanvas(box.width, box.height);
   context(out).drawImage(canvas, box.x, box.y, box.width, box.height, 0, 0, box.width, box.height);
@@ -148,7 +154,9 @@ export async function textToStamp(
   colour: string,
 ): Promise<StampImage | null> {
   const value = text.trim();
-  if (!value) return null;
+  if (!value) {
+    return null;
+  }
   const px = 120;
   const font = `${px}px "${fontFamily}"`;
   try {
@@ -204,7 +212,9 @@ export function certificateToStamp(lines: { text: string; bold: boolean }[]): St
   for (const l of lines) {
     ctx.font = `${l.bold ? "bold " : ""}${size * (l.bold ? NAME : 1)}px ${family}`;
     const w = ctx.measureText(l.text).width;
-    if (w > width - 2 * pad) size *= (width - 2 * pad) / w;
+    if (w > width - 2 * pad) {
+      size *= (width - 2 * pad) / w;
+    }
   }
   let y = (height - lines.reduce((n, l) => n + (l.bold ? NAME : 1) * LEADING * size, 0)) / 2;
   ctx.fillStyle = "#1a1a1a";
@@ -261,7 +271,7 @@ export async function pictureToImage(file: Blob): Promise<StampImage> {
   }
   try {
     let side = MAX_PICTURE_SIDE;
-    for (;;) {
+    while (true) {
       const size = fitWithin(bitmap.width, bitmap.height, side, side);
       const canvas = newCanvas(size.width, size.height);
       const ctx = context(canvas);

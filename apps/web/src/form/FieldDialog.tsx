@@ -79,7 +79,9 @@ export function FieldDialog(props: Props) {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (props.busy) return;
+    if (props.busy) {
+      return;
+    }
     if (props.mode === "add") {
       props.onSubmit({ name, required, defaultValue, options: optionList, value, multiline });
       return;
@@ -92,7 +94,9 @@ export function FieldDialog(props: Props) {
     // Options are only sent when they change, so a field's own option labels are left alone.
     const before = field?.options.map((o) => o.value) ?? [];
     const same = before.length === optionList.length && before.every((o, i) => o === optionList[i]);
-    if (hasOptions && !same) changes.options = optionList;
+    if (hasOptions && !same) {
+      changes.options = optionList;
+    }
     props.onSubmit(changes);
   };
 
@@ -101,7 +105,9 @@ export function FieldDialog(props: Props) {
       title={props.mode === "add" ? `Add a ${what}` : `${FIELD_KIND_NAMES[kind]} properties`}
       // Closing while the change is being made would hide its result (or its error).
       onClose={() => {
-        if (!props.busy) props.onCancel();
+        if (!props.busy) {
+          props.onCancel();
+        }
       }}
     >
       <form className="pdfo-field-form" onSubmit={submit}>
@@ -111,7 +117,7 @@ export function FieldDialog(props: Props) {
             value={name}
             maxLength={100}
             required
-            // biome-ignore lint/a11y/noAutofocus: the first thing to fill in, in a dialog just opened
+            // the first thing to fill in, in a dialog just opened
             autoFocus
             onChange={(e) => setName(e.target.value)}
           />

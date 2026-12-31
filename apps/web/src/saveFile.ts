@@ -80,7 +80,9 @@ let lastFolder: string | undefined;
  * AppImage needs one: its dialogs would start inside the app itself (`save_folder` in lib.rs).
  */
 async function startFolder(): Promise<string | undefined> {
-  if (lastFolder !== undefined) return lastFolder;
+  if (lastFolder !== undefined) {
+    return lastFolder;
+  }
   try {
     return (await invoke<string | null>("save_folder")) ?? undefined;
   } catch (err) {
@@ -151,13 +153,19 @@ export async function chooseDestination(
         folder === undefined ? suggestedName : `${folder.replace(/\/$/, "")}/${suggestedName}`,
       filters: [{ name: fileKind.label, extensions: [fileKind.extension] }],
     });
-    if (!path) return null;
+    if (!path) {
+      return null;
+    }
     // Only on Linux, where a file's name can have a backslash in it (so not `baseName`).
-    if (folder !== undefined) lastFolder = path.slice(0, path.lastIndexOf("/")) || "/";
+    if (folder !== undefined) {
+      lastFolder = path.slice(0, path.lastIndexOf("/")) || "/";
+    }
     return { kind: "target", target: { kind: "path", path }, fileName: baseName(path), mime };
   }
   const fsWindow = window as FileSystemAccessWindow;
-  if (!fsWindow.showSaveFilePicker) return { kind: "download", fileName: suggestedName, mime };
+  if (!fsWindow.showSaveFilePicker) {
+    return { kind: "download", fileName: suggestedName, mime };
+  }
   try {
     // Called as a method: the browser rejects it when detached from `window`.
     const handle = await fsWindow.showSaveFilePicker({
@@ -166,7 +174,9 @@ export async function chooseDestination(
     });
     return { kind: "target", target: { kind: "handle", handle }, fileName: handle.name, mime };
   } catch (err) {
-    if (isAbort(err)) return null;
+    if (isAbort(err)) {
+      return null;
+    }
     // E.g. the browser refused the picker. Fall back to a plain download rather than failing.
     return { kind: "download", fileName: suggestedName, mime };
   }
@@ -184,8 +194,11 @@ export async function writeToDestination(
     return download(bytes, destination.fileName, destination.mime);
   }
   const { target } = destination;
-  if (target.kind === "path") await tauriWrite(target.path, bytes);
-  else await handleWrite(target.handle, bytes, destination.mime);
+  if (target.kind === "path") {
+    await tauriWrite(target.path, bytes);
+  } else {
+    await handleWrite(target.handle, bytes, destination.mime);
+  }
   return { result: "saved", target, fileName: destination.fileName };
 }
 
@@ -196,7 +209,9 @@ export async function saveFile(
   target?: SaveTarget,
 ): Promise<SaveOutcome> {
   const destination = await chooseDestination(suggestedName, target);
-  if (!destination) return { result: "cancelled" };
+  if (!destination) {
+    return { result: "cancelled" };
+  }
   return writeToDestination(destination, bytes);
 }
 
@@ -217,7 +232,9 @@ export async function unusedName(
   const stem = name.replace(/\.pdf$/i, "");
   for (let n = 1; ; n++) {
     const candidate = n === 1 ? name : `${stem} ${n}.pdf`;
-    if (!taken.has(candidate.toLowerCase()) && !(await exists(candidate))) return candidate;
+    if (!taken.has(candidate.toLowerCase()) && !(await exists(candidate))) {
+      return candidate;
+    }
   }
 }
 
@@ -240,16 +257,24 @@ export async function chooseFolder(): Promise<Folder | null> {
       title: "Choose a folder for the new files",
       defaultPath: folder,
     });
-    if (typeof path !== "string") return null;
-    if (folder !== undefined) lastFolder = path;
+    if (typeof path !== "string") {
+      return null;
+    }
+    if (folder !== undefined) {
+      lastFolder = path;
+    }
     return { kind: "path", path };
   }
   const fsWindow = window as FileSystemAccessWindow;
-  if (!fsWindow.showDirectoryPicker) return { kind: "download" };
+  if (!fsWindow.showDirectoryPicker) {
+    return { kind: "download" };
+  }
   try {
     return { kind: "handle", handle: await fsWindow.showDirectoryPicker({ mode: "readwrite" }) };
   } catch (err) {
-    if (isAbort(err)) return null;
+    if (isAbort(err)) {
+      return null;
+    }
     // Refused for another reason: fall back to downloads.
     return { kind: "download" };
   }
@@ -287,9 +312,13 @@ export async function writeFiles(
         await dir.getFileHandle(name, { create: false });
         return true;
       } catch (err) {
-        if (err instanceof DOMException && err.name === "NotFoundError") return false;
+        if (err instanceof DOMException && err.name === "NotFoundError") {
+          return false;
+        }
         // A folder with that name: the name is taken, so try the next one.
-        if (err instanceof DOMException && err.name === "TypeMismatchError") return true;
+        if (err instanceof DOMException && err.name === "TypeMismatchError") {
+          return true;
+        }
         throw err;
       }
     };

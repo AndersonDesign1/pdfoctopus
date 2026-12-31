@@ -49,8 +49,12 @@ if (port && input) {
     // After a crash MuPDF's memory can't be trusted, nor after it reported trouble with a
     // file (the app starts a fresh engine then too): stop, and let the main thread start a
     // fresh thread from the next variant.
-    if (result.troubled) break;
-    if (result.problems.some((p) => p.kind === "crash" || p.kind === "engine-broken")) break;
+    if (result.troubled) {
+      break;
+    }
+    if (result.problems.some((p) => p.kind === "crash" || p.kind === "engine-broken")) {
+      break;
+    }
   }
   port.postMessage({ type: "finished" } satisfies RunnerMessage);
 }

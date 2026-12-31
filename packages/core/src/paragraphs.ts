@@ -17,26 +17,28 @@
 
 import { formatNumber } from "./contentStream";
 import { BIDI_CONTROL, breakUnits, CJK, joinsWithoutSpace } from "./scripts";
+import type {
+  EditMap,
+  EditPlan,
+  Glyph,
+  LineSetup,
+  PageAnalysis,
+  PageLine,
+  Rect4,
+} from "./textEdit";
 import {
   checkClips,
   checkDirection,
   drawnOrder,
   drawRuns,
-  type EditMap,
-  type EditPlan,
   encode,
   finishEdits,
   freeFontName,
-  type Glyph,
-  type LineSetup,
   lineReplacements,
   missingError,
   mul,
-  type PageAnalysis,
-  type PageLine,
   pickFonts,
   prepareLine,
-  type Rect4,
   rectToFrame,
   toFrame,
   VERTICAL_REASON,
@@ -151,7 +153,9 @@ export interface ParagraphData {
 
 /** The page's paragraphs (two lines or more), worked out once per analysis. */
 export function paragraphsOf(analysis: PageAnalysis): ParagraphData[] {
-  if (Array.isArray(analysis.paragraphs)) return analysis.paragraphs as ParagraphData[];
+  if (Array.isArray(analysis.paragraphs)) {
+    return analysis.paragraphs as ParagraphData[];
+  }
   const found = analysis.problem || analysis.marksFull ? [] : findParagraphs(analysis);
   analysis.paragraphs = found;
   return found;
@@ -161,14 +165,21 @@ function findParagraphs(analysis: PageAnalysis): ParagraphData[] {
   const lines: ParaLine[] = [];
   const byLine = new Map<number, Glyph[]>();
   for (const g of analysis.glyphs) {
-    if (g.line < 0) continue;
+    if (g.line < 0) {
+      continue;
+    }
     const list = byLine.get(g.line);
-    if (list) list.push(g);
-    else byLine.set(g.line, [g]);
+    if (list) {
+      list.push(g);
+    } else {
+      byLine.set(g.line, [g]);
+    }
   }
   for (let i = 0; i < analysis.lines.length && lines.length < MAX_PARAGRAPH_LINES; i++) {
     const line = describe(analysis, i, byLine.get(i) ?? []);
-    if (line) lines.push(line);
+    if (line) {
+      lines.push(line);
+    }
   }
   lines.sort((a, b) => a.rotation - b.rotation || a.baseline - b.baseline || a.left - b.left);
   const marks = new MarkIndex(analysis.marks);
@@ -181,10 +192,18 @@ function findParagraphs(analysis: PageAnalysis): ParagraphData[] {
     let tie = false;
     for (let j = from + 1, n = 0; j < lines.length && n < SCAN_WINDOW; j++, n++) {
       const b = lines[j] as ParaLine;
-      if (b.rotation !== a.rotation) break;
-      if (b.baseline - a.baseline > MAX_SPACING * a.size) break;
-      if (b.baseline - a.baseline < 0.5 * Math.min(a.size, b.size)) continue;
-      if (!(b.left < a.right && a.left < b.right)) continue;
+      if (b.rotation !== a.rotation) {
+        break;
+      }
+      if (b.baseline - a.baseline > MAX_SPACING * a.size) {
+        break;
+      }
+      if (b.baseline - a.baseline < 0.5 * Math.min(a.size, b.size)) {
+        continue;
+      }
+      if (!(b.left < a.right && a.left < b.right)) {
+        continue;
+      }
       if (!best || b.baseline < best.baseline - 0.5) {
         best = b;
         tie = false;
@@ -199,17 +218,28 @@ function findParagraphs(analysis: PageAnalysis): ParagraphData[] {
   const up = new Map<ParaLine, ParaLine | null>();
   lines.forEach((a, i) => {
     const b = down[i];
-    if (!b) return;
+    if (!b) {
+      return;
+    }
     const current = up.get(b);
-    if (current === undefined || (current && a.baseline > current.baseline + 0.5)) up.set(b, a);
-    else if (current && Math.abs(a.baseline - current.baseline) <= 0.5) up.set(b, null);
+    if (current === undefined || (current && a.baseline > current.baseline + 0.5)) {
+      up.set(b, a);
+    } else if (current && Math.abs(a.baseline - current.baseline) <= 0.5) {
+      up.set(b, null);
+    }
   });
   for (let i = 0; i < lines.length; i++) {
     const a = lines[i] as ParaLine;
     const b = down[i];
-    if (!b || up.get(b) !== a) continue;
-    if (Math.abs(a.size - b.size) > 0.1 || a.font !== b.font || a.rtl !== b.rtl) continue;
-    if (marks.between(a, b)) continue;
+    if (!b || up.get(b) !== a) {
+      continue;
+    }
+    if (Math.abs(a.size - b.size) > 0.1 || a.font !== b.font || a.rtl !== b.rtl) {
+      continue;
+    }
+    if (marks.between(a, b)) {
+      continue;
+    }
     below.set(a, b);
     above.set(b, a);
   }
@@ -218,13 +248,21 @@ function findParagraphs(analysis: PageAnalysis): ParagraphData[] {
   // after lines that ended early.
   const paragraphs: ParagraphData[] = [];
   for (const start of lines) {
-    if (above.has(start)) continue;
+    if (above.has(start)) {
+      continue;
+    }
     const chain: ParaLine[] = [start];
-    for (let l = below.get(start); l; l = below.get(l)) chain.push(l);
-    if (chain.length < 2) continue;
+    for (let l = below.get(start); l; l = below.get(l)) {
+      chain.push(l);
+    }
+    if (chain.length < 2) {
+      continue;
+    }
     for (const group of splitChain(chain)) {
       for (const part of splitAtBreaks(group)) {
-        if (part.length >= 2) paragraphs.push(makeParagraph(analysis, part, paragraphs.length));
+        if (part.length >= 2) {
+          paragraphs.push(makeParagraph(analysis, part, paragraphs.length));
+        }
       }
     }
   }
@@ -246,12 +284,15 @@ function describe(analysis: PageAnalysis, id: number, glyphs: Glyph[]): ParaLine
   const line = analysis.lines[id] as PageLine;
   const info = analysis.infos[id];
   // Vertical writing drawn a character at a time isn't lines of a paragraph.
-  if (!info || line.wmode !== 0 || !line.text.trim() || info.reason === VERTICAL_REASON)
+  if (!info || line.wmode !== 0 || !line.text.trim() || info.reason === VERTICAL_REASON) {
     return null;
+  }
   const rotation = info.rotation;
   const box = rectToFrame(rotation, line.bbox);
   const first = line.chars.find((c) => !/\s/.test(c.c)) ?? line.chars[0];
-  if (!first) return null;
+  if (!first) {
+    return null;
+  }
   let left = box[0];
   let right = box[2];
   let baseline = toFrame(rotation, first.x, first.y)[1];
@@ -293,7 +334,9 @@ function describe(analysis: PageAnalysis, id: number, glyphs: Glyph[]): ParaLine
   let firstWord = rtl ? 0 : right - left;
   const from = line.chars.indexOf(first);
   let wordEnd = line.chars.findIndex((c, i) => i > from && /\s/.test(c.c));
-  if (wordEnd < 0) wordEnd = line.chars.length;
+  if (wordEnd < 0) {
+    wordEnd = line.chars.length;
+  }
   const word = line.chars
     .slice(from, wordEnd)
     .map((c) => c.c)
@@ -324,11 +367,11 @@ function describe(analysis: PageAnalysis, id: number, glyphs: Glyph[]): ParaLine
 
 /** Boxes of other things drawn, by rows down the page, to find any between two lines. */
 class MarkIndex {
-  private rows = new Map<string, Rect4[]>();
-  private big: Rect4[] = [];
-  private framed = new Map<number, Rect4[]>();
+  private readonly rows = new Map<string, Rect4[]>();
+  private readonly big: Rect4[] = [];
+  private readonly framed = new Map<number, Rect4[]>();
   private budget = MARK_BUDGET;
-  private static ROW = 8;
+  private static readonly ROW = 8;
 
   constructor(private readonly marks: Rect4[]) {}
 
@@ -338,11 +381,17 @@ class MarkIndex {
     const x1 = Math.min(a.right, b.right);
     const y0 = a.bottom;
     const y1 = b.top;
-    if (!(y1 > y0)) return false;
+    if (!(y1 > y0)) {
+      return false;
+    }
     const both: Rect4 = [Math.min(a.left, b.left), a.top, Math.max(a.right, b.right), b.bottom];
     const hit = (m: Rect4) => {
-      if (--this.budget < 0) return true;
-      if (!(m[0] < x1 && m[2] > x0 && m[1] < y1 && m[3] > y0)) return false;
+      if (--this.budget < 0) {
+        return true;
+      }
+      if (!(m[0] < x1 && m[2] > x0 && m[1] < y1 && m[3] > y0)) {
+        return false;
+      }
       // A background or frame around both lines doesn't separate them.
       const around =
         m[0] <= both[0] + 0.5 &&
@@ -354,14 +403,24 @@ class MarkIndex {
     this.index(a.rotation);
     const prefix = `${a.rotation}:`;
     for (let r = Math.floor(y0 / MarkIndex.ROW); r <= Math.floor(y1 / MarkIndex.ROW); r++) {
-      for (const m of this.rows.get(prefix + r) ?? []) if (hit(m)) return true;
+      for (const m of this.rows.get(prefix + r) ?? []) {
+        if (hit(m)) {
+          return true;
+        }
+      }
     }
-    for (const m of this.big) if (hit(m)) return true;
+    for (const m of this.big) {
+      if (hit(m)) {
+        return true;
+      }
+    }
     return false;
   }
 
   private index(rotation: number): void {
-    if (this.framed.has(rotation)) return;
+    if (this.framed.has(rotation)) {
+      return;
+    }
     const framed = this.marks.map((m) => rectToFrame(rotation, m));
     this.framed.set(rotation, framed);
     for (const m of framed) {
@@ -374,8 +433,11 @@ class MarkIndex {
       for (let r = r0; r <= r1; r++) {
         const key = `${rotation}:${r}`;
         const row = this.rows.get(key);
-        if (row) row.push(m);
-        else this.rows.set(key, [m]);
+        if (row) {
+          row.push(m);
+        } else {
+          this.rows.set(key, [m]);
+        }
       }
     }
   }
@@ -387,7 +449,7 @@ function splitChain(chain: ParaLine[]): ParaLine[][] {
   let current: ParaLine[] = [];
   for (const line of chain) {
     if (current.length > 0) {
-      const prev = current[current.length - 1] as ParaLine;
+      const prev = current.at(-1) as ParaLine;
       const gap = line.baseline - prev.baseline;
       const first =
         current.length >= 2
@@ -401,15 +463,21 @@ function splitChain(chain: ParaLine[]): ParaLine[][] {
     }
     current.push(line);
   }
-  if (current.length > 0) out.push(current);
+  if (current.length > 0) {
+    out.push(current);
+  }
   return out;
 }
 
 /** Split after lines that ended early: the next line's first word would have fitted. */
 function splitAtBreaks(lines: ParaLine[]): ParaLine[][] {
-  if (lines.length < 2) return [lines];
+  if (lines.length < 2) {
+    return [lines];
+  }
   const align = alignmentOf(lines);
-  if (align !== "left") return [lines];
+  if (align !== "left") {
+    return [lines];
+  }
   const right = Math.max(...lines.map((l) => l.right));
   const out: ParaLine[][] = [];
   let current: ParaLine[] = [];
@@ -421,7 +489,9 @@ function splitAtBreaks(lines: ParaLine[]): ParaLine[][] {
       current = [];
     }
   });
-  if (current.length > 0) out.push(current);
+  if (current.length > 0) {
+    out.push(current);
+  }
   return out;
 }
 
@@ -440,20 +510,30 @@ function alignmentOf(lines: ParaLine[]): Align | null {
     const align = alignmentOf(mirrored(lines).map((l) => ({ ...l, rtl: false })));
     return align && unmirror(align);
   }
-  if (lines.length < 2) return "left";
+  if (lines.length < 2) {
+    return "left";
+  }
   const size = Math.max(...lines.map((l) => l.size));
   const tol = Math.max(1.5, 0.15 * size);
   const first = lines[0] as ParaLine;
   const rest = lines.slice(1);
   const left = (rest[0] as ParaLine).left;
   const same = (v: number[]) => v.every((x) => Math.abs(x - (v[0] as number)) <= tol);
-  if (same(lines.map((l) => l.left))) return "left";
+  if (same(lines.map((l) => l.left))) {
+    return "left";
+  }
   // An indented first line, or a hanging one (a list item's number). With only two lines,
   // lining up on the right or the centre is the likelier reading.
   const indented = same(rest.map((l) => l.left)) && Math.abs(first.left - left) <= 4 * size;
-  if (indented && lines.length > 2) return "left";
-  if (same(lines.map((l) => l.right))) return "right";
-  if (same(lines.map((l) => (l.left + l.right) / 2))) return "centre";
+  if (indented && lines.length > 2) {
+    return "left";
+  }
+  if (same(lines.map((l) => l.right))) {
+    return "right";
+  }
+  if (same(lines.map((l) => (l.left + l.right) / 2))) {
+    return "centre";
+  }
   return indented ? "left" : null;
 }
 
@@ -473,17 +553,19 @@ function makeParagraph(analysis: PageAnalysis, lines: ParaLine[], id: number): P
   ) {
     align = "justify";
   }
-  if (rtl) align = unmirror(align);
+  if (rtl) {
+    align = unmirror(align);
+  }
   const right = Math.max(...lines.map((l) => l.right));
   const first = lines[0] as ParaLine;
   const left = (lines[1] as ParaLine).left;
-  const spacing =
-    ((lines[lines.length - 1] as ParaLine).baseline - first.baseline) / (lines.length - 1);
+  const spacing = ((lines.at(-1) as ParaLine).baseline - first.baseline) / (lines.length - 1);
   let reason: string | null = null;
   const locked = lines.find((l) => !l.editable);
   const keys = new Set(lines.flatMap((l) => [...l.keys]));
-  if (locked) reason = locked.reason ?? "Part of this paragraph can't be edited.";
-  else if (keys.size > 1) {
+  if (locked) {
+    reason = locked.reason ?? "Part of this paragraph can't be edited.";
+  } else if (keys.size > 1) {
     reason =
       "This paragraph uses more than one font or size (a bold word, say), so it can only be edited a line at a time.";
   }
@@ -525,15 +607,21 @@ export function joinLines(lines: string[]): string {
   let text = "";
   for (const raw of lines) {
     const line = raw.replace(/\s+/g, " ").trim();
-    if (!line) continue;
-    if (!text) text = line;
-    else if (/\p{L}-$/u.test(text) && /^\p{Ll}/u.test(line)) text = text.slice(0, -1) + line;
-    else if (
+    if (!line) {
+      continue;
+    }
+    if (!text) {
+      text = line;
+    } else if (/\p{L}-$/u.test(text) && /^\p{Ll}/u.test(line)) {
+      text = text.slice(0, -1) + line;
+    } else if (
       !/\s$/.test(raw) &&
       joinsWithoutSpace([...text].pop() as string, [...line][0] as string)
-    )
+    ) {
       text += line;
-    else text += ` ${line}`;
+    } else {
+      text += ` ${line}`;
+    }
   }
   return text;
 }
@@ -543,17 +631,22 @@ export function joinLines(lines: string[]): string {
 
 /** Check new text for a paragraph: line breaks are kept; no other control characters. */
 export function checkParagraphText(text: string): string {
-  if (typeof text !== "string") throw new Error("The new text must be text");
+  if (typeof text !== "string") {
+    throw new Error("The new text must be text");
+  }
   const normal = text.replace(/\r\n?|[\u2028\u2029]/g, "\n");
   // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are refused.
-  if (/[\u0000-\u0009\u000b-\u001f\u007f]/.test(normal))
+  if (/[\u0000-\u0009\u000b-\u001f\u007f]/.test(normal)) {
     throw new Error("The new text has a character that can't be written.");
-  if ([...normal].length > MAX_PARAGRAPH_TEXT)
+  }
+  if ([...normal].length > MAX_PARAGRAPH_TEXT) {
     throw new Error(`The new text is too long (${MAX_PARAGRAPH_TEXT} characters at most).`);
-  if (BIDI_CONTROL.test(normal))
+  }
+  if (BIDI_CONTROL.test(normal)) {
     throw new Error(
       "The new text has a character that sets the direction of text, which can't be written.",
     );
+  }
   return normal;
 }
 
@@ -579,11 +672,15 @@ export function planParagraphEdit(
 ): ParagraphPlan {
   const text = checkParagraphText(newText);
   const para = paragraphsOf(analysis)[pid];
-  if (!para) throw new Error("That paragraph isn't on the page");
-  if (!para.info.editable) throw new Error(para.info.reason ?? "This paragraph can't be edited.");
+  if (!para) {
+    throw new Error("That paragraph isn't on the page");
+  }
+  if (!para.info.editable) {
+    throw new Error(para.info.reason ?? "This paragraph can't be edited.");
+  }
   const setups = para.lines.map((l) => prepareLine(analysis, l.id));
   const head = setups[0] as LineSetup;
-  const last = setups[setups.length - 1] as LineSetup;
+  const last = setups.at(-1) as LineSetup;
   checkDirection(head, text);
   // Text read right to left is broken into lines in reading order, and each line drawn left to
   // right as it's seen (with Arabic letters joined up).
@@ -595,7 +692,7 @@ export function planParagraphEdit(
   const { align, right } = { align: para.info.align, right: para.right };
   const boxLeft = Math.min(para.firstLeft, para.left);
   const centre = para.lines.reduce((s, l) => s + (l.left + l.right) / 2, 0) / para.lines.length;
-  const lastLine = para.lines[para.lines.length - 1] as ParaLine;
+  const lastLine = para.lines.at(-1) as ParaLine;
   const descent = Math.max(0, lastLine.bottom - lastLine.baseline);
   // Where each line ends on the right: read right to left, the first line keeps its indent.
   const rightOf = (i: number) => (rtl && i === 0 ? para.firstRight : right);
@@ -624,7 +721,9 @@ export function planParagraphEdit(
   let splitWords = false;
   const push = (t: string, end: boolean) => {
     lines.push({ text: t, end });
-    if (lines.length > MAX_NEW_LINES) throw tooManyLines();
+    if (lines.length > MAX_NEW_LINES) {
+      throw tooManyLines();
+    }
   };
   const fits = (t: string) => measure(slot(lines.length), t) <= slot(lines.length).room + 0.5;
   for (const block of text.split("\n")) {
@@ -646,8 +745,12 @@ export function planParagraphEdit(
         while (!fits(rest)) {
           const chars = [...rest];
           let n = 1;
-          while (n < chars.length && fits(chars.slice(0, n + 1).join(""))) n++;
-          if (n >= chars.length) break;
+          while (n < chars.length && fits(chars.slice(0, n + 1).join(""))) {
+            n++;
+          }
+          if (n >= chars.length) {
+            break;
+          }
           splitWords = true;
           push(chars.slice(0, n).join(""), false);
           rest = chars.slice(n).join("");
@@ -658,7 +761,9 @@ export function planParagraphEdit(
     push(current, true);
   }
   // Trailing empty lines (a line break typed at the end) are dropped.
-  while (lines.length > 1 && !(lines[lines.length - 1] as { text: string }).text) lines.pop();
+  while (lines.length > 1 && !(lines.at(-1) as { text: string }).text) {
+    lines.pop();
+  }
 
   // The room below: down to the next thing under the paragraph, or the bottom margin.
   const page = rectToFrame(rotation, analysis.bounds);
@@ -667,7 +772,9 @@ export function planParagraphEdit(
   const inPara = new Set(para.info.lines);
   const paraBottom = Math.max(...para.lines.map((l) => l.bottom));
   for (let i = 0; i < analysis.lines.length; i++) {
-    if (inPara.has(i)) continue;
+    if (inPara.has(i)) {
+      continue;
+    }
     const other = rectToFrame(rotation, (analysis.lines[i] as PageLine).bbox);
     if (other[0] < right && other[2] > boxLeft && other[1] >= paraBottom - 0.5) {
       limit = Math.min(limit, other[1]);
@@ -727,11 +834,19 @@ export function planParagraphEdit(
       box[2] > old.right + 0.5 ||
       box[1] < old.top - 0.5 ||
       box[3] > old.bottom + 0.5;
-    if (!grows) return;
-    if (beyond(page0)) throw hidden();
+    if (!grows) {
+      return;
+    }
+    if (beyond(page0)) {
+      throw hidden();
+    }
     const op = s.setup.first;
-    if (op.clipShaped) throw hidden();
-    if (op.clip && beyond(rectToFrame(rotation, op.clip))) throw hidden();
+    if (op.clipShaped) {
+      throw hidden();
+    }
+    if (op.clip && beyond(rectToFrame(rotation, op.clip))) {
+      throw hidden();
+    }
   };
 
   // The replacements: each old line redrawn with its new line (or emptied), and lines added
@@ -748,8 +863,11 @@ export function planParagraphEdit(
     const edge = rightOf(i);
     let start = s.start;
     // Read right to left, the last line of a justified paragraph lines up on the right.
-    if (t && (align === "right" || (rtl && align === "justify" && end))) start = edge - width;
-    else if (t && align === "centre") start = centre - width / 2;
+    if (t && (align === "right" || (rtl && align === "justify" && end))) {
+      start = edge - width;
+    } else if (t && align === "centre") {
+      start = centre - width / 2;
+    }
     // Justified: stretched with a move after each space or, in Chinese, Japanese or Korean
     // without spaces, after each character.
     let space = 0;
@@ -769,10 +887,14 @@ export function planParagraphEdit(
     });
     // Each line as it's really drawn: a word split between lines takes other letter forms
     // (Arabic) than it had whole, which the font may not have.
-    if (encoded.missing.length > 0) throw missingError(encoded.missing, "this paragraph");
+    if (encoded.missing.length > 0) {
+      throw missingError(encoded.missing, "this paragraph");
+    }
     // Where it really ends: the whole advance (lead, letters, spacing and justifying moves).
     const reach = (s.own ? s.setup.start : start) + encoded.advance * s.setup.unit;
-    if (t) checkBounds(s, start, reach, s.own ? oldBox(i) : null);
+    if (t) {
+      checkBounds(s, start, reach, s.own ? oldBox(i) : null);
+    }
     return { slot: s, encoded, start, width };
   };
   const oldBox = (i: number) => {
@@ -782,12 +904,19 @@ export function planParagraphEdit(
   const drawnLast = encodeLine(setups.length - 1);
   // Lines added under the last one, drawn by its first operator.
   const tailParts: string[] = [];
-  let region: Rect4 = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, -Infinity, -Infinity];
+  let region: Rect4 = [
+    Number.POSITIVE_INFINITY,
+    Number.POSITIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+  ];
   if (lines.length > setups.length) {
     const op = last.first;
     const m = mul(op.tlm, op.device);
     const det = m[0] * m[3] - m[1] * m[2];
-    if (!(Math.abs(det) > 1e-12)) throw new Error("This paragraph's position can't be worked out.");
+    if (!(Math.abs(det) > 1e-12)) {
+      throw new Error("This paragraph's position can't be worked out.");
+    }
     let px = 0;
     let py = 0;
     for (let i = setups.length; i < lines.length; i++) {
@@ -806,7 +935,9 @@ export function planParagraphEdit(
     // Back to where the text was, so whatever comes next stays put.
     const back = (-(op.lineX + op.advance) * 1000) / (op.fs * op.th);
     tailParts.push(`${formatNumber(-px)} ${formatNumber(-py)} Td`);
-    if (Math.abs(back) > 1e-4) tailParts.push(`[${formatNumber(back)}] TJ`);
+    if (Math.abs(back) > 1e-4) {
+      tailParts.push(`[${formatNumber(back)}] TJ`);
+    }
     if (op.clipShaped) {
       throw new Error(
         "This paragraph is inside a shaped area that hides what's outside it, so it can't take more lines than it has.",
@@ -910,7 +1041,9 @@ export function paragraphEditLooksRight(
   afterLines: PageLine[],
 ): boolean {
   const para = paragraphsOf(before)[pid];
-  if (!para || !afterGlyphs) return false;
+  if (!para || !afterGlyphs) {
+    return false;
+  }
   const inPara = new Set(para.info.lines);
   // Glyphs, by where they're drawn.
   const grid = new Map<string, Glyph[]>();
@@ -918,27 +1051,38 @@ export function paragraphEditLooksRight(
   for (const g of afterGlyphs) {
     const key = cell(g.x, g.y);
     const list = grid.get(key);
-    if (list) list.push(g);
-    else grid.set(key, [g]);
+    if (list) {
+      list.push(g);
+    } else {
+      grid.set(key, [g]);
+    }
   }
   const used = new Set<Glyph>();
   for (const g of before.glyphs) {
-    if (g.line >= 0 && inPara.has(g.line)) continue;
+    if (g.line >= 0 && inPara.has(g.line)) {
+      continue;
+    }
     const cx = Math.round(g.x * 4);
     const cy = Math.round(g.y * 4);
     let found = false;
     for (let dx = -1; dx <= 1 && !found; dx++) {
       for (let dy = -1; dy <= 1 && !found; dy++) {
         for (const h of grid.get(`${cx + dx}:${cy + dy}`) ?? []) {
-          if (used.has(h) || h.code !== g.code) continue;
-          if (Math.abs(h.x - g.x) > 0.05 || Math.abs(h.y - g.y) > 0.05) continue;
+          if (used.has(h) || h.code !== g.code) {
+            continue;
+          }
+          if (Math.abs(h.x - g.x) > 0.05 || Math.abs(h.y - g.y) > 0.05) {
+            continue;
+          }
           used.add(h);
           found = true;
           break;
         }
       }
     }
-    if (!found) return false;
+    if (!found) {
+      return false;
+    }
   }
   // What MuPDF reads, away from the new text: every character still there, where it was. (Its
   // lines may be grouped differently: text drawn in between can split one in two.)
@@ -958,18 +1102,28 @@ export function paragraphEditLooksRight(
     }
   }
   for (let i = 0; i < before.raw.length; i++) {
-    if (inPara.has(before.groupOf[i] as number)) continue;
+    if (inPara.has(before.groupOf[i] as number)) {
+      continue;
+    }
     const old = before.raw[i] as PageLine;
-    if (near(old.bbox)) continue;
+    if (near(old.bbox)) {
+      continue;
+    }
     for (const ch of old.chars) {
-      if (/\s/.test(ch.c)) continue;
+      if (/\s/.test(ch.c)) {
+        continue;
+      }
       // In its own cell or one next to it, in case it's on the edge of one.
       let k = "";
       for (let n = 0; n < 9 && !k; n++) {
         const c = at(ch.c, ch.x + ((n % 3) - 1) / 20, ch.y + (Math.floor(n / 3) - 1) / 20);
-        if ((chars.get(c) ?? 0) > 0) k = c;
+        if ((chars.get(c) ?? 0) > 0) {
+          k = c;
+        }
       }
-      if (!k) return false;
+      if (!k) {
+        return false;
+      }
       chars.set(k, (chars.get(k) as number) - 1);
     }
   }
@@ -982,14 +1136,16 @@ export function paragraphEditLooksRight(
       [g.x, g.y],
       [g.ex, g.ey],
     ] as const) {
-      if (x < page[0] - 0.5 || x > page[2] + 0.5 || y < page[1] - 0.5 || y > page[3] + 0.5)
+      if (x < page[0] - 0.5 || x > page[2] + 0.5 || y < page[1] - 0.5 || y > page[3] + 0.5) {
         return false;
+      }
       const clip = g.op.clip;
       if (
         clip &&
         (x < clip[0] - 0.5 || x > clip[2] + 0.5 || y < clip[1] - 0.5 || y > clip[3] + 0.5)
-      )
+      ) {
         return false;
+      }
     }
   }
   // Every new line drawn, whether or not it runs into what's below. (By the glyphs
@@ -997,7 +1153,9 @@ export function paragraphEditLooksRight(
   const drawn = squash(fresh.map((g) => g.text).join(""));
   for (const line of plan.drawnLines) {
     const want = squash(line);
-    if (want && !drawn.includes(want)) return false;
+    if (want && !drawn.includes(want)) {
+      return false;
+    }
   }
   return true;
 }

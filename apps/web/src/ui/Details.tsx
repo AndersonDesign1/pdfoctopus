@@ -61,14 +61,18 @@ export function Details({
 
   // The annotation as it is now (a new selection, or an undo), unless it's being changed here.
   useEffect(() => {
-    if (opacityMoved.current || opacitySent.current) return;
+    if (opacityMoved.current || opacitySent.current) {
+      return;
+    }
     opacityNow.current = percent;
     setOpacity(percent);
   }, [percent]);
   // Text or a comment sent from here that's still being saved, held for the same reason.
   const wordsSent = useRef(false);
   useEffect(() => {
-    if (!typed && !wordsSent.current) setDraft(words);
+    if (!typed && !wordsSent.current) {
+      setDraft(words);
+    }
   }, [words, typed]);
 
   // Opens with the focus on its first control, so the keyboard carries on in the panel.
@@ -84,10 +88,14 @@ export function Details({
 
   // The controls stay enabled while a change is saved, so they keep the keyboard focus.
   const commitOpacity = () => {
-    if (saving() || !opacityMoved.current) return;
+    if (saving() || !opacityMoved.current) {
+      return;
+    }
     opacityMoved.current = false;
     const value = opacityNow.current;
-    if (value === percent) return;
+    if (value === percent) {
+      return;
+    }
     opacitySent.current = true;
     onEdit({ opacity: value / 100 });
   };
@@ -95,7 +103,9 @@ export function Details({
   const changed = !wordsSent.current && draft.trim() !== words.trim();
   /** Sends what was typed, or keeps it waiting for the save in progress (then false). */
   const save = (): boolean => {
-    if (draft.trim() === words.trim()) return true;
+    if (draft.trim() === words.trim()) {
+      return true;
+    }
     if (saving()) {
       setSaveWaiting(true);
       return false;
@@ -111,21 +121,31 @@ export function Details({
   // A change made while the last one was being saved, once that's done.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when a save finishes
   useEffect(() => {
-    if (busy) return;
+    if (busy) {
+      return;
+    }
     // Saved, or not: either way the annotation shows what it has now.
     if (opacitySent.current) {
       opacitySent.current = false;
-      if (!opacityMoved.current) showOpacity(percent);
+      if (!opacityMoved.current) {
+        showOpacity(percent);
+      }
     }
     if (wordsSent.current) {
       wordsSent.current = false;
-      if (!typed) setDraft(words);
+      if (!typed) {
+        setDraft(words);
+      }
     }
-    if (opacityMoved.current) commitOpacity();
+    if (opacityMoved.current) {
+      commitOpacity();
+    }
     // The opacity just sent makes what was typed wait once more: closing now would drop it,
     // so the panel stays until that's gone in too.
     const stillWaiting = saveWaiting && !save();
-    if (closeWaiting && !stillWaiting) onClose();
+    if (closeWaiting && !stillWaiting) {
+      onClose();
+    }
   }, [busy]);
 
   /** Close, but not before a change asked for here has gone in. */
@@ -134,12 +154,15 @@ export function Details({
       setCloseWaiting(true);
       return;
     }
-    if (opacityMoved.current) commitOpacity();
+    if (opacityMoved.current) {
+      commitOpacity();
+    }
     onClose();
   };
   const wordsLabel = annotation.canEditText ? "Text" : "Comment";
 
   return (
+    // biome-ignore lint/a11y/noNoninteractiveElementInteractions: only a shortcut or a pause for the pointer; the keyboard has its own way
     <section
       ref={ref}
       className="pdfo-details"
@@ -182,7 +205,9 @@ export function Details({
                   name={`${id}-colour`}
                   checked={sameColor(annotation.color, c.value)}
                   onChange={() => {
-                    if (!busy) onEdit({ color: c.value });
+                    if (!busy) {
+                      onEdit({ color: c.value });
+                    }
                   }}
                 />
                 <span className="pdfo-swatch" style={{ background: cssColor(c.value) }} />

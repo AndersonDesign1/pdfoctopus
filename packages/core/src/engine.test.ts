@@ -42,7 +42,9 @@ describe("PdfEngine", () => {
     const engine = new PdfEngine();
     const result = engine.open(createBlankPdf(3, 300, 400));
     expect(result.needsPassword).toBe(false);
-    if (result.needsPassword) return;
+    if (result.needsPassword) {
+      return;
+    }
     expect(result.pageCount).toBe(3);
     expect(result.pages).toEqual([
       { width: 300, height: 400 },
@@ -74,7 +76,9 @@ describe("PdfEngine", () => {
   it("reads document metadata", () => {
     const engine = new PdfEngine();
     const result = engine.open(fixture("invoice.pdf"));
-    if (result.needsPassword) throw new Error("unexpected password");
+    if (result.needsPassword) {
+      throw new Error("unexpected password");
+    }
     expect(result.metadata.title).toBe("Invoice INV-2026-0142");
     expect(result.metadata.format).toMatch(/^PDF /);
     expect(result.metadata.encryption).toBeUndefined();

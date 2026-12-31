@@ -41,7 +41,9 @@ export function collectLinuxPackages(bundles: string, version: string, out: stri
     return { from: join(path, only.name), name };
   });
   mkdirSync(out, { recursive: true });
-  for (const { from, name } of copies) copyFileSync(from, join(out, name));
+  for (const { from, name } of copies) {
+    copyFileSync(from, join(out, name));
+  }
   return copies.map(({ name }) => name);
 }
 
@@ -61,7 +63,9 @@ export const FIXED_NAMES = {
 export function addFixedNames(dist: string, version: string): string[] {
   const has = (name: string) => existsSync(join(dist, name));
   const installer = installerName(version);
-  if (!has(installer)) throw new Error(`There's no ${installer} in ${dist}.`);
+  if (!has(installer)) {
+    throw new Error(`There's no ${installer} in ${dist}.`);
+  }
   const linux: [string, string][] = [
     [appImageName(version), FIXED_NAMES.appImage],
     [debName(version), FIXED_NAMES.deb],
@@ -75,6 +79,8 @@ export function addFixedNames(dist: string, version: string): string[] {
     [installer, FIXED_NAMES.installer],
     ...(missing.length === 0 ? linux : []),
   ];
-  for (const [name, fixed] of copies) copyFileSync(join(dist, name), join(dist, fixed));
+  for (const [name, fixed] of copies) {
+    copyFileSync(join(dist, name), join(dist, fixed));
+  }
   return copies.map(([, fixed]) => fixed);
 }

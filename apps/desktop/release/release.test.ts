@@ -183,7 +183,9 @@ describe("the repository's own files", () => {
     // show up when someone tries to update.
     const source = read("apps/web/src/desktopUpdate.ts");
     const calls = new Set<string>();
-    if (/\bawait check\(/.test(source)) calls.add("check");
+    if (/\bawait check\(/.test(source)) {
+      calls.add("check");
+    }
     for (const [, name] of source.matchAll(/\bupdate\.(download|install|downloadAndInstall)\(/g)) {
       calls.add(name ?? "");
     }

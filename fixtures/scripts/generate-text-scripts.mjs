@@ -87,12 +87,14 @@ write("korean-text.pdf", pdfs.korean);
 function formsOf(font) {
   const forms = new Map();
   for (const [lo, hi] of [
-    [0xfe70, 0xfefc],
-    [0xfb50, 0xfdff],
+    [0xfe_70, 0xfe_fc],
+    [0xfb_50, 0xfd_ff],
   ]) {
     for (let cp = lo; cp <= hi; cp++) {
       const gid = font.encodeCharacter(cp);
-      if (gid > 0 && !forms.has(gid)) forms.set(gid, cp);
+      if (gid > 0 && !forms.has(gid)) {
+        forms.set(gid, cp);
+      }
     }
   }
   return forms;
@@ -115,7 +117,9 @@ function rewriteArabic(doc, formText) {
     .get("Font")
     .forEach((ref) => {
       const font = ref.resolve();
-      if (font.get("Subtype").asName() !== "Type0") return;
+      if (font.get("Subtype").asName() !== "Type0") {
+        return;
+      }
       const old = font.get("ToUnicode").readStream().asString();
       const formOf = /Bold/.test(font.get("BaseFont").asName())
         ? formGlyphs.bold
@@ -133,19 +137,27 @@ function rewriteArabic(doc, formText) {
           const lo = Number.parseInt(m[1], 16);
           const hi = Number.parseInt(m[2], 16);
           const first = Number.parseInt(m[3], 16);
-          for (let cid = lo; cid <= hi; cid++) mapped.set(cid, hex4(first + cid - lo));
+          for (let cid = lo; cid <= hi; cid++) {
+            mapped.set(cid, hex4(first + cid - lo));
+          }
         }
       }
       // Glyphs Chromium left unmapped (it gave them as actual text) that are joined forms.
       for (const cid of formOf.keys()) {
-        if (!mapped.has(cid) && old.includes(`<${hex4(cid)}>`)) mapped.set(cid, "");
+        if (!mapped.has(cid) && old.includes(`<${hex4(cid)}>`)) {
+          mapped.set(cid, "");
+        }
       }
       const entries = [];
       for (const [cid, text] of [...mapped].sort((a, b) => a[0] - b[0])) {
         const form = formOf.get(cid);
         const value = form ? toHex(formText(String.fromCodePoint(form))) : text;
-        if (form) forms++;
-        if (value) entries.push(`<${hex4(cid)}> <${value}>`);
+        if (form) {
+          forms++;
+        }
+        if (value) {
+          entries.push(`<${hex4(cid)}> <${value}>`);
+        }
       }
       const cmap = [
         "/CIDInit /ProcSet findresource begin",
@@ -167,9 +179,13 @@ function rewriteArabic(doc, formText) {
       ].join("\n");
       font.put("ToUnicode", doc.addStream(cmap, doc.newDictionary()));
     });
-  if (forms < 10) throw new Error(`Only ${forms} joined Arabic forms found; check the font.`);
+  if (forms < 10) {
+    throw new Error(`Only ${forms} joined Arabic forms found; check the font.`);
+  }
   const contents = pageObj.get("Contents");
-  if (contents.isArray() && contents.length !== 1) throw new Error("Expected one content stream");
+  if (contents.isArray() && contents.length !== 1) {
+    throw new Error("Expected one content stream");
+  }
   const stream = contents.isArray() ? contents.get(0) : contents;
   const content = stream.readStream().asString();
   const stripped = content.replace(

@@ -23,7 +23,9 @@ async function validate(bytes: Uint8Array) {
   engine.open(bytes);
   const inspection = engine.inspectSignatures();
   engine.close();
-  if (!inspection.file) return [];
+  if (!inspection.file) {
+    return [];
+  }
   return checkSignatures(inspection.file, inspection.signatures);
 }
 
@@ -49,13 +51,21 @@ const PYHANKO: Record<string, Pyhanko[]> = {
 
 /** pyhanko's kind of change, in our terms. */
 function ourChange(file: string, modified: Pyhanko[1]): string[] {
-  if (modified === false) return ["none"];
-  if (modified === "FORM_FILLING") return ["signatures", "form"];
-  if (modified === "ANNOTATIONS") return ["annotations"];
+  if (modified === false) {
+    return ["none"];
+  }
+  if (modified === "FORM_FILLING") {
+    return ["signatures", "form"];
+  }
+  if (modified === "ANNOTATIONS") {
+    return ["annotations"];
+  }
   // A note added after signing: pyhanko's strict policy calls it "OTHER" because the changed
   // page is also referenced by the signature field. The PDF standard allows annotations
   // after signing, and we say exactly that: "Comments or mark-up were added".
-  if (file === "generated/signed-then-annotated.pdf") return ["annotations"];
+  if (file === "generated/signed-then-annotated.pdf") {
+    return ["annotations"];
+  }
   return ["other"];
 }
 
@@ -249,13 +259,17 @@ describe("tampered files", () => {
     const bytes = original();
     const text = new TextDecoder("latin1").decode(bytes);
     const match = /\/ByteRange\s*\[(\s*\d+\s+\d+\s+\d+\s+\d+\s*)\]/.exec(text);
-    if (!match) throw new Error("No byte range");
+    if (!match) {
+      throw new Error("No byte range");
+    }
     const values = match[1]?.trim().split(/\s+/).map(Number) as number[];
     // Make it start at 1 instead of 0, keeping the array's length.
     const replaced = match[1]?.replace(/\d+/, "1") as string;
     expect(replaced.length).toBe(match[1]?.length);
     const at = (match.index as number) + match[0].indexOf(match[1] as string);
-    for (let i = 0; i < replaced.length; i++) bytes[at + i] = replaced.charCodeAt(i);
+    for (let i = 0; i < replaced.length; i++) {
+      bytes[at + i] = replaced.charCodeAt(i);
+    }
     expect(values[0]).toBe(0);
     const [result] = await validate(bytes);
     expect(result?.status).toBe("broken");
@@ -272,14 +286,16 @@ describe("certificate chains", () => {
     engine.open(file);
     const [report] = engine.inspectSignatures().signatures;
     engine.close();
-    if (!report?.byteRange) throw new Error("No signature");
+    if (!report?.byteRange) {
+      throw new Error("No signature");
+    }
     // Damage the signer certificate's own signature (by its issuer). It's outside the signed
     // attributes' hash, so the document's signature still checks out; the chain doesn't.
     const info = pkijs.ContentInfo.fromBER(new Uint8Array(report.contents));
     const signed = new pkijs.SignedData({ schema: info.content });
     const cert = signed.certificates?.[0] as pkijs.Certificate;
     const value = new Uint8Array(cert.signatureValue.valueBlock.valueHexView).slice();
-    value[value.length - 1] = (value[value.length - 1] as number) ^ 1;
+    value[value.length - 1] = (value.at(-1) as number) ^ 1;
     cert.signatureValue = new asn1js.BitString({ valueHex: value });
     const der = new Uint8Array(
       new pkijs.ContentInfo({

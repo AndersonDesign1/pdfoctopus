@@ -67,7 +67,9 @@ export function CertificatePanel({
   const chosenWhere = where ?? (empty[0]?.name || "");
 
   async function unlock() {
-    if (!file) return;
+    if (!file) {
+      return;
+    }
     setError(undefined);
     setIdentity(null);
     setProblem(null);
@@ -82,15 +84,21 @@ export function CertificatePanel({
       const sign = await loadSigning();
       const loaded = await sign.loadDigitalId(bytes, password);
       bytes.fill(0);
-      if (!open.current) return;
+      if (!open.current) {
+        return;
+      }
       setIdentity(loaded);
       setProblem(sign.identityProblem(loaded));
       // Not needed any more: the key is unlocked.
       setPassword("");
     } catch (err) {
-      if (open.current) setError(err instanceof Error ? err.message : String(err));
+      if (open.current) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
     } finally {
-      if (open.current) setWorking(false);
+      if (open.current) {
+        setWorking(false);
+      }
     }
   }
 

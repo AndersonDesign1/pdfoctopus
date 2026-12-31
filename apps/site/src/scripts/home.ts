@@ -36,8 +36,12 @@ function group(
   let cur = -1;
   const place = (anim: boolean) => {
     const b = buttons[cur];
-    if (!b) return;
-    if (!anim) thumb.style.transition = "none";
+    if (!b) {
+      return;
+    }
+    if (!anim) {
+      thumb.style.transition = "none";
+    }
     thumb.style.width = `${b.offsetWidth}px`;
     thumb.style.height = `${b.offsetHeight}px`;
     thumb.style.transform = `translate(${b.offsetLeft}px,${b.offsetTop}px)`;
@@ -47,7 +51,9 @@ function group(
     }
   };
   const select = (i: number, anim = true, focus = false) => {
-    if (i === cur) return;
+    if (i === cur) {
+      return;
+    }
     cur = i;
     buttons.forEach((b, j) => {
       b.setAttribute("aria-pressed", String(j === i));
@@ -55,8 +61,12 @@ function group(
     });
     place(anim);
     const b = buttons[i];
-    if (!b) return;
-    if (focus) b.focus({ preventScroll: true });
+    if (!b) {
+      return;
+    }
+    if (focus) {
+      b.focus({ preventScroll: true });
+    }
     if (track.scrollWidth > track.clientWidth + 1) {
       const left = b.offsetLeft - (track.clientWidth - b.offsetWidth) / 2;
       track.scrollTo({ left: Math.max(0, left), behavior: anim && !calm ? "smooth" : "auto" });
@@ -65,13 +75,17 @@ function group(
   };
   track.addEventListener("click", (e) => {
     const b = (e.target as Element).closest<HTMLElement>("[data-i]");
-    if (b) select(Number(b.dataset.i));
+    if (b) {
+      select(Number(b.dataset.i));
+    }
   });
   track.addEventListener("keydown", (e) => {
     const d = (
       { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>
     )[e.key];
-    if (!d) return;
+    if (!d) {
+      return;
+    }
     e.preventDefault();
     select((cur + d + buttons.length) % buttons.length, true, true);
   });
@@ -94,8 +108,11 @@ function group(
     cur = i;
     shots.forEach((img, j) => {
       img.classList.toggle("off", j !== i);
-      if (j === i) img.removeAttribute("aria-hidden");
-      else img.setAttribute("aria-hidden", "true");
+      if (j === i) {
+        img.removeAttribute("aria-hidden");
+      } else {
+        img.setAttribute("aria-hidden", "true");
+      }
     });
     swap(byId("fn"), names[i]?.innerHTML ?? "", anim);
     swap(byId("card"), cards[i]?.innerHTML ?? "", anim);
@@ -106,11 +123,14 @@ function group(
   // page below it would jump every time the tour moves on by itself.
   const card = byId("card");
   // When someone picks a tab, screen readers read out the new steps.
-  for (const type of ["pointerdown", "keydown"])
+  for (const type of ["pointerdown", "keydown"]) {
     tabs.addEventListener(type, () => card.setAttribute("aria-live", "polite"), { capture: true });
+  }
   const reserve = () => {
     card.style.minHeight = "";
-    if (getComputedStyle(card).position !== "static") return;
+    if (getComputedStyle(card).position !== "static") {
+      return;
+    }
     const probe = card.cloneNode(false) as HTMLElement;
     probe.removeAttribute("id");
     probe.removeAttribute("aria-live");
@@ -131,21 +151,28 @@ function group(
   if (!calm) {
     const why = new Set<string>();
     const hold = (k: string, on: boolean) => {
-      if (on) why.add(k);
-      else why.delete(k);
+      if (on) {
+        why.add(k);
+      } else {
+        why.delete(k);
+      }
       tabs.classList.toggle("paused", why.size > 0);
     };
     tabs.classList.add("auto");
     win.classList.add("auto");
     tabs.addEventListener("animationend", (e) => {
-      if (e.animationName !== "fill") return;
+      if (e.animationName !== "fill") {
+        return;
+      }
       // Moving on by itself: screen readers aren't told, or they'd hear a new card every 5s.
       byId("card").setAttribute("aria-live", "off");
       select((cur + 1) % shots.length, true);
     });
     for (const el of [tabs, win]) {
       el.addEventListener("pointerenter", (e) => {
-        if (e.pointerType === "mouse") hold("hover", true);
+        if (e.pointerType === "mouse") {
+          hold("hover", true);
+        }
       });
       el.addEventListener("pointerleave", () => hold("hover", false));
     }
@@ -170,6 +197,7 @@ function group(
         pills.style.setProperty(`--x${i}`, `${p.offsetLeft - origin}px`);
       });
     };
+    // biome-ignore lint/suspicious/noFocusedTests: fit() sizes the pills; it isn't a test
     fit();
     new ResizeObserver(fit).observe(pills);
     document.fonts?.ready.then(fit);
@@ -181,7 +209,9 @@ function group(
 {
   const tips = [...document.querySelectorAll<HTMLElement>(".tipw")];
   const shut = () => {
-    for (const t of tips) t.classList.remove("open");
+    for (const t of tips) {
+      t.classList.remove("open");
+    }
   };
   for (const w of tips) {
     w.querySelector(".q")?.addEventListener("click", (e) => {
@@ -200,8 +230,14 @@ function group(
     w.addEventListener("focusout", reset);
   }
   addEventListener("keydown", (e) => {
-    if (e.key !== "Escape") return;
-    for (const t of tips) if (t.matches(".open, :hover, :focus-within")) t.classList.add("shut");
+    if (e.key !== "Escape") {
+      return;
+    }
+    for (const t of tips) {
+      if (t.matches(".open, :hover, :focus-within")) {
+        t.classList.add("shut");
+      }
+    }
     shut();
   });
 }
@@ -210,7 +246,9 @@ function group(
 byId("acc").addEventListener("click", (e) => {
   const b = (e.target as Element).closest<HTMLElement>("button[aria-controls]");
   const qa = b?.closest(".qa");
-  if (!b || !qa) return;
+  if (!b || !qa) {
+    return;
+  }
   const open = !qa.classList.contains("open");
   qa.classList.toggle("open", open);
   b.setAttribute("aria-expanded", String(open));

@@ -5,7 +5,8 @@
 
 import * as mupdf from "mupdf";
 import { afterEach, describe, expect, it } from "vitest";
-import { type AnnotationInfo, createBlankPdf, PdfEngine } from "./engine";
+import type { AnnotationInfo } from "./engine";
+import { createBlankPdf, PdfEngine } from "./engine";
 
 type Rgb = [number, number, number];
 type Rect = [number, number, number, number];
@@ -14,7 +15,9 @@ const BLUE: Rgb = [0, 0, 1];
 
 const opened: PdfEngine[] = [];
 afterEach(() => {
-  for (const engine of opened.splice(0)) engine.close();
+  for (const engine of opened.splice(0)) {
+    engine.close();
+  }
 });
 
 function open(bytes: Uint8Array): PdfEngine {
@@ -56,7 +59,9 @@ function redPng(): Uint8Array {
   try {
     pix.clear(0);
     const px = pix.getPixels();
-    for (let i = 0; i < px.length; i += 3) px[i] = 255;
+    for (let i = 0; i < px.length; i += 3) {
+      px[i] = 255;
+    }
     return pix.asPNG();
   } finally {
     pix.destroy();
@@ -313,7 +318,9 @@ describe("resizing, recolouring and editing text", () => {
     const { pixels } = engine.renderPage(0, 1);
     let reddish = 0;
     for (let i = 0; i < pixels.length; i += 4) {
-      if ((pixels[i] as number) > 200 && (pixels[i + 1] as number) < 80) reddish++;
+      if ((pixels[i] as number) > 200 && (pixels[i + 1] as number) < 80) {
+        reddish++;
+      }
     }
     expect(reddish).toBeGreaterThan(50);
   });
@@ -336,7 +343,9 @@ describe("resizing, recolouring and editing text", () => {
     const pdf = doc.asPDF() as mupdf.PDFDocument;
     const annot = pdf.findPage(0).get("Annots").get(0);
     const black = pdf.newArray();
-    for (const v of [0, 0, 0]) black.push(v);
+    for (const v of [0, 0, 0]) {
+      black.push(v);
+    }
     annot.put("C", black);
     const withBackground = pdf.saveToBuffer("incremental").asUint8Array().slice();
     doc.destroy();
@@ -360,7 +369,9 @@ describe("resizing, recolouring and editing text", () => {
       color: [0, 0, 0],
       size: 12,
     });
-    for (const a of engine.listAnnotations(0)) engine.editAnnotation(0, a.id, { text: "New" });
+    for (const a of engine.listAnnotations(0)) {
+      engine.editAnnotation(0, a.id, { text: "New" });
+    }
     expect(engine.listAnnotations(0).map((a) => a.text)).toEqual(["New", "New"]);
     expect(engine.history().undoLabel).toBe("Edit text box");
     engine.undo();
@@ -382,8 +393,8 @@ describe("resizing, recolouring and editing text", () => {
     expect(() =>
       engine.editAnnotation(0, signature.id, { rect: shifted(signature.rect, 500, 0) }),
     ).toThrow(/stay on the page/);
-    expect(() => engine.editAnnotation(0, 99999, { color: BLUE })).toThrow(/not on the page/);
-    expect(() => engine.deleteAnnotation(0, 99999)).toThrow(/not on the page/);
+    expect(() => engine.editAnnotation(0, 99_999, { color: BLUE })).toThrow(/not on the page/);
+    expect(() => engine.deleteAnnotation(0, 99_999)).toThrow(/not on the page/);
     expect(() => engine.editAnnotation(0, highlight.id, { color: [2, 0, 0] })).toThrow();
 
     expect(engine.history()).toEqual(history);

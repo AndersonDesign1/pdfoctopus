@@ -6,6 +6,7 @@
 import * as mupdf from "mupdf";
 import "./cjkFallback";
 import "./pdfNull";
+import type { Matrix6 } from "./annotationObjects";
 import {
   canComment,
   canEditText,
@@ -17,7 +18,6 @@ import {
   insertAt,
   invert,
   isListed,
-  type Matrix6,
   putRect,
   readColor,
   readOpacity,
@@ -28,12 +28,15 @@ import {
   subtype,
   transformRect,
 } from "./annotationObjects";
-import { type CompressSetting, REBUILD_OPTIONS, shrinkImages, shrinksImages } from "./compress";
+import type { CompressSetting } from "./compress";
+import { REBUILD_OPTIONS, shrinkImages, shrinksImages } from "./compress";
 import { exportPage } from "./convert";
-import { darkenPixels, type PageBox, photoBoxes } from "./darkPages";
+import type { PageBox } from "./darkPages";
+import { darkenPixels, photoBoxes } from "./darkPages";
 import { drawingProblem } from "./drawingDepth";
 import { IncrementalSaveError, PasswordRequiredError } from "./errors";
 import type { ExportOptions } from "./exportFiles";
+import type { FieldChanges, NewField } from "./formBuild";
 import {
   buildField,
   checkFieldName,
@@ -42,10 +45,8 @@ import {
   ensureForm,
   entriesForAdd,
   FIELD_FLAGS,
-  type FieldChanges,
   fieldNames,
   MIN_FIELD_SIZE,
-  type NewField,
   radioGroup,
   radioValues,
   removeFrom,
@@ -53,10 +54,9 @@ import {
   restoreEntries,
   snapshotEntries,
 } from "./formBuild";
+import type { FieldKind, FieldSnapshot } from "./forms";
 import {
   acroForm,
-  type FieldKind,
-  type FieldSnapshot,
   fieldKind,
   fieldObjects,
   fieldOf,
@@ -77,60 +77,48 @@ import {
   simplifyLabelTree,
 } from "./pageLabels";
 import { pageTreeProblem } from "./pageTree";
-import {
-  type ParagraphEditCheck,
-  type ParagraphInfo,
-  paragraphEditLooksRight,
-  paragraphsOf,
-  planParagraphEdit,
-} from "./paragraphs";
+import type { ParagraphEditCheck, ParagraphInfo } from "./paragraphs";
+import { paragraphEditLooksRight, paragraphsOf, planParagraphEdit } from "./paragraphs";
 import type { findPatternMatches, PatternKind } from "./patterns";
-import { type Box, findLeftovers } from "./redactionCheck";
+import type { Box } from "./redactionCheck";
+import { findLeftovers } from "./redactionCheck";
 import { removeTextInAreas } from "./redactText";
 import { READING_TOOLS } from "./scripts";
+import type { PasswordSpec, SecurityInfo } from "./security";
 import {
   ALL_PERMISSIONS,
   checkPasswordSpec,
   encryptOptions,
   filePermissions,
   fileRestricts,
-  type PasswordSpec,
-  type SecurityInfo,
 } from "./security";
+import type { ByteRange, SignaturePlaceholders } from "./signature";
 import {
-  type ByteRange,
   DEFAULT_SIGNATURE_SIZE,
   findPlaceholders,
   MAX_SIGNATURE_SIZE,
-  type SignaturePlaceholders,
   writeByteRange,
   writeSignature,
 } from "./signature";
-import { inspectSignatures, type SignatureInspection, signedFields } from "./signatureCheck";
-import {
-  listSignatureFields,
-  MAX_SIGNATURE_TEXT,
-  placeSignature,
-  type SignatureFieldInfo,
-} from "./signatureField";
+import type { SignatureInspection } from "./signatureCheck";
+import { inspectSignatures, signedFields } from "./signatureCheck";
+import type { SignatureFieldInfo } from "./signatureField";
+import { listSignatureFields, MAX_SIGNATURE_TEXT, placeSignature } from "./signatureField";
 import { checkStampText, MAX_STAMP_DETAIL, MAX_STAMP_TEXT, stampName } from "./stampRules";
+import type { MadeEdit, PageAnalysis, PageLine, TextEditCheck, TextLineInfo } from "./textEdit";
 import {
   analysePage,
   contentLines,
   drawnGlyphs,
   editLooksRight,
-  type MadeEdit,
   makeEdit,
-  type PageAnalysis,
-  type PageLine,
   planLineEdit,
   rewrittenGlyphs,
-  type TextEditCheck,
-  type TextLineInfo,
   withHiddenNewText,
 } from "./textEdit";
 import { stampAppearance } from "./textStamp";
-import { type ContentPixels, renderContent, type VerifyInput, verifyTextEdit } from "./textVerify";
+import type { ContentPixels, VerifyInput } from "./textVerify";
+import { renderContent, verifyTextEdit } from "./textVerify";
 
 /** A rendered page as raw, non-premultiplied RGBA pixels (ready for `ImageData`). */
 export interface RenderedPage {
@@ -534,8 +522,12 @@ const STAMP_LABELS: Record<StampKind, { undo: string; contents: string }> = {
 let troubles = 0;
 const troubleListeners = new Set<() => void>();
 function noteTrouble(): void {
-  if (troubles++ > 0) return;
-  for (const listener of troubleListeners) listener();
+  if (troubles++ > 0) {
+    return;
+  }
+  for (const listener of troubleListeners) {
+    listener();
+  }
   troubleListeners.clear();
 }
 mupdf.setLog({ error: noteTrouble, warning: noteTrouble });
@@ -547,8 +539,11 @@ export function engineTroubles(): number {
 
 /** Call `listener` once, when MuPDF first reports trouble (at once if it already has). */
 export function onEngineTrouble(listener: () => void): void {
-  if (troubles > 0) listener();
-  else troubleListeners.add(listener);
+  if (troubles > 0) {
+    listener();
+  } else {
+    troubleListeners.add(listener);
+  }
 }
 
 type FindMatches = typeof findPatternMatches;
@@ -593,16 +588,16 @@ export class PdfEngine {
    * Text layout of recently used pages, for selecting text; dropped whenever the document
    * changes. Only a few pages are kept, least recently used dropped first.
    */
-  private textCache = new Map<number, mupdf.StructuredText>();
+  private readonly textCache = new Map<number, mupdf.StructuredText>();
   /** Text lines of recently listed pages, for editing them; dropped whenever the document changes. */
-  private lineCache = new Map<number, PageAnalysis>();
+  private readonly lineCache = new Map<number, PageAnalysis>();
   /** Tests only: called after a text edit is on the page, to simulate an edit gone wrong. */
   textEditTamper?: (pdf: mupdf.PDFDocument, index: number) => void;
   /**
    * Pages checked for drawings nested too deeply for MuPDF to draw safely (drawingDepth.ts):
    * page index → why it can't be drawn, or null. Dropped whenever the document changes.
    */
-  private drawable = new Map<number, string | null>();
+  private readonly drawable = new Map<number, string | null>();
   /** Whether the page tree was checked (pageTree.ts) since the file was opened. */
   private pageTreeChecked = false;
   /** See `documentGeneration`. */
@@ -616,12 +611,16 @@ export class PdfEngine {
     this.close();
     // Checked before MuPDF reads anything: deep nesting corrupts its memory (nesting.ts).
     const tooDeep = nestingProblem(bytes);
-    if (tooDeep) throw new Error(tooDeep);
+    if (tooDeep) {
+      throw new Error(tooDeep);
+    }
     this.doc = mupdf.Document.openDocument(bytes, "application/pdf");
     this.base = { length: bytes.byteLength, startxref: lastStartxref(bytes) };
     this.locked = this.doc.needsPassword();
     this.signedBytes = bytes;
-    if (this.locked) return { needsPassword: true };
+    if (this.locked) {
+      return { needsPassword: true };
+    }
     this.keepBytesIfSigned();
     return { needsPassword: false, ...this.info() };
   }
@@ -630,7 +629,9 @@ export class PdfEngine {
   private keepBytesIfSigned(): void {
     const pdf = this.doc?.asPDF();
     try {
-      if (!pdf || signedFields(pdf).length === 0) this.signedBytes = null;
+      if (!pdf || signedFields(pdf).length === 0) {
+        this.signedBytes = null;
+      }
     } catch {
       this.signedBytes = null;
     }
@@ -639,9 +640,13 @@ export class PdfEngine {
   /** Try a password. Returns the document's info on success, or null if it was wrong. */
   authenticate(password: string): DocumentInfo | null {
     const doc = this.requireDoc(false);
-    if (!this.locked) return this.info();
+    if (!this.locked) {
+      return this.info();
+    }
     const result = doc.authenticatePassword(password);
-    if (result === 0) return null;
+    if (result === 0) {
+      return null;
+    }
     this.locked = false;
     this.ownerUnlocked = (result & 4) !== 0;
     this.password = password;
@@ -655,7 +660,9 @@ export class PdfEngine {
    */
   unlockPermissions(password: string): DocumentInfo | null {
     const doc = this.requireDoc();
-    if ((doc.authenticatePassword(password) & 4) === 0) return null;
+    if ((doc.authenticatePassword(password) & 4) === 0) {
+      return null;
+    }
     this.ownerUnlocked = true;
     return this.info();
   }
@@ -849,14 +856,18 @@ export class PdfEngine {
     // Not a PDF (an HTML file, say): no signatures, rather than an error.
     this.requireDoc();
     const bytes = this.signedBytes;
-    if (!bytes) return { file: null, signatures: [], truncated: false, skipped: 0 };
+    if (!bytes) {
+      return { file: null, signatures: [], truncated: false, skipped: 0 };
+    }
     // A separate copy of the file, so unsaved changes in the open document don't count.
     const current = mupdf.Document.openDocument(bytes, "application/pdf");
     try {
       const pdf = current.asPDF();
       const unlocked =
         !current.needsPassword() || current.authenticatePassword(this.password ?? "") !== 0;
-      if (!pdf || !unlocked) return { file: null, signatures: [], truncated: false, skipped: 0 };
+      if (!pdf || !unlocked) {
+        return { file: null, signatures: [], truncated: false, skipped: 0 };
+      }
       return inspectSignatures(bytes, pdf);
     } finally {
       current.destroy();
@@ -891,14 +902,18 @@ export class PdfEngine {
   prepareSignature(spec: SignatureSpec): PreparedSignature {
     const pdf = this.requirePdf();
     const blocker = this.signingBlocker(pdf);
-    if (blocker) throw new Error(blocker);
+    if (blocker) {
+      throw new Error(blocker);
+    }
     const [index] = this.checkPages([spec.page]) as [number];
     const size = spec.signatureSize ?? DEFAULT_SIGNATURE_SIZE;
     if (!Number.isInteger(size) || size < 1024 || size > MAX_SIGNATURE_SIZE) {
       throw new Error("The space set aside for the signature isn't valid");
     }
     const time = new Date(spec.signingTime);
-    if (Number.isNaN(time.getTime())) throw new Error("The signing time isn't valid");
+    if (Number.isNaN(time.getTime())) {
+      throw new Error("The signing time isn't valid");
+    }
     const text = (value: string | undefined, what: string) => {
       const t = (value ?? "").trim();
       if (t.length > MAX_SIGNATURE_TEXT) {
@@ -946,9 +961,13 @@ export class PdfEngine {
     } finally {
       copy.destroy();
     }
-    if (bytes.length <= unsigned.length) throw new Error("The signature couldn't be added");
+    if (bytes.length <= unsigned.length) {
+      throw new Error("The signature couldn't be added");
+    }
     for (let i = 0; i < unsigned.length; i++) {
-      if (bytes[i] !== unsigned[i]) throw new Error("Saving the signature changed the file");
+      if (bytes[i] !== unsigned[i]) {
+        throw new Error("Saving the signature changed the file");
+      }
     }
     const at = findPlaceholders(bytes, unsigned.length, size);
     const byteRange = writeByteRange(bytes, at);
@@ -963,12 +982,16 @@ export class PdfEngine {
    */
   finishSignature(signature: Uint8Array): SignedResult {
     const prepared = this.prepared;
-    if (!prepared) throw new Error("Nothing is waiting to be signed");
+    if (!prepared) {
+      throw new Error("Nothing is waiting to be signed");
+    }
     const bytes = prepared.bytes.slice();
     writeSignature(bytes, prepared.at, signature);
     this.prepared = null;
     const opened = this.open(bytes);
-    if (opened.needsPassword) throw new Error("The signed file couldn't be opened");
+    if (opened.needsPassword) {
+      throw new Error("The signed file couldn't be opened");
+    }
     this.signedFile = bytes;
     return { bytes: bytes.slice(), info: this.info() };
   }
@@ -980,7 +1003,9 @@ export class PdfEngine {
     return this.run({
       label,
       redo: () => {
-        if (applied) return;
+        if (applied) {
+          return;
+        }
         this.securityChange = next;
         applied = true;
       },
@@ -1008,7 +1033,9 @@ export class PdfEngine {
         const label = read?.[i];
         // Only labels that differ from the page number count.
         const real = label && label !== String(i + 1) ? label : null;
-        if (real) anyLabel = true;
+        if (real) {
+          anyLabel = true;
+        }
         labels.push(real);
       } finally {
         page.destroy();
@@ -1103,11 +1130,15 @@ export class PdfEngine {
               transparent = true;
               mask.destroy();
             }
-            if (image.getImageMask()) transparent = true;
+            if (image.getImageMask()) {
+              transparent = true;
+            }
           } finally {
             image.destroy();
           }
-          if (transparent) return;
+          if (transparent) {
+            return;
+          }
           boxes.push({
             x0: bbox[0] - originX,
             y0: bbox[1] - originY,
@@ -1161,11 +1192,15 @@ export class PdfEngine {
   search(query: string): { hits: SearchHit[]; truncated: boolean } {
     const doc = this.requireDoc();
     const hits: SearchHit[] = [];
-    if (!query.trim()) return { hits, truncated: false };
+    if (!query.trim()) {
+      return { hits, truncated: false };
+    }
     const pageCount = doc.countPages();
     for (let i = 0; i < pageCount; i++) {
       // A page that can't be drawn safely can't be searched either: it's skipped.
-      if (this.drawingBlocker(i)) continue;
+      if (this.drawingBlocker(i)) {
+        continue;
+      }
       const page = doc.loadPage(i);
       try {
         const [x0, y0] = page.getBounds();
@@ -1173,7 +1208,9 @@ export class PdfEngine {
           // Make coordinates relative to the page's visible top-left corner.
           const quads = hit.map((q) => q.map((v, j) => v - (j % 2 === 0 ? x0 : y0)));
           // Collect one hit past the limit, so exactly MAX_SEARCH_HITS isn't reported as more.
-          if (hits.length === MAX_SEARCH_HITS) return { hits, truncated: true };
+          if (hits.length === MAX_SEARCH_HITS) {
+            return { hits, truncated: true };
+          }
           hits.push({ page: i, quads });
         }
       } finally {
@@ -1211,7 +1248,9 @@ export class PdfEngine {
       try {
         const [x0, y0] = page.getBounds();
         for (const quads of patternQuads(page, kind, findMatches)) {
-          if (hits.length === MAX_SEARCH_HITS) return { hits, truncated: true, skippedPages };
+          if (hits.length === MAX_SEARCH_HITS) {
+            return { hits, truncated: true, skippedPages };
+          }
           hits.push({
             page: i,
             quads: quads.map((q) => q.map((v, j) => v - (j % 2 === 0 ? x0 : y0))),
@@ -1234,17 +1273,25 @@ export class PdfEngine {
    */
   save({ incremental = true }: { incremental?: boolean } = {}): Uint8Array {
     const pdf = this.requireDoc().asPDF();
-    if (!pdf) throw new Error("Not a PDF document");
+    if (!pdf) {
+      throw new Error("Not a PDF document");
+    }
     // After a redaction an incremental save would keep the removed content in the original
     // bytes at the start of the file, so the whole file is always rewritten. (The user agreed
     // to that when applying the redactions.)
-    if (this.redacted) incremental = false;
+    if (this.redacted) {
+      incremental = false;
+    }
     // Adding or removing a password rewrites the whole file too (agreed to when setting it).
     const change = this.securityChange;
-    if (change) incremental = false;
+    if (change) {
+      incremental = false;
+    }
     // Just signed, and not changed since: the signed file is the file. (An update with nothing
     // in it would be harmless, but there's no reason to add one.)
-    if (incremental && this.signedFile && this.changes === 0) return this.signedFile.slice();
+    if (incremental && this.signedFile && this.changes === 0) {
+      return this.signedFile.slice();
+    }
     if (incremental && !pdf.canBeSavedIncrementally()) {
       throw new IncrementalSaveError();
     }
@@ -1257,7 +1304,9 @@ export class PdfEngine {
         : change?.kind === "remove"
           ? ",encrypt=none"
           : "";
-    if (!incremental) checkLinkDepth(pdf);
+    if (!incremental) {
+      checkLinkDepth(pdf);
+    }
     const buffer = pdf.saveToBuffer(
       incremental ? "incremental,compress" : `garbage,compress${security}`,
     );
@@ -1313,7 +1362,9 @@ export class PdfEngine {
   rotatePages(pages: readonly number[], degrees: RotationDelta): EditResult {
     const pdf = this.requirePdf();
     const indices = this.checkPages(pages);
-    if (![90, 180, 270, -90].includes(degrees)) throw new Error("Rotate by 90, 180 or 270 degrees");
+    if (![90, 180, 270, -90].includes(degrees)) {
+      throw new Error("Rotate by 90, 180 or 270 degrees");
+    }
     const objects = indices.map((i) => pdf.findPage(i));
     const before = objects.map((obj) => readRotation(obj));
     const apply = (rotations: number[]) => {
@@ -1401,7 +1452,7 @@ export class PdfEngine {
       throw new Error("Insert between 1 and 1000 blank pages");
     }
     const { width, height } = size ?? this.neighbourSize(at, pageCount);
-    if (!(width > 0 && height > 0 && width <= 14400 && height <= 14400)) {
+    if (!(width > 0 && height > 0 && width <= 14_400 && height <= 14_400)) {
       throw new Error("Page size must be between 1 and 14400 points");
     }
     const objects: mupdf.PDFObject[] = [];
@@ -1420,7 +1471,9 @@ export class PdfEngine {
     this.checkPageTree(pdf);
     simplifyLabelTree(pdf);
     this.checkInsertAt(at, pdf.countPages());
-    if (sources.length === 0) throw new Error("Choose at least one PDF to insert");
+    if (sources.length === 0) {
+      throw new Error("Choose at least one PDF to insert");
+    }
     // Graft every page first, at the end of the document, so a failure part-way through
     // (a bad file, a wrong password) can be cleaned up without touching existing pages.
     const start = pdf.countPages();
@@ -1441,13 +1494,19 @@ export class PdfEngine {
         copyPages(pdf, srcPdf, wanted, extras);
       }
     } catch (err) {
-      while (pdf.countPages() > start) pdf.deletePage(pdf.countPages() - 1);
+      while (pdf.countPages() > start) {
+        pdf.deletePage(pdf.countPages() - 1);
+      }
       throw err;
     } finally {
-      for (const src of opened) src.destroy();
+      for (const src of opened) {
+        src.destroy();
+      }
     }
     const added = pdf.countPages() - start;
-    if (added === 0) throw new Error("There were no pages to insert");
+    if (added === 0) {
+      throw new Error("There were no pages to insert");
+    }
     // Take the new pages back out, then insert them where they belong as one undoable step.
     const objects = this.removePages(Array.from({ length: added }, (_, i) => start + i)).map(
       (e) => e.object,
@@ -1473,11 +1532,14 @@ export class PdfEngine {
   /** Copy pages, in the order given, into a new PDF. The open document is unchanged. */
   extractPages(pages: readonly number[]): Uint8Array {
     const pdf = this.requirePdf();
-    if (pages.length === 0) throw new Error("Select at least one page");
+    if (pages.length === 0) {
+      throw new Error("Select at least one page");
+    }
     const count = pdf.countPages();
     for (const p of pages) {
-      if (!Number.isInteger(p) || p < 0 || p >= count)
+      if (!Number.isInteger(p) || p < 0 || p >= count) {
         throw new Error(`Page ${p + 1} doesn't exist`);
+      }
     }
     const out = new mupdf.PDFDocument();
     try {
@@ -1506,13 +1568,17 @@ export class PdfEngine {
   pagesForConversion(pages: readonly number[]): Uint8Array {
     this.requirePdf();
     this.requireCopyAllowed();
-    for (const index of pages) this.checkDrawable(index);
+    for (const index of pages) {
+      this.checkDrawable(index);
+    }
     return this.extractPages(pages);
   }
 
   /** Split into one new PDF per group of pages. The open document is unchanged. */
   splitPages(groups: readonly (readonly number[])[]): Uint8Array[] {
-    if (groups.length === 0) throw new Error("Choose at least one range to split into");
+    if (groups.length === 0) {
+      throw new Error("Choose at least one range to split into");
+    }
     return groups.map((group) => this.extractPages(group));
   }
 
@@ -1528,9 +1594,13 @@ export class PdfEngine {
     const pdf = this.requirePdf();
     const [index] = this.checkPages([stamp.page]) as [number];
     const labels = STAMP_LABELS[stamp.kind];
-    if (!labels) throw new Error(`Unknown stamp kind: ${String(stamp.kind)}`);
+    if (!labels) {
+      throw new Error(`Unknown stamp kind: ${String(stamp.kind)}`);
+    }
     const [x0, y0, x1, y1] = checkRect(stamp.rect);
-    if (stamp.image.byteLength === 0) throw new Error("The image is empty");
+    if (stamp.image.byteLength === 0) {
+      throw new Error("The image is empty");
+    }
     if (stamp.image.byteLength > MAX_STAMP_IMAGE_BYTES) {
       throw new Error("The image is too large (10 MB at most)");
     }
@@ -1577,7 +1647,9 @@ export class PdfEngine {
         const c = Math.round(Math.cos(t));
         const s = Math.round(Math.sin(t));
         const matrix = pdf.newArray();
-        for (const v of [c, s, -s, c, 0, 0]) matrix.push(v);
+        for (const v of [c, s, -s, c, 0, 0]) {
+          matrix.push(v);
+        }
         object.get("AP").get("N").put("Matrix", matrix);
       }
     } finally {
@@ -1597,7 +1669,9 @@ export class PdfEngine {
     const [index] = this.checkPages([stamp.page]) as [number];
     const [x0, y0, x1, y1] = checkRect(stamp.rect);
     const text = checkStampText(stamp.text, MAX_STAMP_TEXT, "stamp text");
-    if (!text) throw new Error("The stamp needs some text");
+    if (!text) {
+      throw new Error("The stamp needs some text");
+    }
     const detail = stamp.detail
       ? checkStampText(stamp.detail, MAX_STAMP_DETAIL, "second line")
       : "";
@@ -1632,10 +1706,14 @@ export class PdfEngine {
       putRect(pdf, object, transformRect(invert(this.shownTransform(index)), [x0, y0, x1, y1]));
       object.put("Name", pdf.newName(stampName(text)));
       const c = pdf.newArray();
-      for (const v of color) c.push(v);
+      for (const v of color) {
+        c.push(v);
+      }
       object.put("C", c);
     } catch (err) {
-      if (annot) page.deleteAnnotation(annot);
+      if (annot) {
+        page.deleteAnnotation(annot);
+      }
       throw err;
     } finally {
       page.destroy();
@@ -1662,8 +1740,9 @@ export class PdfEngine {
     const pdf = this.requirePdf();
     const [index] = this.checkPages([spec.page]) as [number];
     const label = ANNOTATION_LABELS[spec.kind];
-    if (!label)
+    if (!label) {
       throw new Error(`Unknown annotation kind: ${String((spec as { kind: unknown }).kind)}`);
+    }
     const [ox, oy] = this.pageOrigin(index);
     const pt = (p: PagePoint): mupdf.Point => {
       checkPoint(p);
@@ -1680,7 +1759,9 @@ export class PdfEngine {
       checkPoint(spec.from);
       checkPoint(spec.to);
       quads = this.textQuads(index, spec.from, spec.to);
-      if (quads.length === 0) throw new Error("There's no text there to mark");
+      if (quads.length === 0) {
+        throw new Error("There's no text there to mark");
+      }
     }
 
     // Check everything before anything is created, so bad input leaves the page untouched.
@@ -1707,8 +1788,12 @@ export class PdfEngine {
         case "ink": {
           const strokes = spec.strokes.filter((s) => s.length > 0);
           const count = strokes.reduce((n, s) => n + s.length, 0);
-          if (count === 0) throw new Error("There's nothing drawn");
-          if (count > MAX_INK_POINTS) throw new Error("The drawing has too many points");
+          if (count === 0) {
+            throw new Error("There's nothing drawn");
+          }
+          if (count > MAX_INK_POINTS) {
+            throw new Error("The drawing has too many points");
+          }
           annot = page.createAnnotation("Ink");
           annot.setColor(checkColor(spec.color));
           annot.setBorderWidth(checkWidth(spec.width));
@@ -1727,12 +1812,16 @@ export class PdfEngine {
         case "arrow": {
           const a = pt(spec.from);
           const b = pt(spec.to);
-          if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1) throw new Error("The line is too short");
+          if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1) {
+            throw new Error("The line is too short");
+          }
           annot = page.createAnnotation("Line");
           annot.setLine(a, b);
           annot.setColor(checkColor(spec.color));
           annot.setBorderWidth(checkWidth(spec.width));
-          if (spec.kind === "arrow") annot.setLineEndingStyles("None", "ClosedArrow");
+          if (spec.kind === "arrow") {
+            annot.setLineEndingStyles("None", "ClosedArrow");
+          }
           break;
         }
         case "note": {
@@ -1745,7 +1834,9 @@ export class PdfEngine {
           break;
         }
         case "text": {
-          if (!(spec.size >= 4 && spec.size <= 144)) throw new Error("Text size must be 4 to 144");
+          if (!(spec.size >= 4 && spec.size <= 144)) {
+            throw new Error("Text size must be 4 to 144");
+          }
           annot = page.createAnnotation("FreeText");
           annot.setRect(rect(spec.rect));
           annot.setDefaultAppearance("Helv", spec.size, checkColor(spec.color));
@@ -1775,7 +1866,9 @@ export class PdfEngine {
       const popup = object.get("Popup");
       objects = popup.isIndirect() ? [object, popup] : [object];
     } catch (err) {
-      if (annot) page.deleteAnnotation(annot);
+      if (annot) {
+        page.deleteAnnotation(annot);
+      }
       throw err;
     } finally {
       page.destroy();
@@ -1790,10 +1883,14 @@ export class PdfEngine {
     const shown = this.shownTransform(index);
     const annots = pdf.findPage(index).get("Annots");
     const list: AnnotationInfo[] = [];
-    if (!annots.isArray()) return list;
+    if (!annots.isArray()) {
+      return list;
+    }
     for (let i = 0; i < annots.length; i++) {
       const object = annots.get(i);
-      if (!isListed(object)) continue;
+      if (!isListed(object)) {
+        continue;
+      }
       const editableText = canEditText(object);
       const commentable = canComment(object);
       const contents = object.get("Contents");
@@ -1831,7 +1928,9 @@ export class PdfEngine {
       const parent = item.get("Parent");
       const isOwnPopup =
         subtype(item) === "Popup" && parent.isIndirect() && parent.asIndirect() === id;
-      if (item.asIndirect() === id || isOwnPopup) removed.push({ at: i, object: item });
+      if (item.asIndirect() === id || isOwnPopup) {
+        removed.push({ at: i, object: item });
+      }
     }
     return this.run({
       label: `Delete ${describe(object)}`,
@@ -1842,7 +1941,9 @@ export class PdfEngine {
       },
       undo: () => {
         const list = annotsOf(pdf, index);
-        for (const { at, object: item } of removed) insertAt(list, at, item);
+        for (const { at, object: item } of removed) {
+          insertAt(list, at, item);
+        }
       },
     });
   }
@@ -1877,9 +1978,13 @@ export class PdfEngine {
         // Only the linear part: a shift has no origin.
         const pdx = dx * toPdf[0] + dy * toPdf[2];
         const pdy = dx * toPdf[1] + dy * toPdf[3];
-        if (Math.abs(pdx) >= 0.001 || Math.abs(pdy) >= 0.001) move = [pdx, pdy];
+        if (Math.abs(pdx) >= 0.001 || Math.abs(pdy) >= 0.001) {
+          move = [pdx, pdy];
+        }
       } else {
-        if (!canResize(object)) throw new Error(`A ${noun} can't be resized`);
+        if (!canResize(object)) {
+          throw new Error(`A ${noun} can't be resized`);
+        }
         if (target[2] - target[0] < 2 || target[3] - target[1] < 2) {
           throw new Error("The annotation is too small");
         }
@@ -1888,36 +1993,50 @@ export class PdfEngine {
     }
     let color: RgbColor | null = null;
     if (change.color) {
-      if (!canRecolor(object)) throw new Error(`A ${noun}'s colour can't be changed`);
+      if (!canRecolor(object)) {
+        throw new Error(`A ${noun}'s colour can't be changed`);
+      }
       const next = checkColor(change.color);
       const old = readColor(object);
       color = old?.every((v, i) => Math.abs(v - (next[i] as number)) < 0.001) ? null : next;
     }
     let text: string | null = null;
     if (change.text !== undefined) {
-      if (!canEditText(object)) throw new Error(`A ${noun} has no text to edit`);
+      if (!canEditText(object)) {
+        throw new Error(`A ${noun} has no text to edit`);
+      }
       text = checkText(change.text);
       const old = object.get("Contents");
-      if (old.isString() && old.asString() === text) text = null;
+      if (old.isString() && old.asString() === text) {
+        text = null;
+      }
     }
     let opacity: number | null = null;
     if (change.opacity !== undefined) {
-      if (!canComment(object)) throw new Error(`A ${noun}'s opacity can't be changed`);
+      if (!canComment(object)) {
+        throw new Error(`A ${noun}'s opacity can't be changed`);
+      }
       const next = checkOpacity(change.opacity);
       opacity = Math.abs(next - readOpacity(object)) < 0.001 ? null : next;
     }
     let comment: string | null = null;
     if (change.comment !== undefined) {
-      if (!canComment(object)) throw new Error(`A ${noun} can't have a comment`);
+      if (!canComment(object)) {
+        throw new Error(`A ${noun} can't have a comment`);
+      }
       const next = change.comment.trim();
-      if (next.length > MAX_ANNOTATION_TEXT) throw new Error("The comment is too long");
+      if (next.length > MAX_ANNOTATION_TEXT) {
+        throw new Error("The comment is too long");
+      }
       const old = object.get("Contents");
       comment = (old.isString() ? old.asString() : "") === next ? null : next;
     }
     const changes = [move, resizeTo, color, text, opacity, comment].filter(
       (c) => c !== null,
     ).length;
-    if (changes === 0) return this.run({ label: "", undo() {}, redo() {} }, true);
+    if (changes === 0) {
+      return this.run({ label: "", undo() {}, redo() {} }, true);
+    }
 
     const popup = object.get("Popup");
     const popupRect = () => (popup.isIndirect() ? readRect(popup) : null);
@@ -1942,7 +2061,9 @@ export class PdfEngine {
         }
       }
       const annot = page.getAnnotations().find((a) => a.getObject().asIndirect() === id);
-      if (!annot) throw new Error("That annotation is not on the page");
+      if (!annot) {
+        throw new Error("That annotation is not on the page");
+      }
       if (color) {
         if (subtype(object) === "FreeText") {
           const da = annot.getDefaultAppearance();
@@ -1957,15 +2078,20 @@ export class PdfEngine {
         redraw = true;
       }
       if (comment !== null) {
-        if (comment) annot.setContents(comment);
-        else object.delete("Contents");
+        if (comment) {
+          annot.setContents(comment);
+        } else {
+          object.delete("Contents");
+        }
         object.delete("RC");
       }
       if (text !== null) {
         annot.setContents(text);
         // Some viewers show rich text, when there is any, instead of the plain text.
         object.delete("RC");
-        if (subtype(object) === "FreeText") redraw = true;
+        if (subtype(object) === "FreeText") {
+          redraw = true;
+        }
       }
       if (redraw) {
         // Without an appearance MuPDF draws a new stream, leaving the old one for undo.
@@ -1974,7 +2100,9 @@ export class PdfEngine {
       }
     } catch (err) {
       restore(pdf, object, before.entries);
-      if (before.popup && popup.isIndirect()) putRect(pdf, popup, before.popup);
+      if (before.popup && popup.isIndirect()) {
+        putRect(pdf, popup, before.popup);
+      }
       throw err;
     } finally {
       page.destroy();
@@ -1990,22 +2118,26 @@ export class PdfEngine {
             ? `Resize ${noun}`
             : color
               ? `Recolour ${noun}`
-              : opacity !== null
-                ? `Change the opacity of ${noun}`
-                : comment === ""
+              : opacity === null
+                ? comment === ""
                   ? `Remove the comment from ${noun}`
-                  : comment !== null
-                    ? `Comment on ${noun}`
-                    : `Edit ${noun}`;
+                  : comment === null
+                    ? `Edit ${noun}`
+                    : `Comment on ${noun}`
+                : `Change the opacity of ${noun}`;
     let applied = true;
     const apply = (state: typeof before) => {
       restore(pdf, object, state.entries);
-      if (state.popup && popup.isIndirect()) putRect(pdf, popup, state.popup);
+      if (state.popup && popup.isIndirect()) {
+        putRect(pdf, popup, state.popup);
+      }
     };
     return this.run({
       label,
       redo: () => {
-        if (applied) return;
+        if (applied) {
+          return;
+        }
         apply(after);
         applied = true;
       },
@@ -2071,39 +2203,65 @@ export class PdfEngine {
     let before: ReturnType<typeof snapshotField> | null = null;
     try {
       const widget = page.getWidgets().find((w) => w.getObject().asIndirect() === id);
-      if (!widget) throw new Error("That form field is not on the page");
+      if (!widget) {
+        throw new Error("That form field is not on the page");
+      }
       const kind = fieldKind(widget);
-      if (!isFillable(kind)) throw new Error("This kind of field can't be filled in here");
-      if (widget.isReadOnly()) throw new Error("This field is read-only");
+      if (!isFillable(kind)) {
+        throw new Error("This kind of field can't be filled in here");
+      }
+      if (widget.isReadOnly()) {
+        throw new Error("This field is read-only");
+      }
       const object = widget.getObject();
       const objects = fieldObjects(fieldOf(object));
 
       // Check the value, and whether it changes anything, before touching the field.
       let change: (() => void) | null = null;
       if (kind === "text") {
-        if (typeof value !== "string") throw new Error("A text field takes text");
-        if (value.length > MAX_ANNOTATION_TEXT) throw new Error("The text is too long");
+        if (typeof value !== "string") {
+          throw new Error("A text field takes text");
+        }
+        if (value.length > MAX_ANNOTATION_TEXT) {
+          throw new Error("The text is too long");
+        }
         const max = widget.getMaxLen();
         if (max > 0 && value.length > max) {
           throw new Error(`This field takes ${max} characters at most`);
         }
-        if (widget.getValue() !== value) change = () => widget.setTextValue(value);
+        if (widget.getValue() !== value) {
+          change = () => widget.setTextValue(value);
+        }
       } else if (kind === "checkbox") {
-        if (typeof value !== "boolean") throw new Error("A checkbox is ticked or not");
-        if (isOn(object) !== value) change = () => widget.toggle();
+        if (typeof value !== "boolean") {
+          throw new Error("A checkbox is ticked or not");
+        }
+        if (isOn(object) !== value) {
+          change = () => widget.toggle();
+        }
       } else if (kind === "radio") {
-        if (value !== true) throw new Error("A radio button can only be chosen");
-        if (!isOn(object)) change = () => widget.toggle();
+        if (value !== true) {
+          throw new Error("A radio button can only be chosen");
+        }
+        if (!isOn(object)) {
+          change = () => widget.toggle();
+        }
       } else {
-        if (typeof value !== "string") throw new Error("Choose one of the options");
+        if (typeof value !== "string") {
+          throw new Error("Choose one of the options");
+        }
         const editable =
           kind === "combobox" && (widget.getFieldFlags() & mupdf.PDFWidget.CH_FIELD_IS_EDIT) !== 0;
         if (!editable && !widget.getOptions(true).includes(value)) {
           throw new Error("That isn't one of the options");
         }
-        if (widget.getValue() !== value) change = () => widget.setChoiceValue(value);
+        if (widget.getValue() !== value) {
+          change = () => widget.setChoiceValue(value);
+        }
       }
-      if (!change) return this.run({ label: "", undo() {}, redo() {} }, true);
+      if (!change) {
+        return this.run({ label: "", undo() {}, redo() {} }, true);
+      }
 
       const form = acroForm(pdf);
       const xfa = form?.get("XFA");
@@ -2115,9 +2273,13 @@ export class PdfEngine {
       // text field's boxes on every page; forms.test.ts checks that.)
       const ids = new Set(objects.map((o) => o.asIndirect()));
       for (const other of page.getWidgets()) {
-        if (other !== widget && ids.has(other.getObject().asIndirect())) other.update();
+        if (other !== widget && ids.has(other.getObject().asIndirect())) {
+          other.update();
+        }
       }
-      if (xfaBefore) form?.delete("XFA");
+      if (xfaBefore) {
+        form?.delete("XFA");
+      }
       const after = snapshotField(pdf, objects);
       const saved = before;
 
@@ -2125,19 +2287,27 @@ export class PdfEngine {
       return this.run({
         label: kind === "checkbox" || kind === "radio" ? "Change form field" : "Fill in form field",
         redo: () => {
-          if (applied) return;
+          if (applied) {
+            return;
+          }
           restoreField(pdf, after);
-          if (xfaBefore) form?.delete("XFA");
+          if (xfaBefore) {
+            form?.delete("XFA");
+          }
           applied = true;
         },
         undo: () => {
           restoreField(pdf, saved);
-          if (xfaBefore) form?.put("XFA", copyDirect(pdf, xfaBefore));
+          if (xfaBefore) {
+            form?.put("XFA", copyDirect(pdf, xfaBefore));
+          }
           applied = false;
         },
       });
     } catch (err) {
-      if (before) restoreField(pdf, before);
+      if (before) {
+        restoreField(pdf, before);
+      }
       throw err;
     } finally {
       page.destroy();
@@ -2150,7 +2320,9 @@ export class PdfEngine {
    */
   flattenForm(): EditResult {
     const pdf = this.requirePdf();
-    if (this.formInfo().fields === 0) throw new Error("There's no form to flatten");
+    if (this.formInfo().fields === 0) {
+      throw new Error("There's no form to flatten");
+    }
     const root = pdf.getTrailer().get("Root");
     const pageCount = pdf.countPages();
     const capture = () => ({
@@ -2161,8 +2333,11 @@ export class PdfEngine {
       state.pages.forEach((page, i) => {
         restorePage(pdf, i, page);
       });
-      if (state.form === null) root.delete("AcroForm");
-      else root.put("AcroForm", copyDirect(pdf, state.form));
+      if (state.form === null) {
+        root.delete("AcroForm");
+      } else {
+        root.put("AcroForm", copyDirect(pdf, state.form));
+      }
     };
     const before = capture();
     // A form that asks apps to draw its fields (NeedAppearances) may have empty or stale
@@ -2184,7 +2359,9 @@ export class PdfEngine {
     return this.run({
       label: "Flatten form",
       redo: () => {
-        if (applied) return;
+        if (applied) {
+          return;
+        }
         putBack(after);
         applied = true;
       },
@@ -2203,7 +2380,9 @@ export class PdfEngine {
   private redrawFieldsIfNeeded(pdf: mupdf.PDFDocument): FieldSnapshot {
     const form = acroForm(pdf);
     const need = form?.get("NeedAppearances");
-    if (!need?.isBoolean() || !need.asBoolean()) return [];
+    if (!need?.isBoolean() || !need.asBoolean()) {
+      return [];
+    }
     const snapshot: FieldSnapshot = [];
     try {
       for (let i = 0; i < pdf.countPages(); i++) {
@@ -2211,7 +2390,9 @@ export class PdfEngine {
         try {
           for (const w of page.getWidgets()) {
             const kind = fieldKind(w);
-            if (kind !== "text" && kind !== "combobox" && kind !== "listbox") continue;
+            if (kind !== "text" && kind !== "combobox" && kind !== "listbox") {
+              continue;
+            }
             const object = w.getObject();
             snapshot.push(...snapshotField(pdf, [object]));
             object.delete("AP");
@@ -2253,7 +2434,9 @@ export class PdfEngine {
       }
     }
     const defaultValue = spec.defaultValue?.trim() ?? "";
-    if (defaultValue.length > MAX_ANNOTATION_TEXT) throw new Error("The default value is too long");
+    if (defaultValue.length > MAX_ANNOTATION_TEXT) {
+      throw new Error("The default value is too long");
+    }
     if (
       spec.kind === "combobox" &&
       defaultValue &&
@@ -2272,7 +2455,9 @@ export class PdfEngine {
       const rect = transformRect(invert(this.shownTransform(index)), [x0, y0, x1, y1]);
       const built = buildField(pdf, pageObject, { ...spec, name }, name, rect, group);
       widget = built.widget;
-      if (built.field) form.get("Fields").push(built.field);
+      if (built.field) {
+        form.get("Fields").push(built.field);
+      }
       let annots = pageObject.get("Annots");
       if (!annots.isArray()) {
         annots = pdf.newArray();
@@ -2285,7 +2470,9 @@ export class PdfEngine {
         const w = page
           .getWidgets()
           .find((x) => x.getObject().asIndirect() === widget?.asIndirect());
-        if (!w) throw new Error("The new field couldn't be found on the page");
+        if (!w) {
+          throw new Error("The new field couldn't be found on the page");
+        }
         if (
           defaultValue &&
           spec.kind !== "checkbox" &&
@@ -2293,8 +2480,11 @@ export class PdfEngine {
           spec.kind !== "signature"
         ) {
           widget.put("DV", pdf.newString(defaultValue));
-          if (spec.kind === "combobox") w.setChoiceValue(defaultValue);
-          else w.setTextValue(defaultValue);
+          if (spec.kind === "combobox") {
+            w.setChoiceValue(defaultValue);
+          } else {
+            w.setTextValue(defaultValue);
+          }
         }
         w.setRect(w.getRect()); // so MuPDF draws it
         w.update();
@@ -2320,7 +2510,9 @@ export class PdfEngine {
     const page = pdf.loadPage(index);
     try {
       const widget = page.getWidgets().find((w) => w.getObject().asIndirect() === id);
-      if (!widget) throw new Error("That form field is not on the page");
+      if (!widget) {
+        throw new Error("That form field is not on the page");
+      }
       const kind = fieldKind(widget);
       const field = fieldOf(widget.getObject());
       const objects = fieldObjects(field);
@@ -2334,16 +2526,20 @@ export class PdfEngine {
         if (other && other.asIndirect() !== field.asIndirect()) {
           throw new Error(`There's already a field called "${full}"`);
         }
-        if (textOf(field.get("T")) === name) name = null;
+        if (textOf(field.get("T")) === name) {
+          name = null;
+        }
       }
       let options: string[] | null = null;
       if (changes.options !== undefined) {
-        if (kind !== "combobox" && kind !== "listbox")
+        if (kind !== "combobox" && kind !== "listbox") {
           throw new Error("Only a dropdown or list has options");
+        }
         options = checkOptions(changes.options);
         const now = widget.getOptions(true);
-        if (now.length === options.length && now.every((o, i) => o === options?.[i]))
+        if (now.length === options.length && now.every((o, i) => o === options?.[i])) {
           options = null;
+        }
       }
       let defaultValue: string | null = null;
       if (changes.defaultValue !== undefined) {
@@ -2351,13 +2547,16 @@ export class PdfEngine {
           throw new Error("Only a text field, dropdown or list has a default value");
         }
         defaultValue = changes.defaultValue.trim();
-        if (defaultValue.length > MAX_ANNOTATION_TEXT)
+        if (defaultValue.length > MAX_ANNOTATION_TEXT) {
           throw new Error("The default value is too long");
+        }
         const allowed = options ?? widget.getOptions(true);
         if (kind !== "text" && defaultValue && !allowed.includes(defaultValue)) {
           throw new Error("The default value must be one of the options");
         }
-        if (textOf(inherited(widget.getObject(), "DV")) === defaultValue) defaultValue = null;
+        if (textOf(inherited(widget.getObject(), "DV")) === defaultValue) {
+          defaultValue = null;
+        }
       }
       const ffNow = inherited(widget.getObject(), "Ff");
       const flags = ffNow.isNumber() ? ffNow.asNumber() : 0;
@@ -2377,13 +2576,17 @@ export class PdfEngine {
         [field, "DV"],
         [field, "Opt"],
       ];
-      if (form) keys.push([form, "XFA"]);
+      if (form) {
+        keys.push([form, "XFA"]);
+      }
       const beforeEntries = snapshotEntries(pdf, keys);
       const beforeValue = snapshotField(pdf, objects);
       try {
         // A hybrid form's XFA copy would show the form as it was (in Adobe Reader).
         form?.delete("XFA");
-        if (name !== null) field.put("T", pdf.newString(name));
+        if (name !== null) {
+          field.put("T", pdf.newString(name));
+        }
         if (required !== null) {
           field.put("Ff", required ? flags | FIELD_FLAGS.required : flags & ~FIELD_FLAGS.required);
         }
@@ -2400,12 +2603,16 @@ export class PdfEngine {
               pair.push(pdf.newString(o));
               pair.push(pdf.newString(label));
               opt.push(pair);
-            } else opt.push(pdf.newString(o));
+            } else {
+              opt.push(pdf.newString(o));
+            }
           }
           field.put("Opt", opt);
           // A default that's no longer an option is cleared (unless a new one is given).
           const dv = textOf(inherited(widget.getObject(), "DV"));
-          if (defaultValue === null && dv && !options.includes(dv)) field.delete("DV");
+          if (defaultValue === null && dv && !options.includes(dv)) {
+            field.delete("DV");
+          }
           // An answer that's no longer an option is cleared, unless the dropdown takes typed
           // answers.
           const editable = (flags & mupdf.PDFWidget.CH_FIELD_IS_EDIT) !== 0;
@@ -2415,13 +2622,19 @@ export class PdfEngine {
         }
         if (defaultValue !== null) {
           const old = textOf(inherited(widget.getObject(), "DV"));
-          if (defaultValue) field.put("DV", pdf.newString(defaultValue));
-          else field.delete("DV");
+          if (defaultValue) {
+            field.put("DV", pdf.newString(defaultValue));
+          } else {
+            field.delete("DV");
+          }
           // A field still showing its old default (or nothing) shows the new one.
           const now = widget.getValue();
           if (now === "" || now === old) {
-            if (kind === "text") widget.setTextValue(defaultValue);
-            else widget.setChoiceValue(defaultValue);
+            if (kind === "text") {
+              widget.setTextValue(defaultValue);
+            } else {
+              widget.setChoiceValue(defaultValue);
+            }
           }
         }
         widget.setRect(widget.getRect());
@@ -2437,7 +2650,9 @@ export class PdfEngine {
       return this.run({
         label: "Change form field",
         redo: () => {
-          if (applied) return;
+          if (applied) {
+            return;
+          }
           restoreEntries(pdf, afterEntries);
           restoreField(pdf, afterValue);
           applied = true;
@@ -2467,10 +2682,14 @@ export class PdfEngine {
       for (let i = 0; i < annots.length; i++) {
         const a = annots.get(i);
         const subtype = a.get("Subtype");
-        if (a.asIndirect() === id && subtype.isName() && subtype.asName() === "Widget") widget = a;
+        if (a.asIndirect() === id && subtype.isName() && subtype.asName() === "Widget") {
+          widget = a;
+        }
       }
     }
-    if (!widget) throw new Error("That form field is not on the page");
+    if (!widget) {
+      throw new Error("That form field is not on the page");
+    }
     const form = acroForm(pdf);
     // Going up from the box: each node is removed from its parent's /Kids (or the form's
     // /Fields) while that leaves the parent with no kids.
@@ -2479,16 +2698,22 @@ export class PdfEngine {
     for (let depth = 0; depth < 32; depth++) {
       const parent = node.get("Parent");
       if (parent.isNull()) {
-        if (form) removals.push({ node, container: form, key: "Fields" });
+        if (form) {
+          removals.push({ node, container: form, key: "Fields" });
+        }
         break;
       }
       removals.push({ node, container: parent, key: "Kids" });
       const kids = parent.get("Kids");
-      if (!kids.isArray() || kids.length > 1) break;
+      if (!kids.isArray() || kids.length > 1) {
+        break;
+      }
       node = parent;
     }
     const entries: [mupdf.PDFObject, string][] = [[pageObject, "Annots"]];
-    for (const r of removals) entries.push([r.container, r.key]);
+    for (const r of removals) {
+      entries.push([r.container, r.key]);
+    }
     // A radio group whose chosen button goes has no choice left.
     // A radio group whose chosen button goes has no choice left. (A checkbox with several boxes
     // keeps its value: the others still show it.)
@@ -2498,14 +2723,20 @@ export class PdfEngine {
       parentFlags?.isNumber() && (parentFlags.asNumber() & mupdf.PDFWidget.BTN_FIELD_IS_RADIO) !== 0
         ? parent
         : null;
-    if (group) entries.push([group, "V"]);
-    if (form) entries.push([form, "XFA"]);
+    if (group) {
+      entries.push([group, "V"]);
+    }
+    if (form) {
+      entries.push([form, "XFA"]);
+    }
     const before = snapshotEntries(pdf, entries);
     try {
       // A hybrid form's XFA copy would show the form as it was (in Adobe Reader).
       form?.delete("XFA");
       removeFrom(pageObject.get("Annots"), widget);
-      for (const r of removals) removeFrom(r.container.get(r.key), r.node);
+      for (const r of removals) {
+        removeFrom(r.container.get(r.key), r.node);
+      }
       const state = widget.get("AS");
       const v = group ? group.get("V") : null;
       if (
@@ -2540,7 +2771,9 @@ export class PdfEngine {
     return this.run({
       label,
       redo: () => {
-        if (applied) return;
+        if (applied) {
+          return;
+        }
         restoreEntries(pdf, after);
         applied = true;
       },
@@ -2554,13 +2787,19 @@ export class PdfEngine {
   /** How many form field boxes there are, and whether the form has XFA. */
   private formInfo(): FormInfo {
     const pdf = this.doc?.asPDF();
-    if (!pdf) return { fields: 0, xfa: "none" };
+    if (!pdf) {
+      return { fields: 0, xfa: "none" };
+    }
     let fields = 0;
     for (let i = 0; i < pdf.countPages(); i++) {
       const annots = pdf.findPage(i).get("Annots");
-      if (!annots.isArray()) continue;
+      if (!annots.isArray()) {
+        continue;
+      }
       for (let j = 0; j < annots.length; j++) {
-        if (subtype(annots.get(j)) === "Widget") fields++;
+        if (subtype(annots.get(j)) === "Widget") {
+          fields++;
+        }
       }
     }
     const form = acroForm(pdf);
@@ -2581,14 +2820,22 @@ export class PdfEngine {
     marks: readonly { page: number; quads: readonly (readonly number[])[] }[],
   ): EditResult {
     const pdf = this.requirePdf();
-    if (marks.length === 0) throw new Error("There's nothing to mark");
-    if (marks.length > MAX_SEARCH_HITS) throw new Error("There are too many to mark at once");
+    if (marks.length === 0) {
+      throw new Error("There's nothing to mark");
+    }
+    if (marks.length > MAX_SEARCH_HITS) {
+      throw new Error("There are too many to mark at once");
+    }
     const quadCount = marks.reduce((n, m) => n + m.quads.length, 0);
-    if (quadCount > MAX_REDACTION_QUADS) throw new Error("There are too many to mark at once");
+    if (quadCount > MAX_REDACTION_QUADS) {
+      throw new Error("There are too many to mark at once");
+    }
     // Check everything first, so a bad entry leaves every page untouched.
     const checked = marks.map((m) => {
       const [index] = this.checkPages([m.page]) as [number];
-      if (m.quads.length === 0) throw new Error("A mark has no area");
+      if (m.quads.length === 0) {
+        throw new Error("A mark has no area");
+      }
       for (const q of m.quads) {
         if (q.length !== 8 || !q.every((v) => Number.isFinite(v))) {
           throw new Error("A mark's position isn't valid");
@@ -2615,7 +2862,9 @@ export class PdfEngine {
         }
       }
     } catch (err) {
-      for (const { index, object } of added) detachAnnotation(pdf, index, object);
+      for (const { index, object } of added) {
+        detachAnnotation(pdf, index, object);
+      }
       throw err;
     }
     let attached = true;
@@ -2623,12 +2872,18 @@ export class PdfEngine {
       label:
         added.length === 1 ? "Mark for redaction" : `Mark ${added.length} places for redaction`,
       redo: () => {
-        if (attached) return;
-        for (const { index, object } of added) attachAnnotation(pdf, index, object);
+        if (attached) {
+          return;
+        }
+        for (const { index, object } of added) {
+          attachAnnotation(pdf, index, object);
+        }
         attached = true;
       },
       undo: () => {
-        for (const { index, object } of added) detachAnnotation(pdf, index, object);
+        for (const { index, object } of added) {
+          detachAnnotation(pdf, index, object);
+        }
         attached = false;
       },
     });
@@ -2644,10 +2899,16 @@ export class PdfEngine {
     const pdf = this.requirePdf();
     const pages: number[] = [];
     for (let i = 0; i < pdf.countPages(); i++) {
-      if (redactionRegions(pdf.findPage(i)).length > 0) pages.push(i);
+      if (redactionRegions(pdf.findPage(i)).length > 0) {
+        pages.push(i);
+      }
     }
-    if (pages.length === 0) throw new Error("Nothing is marked for redaction");
-    for (const index of pages) this.checkDrawable(index);
+    if (pages.length === 0) {
+      throw new Error("Nothing is marked for redaction");
+    }
+    for (const index of pages) {
+      this.checkDrawable(index);
+    }
 
     // A form field's value lives in the form, not only on the page: deleting its box would
     // leave the value in the file. Refuse rather than leave something behind.
@@ -2657,12 +2918,14 @@ export class PdfEngine {
       const annots = page.get("Annots");
       for (let i = 0; i < annots.length; i++) {
         const item = annots.get(i);
-        if (subtype(item) === "Widget" && item.get("Rect").isArray()) {
-          if (regions.some((r) => overlaps(r, readRect(item)))) {
-            throw new Error(
-              `A redaction mark on page ${index + 1} covers a form field. Flatten the form first (its fields become ordinary page content, which can be redacted), or move that mark.`,
-            );
-          }
+        if (
+          subtype(item) === "Widget" &&
+          item.get("Rect").isArray() &&
+          regions.some((r) => overlaps(r, readRect(item)))
+        ) {
+          throw new Error(
+            `A redaction mark on page ${index + 1} covers a form field. Flatten the form first (its fields become ordinary page content, which can be redacted), or move that mark.`,
+          );
         }
       }
     }
@@ -2686,16 +2949,24 @@ export class PdfEngine {
       object.forEach((value, key) => {
         entries.push([String(key), copyDirect(pdf, value)]);
       });
-      for (const [key] of entries) object.delete(key);
+      for (const [key] of entries) {
+        object.delete(key);
+      }
       emptied.push({ object, entries });
     };
     const refill = () => {
       for (const { object, entries } of emptied) {
-        for (const [key, value] of entries) object.put(key, copyDirect(pdf, value));
+        for (const [key, value] of entries) {
+          object.put(key, copyDirect(pdf, value));
+        }
       }
     };
     const reEmpty = () => {
-      for (const { object, entries } of emptied) for (const [key] of entries) object.delete(key);
+      for (const { object, entries } of emptied) {
+        for (const [key] of entries) {
+          object.delete(key);
+        }
+      }
     };
     try {
       for (const index of pages) {
@@ -2708,8 +2979,12 @@ export class PdfEngine {
         for (let i = 0; i < annots.length; i++) {
           const item = annots.get(i);
           const type = subtype(item);
-          if (type === "Redact" || type === "Popup" || !item.get("Rect").isArray()) continue;
-          if (regions.some((r) => overlaps(r, readRect(item)))) doomed.add(item.asIndirect());
+          if (type === "Redact" || type === "Popup" || !item.get("Rect").isArray()) {
+            continue;
+          }
+          if (regions.some((r) => overlaps(r, readRect(item)))) {
+            doomed.add(item.asIndirect());
+          }
         }
         for (let i = annots.length - 1; i >= 0; i--) {
           const item = annots.get(i);
@@ -2719,7 +2994,9 @@ export class PdfEngine {
           if (doomed.has(item.asIndirect()) || ownPopup) {
             annots.delete(i);
             empty(item);
-            if (!ownPopup) removedAnnotations++;
+            if (!ownPopup) {
+              removedAnnotations++;
+            }
           }
         }
         const loaded = pdf.loadPage(index);
@@ -2741,7 +3018,9 @@ export class PdfEngine {
             loaded.getTransform() as Matrix6,
             areasByPage.get(index) as Box[],
           );
-          if (left?.contents) pdf.findPage(index).put("Contents", left.contents);
+          if (left?.contents) {
+            pdf.findPage(index).put("Contents", left.contents);
+          }
         } finally {
           loaded.destroy();
         }
@@ -2763,7 +3042,9 @@ export class PdfEngine {
     const result = this.run({
       label: "Apply redactions",
       redo: () => {
-        if (applied) return;
+        if (applied) {
+          return;
+        }
         reEmpty();
         pages.forEach((index, i) => {
           putBack(index, after[i] as PageState);
@@ -2804,8 +3085,12 @@ export class PdfEngine {
       const page = pdf.loadPage(index);
       try {
         const left = findLeftovers(page, pageAreas);
-        if (left.characters > 0) fail(index, "some text under a marked area is still there");
-        if (left.pixels > 0) fail(index, "some of a picture under a marked area is still there");
+        if (left.characters > 0) {
+          fail(index, "some text under a marked area is still there");
+        }
+        if (left.pixels > 0) {
+          fail(index, "some of a picture under a marked area is still there");
+        }
         done.imagesChecked += left.imagesChecked;
         done.charactersChecked += countCharacters(page);
       } finally {
@@ -2814,7 +3099,9 @@ export class PdfEngine {
       const annots = pdf.findPage(index).get("Annots");
       for (let i = 0; annots.isArray() && i < annots.length; i++) {
         const item = annots.get(i);
-        if (subtype(item) === "Popup" || !item.get("Rect").isArray()) continue;
+        if (subtype(item) === "Popup" || !item.get("Rect").isArray()) {
+          continue;
+        }
         if ((regions.get(index) ?? []).some((r) => overlaps(r, readRect(item)))) {
           fail(index, "a comment or mark under a marked area is still there");
         }
@@ -2827,13 +3114,19 @@ export class PdfEngine {
   /** How many redaction marks there are on all pages. */
   private countRedactionMarks(): number {
     const pdf = this.doc?.asPDF();
-    if (!pdf) return 0;
+    if (!pdf) {
+      return 0;
+    }
     let count = 0;
     for (let i = 0; i < pdf.countPages(); i++) {
       const annots = pdf.findPage(i).get("Annots");
-      if (!annots.isArray()) continue;
+      if (!annots.isArray()) {
+        continue;
+      }
       for (let j = 0; j < annots.length; j++) {
-        if (subtype(annots.get(j)) === "Redact") count++;
+        if (subtype(annots.get(j)) === "Redact") {
+          count++;
+        }
       }
     }
     return count;
@@ -2841,12 +3134,16 @@ export class PdfEngine {
 
   /** The annotation with this object number on a page, if it's one that can be edited. */
   private findAnnotation(index: number, id: number): mupdf.PDFObject {
-    if (!Number.isInteger(id) || id <= 0) throw new Error("That annotation is not on the page");
+    if (!Number.isInteger(id) || id <= 0) {
+      throw new Error("That annotation is not on the page");
+    }
     const annots = this.requirePdf().findPage(index).get("Annots");
     if (annots.isArray()) {
       for (let i = 0; i < annots.length; i++) {
         const item = annots.get(i);
-        if (item.asIndirect() === id && isListed(item)) return item;
+        if (item.asIndirect() === id && isListed(item)) {
+          return item;
+        }
       }
     }
     throw new Error("That annotation is not on the page");
@@ -2876,10 +3173,14 @@ export class PdfEngine {
       const [x0, y0, x1, y1] = rect as [number, number, number, number];
       const slack = 0.5;
       const fits = (start: number, end: number, size: number) => {
-        if (start >= -slack && end <= size + slack) return true;
+        if (start >= -slack && end <= size + slack) {
+          return true;
+        }
         return allowCover && end - start > size && start <= slack && end >= size - slack;
       };
-      if (!fits(x0, x1, bx1 - bx0) || !fits(y0, y1, by1 - by0)) throw new Error(message);
+      if (!fits(x0, x1, bx1 - bx0) || !fits(y0, y1, by1 - by0)) {
+        throw new Error(message);
+      }
     } finally {
       page.destroy();
     }
@@ -2895,12 +3196,18 @@ export class PdfEngine {
     return this.run({
       label,
       redo: () => {
-        if (attached) return;
-        for (const object of objects) attachAnnotation(pdf, index, object);
+        if (attached) {
+          return;
+        }
+        for (const object of objects) {
+          attachAnnotation(pdf, index, object);
+        }
         attached = true;
       },
       undo: () => {
-        for (const object of objects) detachAnnotation(pdf, index, object);
+        for (const object of objects) {
+          detachAnnotation(pdf, index, object);
+        }
         attached = false;
       },
     });
@@ -2964,7 +3271,9 @@ export class PdfEngine {
     const [index] = this.checkPages([pageIndex]) as [number];
     const analysis = this.editableLine(index, id, expected);
     const plan = planLineEdit(analysis, id, text);
-    if (text === expected) return { ...this.editResult(), check: plan.check };
+    if (text === expected) {
+      return { ...this.editResult(), check: plan.check };
+    }
     const made = makeEdit(pdf, index, analysis, plan);
     // Text read right to left is checked in reading order, as the page is read again here.
     const rtl = analysis.infos[id]?.direction === "rtl";
@@ -3025,7 +3334,9 @@ export class PdfEngine {
     const [index] = this.checkPages([pageIndex]) as [number];
     const analysis = this.editableParagraph(index, id, expected);
     const plan = planParagraphEdit(analysis, id, text);
-    if (text === expected) return { ...this.editResult(), check: plan.check };
+    if (text === expected) {
+      return { ...this.editResult(), check: plan.check };
+    }
     const made = makeEdit(pdf, index, analysis, plan);
     const para = paragraphsOf(analysis)[id] as ReturnType<typeof paragraphsOf>[number];
     const result = this.applyTextEdit(
@@ -3071,13 +3382,18 @@ export class PdfEngine {
     const oldResources = page.get("Resources");
     const apply = (m: MadeEdit = made) => {
       page.put("Contents", m.contents);
-      if (m.resources) page.put("Resources", m.resources);
+      if (m.resources) {
+        page.put("Resources", m.resources);
+      }
     };
     const revert = () => {
       page.put("Contents", oldContents);
       if (made.resources) {
-        if (oldResources.isNull()) page.delete("Resources");
-        else page.put("Resources", oldResources);
+        if (oldResources.isNull()) {
+          page.delete("Resources");
+        } else {
+          page.put("Resources", oldResources);
+        }
       }
     };
     // Everything from here on is guarded: whatever throws (the baseline render, the edit itself,
@@ -3107,7 +3423,9 @@ export class PdfEngine {
         }
       } finally {
         revert();
-        for (const object of blank.created) pdf.deleteObject(object);
+        for (const object of blank.created) {
+          pdf.deleteObject(object);
+        }
       }
       // Make the change and check it before keeping it: what was typed must be drawn and read
       // back as typed, and everything else must be where it was.
@@ -3130,15 +3448,21 @@ export class PdfEngine {
     } finally {
       if (!right) {
         revert();
-        for (const object of made.created) pdf.deleteObject(object);
+        for (const object of made.created) {
+          pdf.deleteObject(object);
+        }
       }
     }
-    if (!right) throw new Error(reason ?? refusal);
+    if (!right) {
+      throw new Error(reason ?? refusal);
+    }
     let applied = true;
     return this.run({
       label: "Edit text",
       redo: () => {
-        if (applied) return;
+        if (applied) {
+          return;
+        }
         apply();
         applied = true;
       },
@@ -3178,25 +3502,33 @@ export class PdfEngine {
 
   private editableParagraph(index: number, id: number, expected: string): PageAnalysis {
     const blocker = this.textEditBlocker();
-    if (blocker) throw new Error(blocker);
+    if (blocker) {
+      throw new Error(blocker);
+    }
     const analysis = this.lineAnalysis(index);
     const para = Number.isInteger(id) ? paragraphsOf(analysis)[id] : undefined;
     if (!para || para.info.text !== expected) {
       throw new Error("The page has changed since its text was read. Try again.");
     }
-    if (!para.info.editable) throw new Error(para.info.reason ?? "This paragraph can't be edited.");
+    if (!para.info.editable) {
+      throw new Error(para.info.reason ?? "This paragraph can't be edited.");
+    }
     return analysis;
   }
 
   private editableLine(index: number, id: number, expected: string): PageAnalysis {
     const blocker = this.textEditBlocker();
-    if (blocker) throw new Error(blocker);
+    if (blocker) {
+      throw new Error(blocker);
+    }
     const analysis = this.lineAnalysis(index);
     const line = Number.isInteger(id) ? analysis.infos[id] : undefined;
     if (!line || line.text !== expected) {
       throw new Error("The page has changed since its text was read. Try again.");
     }
-    if (!line.editable) throw new Error(line.reason ?? "This line can't be edited.");
+    if (!line.editable) {
+      throw new Error(line.reason ?? "This line can't be edited.");
+    }
     return analysis;
   }
 
@@ -3204,7 +3536,9 @@ export class PdfEngine {
   undo(): EditResult | null {
     this.requirePdf();
     const step = this.undoStack.pop();
-    if (!step) return null;
+    if (!step) {
+      return null;
+    }
     step.undo();
     this.changes--;
     this.redoStack.push(step);
@@ -3215,7 +3549,9 @@ export class PdfEngine {
   redo(): EditResult | null {
     this.requirePdf();
     const step = this.redoStack.pop();
-    if (!step) return null;
+    if (!step) {
+      return null;
+    }
     step.redo();
     this.changes++;
     this.undoStack.push(step);
@@ -3223,8 +3559,8 @@ export class PdfEngine {
   }
 
   history(): HistoryState {
-    const top = this.undoStack[this.undoStack.length - 1];
-    const next = this.redoStack[this.redoStack.length - 1];
+    const top = this.undoStack.at(-1);
+    const next = this.redoStack.at(-1);
     return {
       canUndo: top !== undefined,
       canRedo: next !== undefined,
@@ -3235,11 +3571,15 @@ export class PdfEngine {
 
   /** Do a step for the first time and record it, unless it changes nothing. */
   private run(step: Step, noOp = false): EditResult {
-    if (noOp) return this.editResult();
+    if (noOp) {
+      return this.editResult();
+    }
     step.redo();
     this.changes++;
     this.undoStack.push(step);
-    if (this.undoStack.length > MAX_HISTORY) this.undoStack.shift();
+    if (this.undoStack.length > MAX_HISTORY) {
+      this.undoStack.shift();
+    }
     this.redoStack = [];
     return this.editResult();
   }
@@ -3307,7 +3647,9 @@ export class PdfEngine {
   }
 
   private clearTextCache(): void {
-    for (const text of this.textCache.values()) text.destroy();
+    for (const text of this.textCache.values()) {
+      text.destroy();
+    }
     this.textCache.clear();
     this.lineCache.clear();
     this.drawable.clear();
@@ -3319,7 +3661,9 @@ export class PdfEngine {
    */
   private drawingBlocker(index: number): string | null {
     const pdf = this.doc?.asPDF();
-    if (!pdf || !Number.isInteger(index) || index < 0 || index >= pdf.countPages()) return null;
+    if (!pdf || !Number.isInteger(index) || index < 0 || index >= pdf.countPages()) {
+      return null;
+    }
     let problem = this.drawable.get(index);
     if (problem === undefined) {
       problem = drawingProblem(pdf.findPage(index));
@@ -3338,14 +3682,18 @@ export class PdfEngine {
     const problem = this.pageTreeChecked
       ? pageTreeProblem(pdf, pages, false)
       : pageTreeProblem(pdf, pages);
-    if (problem) throw new Error(problem);
+    if (problem) {
+      throw new Error(problem);
+    }
     this.pageTreeChecked = true;
   }
 
   /** Refuse to draw a page MuPDF can't draw safely (see drawingBlocker). */
   private checkDrawable(index: number): void {
     const problem = this.drawingBlocker(index);
-    if (problem) throw new Error(problem);
+    if (problem) {
+      throw new Error(problem);
+    }
   }
 
   private pageText(index: number): mupdf.StructuredText {
@@ -3390,7 +3738,9 @@ export class PdfEngine {
       flattenInherited(object);
       return { index, object };
     });
-    for (let i = entries.length - 1; i >= 0; i--) pdf.deletePage((entries[i] as PageEntry).index);
+    for (let i = entries.length - 1; i >= 0; i--) {
+      pdf.deletePage((entries[i] as PageEntry).index);
+    }
     return entries;
   }
 
@@ -3406,10 +3756,13 @@ export class PdfEngine {
   /** Validate page indices; returns them sorted and without duplicates. */
   private checkPages(pages: readonly number[]): number[] {
     const count = this.requirePdf().countPages();
-    if (pages.length === 0) throw new Error("Select at least one page");
+    if (pages.length === 0) {
+      throw new Error("Select at least one page");
+    }
     for (const p of pages) {
-      if (!Number.isInteger(p) || p < 0 || p >= count)
+      if (!Number.isInteger(p) || p < 0 || p >= count) {
         throw new Error(`Page ${p + 1} doesn't exist`);
+      }
     }
     return [...new Set(pages)].sort((a, b) => a - b);
   }
@@ -3422,7 +3775,9 @@ export class PdfEngine {
 
   /** Size of the page before `at` (or after it, when inserting at the start). */
   private neighbourSize(at: number, pageCount: number): PageSize {
-    if (pageCount === 0) return { width: 595, height: 842 };
+    if (pageCount === 0) {
+      return { width: 595, height: 842 };
+    }
     // The size as shown, after the neighbour's own rotation: the new page has no rotation, so
     // this makes it look the same way round as the page next to it.
     const page = this.requireDoc().loadPage(Math.min(Math.max(at - 1, 0), pageCount - 1));
@@ -3436,14 +3791,20 @@ export class PdfEngine {
 
   private requirePdf(): mupdf.PDFDocument {
     const pdf = this.requireDoc().asPDF();
-    if (!pdf) throw new Error("Not a PDF document");
+    if (!pdf) {
+      throw new Error("Not a PDF document");
+    }
     return pdf;
   }
 
   /** The open document; by default it must also be unlocked. */
   private requireDoc(unlocked = true): mupdf.Document {
-    if (!this.doc) throw new Error("No document is open");
-    if (unlocked && this.locked) throw new PasswordRequiredError();
+    if (!this.doc) {
+      throw new Error("No document is open");
+    }
+    if (unlocked && this.locked) {
+      throw new PasswordRequiredError();
+    }
     return this.doc;
   }
 }
@@ -3456,10 +3817,14 @@ interface PageEntry {
 /** Open another PDF to insert from, unlocking it if needed. */
 function openSource(source: PdfSource): mupdf.Document {
   const tooDeep = nestingProblem(source.bytes);
-  if (tooDeep) throw new Error(tooDeep.replace("This file", "The file being inserted"));
+  if (tooDeep) {
+    throw new Error(tooDeep.replace("This file", "The file being inserted"));
+  }
   const doc = mupdf.Document.openDocument(source.bytes, "application/pdf");
   try {
-    if (!doc.asPDF()) throw new Error("The file being inserted isn't a PDF");
+    if (!doc.asPDF()) {
+      throw new Error("The file being inserted isn't a PDF");
+    }
     if (doc.needsPassword() && doc.authenticatePassword(source.password ?? "") === 0) {
       throw new PasswordRequiredError("The file being inserted is password-protected");
     }
@@ -3484,9 +3849,13 @@ function normaliseRotation(degrees: number): number {
 /** Copy attributes the page inherits from its parents onto the page itself. */
 function flattenInherited(page: mupdf.PDFObject): void {
   for (const key of INHERITABLE_KEYS) {
-    if (!page.get(key).isNull()) continue;
+    if (!page.get(key).isNull()) {
+      continue;
+    }
     const inherited = page.getInheritable(key);
-    if (!inherited.isNull()) page.put(key, inherited);
+    if (!inherited.isNull()) {
+      page.put(key, inherited);
+    }
   }
 }
 
@@ -3495,7 +3864,7 @@ export function lastStartxref(bytes: Uint8Array): number | null {
   // It's within the last few hundred bytes of a well-formed file; allow some junk after it.
   const tail = new TextDecoder("latin1").decode(bytes.subarray(Math.max(0, bytes.length - 4096)));
   const matches = [...tail.matchAll(/startxref\s+(\d+)/g)];
-  const last = matches[matches.length - 1];
+  const last = matches.at(-1);
   return last ? Number(last[1]) : null;
 }
 
@@ -3513,13 +3882,19 @@ export function fixUpdatePrev(bytes: Uint8Array, baseLength: number, prev: numbe
   let to = update.length;
   if (from < 0) {
     const xref = update.lastIndexOf("/XRef");
-    if (xref < 0) return bytes;
+    if (xref < 0) {
+      return bytes;
+    }
     from = update.lastIndexOf("<<", xref);
     to = update.indexOf("stream", xref);
-    if (from < 0 || to < 0) return bytes;
+    if (from < 0 || to < 0) {
+      return bytes;
+    }
   }
   const match = /\/Prev\s+(\d+)/.exec(update.slice(from, to));
-  if (!match || Number(match[1]) === prev) return bytes;
+  if (!match || Number(match[1]) === prev) {
+    return bytes;
+  }
   const at = baseLength + from + match.index;
   const replacement = new TextEncoder().encode(`/Prev ${prev}`);
   const out = new Uint8Array(bytes.length - match[0].length + replacement.length);
@@ -3536,32 +3911,57 @@ function checkRect(rect: readonly number[]): [number, number, number, number] {
     throw new Error("The position isn't valid");
   }
   const r = [x0, y0, x1, y1] as [number, number, number, number];
-  if (r[2] - r[0] < 1 || r[3] - r[1] < 1) throw new Error("It's too small");
+  if (r[2] - r[0] < 1 || r[3] - r[1] < 1) {
+    throw new Error("It's too small");
+  }
   return r;
 }
 
 /** Check an annotation's values (all but the page and the text under markup). */
 function validateAnnotation(spec: AnnotationSpec): void {
-  if ("color" in spec) checkColor(spec.color);
-  if ("width" in spec) checkWidth(spec.width);
-  if ("rect" in spec) checkRect(spec.rect);
-  if ("text" in spec) checkText(spec.text);
-  if ("from" in spec) checkPoint(spec.from);
-  if ("to" in spec) checkPoint(spec.to);
-  if ("at" in spec) checkPoint(spec.at);
+  if ("color" in spec) {
+    checkColor(spec.color);
+  }
+  if ("width" in spec) {
+    checkWidth(spec.width);
+  }
+  if ("rect" in spec) {
+    checkRect(spec.rect);
+  }
+  if ("text" in spec) {
+    checkText(spec.text);
+  }
+  if ("from" in spec) {
+    checkPoint(spec.from);
+  }
+  if ("to" in spec) {
+    checkPoint(spec.to);
+  }
+  if ("at" in spec) {
+    checkPoint(spec.at);
+  }
   if (spec.kind === "text" && !(spec.size >= 4 && spec.size <= 144)) {
     throw new Error("Text size must be 4 to 144");
   }
   if (spec.kind === "ink") {
     const count = spec.strokes.reduce((n, s) => n + s.length, 0);
-    if (count === 0) throw new Error("There's nothing drawn");
-    if (count > MAX_INK_POINTS) throw new Error("The drawing has too many points");
-    for (const stroke of spec.strokes) for (const p of stroke) checkPoint(p);
-  }
-  if (spec.kind === "line" || spec.kind === "arrow") {
-    if (Math.hypot(spec.to[0] - spec.from[0], spec.to[1] - spec.from[1]) < 1) {
-      throw new Error("The line is too short");
+    if (count === 0) {
+      throw new Error("There's nothing drawn");
     }
+    if (count > MAX_INK_POINTS) {
+      throw new Error("The drawing has too many points");
+    }
+    for (const stroke of spec.strokes) {
+      for (const p of stroke) {
+        checkPoint(p);
+      }
+    }
+  }
+  if (
+    (spec.kind === "line" || spec.kind === "arrow") &&
+    Math.hypot(spec.to[0] - spec.from[0], spec.to[1] - spec.from[1]) < 1
+  ) {
+    throw new Error("The line is too short");
   }
 }
 
@@ -3579,20 +3979,27 @@ function checkColor(c: readonly number[]): [number, number, number] {
 }
 
 function checkWidth(w: number): number {
-  if (!(Number.isFinite(w) && w > 0 && w <= 50))
+  if (!(Number.isFinite(w) && w > 0 && w <= 50)) {
     throw new Error("Line width must be 0 to 50 points");
+  }
   return w;
 }
 
 function checkOpacity(o: number): number {
-  if (!(Number.isFinite(o) && o >= 0.1 && o <= 1)) throw new Error("Opacity must be 10% to 100%");
+  if (!(Number.isFinite(o) && o >= 0.1 && o <= 1)) {
+    throw new Error("Opacity must be 10% to 100%");
+  }
   return o;
 }
 
 function checkText(text: string): string {
   const t = text.trim();
-  if (!t) throw new Error("Type some text first");
-  if (t.length > MAX_ANNOTATION_TEXT) throw new Error("The text is too long");
+  if (!t) {
+    throw new Error("Type some text first");
+  }
+  if (t.length > MAX_ANNOTATION_TEXT) {
+    throw new Error("The text is too long");
+  }
   return t;
 }
 
@@ -3606,8 +4013,12 @@ function isDateField(object: mupdf.PDFObject): boolean {
 
 /** A string or name as text ("" for anything else). */
 function textOf(value: mupdf.PDFObject): string {
-  if (value.isString()) return value.asString();
-  if (value.isName()) return value.asName();
+  if (value.isString()) {
+    return value.asString();
+  }
+  if (value.isName()) {
+    return value.asName();
+  }
   return "";
 }
 
@@ -3616,7 +4027,9 @@ function inherited(object: mupdf.PDFObject, key: string): mupdf.PDFObject {
   let node = object;
   for (let depth = 0; depth < 32 && !node.isNull(); depth++) {
     const value = node.get(key);
-    if (!value.isNull()) return value;
+    if (!value.isNull()) {
+      return value;
+    }
     node = node.get("Parent");
   }
   return node.isNull() ? node : node.get(key);
@@ -3639,8 +4052,11 @@ function capturePage(pdf: mupdf.PDFDocument, index: number): PageState {
 function restorePage(pdf: mupdf.PDFDocument, index: number, state: PageState): void {
   const page = pdf.findPage(index);
   for (const [key, v] of state) {
-    if (v === null) page.delete(key);
-    else page.put(key, copyDirect(pdf, v));
+    if (v === null) {
+      page.delete(key);
+    } else {
+      page.put(key, copyDirect(pdf, v));
+    }
   }
 }
 
@@ -3651,7 +4067,9 @@ function onState(widget: mupdf.PDFObject): string {
   let name = "";
   if (normal.isDictionary()) {
     normal.forEach((_v, key) => {
-      if (key !== "Off" && !name) name = String(key);
+      if (key !== "Off" && !name) {
+        name = String(key);
+      }
     });
   }
   return name || "Yes";
@@ -3681,7 +4099,9 @@ function patternQuads(page: mupdf.Page, kind: PatternKind, findMatches: FindMatc
       onChar(c, _origin, _font, _size, quad) {
         letters.push({ quad, line });
         text += c;
-        for (let k = 0; k < c.length; k++) owner.push(letters.length - 1);
+        for (let k = 0; k < c.length; k++) {
+          owner.push(letters.length - 1);
+        }
       },
     });
   } finally {
@@ -3692,10 +4112,14 @@ function patternQuads(page: mupdf.Page, kind: PatternKind, findMatches: FindMatc
     const byLine = new Map<number, number[]>();
     for (let k = start; k < end; k++) {
       const letter = owner[k] as number;
-      if (letter < 0) continue;
+      if (letter < 0) {
+        continue;
+      }
       const l = letters[letter] as { line: number };
       const seen = byLine.get(l.line) ?? [];
-      if (seen.at(-1) !== letter) seen.push(letter);
+      if (seen.at(-1) !== letter) {
+        seen.push(letter);
+      }
       byLine.set(l.line, seen);
     }
     const quads: number[][] = [];
@@ -3705,7 +4129,9 @@ function patternQuads(page: mupdf.Page, kind: PatternKind, findMatches: FindMatc
       // Upper left, upper right, lower left, lower right.
       quads.push([first[0], first[1], last[2], last[3], first[4], first[5], last[6], last[7]]);
     }
-    if (quads.length > 0) out.push(quads);
+    if (quads.length > 0) {
+      out.push(quads);
+    }
   }
   return out;
 }
@@ -3749,10 +4175,14 @@ function countCharacters(page: mupdf.Page): number {
 function redactionRegions(page: mupdf.PDFObject): [number, number, number, number][] {
   const annots = page.get("Annots");
   const regions: [number, number, number, number][] = [];
-  if (!annots.isArray()) return regions;
+  if (!annots.isArray()) {
+    return regions;
+  }
   for (let i = 0; i < annots.length; i++) {
     const item = annots.get(i);
-    if (subtype(item) !== "Redact") continue;
+    if (subtype(item) !== "Redact") {
+      continue;
+    }
     const quads = item.get("QuadPoints");
     if (quads.isArray() && quads.length >= 8) {
       for (let q = 0; q + 8 <= quads.length; q += 8) {

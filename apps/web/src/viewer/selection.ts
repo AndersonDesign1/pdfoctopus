@@ -90,8 +90,11 @@ export function dropIndexAt(
   let hi = tops.length;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if ((tops[mid] as number) + (heights[mid] as number) / 2 > y) hi = mid;
-    else lo = mid + 1;
+    if ((tops[mid] as number) + (heights[mid] as number) / 2 > y) {
+      hi = mid;
+    } else {
+      lo = mid + 1;
+    }
   }
   return lo;
 }
@@ -131,14 +134,22 @@ export function thumbnailKey(
 ): ThumbnailAction | null {
   const mod = e.ctrlKey || e.metaKey;
   if (e.altKey) {
-    if (mod || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return null;
+    if (mod || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) {
+      return null;
+    }
     const pages = normalise(moving);
-    if (!pages.length) return null;
+    if (!pages.length) {
+      return null;
+    }
     const dropBefore =
-      e.key === "ArrowUp" ? (pages[0] as number) - 1 : (pages[pages.length - 1] as number) + 2;
-    if (dropBefore < 0 || dropBefore > pageCount) return null;
+      e.key === "ArrowUp" ? (pages[0] as number) - 1 : (pages.at(-1) as number) + 2;
+    if (dropBefore < 0 || dropBefore > pageCount) {
+      return null;
+    }
     const to = moveTarget(pages, dropBefore);
-    if (to === null) return null;
+    if (to === null) {
+      return null;
+    }
     const at = pages.indexOf(index);
     return { type: "move", pages, dropBefore, focus: to + Math.max(0, at) };
   }
@@ -165,7 +176,9 @@ export function thumbnailKey(
       return null;
   }
   next = Math.min(Math.max(0, next), pageCount - 1);
-  if (e.shiftKey) return { type: "select", index: next, modifiers: { toggle: mod, range: true } };
+  if (e.shiftKey) {
+    return { type: "select", index: next, modifiers: { toggle: mod, range: true } };
+  }
   return { type: "focus", index: next, show: !mod };
 }
 

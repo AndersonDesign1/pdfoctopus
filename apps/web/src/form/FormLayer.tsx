@@ -41,7 +41,9 @@ export function FormLayer({
   // until then the field is still read with its old value, and the box would untick itself.
   const [picked, setPicked] = useState<{ field: FormField; value: string | boolean } | null>(null);
   useEffect(() => {
-    if (!busy) setPicked(null);
+    if (!busy) {
+      setPicked(null);
+    }
   }, [busy]);
   const pick = (field: FormField, value: string | boolean) => {
     setPicked({ field, value });
@@ -56,10 +58,14 @@ export function FormLayer({
     listRef
       .current()
       .then((found) => {
-        if (live) setFields(found);
+        if (live) {
+          setFields(found);
+        }
       })
       .catch(() => {
-        if (live) setFields([]);
+        if (live) {
+          setFields([]);
+        }
       });
     return () => {
       live = false;
@@ -71,16 +77,22 @@ export function FormLayer({
   const focusRef = useRef(focusId);
   focusRef.current = focusId;
   useEffect(() => {
-    if (!fields || focusRef.current === null) return;
+    if (!fields || focusRef.current === null) {
+      return;
+    }
     elements.current.get(focusRef.current)?.focus({ preventScroll: true });
   }, [fields]);
 
-  if (!fields || fields.length === 0) return null;
+  if (!fields || fields.length === 0) {
+    return null;
+  }
   const s = scale;
   return (
     <div className="pdfo-form-layer">
       {fields.map((field) => {
-        if (field.readOnly || field.kind === "signature" || field.kind === "button") return null;
+        if (field.readOnly || field.kind === "signature" || field.kind === "button") {
+          return null;
+        }
         const [x0, y0, x1, y1] = field.rect;
         const style = {
           left: x0 * s,
@@ -89,8 +101,11 @@ export function FormLayer({
           height: (y1 - y0) * s,
         };
         const register = (el: HTMLElement | null) => {
-          if (el) elements.current.set(field.id, el);
-          else elements.current.delete(field.id);
+          if (el) {
+            elements.current.set(field.id, el);
+          } else {
+            elements.current.delete(field.id);
+          }
         };
         const common = {
           ref: register,
@@ -99,7 +114,9 @@ export function FormLayer({
           "aria-required": field.required || undefined,
           onFocus: () => onFocusField(field.id),
           onBlur: () => {
-            if (focusRef.current === field.id) onFocusField(null);
+            if (focusRef.current === field.id) {
+              onFocusField(null);
+            }
           },
         };
         if (field.kind === "checkbox" || field.kind === "radio") {
@@ -207,7 +224,9 @@ function TextField({
     onDraft(field, value === field.value ? null : value);
   };
   const save = () => {
-    if (latest.current !== field.value) onSet(field, latest.current);
+    if (latest.current !== field.value) {
+      onSet(field, latest.current);
+    }
   };
   // An editable dropdown: type anything, or pick one of the options.
   const listId = field.kind === "combobox" ? `pdfo-field-options-${field.id}` : undefined;
@@ -236,7 +255,9 @@ function TextField({
       }
     },
   };
-  if (field.multiline) return <textarea {...props} ref={common.ref} />;
+  if (field.multiline) {
+    return <textarea {...props} ref={common.ref} />;
+  }
   return (
     <>
       <input type="text" list={listId} {...props} ref={common.ref} />

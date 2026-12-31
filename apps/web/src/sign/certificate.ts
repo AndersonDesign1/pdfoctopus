@@ -26,8 +26,12 @@ export function signatureBoxLines(
     { text: name || "Unknown signer", bold: true },
     { text: `Date: ${dateText}`, bold: false },
   ];
-  if (reason.trim()) lines.push({ text: `Reason: ${reason.trim()}`, bold: false });
-  if (location.trim()) lines.push({ text: `Location: ${location.trim()}`, bold: false });
+  if (reason.trim()) {
+    lines.push({ text: `Reason: ${reason.trim()}`, bold: false });
+  }
+  if (location.trim()) {
+    lines.push({ text: `Location: ${location.trim()}`, bold: false });
+  }
   return lines;
 }
 

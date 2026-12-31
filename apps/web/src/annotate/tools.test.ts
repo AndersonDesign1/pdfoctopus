@@ -19,7 +19,9 @@ describe("annotation tools", () => {
   it("has one entry per tool, each findable by id", () => {
     const ids = TOOLS.map((t) => t.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const id of ids) expect(toolById(id).id).toBe(id);
+    for (const id of ids) {
+      expect(toolById(id).id).toBe(id);
+    }
   });
 
   it("writes colours for CSS", () => {
@@ -55,7 +57,7 @@ describe("geometry", () => {
     const thin = thinStroke(slow);
     expect(thin.length).toBeLessThan(20);
     expect(thin[0]).toEqual([0, 0]);
-    expect(thin[thin.length - 1]).toEqual(slow[slow.length - 1]);
+    expect(thin.at(-1)).toEqual(slow.at(-1));
     expect(thinStroke([])).toEqual([]);
     expect(thinStroke([[1, 1]])).toEqual([[1, 1]]);
   });

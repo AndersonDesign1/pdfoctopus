@@ -31,14 +31,15 @@
 
 import * as mupdf from "mupdf";
 import type { ReadingTools } from "./scripts";
+import type { LineChanges } from "./wordRtl";
 import {
-  type LineChanges,
   readingOrderOf,
   rightToLeftOpenDocument,
   rightToLeftWord,
   withLigaturesClosed,
 } from "./wordRtl";
-import { crc32, deflate, inflatePart, readZip, type ZipEntry, zipFiles } from "./zip";
+import type { ZipEntry } from "./zip";
+import { crc32, deflate, inflatePart, readZip, zipFiles } from "./zip";
 
 export type WordFormat = "docx" | "odt";
 
@@ -78,9 +79,13 @@ export class WordError extends Error {
  * pixel across, and its length is then cut to stay within the limit.
  */
 export function pictureSize(width: number, height: number): [number, number] | undefined {
-  if (!(width >= 1 && height >= 1)) return undefined;
+  if (!(width >= 1 && height >= 1)) {
+    return undefined;
+  }
   const pixels = width * height;
-  if (pixels <= MAX_IMAGE_PIXELS) return [width, height];
+  if (pixels <= MAX_IMAGE_PIXELS) {
+    return [width, height];
+  }
   const scale = Math.sqrt(MAX_IMAGE_PIXELS / pixels);
   const w = Math.max(1, Math.floor(width * scale));
   const h = Math.max(1, Math.floor(height * scale));
@@ -132,8 +137,10 @@ function setPngResolution(png: Uint8Array, ppmX: number, ppmY: number): void {
   for (let at = 8; at + 8 <= png.length; ) {
     const length = view.getUint32(at);
     const type = view.getUint32(at + 4);
-    if (type === 0x49444154) return; // IDAT: pHYs comes before it
-    if (type === 0x70485973 && length === 9 && at + 21 <= png.length) {
+    if (type === 0x49_44_41_54) {
+      return; // IDAT: pHYs comes before it
+    }
+    if (type === 0x70_48_59_73 && length === 9 && at + 21 <= png.length) {
       view.setUint32(at + 8, ppmX);
       view.setUint32(at + 12, ppmY);
       png[at + 16] = 1; // metres
@@ -167,7 +174,9 @@ function toWordDevice(target: mupdf.Device, outcome: Outcome, changes?: LineChan
   const clips: boolean[] = [];
   const going = () => !outcome.tooBig && outcome.error === undefined;
   const pass = (call: () => void) => {
-    if (!going()) return;
+    if (!going()) {
+      return;
+    }
     try {
       call();
     } catch (err) {
@@ -182,7 +191,9 @@ function toWordDevice(target: mupdf.Device, outcome: Outcome, changes?: LineChan
   ) =>
     pass(() => {
       const changed = changes?.apply(text, ctm) ?? withLigaturesClosed(text, ctm);
-      if (!changed) return call(text, ctm);
+      if (!changed) {
+        return call(text, ctm);
+      }
       try {
         call(changed, mupdf.Matrix.identity);
       } finally {
@@ -196,9 +207,13 @@ function toWordDevice(target: mupdf.Device, outcome: Outcome, changes?: LineChan
     ctm: mupdf.Matrix,
     alpha: number,
   ) => {
-    if (!going()) return;
+    if (!going()) {
+      return;
+    }
     const size = pictureSize(image.getWidth(), image.getHeight());
-    if (!size) return;
+    if (!size) {
+      return;
+    }
     let png: Uint8Array;
     let passed: mupdf.Image;
     // Its size on the page: the unit square through `ctm`.
@@ -229,7 +244,9 @@ function toWordDevice(target: mupdf.Device, outcome: Outcome, changes?: LineChan
     try {
       return call();
     } finally {
-      for (const object of objects) object.destroy();
+      for (const object of objects) {
+        object.destroy();
+      }
     }
   };
   // Images it hands over without a reference of its own (MuPDF.js 1.28.1), yet the wrapper
@@ -305,7 +322,9 @@ function toWordDevice(target: mupdf.Device, outcome: Outcome, changes?: LineChan
       clips.push(false);
     },
     popClip: () => {
-      if (clips.pop() === true) pass(() => target.popClip());
+      if (clips.pop() === true) {
+        pass(() => target.popClip());
+      }
     },
     beginMask: (_area, _luminosity, colorspace) => using([colorspace], () => clips.push(false)),
   });
@@ -330,14 +349,18 @@ export class WordWriter {
     /** From the engine (PdfEngine.readingTools). */
     private readonly tools: ReadingTools,
   ) {
-    if (format !== "docx" && format !== "odt") throw new Error(`Unknown format: ${format}`);
+    if (format !== "docx" && format !== "odt") {
+      throw new Error(`Unknown format: ${format}`);
+    }
     this.doc = mupdf.Document.openDocument(pdf, "application/pdf");
     try {
       if (this.doc.needsPassword()) {
         throw new WordError("password", "The PDF is protected with a password.");
       }
       this.pageCount = this.doc.countPages();
-      if (this.pageCount <= 0) throw new WordError("no-pages", "The PDF has no pages.");
+      if (this.pageCount <= 0) {
+        throw new WordError("no-pages", "The PDF has no pages.");
+      }
       this.writer = new mupdf.DocumentWriter(this.buffer, format, "");
     } catch (err) {
       this.destroy();
@@ -357,7 +380,9 @@ export class WordWriter {
 
   /** Writes the next page; returns the number written so far. */
   writePage(): number {
-    if (this.next >= this.pageCount) throw new Error("All the pages are written already");
+    if (this.next >= this.pageCount) {
+      throw new Error("All the pages are written already");
+    }
     const page = this.doc.loadPage(this.next);
     let changes: LineChanges | undefined;
     try {
@@ -384,7 +409,9 @@ export class WordWriter {
     } finally {
       page.destroy();
     }
-    if (this.outcome.tooBig) throw tooLarge();
+    if (this.outcome.tooBig) {
+      throw tooLarge();
+    }
     if (this.outcome.error !== undefined) {
       throw new WordError("failed", `The Word document couldn't be made: ${this.outcome.error}`);
     }
@@ -393,14 +420,20 @@ export class WordWriter {
 
   /** Once every page is written: the document, tidied. */
   async finish(): Promise<Uint8Array> {
-    if (this.next < this.pageCount) throw new Error("Not all the pages are written yet");
+    if (this.next < this.pageCount) {
+      throw new Error("Not all the pages are written yet");
+    }
     this.writer.close();
     this.closed = true;
     const written = this.buffer.asUint8Array().slice();
     this.buffer.destroy();
-    if (written.length > MAX_WORD_BYTES) throw tooLarge();
+    if (written.length > MAX_WORD_BYTES) {
+      throw tooLarge();
+    }
     const tidied = await tidyWordPackage(written, this.format);
-    if (tidied.length > MAX_WORD_BYTES) throw tooLarge();
+    if (tidied.length > MAX_WORD_BYTES) {
+      throw tooLarge();
+    }
     return tidied;
   }
 
@@ -432,7 +465,9 @@ function tooLarge(): WordError {
 export function wholeFontSizes(xml: string): string {
   return xml.replace(/(<w:sz(?:Cs)? w:val=")([^"]*)"/g, (whole, prefix: string, value: string) => {
     const size = Number(value);
-    if (!value.includes(".") || !Number.isFinite(size)) return whole;
+    if (!value.includes(".") || !Number.isFinite(size)) {
+      return whole;
+    }
     return `${prefix}${Math.min(Math.max(Math.round(size), 1), 3276)}"`;
   });
 }
@@ -456,14 +491,18 @@ export function breaksOutsideText(xml: string): string {
 /** A PNG's size in pixels, and its resolution in pixels per metre (0 when it doesn't say). */
 export function pngSize(png: Uint8Array): { w: number; h: number; ppmX: number; ppmY: number } {
   const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
-  if (png.length < 24 || view.getUint32(12) !== 0x49484452) throw new Error("Not a PNG");
+  if (png.length < 24 || view.getUint32(12) !== 0x49_48_44_52) {
+    throw new Error("Not a PNG");
+  }
   const size = { w: view.getUint32(16), h: view.getUint32(20), ppmX: 0, ppmY: 0 };
   // The chunks up to the picture data, which pHYs must come before; unit 1 is the metre.
   for (let at = 8; at + 8 <= png.length; ) {
     const length = view.getUint32(at);
     const type = view.getUint32(at + 4);
-    if (type === 0x49444154) break; // IDAT
-    if (type === 0x70485973 && length === 9 && at + 17 <= png.length && png[at + 16] === 1) {
+    if (type === 0x49_44_41_54) {
+      break; // IDAT
+    }
+    if (type === 0x70_48_59_73 && length === 9 && at + 17 <= png.length && png[at + 16] === 1) {
       size.ppmX = view.getUint32(at + 8);
       size.ppmY = view.getUint32(at + 12);
     }
@@ -505,10 +544,14 @@ export function addPictureSizes(
   sizes: ReadonlyMap<string, readonly [number, number]>,
 ): string {
   return xml.replace(/<wp:inline\b[^>]*>[\s\S]*?<\/wp:inline>/g, (inline) => {
-    if (inline.includes("<wp:extent")) return inline;
+    if (inline.includes("<wp:extent")) {
+      return inline;
+    }
     const id = /<a:blip\b[^>]*\br:embed="([^"]+)"/.exec(inline)?.[1];
     const size = id === undefined ? undefined : sizes.get(id);
-    if (!size) return inline;
+    if (!size) {
+      return inline;
+    }
     const cx = Math.max(1, Math.round(size[0] * EMU_PER_POINT));
     const cy = Math.max(1, Math.round(size[1] * EMU_PER_POINT));
     return inline
@@ -530,7 +573,9 @@ export function fixFrameSizes(
     /(<draw:frame\b[^>]*>)(\s*<draw:image\b[^>]*\bxlink:href="([^"]+)")/g,
     (whole, frame: string, image: string, href: string) => {
       const size = sizes.get(href);
-      if (!size) return whole;
+      if (!size) {
+        return whole;
+      }
       const length = (points: number) => `${Math.max(0.01, Math.round(points * 100) / 100)}pt`;
       const sized = frame
         .replace(/\bsvg:width="[^"]*"/, `svg:width="${length(size[0])}"`)
@@ -566,7 +611,9 @@ export function withoutWordMarkup(xml: string): string {
     .replace(/<\/office:automatic-styles>((?:\s*<style:style\b[^>]*\/>)+)/, `$1${end}`)
     .replace(/<text:p><w:pPr><w:jc w:val="([^"]*)"\/><\/w:pPr>/g, (_whole, value: string) => {
       const align = ALIGNMENTS.get(value);
-      if (!align) return "<text:p>";
+      if (!align) {
+        return "<text:p>";
+      }
       used.add(align);
       return `<text:p text:style-name="align.${align}">`;
     })
@@ -585,7 +632,9 @@ async function pictureSizes(
 ): Promise<Map<string, [number, number]>> {
   const sizes = new Map<string, [number, number]>();
   for (const part of parts) {
-    if (!/^(word\/media|Pictures)\/[^/]+\.png$/.test(part.name)) continue;
+    if (!/^(word\/media|Pictures)\/[^/]+\.png$/.test(part.name)) {
+      continue;
+    }
     try {
       sizes.set(part.name, pictureSizeOnPage(pngSize(await inflatePart(part, MAX_WORD_BYTES))));
     } catch {}
@@ -600,13 +649,17 @@ async function byRelationship(
 ): Promise<Map<string, [number, number]>> {
   const ids = new Map<string, [number, number]>();
   const rels = parts.find((part) => part.name === "word/_rels/document.xml.rels");
-  if (!rels) return ids;
+  if (!rels) {
+    return ids;
+  }
   const xml = new TextDecoder().decode(await inflatePart(rels, MAX_WORD_BYTES));
   for (const relationship of xml.match(/<Relationship\b[^>]*>/g) ?? []) {
     const id = /\bId="([^"]+)"/.exec(relationship)?.[1];
     const target = /\bTarget="([^"]+)"/.exec(relationship)?.[1];
     const size = target === undefined ? undefined : sizes.get(`word/${target}`);
-    if (id && size) ids.set(id, size);
+    if (id && size) {
+      ids.set(id, size);
+    }
   }
   return ids;
 }
@@ -656,7 +709,9 @@ export async function tidyWordPackage(pkg: Uint8Array, format: WordFormat): Prom
         ? { name: part.name, bytes: deflated, crc: crc32(fixed), inflatedSize: fixed.length }
         : raw(part),
   );
-  if (format === "docx") return zipFiles(tidied);
+  if (format === "docx") {
+    return zipFiles(tidied);
+  }
   const mimetype = parts.find((part) => part.name === "mimetype");
   const first: ZipEntry[] = mimetype
     ? [{ name: "mimetype", bytes: await inflatePart(mimetype, 1024) }]

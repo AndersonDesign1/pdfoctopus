@@ -69,14 +69,18 @@ export function findPatternMatches(kind: PatternKind, text: string): PatternMatc
 
 /** The Luhn checksum payment cards use. Digits only. */
 export function luhnValid(digits: string): boolean {
-  if (!/^\d+$/.test(digits)) return false;
+  if (!/^\d+$/.test(digits)) {
+    return false;
+  }
   let sum = 0;
   let double = false;
   for (let i = digits.length - 1; i >= 0; i--) {
     let d = digits.charCodeAt(i) - 48;
     if (double) {
       d *= 2;
-      if (d > 9) d -= 9;
+      if (d > 9) {
+        d -= 9;
+      }
     }
     sum += d;
     double = !double;
@@ -168,8 +172,12 @@ const IBAN_LENGTHS: Readonly<Record<string, number>> = {
 /** Whether a string (spaces allowed) is a valid IBAN: known country, right length, mod 97 = 1. */
 export function ibanValid(value: string): boolean {
   const iban = value.replace(/ /g, "").toUpperCase();
-  if (!/^[A-Z]{2}\d{2}[A-Z0-9]+$/.test(iban)) return false;
-  if (IBAN_LENGTHS[iban.slice(0, 2)] !== iban.length) return false;
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]+$/.test(iban)) {
+    return false;
+  }
+  if (IBAN_LENGTHS[iban.slice(0, 2)] !== iban.length) {
+    return false;
+  }
   // Move the first four characters to the end, turn letters into numbers (A=10 … Z=35), and
   // take the remainder piece by piece so the number never gets too big.
   const rearranged = iban.slice(4) + iban.slice(0, 4);
@@ -177,7 +185,9 @@ export function ibanValid(value: string): boolean {
   for (const ch of rearranged) {
     const code = ch.charCodeAt(0);
     const digits = code >= 65 ? String(code - 55) : ch;
-    for (const d of digits) remainder = (remainder * 10 + (d.charCodeAt(0) - 48)) % 97;
+    for (const d of digits) {
+      remainder = (remainder * 10 + (d.charCodeAt(0) - 48)) % 97;
+    }
   }
   return remainder === 1;
 }
@@ -190,7 +200,9 @@ function findEmails(text: string): PatternMatch[] {
   const out: PatternMatch[] = [];
   for (const m of text.matchAll(EMAIL)) {
     // Two dots in a row, or a dot just before the @, aren't valid in an address.
-    if (/\.\.|\.@/.test(m[0]) || /(^|\.)-|-(\.|@)/.test(m[0].split("@")[1] ?? "")) continue;
+    if (/\.\.|\.@/.test(m[0]) || /(^|\.)-|-(\.|@)/.test(m[0].split("@")[1] ?? "")) {
+      continue;
+    }
     out.push({ start: m.index, end: m.index + m[0].length });
   }
   return out;
@@ -213,7 +225,9 @@ function findPhones(text: string): PatternMatch[] {
       // carry on scanning right after it, so the next one isn't swallowed.
       candidate = shortestPhonePrefix(candidate);
     }
-    if (!candidate || !isPhone(candidate)) continue;
+    if (!candidate || !isPhone(candidate)) {
+      continue;
+    }
     out.push({ start: m.index, end: m.index + candidate.length });
     // Resume where this number ended, not where the longer run did.
     re.lastIndex = m.index + candidate.length;
@@ -228,9 +242,13 @@ function findPhones(text: string): PatternMatch[] {
  */
 function shortestPhonePrefix(run: string): string {
   for (let i = 0; i < run.length; i++) {
-    if (run[i] !== " " && run[i] !== "\t") continue;
+    if (run[i] !== " " && run[i] !== "\t") {
+      continue;
+    }
     const prefix = run.slice(0, i).replace(/[\s.-]+$/, "");
-    if (prefix.replace(/\D/g, "").length >= 10 && isPhone(prefix)) return prefix;
+    if (prefix.replace(/\D/g, "").length >= 10 && isPhone(prefix)) {
+      return prefix;
+    }
   }
   return "";
 }
@@ -240,24 +258,46 @@ function isPhone(s: string): boolean {
   const plus = s.startsWith("+");
   const hasSeparator = /[\s().-]/.test(s);
   // Brackets, if any, must pair up.
-  if ((s.match(/\(/g) ?? []).length !== (s.match(/\)/g) ?? []).length) return false;
-  if (/\(\)|\)\(|\s{2,}|[-.]{2,}/.test(s)) return false;
-  if (digits.length < 7 || digits.length > 15) return false;
+  if ((s.match(/\(/g) ?? []).length !== (s.match(/\)/g) ?? []).length) {
+    return false;
+  }
+  if (/\(\)|\)\(|\s{2,}|[-.]{2,}/.test(s)) {
+    return false;
+  }
+  if (digits.length < 7 || digits.length > 15) {
+    return false;
+  }
   // A plain run of digits is too often an id, an amount or a year range.
-  if (!hasSeparator && !plus) return false;
-  if (plus && !hasSeparator) return digits.length >= 8;
+  if (!hasSeparator && !plus) {
+    return false;
+  }
+  if (plus && !hasSeparator) {
+    return digits.length >= 8;
+  }
   // Without a "+", national numbers have 10 digits or more; 555-1234 (local) is the one
   // short shape allowed.
-  if (!plus && digits.length < 10 && !/^\d{3}[-. ]\d{4}$/.test(s)) return false;
+  if (!plus && digits.length < 10 && !/^\d{3}[-. ]\d{4}$/.test(s)) {
+    return false;
+  }
   // A lone digit between separators (978-3-16-148410-0) is an ISBN or a part number.
-  if (!plus && s.split(/\D+/).some((g) => g.length === 1)) return false;
+  if (!plus && s.split(/\D+/).some((g) => g.length === 1)) {
+    return false;
+  }
   // Groups of four digits (1234 5698 7654 32) are the tail of an IBAN or a card number.
   const groups = s.split(/\D+/).filter(Boolean);
-  if (!plus && groups.length >= 3 && groups.slice(0, -1).every((g) => g.length === 4)) return false;
+  if (!plus && groups.length >= 3 && groups.slice(0, -1).every((g) => g.length === 4)) {
+    return false;
+  }
   // Things that share the look but aren't phone numbers.
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(s)) return false; // IP address
-  if (looksLikeDate(s)) return false;
-  if (digits.length >= 13 && luhnValid(digits)) return false; // a card number
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(s)) {
+    return false; // IP address
+  }
+  if (looksLikeDate(s)) {
+    return false;
+  }
+  if (digits.length >= 13 && luhnValid(digits)) {
+    return false; // a card number
+  }
   return true;
 }
 
@@ -279,7 +319,9 @@ function findCards(text: string): PatternMatch[] {
       const cut = Math.max(candidate.lastIndexOf(" "), candidate.lastIndexOf("-"));
       candidate = cut < 0 ? "" : candidate.slice(0, cut);
     }
-    if (!candidate) continue;
+    if (!candidate) {
+      continue;
+    }
     out.push({ start: m.index, end: m.index + candidate.length });
     re.lastIndex = m.index + candidate.length;
   }
@@ -288,9 +330,15 @@ function findCards(text: string): PatternMatch[] {
 
 function isCard(s: string): boolean {
   const digits = s.replace(/\D/g, "");
-  if (digits.length < 13 || digits.length > 19) return false;
-  if (/^(\d)\1+$/.test(digits)) return false; // 0000 0000 0000 0000 passes Luhn, but isn't a card
-  if (!luhnValid(digits)) return false;
+  if (digits.length < 13 || digits.length > 19) {
+    return false;
+  }
+  if (/^(\d)\1+$/.test(digits)) {
+    return false; // 0000 0000 0000 0000 passes Luhn, but isn't a card
+  }
+  if (!luhnValid(digits)) {
+    return false;
+  }
   // Groups split by a mix of spaces and dashes aren't a card number.
   return !(/ /.test(s) && /-/.test(s));
 }
@@ -316,7 +364,9 @@ function findIbans(text: string): PatternMatch[] {
     if (!candidate) {
       // Nothing valid starts here; an IBAN may still start at a later group of this run.
       const space = m[0].indexOf(" ");
-      if (space >= 0) re.lastIndex = m.index + space + 1;
+      if (space >= 0) {
+        re.lastIndex = m.index + space + 1;
+      }
       continue;
     }
     out.push({ start: m.index, end: m.index + candidate.length });
@@ -344,7 +394,9 @@ const MONTH_NUMBERS: Readonly<Record<string, number>> = {
 };
 
 function daysIn(month: number, year: number): number {
-  if (month === 2) return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28;
+  if (month === 2) {
+    return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28;
+  }
   return [4, 6, 9, 11].includes(month) ? 30 : 31;
 }
 
@@ -374,23 +426,33 @@ function findDates(text: string): PatternMatch[] {
     found.push({ start: m.index as number, end: (m.index as number) + m[0].length });
   };
   for (const m of text.matchAll(DATE_ISO)) {
-    if (validDay(Number(m[4]), Number(m[3]), Number(m[1]))) add(m);
+    if (validDay(Number(m[4]), Number(m[3]), Number(m[1]))) {
+      add(m);
+    }
   }
   for (const m of text.matchAll(DATE_NUMERIC)) {
     const [a, sep, b, y] = [Number(m[1]), m[2], Number(m[3]), m[4] as string];
     // 1.2.3 or 10.12.15 look like version numbers: dots need a four-digit year.
-    if (sep === "." && y.length !== 4) continue;
+    if (sep === "." && y.length !== 4) {
+      continue;
+    }
     const year = fullYear(y);
     // Day first or month first: either reading has to be a real date.
-    if (validDay(a, b, year) || validDay(b, a, year)) add(m);
+    if (validDay(a, b, year) || validDay(b, a, year)) {
+      add(m);
+    }
   }
   for (const m of text.matchAll(DATE_DAY_FIRST)) {
     const month = MONTH_NUMBERS[(m[2] as string).slice(0, 3).toLowerCase()] as number;
-    if (validDay(Number(m[1]), month, Number(m[3]))) add(m);
+    if (validDay(Number(m[1]), month, Number(m[3]))) {
+      add(m);
+    }
   }
   for (const m of text.matchAll(DATE_MONTH_FIRST)) {
     const month = MONTH_NUMBERS[(m[1] as string).slice(0, 3).toLowerCase()] as number;
-    if (validDay(Number(m[2]), month, Number(m[3]))) add(m);
+    if (validDay(Number(m[2]), month, Number(m[3]))) {
+      add(m);
+    }
   }
   return dropOverlaps(found);
 }
@@ -412,26 +474,36 @@ function findUrls(text: string): PatternMatch[] {
     let open = 0;
     let close = 0;
     for (let i = 0; i < full.length; i++) {
-      if (full[i] === "(") open++;
-      else if (full[i] === ")") close++;
+      if (full[i] === "(") {
+        open++;
+      } else if (full[i] === ")") {
+        close++;
+      }
     }
     // Punctuation that ends a sentence isn't part of the address; a closing bracket only is
     // when it has an opening one inside.
     let end = full.length;
     while (end > 0) {
       const last = full[end - 1] as string;
-      if (/[.,;:!?'"\]}]/.test(last)) end--;
-      else if (last === ")" && open < close) {
+      if (/[.,;:!?'"\]}]/.test(last)) {
+        end--;
+      } else if (last === ")" && open < close) {
         end--;
         close--;
-      } else break;
+      } else {
+        break;
+      }
     }
     const url = full.slice(0, end);
     // A scheme with nothing after it isn't an address.
-    if (/^(https?|ftp):\/\/$/i.test(url)) continue;
+    if (/^(https?|ftp):\/\/$/i.test(url)) {
+      continue;
+    }
     // A bare number with dots (1.2.3, 3.14) isn't a domain. With a scheme or "www." it's an
     // address on purpose (https://127.0.0.1/), so only the bare shape is checked.
-    if (!/^(https?|ftp):\/\//i.test(url) && !/[A-Za-z]/.test(url)) continue;
+    if (!/^(https?|ftp):\/\//i.test(url) && !/[A-Za-z]/.test(url)) {
+      continue;
+    }
     out.push({ start: m.index, end: m.index + url.length });
   }
   return out;
@@ -443,7 +515,9 @@ function dropOverlaps(matches: PatternMatch[]): PatternMatch[] {
   const out: PatternMatch[] = [];
   for (const m of sorted) {
     const last = out.at(-1);
-    if (!last || m.start >= last.end) out.push(m);
+    if (!last || m.start >= last.end) {
+      out.push(m);
+    }
   }
   return out;
 }

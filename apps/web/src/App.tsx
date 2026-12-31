@@ -1,93 +1,86 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import type {
+  AnnotationChange,
+  AnnotationInfo,
+  AnnotationSpec,
+  CreateSpec,
+  DocumentInfo,
+  EditResult,
+  ExportedPage,
+  ExportOptions,
+  FieldChanges,
+  FormField,
+  FormInfo,
+  HistoryState,
+  LoadProgress,
+  NewFieldKind,
+  ParagraphInfo,
+  PasswordSpec,
+  PatternKind,
+  RgbColor,
+  RotationDelta,
+  SearchHit,
+  SignatureFieldInfo,
+  SizeBreakdown,
+  StampKind,
+  TextLineInfo,
+} from "@pdfoctopus/core";
 import {
-  type AnnotationChange,
-  type AnnotationInfo,
-  type AnnotationSpec,
   assembleExport,
   CompressCancelled,
-  type CreateSpec,
   crc32,
-  type DocumentInfo,
   describePages,
   EDIT_REFUSED_PREFIX,
-  type EditResult,
   EngineCrashedError,
   EngineLoadError,
   EXPORT_TYPES,
-  type ExportedPage,
-  type ExportOptions,
   exportFileName,
-  type FieldChanges,
-  type FormField,
-  type FormInfo,
   filePerPage,
-  type HistoryState,
   IncrementalSaveError,
   isFatalEngineError,
-  type LoadProgress,
-  type NewFieldKind,
   PATTERNS,
-  type ParagraphInfo,
   PasswordRequiredError,
-  type PasswordSpec,
-  type PatternKind,
   PdfWorkerClient,
-  type RgbColor,
-  type RotationDelta,
-  type SearchHit,
-  type SignatureFieldInfo,
-  type SizeBreakdown,
-  type StampKind,
-  type TextLineInfo,
   ZIP_TYPE,
 } from "@pdfoctopus/core";
 import { Footer } from "@pdfoctopus/ui";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import {
-  type CSSProperties,
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import type { CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { AnnotateLayer } from "./annotate/AnnotateLayer";
 import { arrowDelta, moveBox, sameBox } from "./annotate/edit";
 import { RedactDialog } from "./annotate/RedactDialog";
 import { SelectLayer } from "./annotate/SelectLayer";
-import {
-  cssColor,
-  hasColor,
-  PALETTE,
-  TOOLS,
-  type ToolId,
-  toolById,
-  WIDTHS,
-} from "./annotate/tools";
+import type { ToolId } from "./annotate/tools";
+import { cssColor, hasColor, PALETTE, toolById, WIDTHS } from "./annotate/tools";
 import { askUser } from "./askUser";
 import { warnBeforeClosing } from "./closeWarning";
 import type { CompressOutcome, CompressRequest } from "./compress/CompressDialog";
 import { formatSize } from "./compress/formatSize";
-import { ConsentDialog, type ConsentRequest } from "./convertServer/ConsentDialog";
+import type { ConsentRequest } from "./convertServer/ConsentDialog";
+import { ConsentDialog } from "./convertServer/ConsentDialog";
 import { CreateDialog } from "./create/CreateDialog";
+import type { UpdateState } from "./desktopUpdate";
 import {
   savedUpdateChecks,
   tauriUpdater,
   UpdateController,
-  type UpdateState,
   updateAnnouncement,
   updateMessage,
   whyNotNow,
 } from "./desktopUpdate";
-import { ExportDialog, type ExportProgress } from "./export/ExportDialog";
-import { skippedPicturesNote, WORD_KINDS, type WordFormat, wordFileName } from "./export/word";
+import type { ExportProgress } from "./export/ExportDialog";
+import { ExportDialog } from "./export/ExportDialog";
+import type { WordFormat } from "./export/word";
+import { skippedPicturesNote, WORD_KINDS, wordFileName } from "./export/word";
 import { FieldDrawLayer, FieldEditLayer } from "./form/BuildLayers";
-import { FIELD_KIND_NAMES, FieldDialog, type FieldProperties } from "./form/FieldDialog";
+import type { FieldProperties } from "./form/FieldDialog";
+import { FIELD_KIND_NAMES, FieldDialog } from "./form/FieldDialog";
 import { FlattenDialog } from "./form/FlattenDialog";
 import { FormLayer } from "./form/FormLayer";
 import { ConvertingDialog } from "./office/ConvertingDialog";
+import type { OfficeApp, OfficeAvailability, OfficeConversion } from "./office/convert";
 import {
   acceptList,
   canConvertOffice,
@@ -97,9 +90,6 @@ import {
   describeOfficeFile,
   dropHint,
   NO_OFFICE,
-  type OfficeApp,
-  type OfficeAvailability,
-  type OfficeConversion,
   officeAppFor,
   officeAvailability,
   pdfNameFor,
@@ -111,11 +101,8 @@ import { engineLoadMessage, isOffline, loadSigning } from "./offline";
 import { ReleaseNotes } from "./ReleaseNotes";
 import { MAX_SNAPSHOT_BYTES } from "./recovery/limits";
 import { RecoveryNotice } from "./recovery/RecoveryNotice";
-import {
-  createRecoveryController,
-  type RecoveryController,
-  snapshotBlocker,
-} from "./recovery/recoveryController";
+import type { RecoveryController } from "./recovery/recoveryController";
+import { createRecoveryController, snapshotBlocker } from "./recovery/recoveryController";
 import type { RecoveryRecord, RecoveryStore } from "./recovery/recoveryStore";
 import { holdTabLock, tabId } from "./recovery/recoveryTab";
 import {
@@ -123,46 +110,37 @@ import {
   patternMarkedMessage,
   redactionAppliedMessage,
 } from "./redactionMessages";
+import type { SaveTarget } from "./saveFile";
 import {
   chooseDestination,
   chooseFolder,
   derivedName,
-  type SaveTarget,
   writeFiles,
   writeToDestination,
 } from "./saveFile";
 import { onUpdateReady, registerServiceWorker, reloadToUpdate } from "./serviceWorker";
 import type { CertificateChoice } from "./sign/CertificatePanel";
 import { signatureBoxLines, signingTimeText } from "./sign/certificate";
-import { clampRect, formatToday, initialRect, type PageRect, placementKey } from "./sign/ink";
+import type { PageRect } from "./sign/ink";
+import { clampRect, formatToday, initialRect, placementKey } from "./sign/ink";
 import { Placement } from "./sign/Placement";
 import { SignDialog } from "./sign/SignDialog";
-import {
-  certificateToStamp,
-  dateToStamp,
-  pictureToImage,
-  type StampImage,
-} from "./sign/stampImage";
+import type { StampImage } from "./sign/stampImage";
+import { certificateToStamp, dateToStamp, pictureToImage } from "./sign/stampImage";
 import { desktopTransport, serverName } from "./sign/timestamp";
-import {
-  SignatureBanner,
-  SignaturesDialog,
-  type SignaturesState,
-} from "./signatures/SignaturesPanel";
+import type { SignaturesState } from "./signatures/SignaturesPanel";
+import { SignatureBanner, SignaturesDialog } from "./signatures/SignaturesPanel";
 import { TextEditConfirm, TextEditHelp } from "./textedit/TextEditDialogs";
-import { isChanged, type TextDraft, TextEditLayer, UNAPPLIED_TEXT } from "./textedit/TextEditLayer";
-import {
-  editWarnings,
-  type LineParagraph,
-  paragraphWarnings,
-  runsPastMargin,
-} from "./textedit/warnings";
-import { type Command, Commands } from "./ui/Commands";
+import type { TextDraft } from "./textedit/TextEditLayer";
+import { isChanged, TextEditLayer, UNAPPLIED_TEXT } from "./textedit/TextEditLayer";
+import type { LineParagraph } from "./textedit/warnings";
+import { editWarnings, paragraphWarnings, runsPastMargin } from "./textedit/warnings";
+import type { Command } from "./ui/Commands";
+import { Commands } from "./ui/Commands";
 import { Details } from "./ui/Details";
+import type { ChosenPdf, InsertPosition } from "./ui/Dialogs";
 import {
-  type ChosenPdf,
   InsertPdfDialog,
-  type InsertPosition,
   MovePagesDialog,
   PasswordDialog,
   PropertiesDialog,
@@ -170,28 +148,31 @@ import {
 } from "./ui/Dialogs";
 import { useDarkPages } from "./ui/darkPages";
 import { formatRanges } from "./ui/format";
-import { Icon, type IconName, Octopus } from "./ui/icons";
+import type { IconName } from "./ui/icons";
+import { Icon, Octopus } from "./ui/icons";
 import { LazyBoundary } from "./ui/LazyBoundary";
 import { useStuck } from "./ui/stuck";
 import { tabKey } from "./ui/Tabs";
 import { Tips } from "./ui/Tips";
 import { Toast } from "./ui/Toast";
-import { THEMES, type Theme, useTheme } from "./ui/theme";
+import type { Theme } from "./ui/theme";
+import { THEMES, useTheme } from "./ui/theme";
 import { tourSeen } from "./ui/tourSeen";
 import { percentToScale, scaleToPercent, stepZoom } from "./viewer/layout";
 import { PageRenderer } from "./viewer/renderer";
+import type { Selection } from "./viewer/selection";
 import {
   clampSelection,
   clickSelection,
   EMPTY_SELECTION,
   moveTarget,
-  type Selection,
   selectAll,
   selectRun,
   targetPages,
 } from "./viewer/selection";
 import { Thumbnails } from "./viewer/Thumbnails";
-import { Viewer, type ViewerHandle, type Zoom } from "./viewer/Viewer";
+import type { ViewerHandle, Zoom } from "./viewer/Viewer";
+import { Viewer } from "./viewer/Viewer";
 
 interface OpenDocument {
   /** Changes for every opened file, so per-document state resets. */
@@ -289,9 +270,13 @@ const THEME_LABEL: Record<Theme, string> = {
 };
 
 function formatProgress(progress: LoadProgress | null): string {
-  if (!progress) return "Loading the PDF engine…";
+  if (!progress) {
+    return "Loading the PDF engine…";
+  }
   const loaded = (progress.loaded / MB).toFixed(1);
-  if (progress.total === null) return `Loading the PDF engine… ${loaded} MB`;
+  if (progress.total === null) {
+    return `Loading the PDF engine… ${loaded} MB`;
+  }
   return `Loading the PDF engine… ${loaded} of ${(progress.total / MB).toFixed(1)} MB`;
 }
 
@@ -388,7 +373,9 @@ function formNotice(form: FormInfo): string {
       "Its pages may show only a message asking for Adobe Reader."
     );
   }
-  if (form.fields === 0) return "";
+  if (form.fields === 0) {
+    return "";
+  }
   return "This PDF has a form: click a field to fill it in.";
 }
 
@@ -404,11 +391,19 @@ let nextDocId = 1;
 /** What the Details panel shows of an annotation after `change`, until the page is read again. */
 function shownChange(change: AnnotationChange): Partial<AnnotationInfo> {
   const shown: Partial<AnnotationInfo> = {};
-  if (change.opacity !== undefined) shown.opacity = change.opacity;
-  if (change.color) shown.color = change.color;
+  if (change.opacity !== undefined) {
+    shown.opacity = change.opacity;
+  }
+  if (change.color) {
+    shown.color = change.color;
+  }
   // Trimmed, as the engine saves them.
-  if (change.text !== undefined) shown.text = change.text.trim();
-  if (change.comment !== undefined) shown.comment = change.comment.trim();
+  if (change.text !== undefined) {
+    shown.text = change.text.trim();
+  }
+  if (change.comment !== undefined) {
+    shown.comment = change.comment.trim();
+  }
   return shown;
 }
 
@@ -458,7 +453,9 @@ export function App() {
   const refreshRecoverable = useCallback(async () => {
     try {
       const store = await getRecoveryStore();
-      if (store) setRecoverable(await store.offers());
+      if (store) {
+        setRecoverable(await store.offers());
+      }
     } catch {
       // Nothing can be read: nothing to offer.
     }
@@ -478,7 +475,9 @@ export function App() {
   async function untilIdle() {
     while (workingRef.current) {
       await currentTask.current;
-      if (workingRef.current) await new Promise((resolve) => setTimeout(resolve, 100));
+      if (workingRef.current) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
     }
   }
   recovery.current ??= createRecoveryController({
@@ -487,7 +486,9 @@ export function App() {
     // A save while another task runs (applying redactions) would rewrite the file.
     whenIdle: () => untilIdle(),
     onTooLarge: (tracked) => {
-      if (tooLargeTold.current.has(tracked.key)) return;
+      if (tooLargeTold.current.has(tracked.key)) {
+        return;
+      }
       tooLargeTold.current.add(tracked.key);
       setStatus(
         `${tracked.fileName} is too big to keep a recovery copy of (over ${MAX_SNAPSHOT_BYTES / 1024 / 1024} MiB), so unsaved changes would be lost if the app closes. Save often.`,
@@ -649,7 +650,9 @@ export function App() {
   }, []);
   /** Leave room under the last page for the dock, however many rows it wraps to. */
   const dockRef = useCallback((el: HTMLDivElement | null) => {
-    if (!el || typeof ResizeObserver === "undefined") return;
+    if (!el || typeof ResizeObserver === "undefined") {
+      return;
+    }
     const main = el.parentElement;
     const observer = new ResizeObserver(() =>
       main?.style.setProperty("--dock-room", `${Math.ceil(el.offsetHeight) + 32}px`),
@@ -786,13 +789,17 @@ export function App() {
     client.current?.terminate();
     const pdf = new PdfWorkerClient({
       onLoadProgress: (progress) => {
-        if (client.current === pdf) setEngine({ status: "loading", progress });
+        if (client.current === pdf) {
+          setEngine({ status: "loading", progress });
+        }
       },
       // The document lived in this worker. If it crashes, even between actions, stop
       // showing the document so nothing runs against an engine that no longer has it.
       // (A crash during an action is then also reported by that action, more specifically.)
       onFatalError: (err) => {
-        if (client.current !== pdf) return;
+        if (client.current !== pdf) {
+          return;
+        }
         void recovery.current?.cancel();
         replaceDoc(undefined);
         // What was kept before the engine stopped is offered again.
@@ -806,7 +813,9 @@ export function App() {
     setEngine({ status: "loading", progress: null });
     pdf.init().then(
       () => {
-        if (client.current === pdf) setEngine({ status: "ready" });
+        if (client.current === pdf) {
+          setEngine({ status: "ready" });
+        }
         // Only once an engine has loaded, so caching the app doesn't compete with its
         // download. Not on a failure: a replacement engine may be about to download.
         registerServiceWorker();
@@ -831,7 +840,9 @@ export function App() {
     // A worker that has held a large file is replaced too, to give back its memory (MuPDF's
     // never shrinks).
     const replace = forNewFile && (current?.troubled || current?.bloated);
-    if (current && !current.crashed && !replace) return current;
+    if (current && !current.crashed && !replace) {
+      return current;
+    }
     return startEngine();
   }
 
@@ -879,7 +890,9 @@ export function App() {
     // A ref, not the `busy` state: callbacks holding an older render's openFile (the
     // desktop startup file, a drop) would otherwise see a stale `busy` and run in parallel
     // with another open or a save. Nor while the consent dialog asks about another file.
-    if (workingRef.current || consentOpen.current) return false;
+    if (workingRef.current || consentOpen.current) {
+      return false;
+    }
     const route = routeFile(file.name, file.type);
     if (route.kind === "refuse") {
       setStatus(route.message);
@@ -902,7 +915,9 @@ export function App() {
       return false;
     }
     // Something else may have started while the question was open.
-    if (workingRef.current || consentOpen.current) return false;
+    if (workingRef.current || consentOpen.current) {
+      return false;
+    }
     // The document being replaced is let go (the user agreed above, or it had no changes), so
     // its recovery copy (this tab's own only) goes too.
     if (recovered) {
@@ -910,8 +925,9 @@ export function App() {
       // same step, this takes the busy flag: from here no edit can start until Restore is done.
       // Rechecked after each wait: something queued may take the flag between `untilIdle`
       // resolving and this code resuming. The final check and the set are one step.
-      do await untilIdle();
-      while (workingRef.current);
+      do {
+        await untilIdle();
+      } while (workingRef.current);
       workingRef.current = true;
       setBusy(true);
       // A snapshot of the current document already being written would replace the claimed
@@ -936,15 +952,18 @@ export function App() {
       replaced && dirtyRef.current && replaced !== recovered?.key
         ? recovery.current?.forget(replaced)
         : undefined;
-    if (!forgotten) void recovery.current?.cancel();
+    if (!forgotten) {
+      void recovery.current?.cancel();
+    }
     workingRef.current = true;
     setBusy(true);
     setStatus(`Opening ${file.name}…`);
     // Confirmed gone (or marked for deletion) before the next document is shown.
-    if ((await forgotten) === false)
+    if ((await forgotten) === false) {
       setAlert(
         "The recovery copy of the previous document could not be deleted yet; it will be tried again.",
       );
+    }
     let didOpen = false;
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
@@ -973,7 +992,9 @@ export function App() {
         : opened;
       setPasswordPrompt(undefined);
       // On "failed" the error has already been reported: keep that message.
-      if (info === "failed") return false;
+      if (info === "failed") {
+        return false;
+      }
       if (!info) {
         setStatus("");
         return false;
@@ -1016,7 +1037,9 @@ export function App() {
         void getRecoveryStore().then(
           async (store) => {
             const [kept] = (await store?.offers(recoveryKey)) ?? [];
-            if (kept) setRecoverable((list) => [kept, ...list.filter((r) => r.key !== kept.key)]);
+            if (kept) {
+              setRecoverable((list) => [kept, ...list.filter((r) => r.key !== kept.key)]);
+            }
           },
           () => undefined,
         );
@@ -1036,7 +1059,9 @@ export function App() {
    * document (so the first Save asks where to put it, and the original is never written to).
    */
   async function convertAndOpen(file: File, app: OfficeApp, confirmed: boolean) {
-    if (workingRef.current) return;
+    if (workingRef.current) {
+      return;
+    }
     // Asked before converting, as the PDF replaces the open document.
     if (
       !confirmed &&
@@ -1048,7 +1073,9 @@ export function App() {
     ) {
       return;
     }
-    if (workingRef.current) return;
+    if (workingRef.current) {
+      return;
+    }
     const server = !isTauri();
     if (
       server &&
@@ -1057,7 +1084,9 @@ export function App() {
       setStatus("Not converted. Nothing was sent.");
       return;
     }
-    if (workingRef.current) return;
+    if (workingRef.current) {
+      return;
+    }
     workingRef.current = true;
     setBusy(true);
     setConverting({ fileName: file.name, app, server });
@@ -1069,8 +1098,11 @@ export function App() {
       pdf = await conversion.result;
     } catch (err) {
       const error = conversionError(err);
-      if (error.code === "cancelled") setStatus("Conversion cancelled.");
-      else setAlert(error.message);
+      if (error.code === "cancelled") {
+        setStatus("Conversion cancelled.");
+      } else {
+        setAlert(error.message);
+      }
       return;
     } finally {
       workingRef.current = false;
@@ -1094,8 +1126,12 @@ export function App() {
    */
   async function onSave(saveAs = false) {
     // Leaving a form field to press Save starts putting its text in: wait for that.
-    if (workingRef.current) await currentTask.current;
-    if (workingRef.current || !docRef.current) return;
+    if (workingRef.current) {
+      await currentTask.current;
+    }
+    if (workingRef.current || !docRef.current) {
+      return;
+    }
     // Applying a text edit can ask a question first, so it isn't done as part of saving.
     if (textUnappliedRef.current) {
       setStatus(UNAPPLIED_TEXT);
@@ -1106,7 +1142,9 @@ export function App() {
     setBusy(true);
     try {
       const doc = docRef.current;
-      if (!doc) return;
+      if (!doc) {
+        return;
+      }
       // Ask where to save first, while the browser still counts this as part of the click.
       const destination = await chooseDestination(
         doc.fileName,
@@ -1128,7 +1166,9 @@ export function App() {
       try {
         bytes = await pdf.save(!rewritten);
       } catch (err) {
-        if (!(err instanceof IncrementalSaveError)) throw err;
+        if (!(err instanceof IncrementalSaveError)) {
+          throw err;
+        }
         // Never rewrite a file silently: it can change how it looks and breaks signatures.
         const rewrite = await askUser(
           "This PDF was damaged and had to be repaired, so your changes can't simply be " +
@@ -1162,7 +1202,9 @@ export function App() {
       // Its notice would offer a copy that no longer exists.
       setRecoverable((list) => list.filter((r) => r.key !== doc.recoveryKey));
       // The engine drops the history after saving a redacted file, so it can't be undone.
-      if (rewritten) setHistory(NO_HISTORY);
+      if (rewritten) {
+        setHistory(NO_HISTORY);
+      }
       const name = outcome.fileName ?? doc.fileName;
       const done = outcome.result === "saved" ? `Saved ${name}.` : `Downloaded ${name}.`;
       setStatus(
@@ -1198,14 +1240,18 @@ export function App() {
    */
   function scheduleSnapshot(current: OpenDocument, countsAsEdit = true) {
     const key = current.recoveryKey;
-    if (!key) return;
+    if (!key) {
+      return;
+    }
     if (snapshotBlocker(current.info) !== null) {
       // An earlier edit's snapshot may still be waiting; it would now save a document that
       // can only be saved by a full rewrite (and drop its undo history). Call it off.
       void recovery.current?.cancel();
       return;
     }
-    if (countsAsEdit) editCount.current++;
+    if (countsAsEdit) {
+      editCount.current++;
+    }
     const id = current.id;
     recovery.current?.noteEdit(
       {
@@ -1217,12 +1263,18 @@ export function App() {
       async () => {
         const pdf = client.current;
         // Not getClient(): that would start a new engine if this one had crashed.
-        if (!pdf || pdf.crashed || docRef.current?.id !== id) throw new Error("document changed");
+        if (!pdf || pdf.crashed || docRef.current?.id !== id) {
+          throw new Error("document changed");
+        }
         // The state now, not when this was scheduled: redacting or a password change since
         // then makes the save a rewrite.
-        if (snapshotBlocker(docRef.current.info) !== null) throw new Error("document blocked");
+        if (snapshotBlocker(docRef.current.info) !== null) {
+          throw new Error("document blocked");
+        }
         const bytes = await pdf.save(true);
-        if (docRef.current?.id !== id) throw new Error("document changed");
+        if (docRef.current?.id !== id) {
+          throw new Error("document changed");
+        }
         return bytes;
       },
     );
@@ -1230,7 +1282,9 @@ export function App() {
 
   /** Restore: open exactly the version the notice showed, as the working document, unsaved. */
   async function restoreRecovered(record: RecoveryRecord) {
-    if (workingRef.current || consentOpen.current) return;
+    if (workingRef.current || consentOpen.current) {
+      return;
+    }
     const store = await getRecoveryStore();
     const kept = await store?.read(record).catch(() => null);
     if (kept?.status !== "ok") {
@@ -1246,14 +1300,17 @@ export function App() {
     // (and any later edits) is still an incremental update of the original.
     const file = new File([kept.bytes as BlobPart], record.fileName, { type: "application/pdf" });
     const opened = await openFile(file, { recovered: record });
-    if (opened) setRecoverable((list) => list.filter((r) => r.id !== record.id));
-    else {
+    if (opened) {
+      setRecoverable((list) => list.filter((r) => r.id !== record.id));
+    } else {
       // Not opened. If it was claimed it is this tab's now, so other tabs won't offer it; keep
       // it offered here (as this tab's) so Restore can be tried again.
       const all = await store?.list().catch(() => []);
       const mine = all?.find((r) => r.id === record.id && r.owner === tabId);
       await refreshRecoverable();
-      if (mine) setRecoverable((list) => [mine, ...list.filter((r) => r.id !== mine.id)]);
+      if (mine) {
+        setRecoverable((list) => [mine, ...list.filter((r) => r.id !== mine.id)]);
+      }
     }
   }
 
@@ -1280,10 +1337,14 @@ export function App() {
     keepAnnotation = false,
   ) {
     const current = docRef.current;
-    if (!current) return;
+    if (!current) {
+      return;
+    }
     // A selected annotation may have moved or gone (undo, page edits): let go of it, unless it's
     // the selection's own change, after which its layer reports where it is now.
-    if (!keepAnnotation) setSelectedAnnot(null);
+    if (!keepAnnotation) {
+      setSelectedAnnot(null);
+    }
     // A line being edited may have moved or changed; its layer starts afresh anyway.
     setTextDraft(null);
     const renderer = new PageRenderer(getClient());
@@ -1303,12 +1364,16 @@ export function App() {
     const count = result.info.pageCount;
     setSelection(select ?? clampSelection(selection, count));
     setPage((p) => Math.min(p, count - 1));
-    if (scrollTo !== undefined) pendingScroll.current = Math.min(scrollTo, count - 1);
+    if (scrollTo !== undefined) {
+      pendingScroll.current = Math.min(scrollTo, count - 1);
+    }
     setStatus(message);
   }
 
   useEffect(() => {
-    if (!doc || pendingScroll.current === null) return;
+    if (!doc || pendingScroll.current === null) {
+      return;
+    }
     const target = pendingScroll.current;
     pendingScroll.current = null;
     // After the viewer has laid out the new pages.
@@ -1317,7 +1382,9 @@ export function App() {
 
   /** Run one task against the worker at a time, reporting failures in the status line. */
   function runTask(action: string, task: (pdf: PdfWorkerClient) => Promise<void>) {
-    if (workingRef.current || !docRef.current) return Promise.resolve();
+    if (workingRef.current || !docRef.current) {
+      return Promise.resolve();
+    }
     workingRef.current = true;
     setBusy(true);
     const run = (async () => {
@@ -1361,7 +1428,9 @@ export function App() {
 
   function movePages(pages: number[], dropBefore: number) {
     const to = moveTarget(pages, dropBefore);
-    if (to !== null) movePagesTo(pages, to);
+    if (to !== null) {
+      movePagesTo(pages, to);
+    }
   }
 
   /** Move pages so the first of them is at index `to` (they keep their order). */
@@ -1373,7 +1442,7 @@ export function App() {
   }
 
   function insertBlank() {
-    const at = (targets[targets.length - 1] as number) + 1;
+    const at = (targets.at(-1) as number) + 1;
     void runTask("insert a page", async (pdf) => {
       const result = await pdf.insertBlankPages(at, 1);
       applyEdit(result, "Inserted a blank page.", selectRun(at, 1), at);
@@ -1390,11 +1459,15 @@ export function App() {
     textStamp?: PendingStamp["textStamp"],
   ) {
     const current = docRef.current;
-    if (!current) return;
+    if (!current) {
+      return;
+    }
     // The page shown now: a picture may have taken a moment to read, and the view moved on.
     const page = pageRef.current;
     const size = current.info.pages[page];
-    if (!size) return;
+    if (!size) {
+      return;
+    }
     // In the middle of what's on screen, not of the whole page, which may be mostly scrolled away.
     const centre = viewer.current?.visibleCentre(page) ?? undefined;
     const rect = initialRect(size, image.width / image.height, kind, centre);
@@ -1413,7 +1486,9 @@ export function App() {
   /** Read a picture and start placing it on the current page. */
   async function placePicture(file: File) {
     const startedWith = docRef.current;
-    if (!startedWith || workingRef.current) return;
+    if (!startedWith || workingRef.current) {
+      return;
+    }
     // Everything else waits while the picture is read (a big photo takes a moment), so no
     // note, stamp or edit can start and then be swept away when it's ready.
     workingRef.current = true;
@@ -1430,7 +1505,9 @@ export function App() {
       setBusy(false);
     }
     // The document was closed or replaced meanwhile: the picture isn't for this one.
-    if (docRef.current !== startedWith) return;
+    if (docRef.current !== startedWith) {
+      return;
+    }
     // No description from the file: its name could say more than the reader should see.
     startPlacing("image", image);
   }
@@ -1438,13 +1515,17 @@ export function App() {
   function addDate() {
     const text = formatToday();
     const image = dateToStamp(text, "#111111");
-    if (image) startPlacing("date", image, text);
+    if (image) {
+      startPlacing("date", image, text);
+    }
   }
 
   /** Move the pending stamp to where the user clicked, on whichever page, keeping its size. */
   function movePendingTo(index: number, point: { x: number; y: number }) {
     const size = docRef.current?.info.pages[index];
-    if (!pending || !size) return;
+    if (!pending || !size) {
+      return;
+    }
     const { width, height } = pending.rect;
     const rect = { left: point.x - width / 2, top: point.y - height / 2, width, height };
     setPending({ ...pending, page: index, rect: clampRect(rect, size) });
@@ -1474,15 +1555,15 @@ export function App() {
     // Signing appends to the file, so it can't follow anything that makes the next save
     // rewrite it. Say so now rather than after the box has been placed (the engine checks too).
     const info = docRef.current?.info;
-    const blocker = !info
-      ? null
-      : info.redacted
+    const blocker = info
+      ? info.redacted
         ? "Redactions were applied, so the whole file has to be rewritten first. Save it, open the saved file and sign that."
-        : info.security.pending !== "none"
-          ? "A password change is waiting to be saved, which rewrites the whole file. Save it (or undo the change) first, then sign."
-          : info.security.encrypted
+        : info.security.pending === "none"
+          ? info.security.encrypted
             ? "Signing a file that has a password isn't supported yet. Remove the password, save, and sign the saved file."
-            : null;
+            : null
+          : "A password change is waiting to be saved, which rewrites the whole file. Save it (or undo the change) first, then sign."
+      : null;
     if (blocker) {
       setStatus(`Can't sign yet: ${blocker}`);
       return;
@@ -1541,7 +1622,9 @@ export function App() {
           });
           timestamped = true;
         } catch (err) {
-          if (!(err instanceof sign.TimestampError)) throw err;
+          if (!(err instanceof sign.TimestampError)) {
+            throw err;
+          }
           // Never drop a timestamp the user asked for without asking.
           const without = await askUser(
             `${err.message}\n\nSign without a timestamp? The signature is still valid, but has no trusted time.`,
@@ -1579,7 +1662,9 @@ export function App() {
     const current = () => signaturesGeneration.current === generation;
     try {
       const inspection = await getClient().inspectSignatures();
-      if (!current()) return;
+      if (!current()) {
+        return;
+      }
       if (!inspection.file || inspection.signatures.length === 0) {
         setSignatures(undefined);
         return;
@@ -1587,10 +1672,14 @@ export function App() {
       setSignatures({ kind: "checking" });
       const sign = await loadSigning();
       const checked = await sign.checkSignatures(inspection.file, inspection.signatures);
-      if (!current()) return;
+      if (!current()) {
+        return;
+      }
       setSignatures({ kind: "checked", signatures: checked, skipped: inspection.skipped });
     } catch (err) {
-      if (!current()) return;
+      if (!current()) {
+        return;
+      }
       setSignatures({
         kind: "failed",
         message: `The signatures couldn't be checked: ${messageOf(err)}`,
@@ -1600,11 +1689,15 @@ export function App() {
 
   function applyPending() {
     const stamp = pending;
-    if (!stamp) return;
+    if (!stamp) {
+      return;
+    }
     const { left, top, width, height } = stamp.rect;
     if (stamp.kind === "certificate") {
       const rect: [number, number, number, number] = [left, top, left + width, top + height];
-      if (stamp.certificate) void signWithCertificate(stamp.certificate, stamp.page, { rect });
+      if (stamp.certificate) {
+        void signWithCertificate(stamp.certificate, stamp.page, { rect });
+      }
       return;
     }
     const kind = stamp.kind;
@@ -1673,7 +1766,9 @@ export function App() {
 
   // Putting the tool down (any way: another tool, Escape) drops the line being edited.
   useEffect(() => {
-    if (!editingText) setTextDraft(null);
+    if (!editingText) {
+      setTextDraft(null);
+    }
   }, [editingText]);
 
   /** Pick the Edit text tool, or put it down. */
@@ -1710,7 +1805,9 @@ export function App() {
     paragraph: LineParagraph,
     flow: (() => void) | null,
   ) {
-    if (workingRef.current) return false;
+    if (workingRef.current) {
+      return false;
+    }
     let check: Awaited<ReturnType<PdfWorkerClient["checkTextEdit"]>>;
     try {
       check = await getClient().checkTextEdit(page, line.id, line.text, text);
@@ -1738,19 +1835,23 @@ export function App() {
         flow?.();
         return false;
       }
-      if (!apply) return false;
-      if (signed) signedWarned.current = true;
+      if (!apply) {
+        return false;
+      }
+      if (signed) {
+        signedWarned.current = true;
+      }
     }
     let done = false;
     await runTask("change the text", async (pdf) => {
       const result = await pdf.editTextLine(page, line.id, line.text, text);
       done = true;
       const { fallback } = result.check;
-      const font = !fallback
-        ? ""
-        : result.check.font === fallback
+      const font = fallback
+        ? result.check.font === fallback
           ? ` It's in ${fallback}.`
-          : ` Some of it is in ${fallback}.`;
+          : ` Some of it is in ${fallback}.`
+        : "";
       applyEdit(result, `Changed the line.${font} Undo with Ctrl+Z.`);
     });
     return done;
@@ -1767,7 +1868,9 @@ export function App() {
     text: string,
     signed: boolean,
   ) {
-    if (workingRef.current) return false;
+    if (workingRef.current) {
+      return false;
+    }
     let check: Awaited<ReturnType<PdfWorkerClient["checkParagraphEdit"]>>;
     try {
       check = await getClient().checkParagraphEdit(page, paragraph.id, paragraph.text, text);
@@ -1786,8 +1889,12 @@ export function App() {
         }),
       );
       setTextConfirm(null);
-      if (apply !== true) return false;
-      if (signed) signedWarned.current = true;
+      if (apply !== true) {
+        return false;
+      }
+      if (signed) {
+        signedWarned.current = true;
+      }
     }
     let done = false;
     await runTask("change the paragraph", async (pdf) => {
@@ -1808,7 +1915,9 @@ export function App() {
 
   function selectAnnotation(page: number, annotation: AnnotationInfo | null) {
     setSelectedAnnot(annotation ? { page, annotation } : null);
-    if (!annotation) return;
+    if (!annotation) {
+      return;
+    }
     const can = [
       "drag to move it",
       annotation.canResize ? "drag its corner to resize it" : null,
@@ -1822,25 +1931,27 @@ export function App() {
     void runTask(`change ${noun}`, async (pdf) => {
       const result = await pdf.editAnnotation(page, annotation.id, change);
       const done =
-        change.text !== undefined
-          ? `Updated ${noun}.`
-          : change.comment !== undefined
-            ? change.comment.trim()
-              ? `Saved the comment on ${noun}.`
-              : `Removed the comment from ${noun}.`
-            : change.opacity !== undefined
-              ? `Set ${noun} to ${Math.round(change.opacity * 100)}% opacity.`
-              : change.color
+        change.text === undefined
+          ? change.comment === undefined
+            ? change.opacity === undefined
+              ? change.color
                 ? `Changed the colour of ${noun}.`
                 : (result.history.undoLabel ?? "").startsWith("Resize")
                   ? `Resized ${noun}.`
-                  : `Moved ${noun}.`;
+                  : `Moved ${noun}.`
+              : `Set ${noun} to ${Math.round(change.opacity * 100)}% opacity.`
+            : change.comment.trim()
+              ? `Saved the comment on ${noun}.`
+              : `Removed the comment from ${noun}.`
+          : `Updated ${noun}.`;
       applyEdit(result, `${done} Undo with Ctrl+Z.`, undefined, undefined, true);
       // The layer reads the annotation again only once its page has redrawn. Until then the
       // Details panel would show the old values and put its controls back: an opacity slider
       // jumps back, and the next arrow key starts from there.
       const shown = shownChange(change);
-      if (Object.keys(shown).length === 0) return;
+      if (Object.keys(shown).length === 0) {
+        return;
+      }
       setSelectedAnnot((current) =>
         current && current.page === page && current.annotation.id === annotation.id
           ? { page, annotation: { ...current.annotation, ...shown } }
@@ -1862,7 +1973,9 @@ export function App() {
   function redactSearchHits() {
     // The search stops after its limit: marking only those would leave later matches in place
     // while seeming to have marked them all.
-    if (query.trim() !== searched) return;
+    if (query.trim() !== searched) {
+      return;
+    }
     if (truncated) {
       setStatus(
         `There are more than ${hits.length} matches, too many to mark at once. ` +
@@ -1871,9 +1984,13 @@ export function App() {
       return;
     }
     const marks = hits.map((h) => ({ page: h.page, quads: h.quads }));
-    if (marks.length === 0) return;
+    if (marks.length === 0) {
+      return;
+    }
     // Apply redactions is there: marks left unapplied hide nothing.
-    if (!pickJob("protect")) return;
+    if (!pickJob("protect")) {
+      return;
+    }
     const word = searched ?? "the search";
     void runTask("mark the matches for redaction", async (pdf) => {
       const result = await pdf.markForRedaction(marks);
@@ -1889,7 +2006,9 @@ export function App() {
   function redactByPattern(kind: PatternKind) {
     setPatternMenu(false);
     patternMenuRef.current?.querySelector<HTMLElement>(".menu-button")?.focus();
-    if (!pickJob("protect")) return;
+    if (!pickJob("protect")) {
+      return;
+    }
     const noun = PATTERNS.find((p) => p.kind === kind)?.plural ?? "matches";
     void runTask(`find the ${noun}`, async (pdf) => {
       const { hits: found, truncated: tooMany, skippedPages } = await pdf.findPattern(kind);
@@ -1924,7 +2043,9 @@ export function App() {
   /** Note text typed in a form field that isn't in the document yet (null: there's none). */
   function setFormDraftValue(pageIndex: number, field: FormField, value: string | null) {
     if (value === null) {
-      if (formDraft.current?.field.id === field.id) formDraft.current = null;
+      if (formDraft.current?.field.id === field.id) {
+        formDraft.current = null;
+      }
     } else {
       formDraft.current = { page: pageIndex, field, value };
     }
@@ -1956,7 +2077,9 @@ export function App() {
   function setField(pageIndex: number, field: FormField, value: string | boolean) {
     void runTask("fill in the form field", async (pdf) => {
       // Text still being typed in another field goes in first, as its own step.
-      if (formDraft.current?.field.id !== field.id) await commitFormDraft(pdf);
+      if (formDraft.current?.field.id !== field.id) {
+        await commitFormDraft(pdf);
+      }
       await fillField(pdf, pageIndex, field, value);
     });
   }
@@ -1964,7 +2087,9 @@ export function App() {
   /** Put in text still being typed in a form field, if any (part of a running task). */
   async function commitFormDraft(pdf: PdfWorkerClient) {
     const draft = formDraft.current;
-    if (draft) await fillField(pdf, draft.page, draft.field, draft.value);
+    if (draft) {
+      await fillField(pdf, draft.page, draft.field, draft.value);
+    }
   }
 
   function flattenFormNow() {
@@ -1988,7 +2113,9 @@ export function App() {
       try {
         await task(pdf);
       } catch (err) {
-        if (isFatalEngineError(err)) throw err;
+        if (isFatalEngineError(err)) {
+          throw err;
+        }
         setPasswordDialog({ error: messageOf(err) });
       }
     });
@@ -2040,7 +2167,9 @@ export function App() {
   // ---- New PDF ----
 
   async function createNow(spec: CreateSpec, name: string) {
-    if (workingRef.current) return;
+    if (workingRef.current) {
+      return;
+    }
     // Asked before making anything, as the new PDF replaces the open one.
     if (
       (dirtyRef.current || formDraft.current !== null || textUnappliedRef.current) &&
@@ -2051,15 +2180,20 @@ export function App() {
     ) {
       return;
     }
-    if (workingRef.current) return;
+    if (workingRef.current) {
+      return;
+    }
     workingRef.current = true;
     setBusy(true);
     let bytes: Uint8Array;
     try {
       bytes = await getClient().createPdf(spec);
     } catch (err) {
-      if (isFatalEngineError(err)) reportError("make the PDF", err);
-      else setCreateDialog({ error: messageOf(err) });
+      if (isFatalEngineError(err)) {
+        reportError("make the PDF", err);
+      } else {
+        setCreateDialog({ error: messageOf(err) });
+      }
       return;
     } finally {
       workingRef.current = false;
@@ -2082,7 +2216,9 @@ export function App() {
         setCompressDialog((d) => d && { ...d, breakdown });
       } catch (err) {
         // The breakdown is only extra information: the dialog works without it.
-        if (isFatalEngineError(err)) throw err;
+        if (isFatalEngineError(err)) {
+          throw err;
+        }
       }
     });
   }
@@ -2132,7 +2268,9 @@ export function App() {
           },
         });
       } catch (err) {
-        if (isFatalEngineError(err)) throw err;
+        if (isFatalEngineError(err)) {
+          throw err;
+        }
         compressedBytes.current = null;
         setCompressDialog({
           breakdown,
@@ -2149,7 +2287,9 @@ export function App() {
   function saveCompressed() {
     const bytes = compressedBytes.current;
     const fileName = doc?.fileName ?? "document.pdf";
-    if (!bytes) return;
+    if (!bytes) {
+      return;
+    }
     void runTask("save the compressed copy", async () => {
       const destination = await chooseDestination(derivedName(fileName, "compressed"));
       if (!destination) {
@@ -2168,7 +2308,9 @@ export function App() {
   // ---- Export ----
 
   function exportNow(options: ExportOptions, pages: number[]) {
-    if (!doc) return;
+    if (!doc) {
+      return;
+    }
     const { fileName } = doc;
     const pageCount = doc.info.pageCount;
     const zipped = filePerPage(options.format) && pages.length > 1;
@@ -2181,7 +2323,9 @@ export function App() {
         undefined,
         kind,
       );
-      if (!destination) return;
+      if (!destination) {
+        return;
+      }
       const exported: ExportedPage[] = [];
       let total = 0;
       try {
@@ -2232,7 +2376,9 @@ export function App() {
    * pages, until the file is being saved.
    */
   function exportWord(format: WordFormat, pages: number[]) {
-    if (!doc) return;
+    if (!doc) {
+      return;
+    }
     const { fileName } = doc;
     exportStop.current = false;
     const stopped = () => {
@@ -2246,14 +2392,18 @@ export function App() {
         undefined,
         WORD_KINDS[format],
       );
-      if (!destination) return;
+      if (!destination) {
+        return;
+      }
       setExportDialog({ progress: { done: 0, total: pages.length, word: true } });
       try {
         const result = await pdf.toWord(pages, format, {
           onPage: (done, total) => setExportDialog({ progress: { done, total, word: true } }),
           shouldStop: () => exportStop.current,
         });
-        if (!result || exportStop.current) return stopped();
+        if (!result || exportStop.current) {
+          return stopped();
+        }
         // From here on it's saved: Stop is disabled while the file is written.
         setExportDialog({
           progress: { done: pages.length, total: pages.length, word: true, saving: true },
@@ -2312,8 +2462,9 @@ export function App() {
         suggestedName = lastRadioGroup.current;
       } else {
         const base = kind === "radio" ? "Group" : FIELD_KIND_NAMES[kind];
-        for (let n = 1; !suggestedName || names.has(suggestedName); n++)
+        for (let n = 1; !suggestedName || names.has(suggestedName); n++) {
           suggestedName = `${base} ${n}`;
+        }
       }
       setFieldDialog({ mode: "add", kind, page, rect, suggestedName });
     })();
@@ -2325,7 +2476,9 @@ export function App() {
       try {
         await task(pdf);
       } catch (err) {
-        if (isFatalEngineError(err)) throw err;
+        if (isFatalEngineError(err)) {
+          throw err;
+        }
         setFieldDialog((d) => (d ? { ...d, error: messageOf(err) } : d));
       }
     });
@@ -2333,7 +2486,9 @@ export function App() {
 
   function addFieldNow(props: FieldProperties) {
     const d = fieldDialog;
-    if (d?.mode !== "add") return;
+    if (d?.mode !== "add") {
+      return;
+    }
     const noun = FIELD_KIND_NAMES[d.kind].toLowerCase();
     runFieldTask(`add the ${noun}`, async (pdf) => {
       const result = await pdf.addField({
@@ -2347,7 +2502,9 @@ export function App() {
         value: props.value,
         multiline: props.multiline,
       });
-      if (d.kind === "radio") lastRadioGroup.current = props.name.trim();
+      if (d.kind === "radio") {
+        lastRadioGroup.current = props.name.trim();
+      }
       setFieldDialog(undefined);
       applyEdit(result, `Added ${articled(noun)} to page ${d.page + 1}. Undo with Ctrl+Z.`);
     });
@@ -2355,7 +2512,9 @@ export function App() {
 
   function saveFieldNow(changes: FieldChanges) {
     const d = fieldDialog;
-    if (d?.mode !== "edit") return;
+    if (d?.mode !== "edit") {
+      return;
+    }
     runFieldTask("change the field", async (pdf) => {
       const result = await pdf.updateField(d.page, d.field.id, changes);
       // The group the next radio button is offered follows a rename.
@@ -2369,7 +2528,9 @@ export function App() {
 
   function deleteFieldNow() {
     const d = fieldDialog;
-    if (d?.mode !== "edit") return;
+    if (d?.mode !== "edit") {
+      return;
+    }
     runFieldTask("delete the field", async (pdf) => {
       const result = await pdf.deleteField(d.page, d.field.id);
       setFieldDialog(undefined);
@@ -2389,11 +2550,15 @@ export function App() {
   }
 
   function undoOrRedo(which: "undo" | "redo") {
-    if (!(which === "undo" ? history.canUndo : history.canRedo)) return;
+    if (!(which === "undo" ? history.canUndo : history.canRedo)) {
+      return;
+    }
     const label = which === "undo" ? history.undoLabel : history.redoLabel;
     void runTask(which, async (pdf) => {
       const result = await (which === "undo" ? pdf.undo() : pdf.redo());
-      if (!result) return;
+      if (!result) {
+        return;
+      }
       applyEdit(
         result,
         `${which === "undo" ? "Undone" : "Redone"}: ${label ?? "last change"}.`,
@@ -2452,7 +2617,9 @@ export function App() {
 
   async function insertPdfs(files: ChosenPdf[], position: InsertPosition) {
     const current = docRef.current;
-    if (!current || workingRef.current) return;
+    if (!current || workingRef.current) {
+      return;
+    }
     const count = current.info.pageCount;
     const at = { start: 0, before: page, after: page + 1, end: count }[position];
     workingRef.current = true;
@@ -2503,13 +2670,17 @@ export function App() {
 
   function onThumbClick(index: number, modifiers: { toggle: boolean; range: boolean }) {
     setSelection((s) => clickSelection(s, index, modifiers));
-    if (!modifiers.toggle && !modifiers.range) goToPage(index);
+    if (!modifiers.toggle && !modifiers.range) {
+      goToPage(index);
+    }
   }
 
   // Warn before leaving with unsaved changes, or text still being typed on the page.
   const unsaved = dirty || formDraftPage !== null || textUnapplied;
   useEffect(() => {
-    if (!unsaved) return;
+    if (!unsaved) {
+      return;
+    }
     return warnBeforeClosing(() =>
       setAlert(
         "PDFoctopus stayed open because you have unsaved changes. Save them, then close it.",
@@ -2537,8 +2708,11 @@ export function App() {
     // take over at once, so this can't wait for the browser's "Leave the page?" question,
     // which the user could answer with Cancel.
     const blocked = whyNotNow(workInProgress(), "reload");
-    if (blocked) setStatus(blocked);
-    else void reloadToUpdate();
+    if (blocked) {
+      setStatus(blocked);
+    } else {
+      void reloadToUpdate();
+    }
   }
 
   // Desktop: updates (desktopUpdate.ts). Nothing is looked for until the user agrees, and
@@ -2548,7 +2722,9 @@ export function App() {
   const [checkAtStart, setCheckAtStart] = useState(() => savedUpdateChecks() === "on");
   const updater = useRef<UpdateController | null>(null);
   useEffect(() => {
-    if (updater.current) return;
+    if (updater.current) {
+      return;
+    }
     // `start` reports a change as soon as it knows this build can update, before the check
     // at start (which can take a while), so the footer's settings show straight away.
     const controller: UpdateController = new UpdateController(tauriUpdater, (state) => {
@@ -2571,17 +2747,23 @@ export function App() {
 
   async function installUpdate() {
     const blocked = await updater.current?.install(() => currentWork.current());
-    if (blocked) setStatus(blocked);
+    if (blocked) {
+      setStatus(blocked);
+    }
   }
 
   // Desktop: open the PDF the app was launched with ("Open with", double-click), once.
   const startupFileHandled = useRef(false);
   useEffect(() => {
-    if (!isTauri() || startupFileHandled.current) return;
+    if (!isTauri() || startupFileHandled.current) {
+      return;
+    }
     startupFileHandled.current = true;
     (async () => {
       const name = await invoke<string | null>("startup_file_name");
-      if (!name) return;
+      if (!name) {
+        return;
+      }
       const bytes = await invoke<ArrayBuffer>("read_startup_file");
       // A Word, Excel or PowerPoint file ("Open with") is converted first.
       const type = officeAppFor(name) ? "" : "application/pdf";
@@ -2594,7 +2776,9 @@ export function App() {
   const pageCount = doc?.info.pageCount ?? 0;
   const goToPage = useCallback(
     (index: number) => {
-      if (!pageCount) return;
+      if (!pageCount) {
+        return;
+      }
       viewer.current?.scrollToPage(Math.min(pageCount - 1, Math.max(0, index)));
     },
     [pageCount],
@@ -2609,7 +2793,9 @@ export function App() {
   const announcedDoc = useRef<number | undefined>(undefined);
   const docId = doc?.id;
   useEffect(() => {
-    if (docId === undefined || !pageCount) return;
+    if (docId === undefined || !pageCount) {
+      return;
+    }
     if (announcedDoc.current !== docId) {
       announcedDoc.current = docId;
       return;
@@ -2628,9 +2814,14 @@ export function App() {
   useEffect(() => {
     const before = lastSelectedCount.current;
     lastSelectedCount.current = selectedCount;
-    if (selectedCount === before) return;
-    if (selectedCount > 0) setAnnouncement(`${countPages(selectedCount)} selected`);
-    else if (before > 0) setAnnouncement("No pages selected");
+    if (selectedCount === before) {
+      return;
+    }
+    if (selectedCount > 0) {
+      setAnnouncement(`${countPages(selectedCount)} selected`);
+    } else if (before > 0) {
+      setAnnouncement("No pages selected");
+    }
   }, [selectedCount]);
 
   const zoomBy = useCallback(
@@ -2642,7 +2833,9 @@ export function App() {
 
   const showHit = useCallback((list: SearchHit[], index: number) => {
     const hit = list[index];
-    if (!hit) return;
+    if (!hit) {
+      return;
+    }
     setCurrentHit(index);
     viewer.current?.scrollToHit(hit);
   }, []);
@@ -2655,7 +2848,9 @@ export function App() {
       return;
     }
     if (text === searched) {
-      if (hits.length) showHit(hits, (currentHit + direction + hits.length) % hits.length);
+      if (hits.length) {
+        showHit(hits, (currentHit + direction + hits.length) % hits.length);
+      }
       return;
     }
     const generation = ++searchGeneration.current;
@@ -2663,7 +2858,9 @@ export function App() {
     try {
       const result = await getClient().search(text);
       // The search was cleared, replaced, or the document changed while it ran.
-      if (generation !== searchGeneration.current) return;
+      if (generation !== searchGeneration.current) {
+        return;
+      }
       setHits(result.hits);
       setTruncated(result.truncated);
       setSearched(text);
@@ -2674,7 +2871,9 @@ export function App() {
         let start: number;
         if (direction > 0) {
           start = hitsFound.findIndex((h) => h.page >= page);
-          if (start < 0) start = 0;
+          if (start < 0) {
+            start = 0;
+          }
         } else {
           start = hitsFound.length - 1;
           for (let i = hitsFound.length - 1; i >= 0; i--) {
@@ -2687,9 +2886,13 @@ export function App() {
         showHit(hitsFound, start);
       }
     } catch (err) {
-      if (generation === searchGeneration.current) reportError("search this file", err);
+      if (generation === searchGeneration.current) {
+        reportError("search this file", err);
+      }
     } finally {
-      if (generation === searchGeneration.current) setSearching(false);
+      if (generation === searchGeneration.current) {
+        setSearching(false);
+      }
     }
   }
 
@@ -2739,7 +2942,9 @@ export function App() {
         setCommandsOpen(true);
         return;
       }
-      if (!doc) return;
+      if (!doc) {
+        return;
+      }
       if (
         (tool || selecting || formTool || editingText) &&
         !drafting &&
@@ -2747,8 +2952,9 @@ export function App() {
         !typingInField(e.target)
       ) {
         // The first Escape lets go of the selection, the next puts the tool down.
-        if (selectedAnnot) setSelectedAnnot(null);
-        else {
+        if (selectedAnnot) {
+          setSelectedAnnot(null);
+        } else {
           setTool(undefined);
           setSelecting(false);
           setFormTool(undefined);
@@ -2767,7 +2973,9 @@ export function App() {
         !typingInField(e.target)
       ) {
         e.preventDefault();
-        if (!busy) deleteAnnotation(selectedAnnot.page, selectedAnnot.annotation);
+        if (!busy) {
+          deleteAnnotation(selectedAnnot.page, selectedAnnot.annotation);
+        }
         return;
       }
       const nudge = selectedAnnot && !mod && !e.altKey && arrowDelta(e.key, e.shiftKey);
@@ -2790,9 +2998,13 @@ export function App() {
           size && !enterOnButton ? placementKey(e.key, e.shiftKey, pending.rect, size) : null;
         if (action) {
           e.preventDefault();
-          if (action.type === "change") setPending({ ...pending, rect: action.rect });
-          else if (action.type === "apply" && !busy) applyPending();
-          else if (action.type === "cancel" && !busy) cancelPending();
+          if (action.type === "change") {
+            setPending({ ...pending, rect: action.rect });
+          } else if (action.type === "apply" && !busy) {
+            applyPending();
+          } else if (action.type === "cancel" && !busy) {
+            cancelPending();
+          }
           return;
         }
       }
@@ -2800,13 +3012,19 @@ export function App() {
       if (mod && key === "s") {
         e.preventDefault();
         // Not while placing a stamp or typing a note: what's on screen isn't in the file yet.
-        if (!pending && !drafting) void onSave(e.shiftKey);
+        if (!pending && !drafting) {
+          void onSave(e.shiftKey);
+        }
       } else if (mod && !typingInField(e.target) && (key === "z" || key === "y")) {
         e.preventDefault();
         // Undo while placing a stamp means "never mind the stamp" (unless it's being applied).
         if (pending) {
-          if (!busy) cancelPending();
-        } else if (!drafting) undoOrRedo(key === "y" || e.shiftKey ? "redo" : "undo");
+          if (!busy) {
+            cancelPending();
+          }
+        } else if (!drafting) {
+          undoOrRedo(key === "y" || e.shiftKey ? "redo" : "undo");
+        }
       } else if (mod && e.shiftKey && key === "l") {
         e.preventDefault();
         toggleDarkPages();
@@ -2865,23 +3083,35 @@ export function App() {
     let depth = 0;
     const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
     const enter = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
+      if (!hasFiles(e)) {
+        return;
+      }
       e.preventDefault();
       depth++;
       setDragging(true);
     };
     const over = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
+      if (!hasFiles(e)) {
+        return;
+      }
       e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+      if (e.dataTransfer) {
+        e.dataTransfer.dropEffect = "copy";
+      }
     };
     const leave = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
+      if (!hasFiles(e)) {
+        return;
+      }
       depth = Math.max(0, depth - 1);
-      if (depth === 0) setDragging(false);
+      if (depth === 0) {
+        setDragging(false);
+      }
     };
     const drop = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
+      if (!hasFiles(e)) {
+        return;
+      }
       e.preventDefault();
       depth = 0;
       setDragging(false);
@@ -2889,8 +3119,11 @@ export function App() {
       const pdf = files.find(isPdfFile);
       const picture = files.find(isPictureFile);
       // A picture dropped on an open document goes on the page; anything else is opened.
-      if (!pdf && picture && dropPictureRef.current) dropPictureRef.current(picture);
-      else if (pdf ?? files[0]) void openFileRef.current((pdf ?? files[0]) as File);
+      if (!pdf && picture && dropPictureRef.current) {
+        dropPictureRef.current(picture);
+      } else if (pdf ?? files[0]) {
+        void openFileRef.current((pdf ?? files[0]) as File);
+      }
     };
     window.addEventListener("dragenter", enter);
     window.addEventListener("dragover", over);
@@ -2908,23 +3141,33 @@ export function App() {
   // file opened shows the tour.
   const openedId = doc?.id;
   useEffect(() => {
-    if (openedId === undefined) return;
+    if (openedId === undefined) {
+      return;
+    }
     setFindOpen(false);
     if (startJob.current) {
       setJob(startJob.current);
       startJob.current = undefined;
     }
-    if (!tourSeen()) setTouring(true);
+    if (!tourSeen()) {
+      setTouring(true);
+    }
   }, [openedId]);
 
   // The pattern menu closes the same way.
   useEffect(() => {
-    if (!patternMenu) return;
+    if (!patternMenu) {
+      return;
+    }
     const onPointer = (e: PointerEvent) => {
-      if (!patternMenuRef.current?.contains(e.target as Node)) setPatternMenu(false);
+      if (!patternMenuRef.current?.contains(e.target as Node)) {
+        setPatternMenu(false);
+      }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape") {
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       setPatternMenu(false);
@@ -2940,12 +3183,18 @@ export function App() {
 
   // The File menu closes on Escape (back to its button) and on a click anywhere else.
   useEffect(() => {
-    if (!fileMenu) return;
+    if (!fileMenu) {
+      return;
+    }
     const onPointer = (e: PointerEvent) => {
-      if (!fileMenuRef.current?.contains(e.target as Node)) setFileMenu(false);
+      if (!fileMenuRef.current?.contains(e.target as Node)) {
+        setFileMenu(false);
+      }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape") {
+        return;
+      }
       e.preventDefault();
       setFileMenu(false);
       fileMenuRef.current?.querySelector<HTMLElement>("button")?.focus();
@@ -2960,13 +3209,17 @@ export function App() {
 
   // The Details panel goes with the selection.
   useEffect(() => {
-    if (!selectedAnnot) setDetails(false);
+    if (!selectedAnnot) {
+      setDetails(false);
+    }
   }, [selectedAnnot]);
 
   /** Switch jobs, putting down any tool from the last one. */
   /** Switch jobs; false when it can't (something is still being typed or placed). */
   function pickJob(next: Job): boolean {
-    if (next === job) return true;
+    if (next === job) {
+      return true;
+    }
     // A note, text box, text edit or stamp being placed would go with its tool: finish it first.
     if (drafting || textDraft !== null || pending) {
       setStatus("Finish or cancel what you're adding first.");
@@ -3028,7 +3281,7 @@ export function App() {
   // ---- Render ----
 
   const percent = scaleToPercent(scale);
-  const zoomValue = zoom.mode === "custom" ? `custom` : zoom.mode;
+  const zoomValue = zoom.mode === "custom" ? "custom" : zoom.mode;
   const progress = engine.status === "loading" ? engine.progress : null;
   const label = doc?.info.labels[page];
 
@@ -3045,8 +3298,11 @@ export function App() {
         const file = e.target.files?.[0];
         // Reset so choosing the same file again (e.g. to retry) still fires.
         e.target.value = "";
-        if (file) void openFile(file);
-        else startJob.current = undefined;
+        if (file) {
+          void openFile(file);
+        } else {
+          startJob.current = undefined;
+        }
       }}
     />
   );
@@ -3128,7 +3384,9 @@ export function App() {
 
   /** Switch to a job and pick one of its tools, unless it's already picked. */
   const withTool = (to: Job, id: ToolId) => {
-    if (pickJob(to) && tool !== id) pickTool(id);
+    if (pickJob(to) && tool !== id) {
+      pickTool(id);
+    }
   };
   const commands: Command[] = [];
   const add = (
@@ -3166,8 +3424,12 @@ export function App() {
       "Select annotations",
       "Annotate",
       () => {
-        if (!pickJob("annotate")) return;
-        if (!selecting) pickSelect();
+        if (!pickJob("annotate")) {
+          return;
+        }
+        if (!selecting) {
+          pickSelect();
+        }
       },
       { keywords: "move resize pick", disabled: locked },
     );
@@ -3182,7 +3444,9 @@ export function App() {
       "Sign",
       "Sign",
       () => {
-        if (!pickJob("sign")) return;
+        if (!pickJob("sign")) {
+          return;
+        }
         openSignDialog();
       },
       { keywords: "signature autograph", disabled: locked },
@@ -3192,7 +3456,9 @@ export function App() {
       "Initials",
       "Sign",
       () => {
-        if (!pickJob("sign")) return;
+        if (!pickJob("sign")) {
+          return;
+        }
         setSignDialog("initials");
       },
       { disabled: locked },
@@ -3202,7 +3468,9 @@ export function App() {
       "Add today's date",
       "Sign",
       () => {
-        if (!pickJob("sign")) return;
+        if (!pickJob("sign")) {
+          return;
+        }
         addDate();
       },
       { keywords: "today", disabled: locked },
@@ -3212,7 +3480,9 @@ export function App() {
       "Stamp",
       "Sign",
       () => {
-        if (!pickJob("sign")) return;
+        if (!pickJob("sign")) {
+          return;
+        }
         setStampDialog(true);
       },
       { keywords: "approved draft", disabled: locked },
@@ -3227,8 +3497,12 @@ export function App() {
         `Add ${articled(FIELD_KIND_NAMES[kind].toLowerCase())}`,
         "Fill",
         () => {
-          if (!pickJob("fill")) return;
-          if (formTool !== kind) pickFormTool(kind);
+          if (!pickJob("fill")) {
+            return;
+          }
+          if (formTool !== kind) {
+            pickFormTool(kind);
+          }
         },
         { keywords: "form field", disabled: locked },
       );
@@ -3239,7 +3513,9 @@ export function App() {
         "Flatten form",
         "Fill",
         () => {
-          if (!pickJob("fill")) return;
+          if (!pickJob("fill")) {
+            return;
+          }
           setFlattenDialog(true);
         },
         { keywords: "form fields lock", disabled: locked },
@@ -3250,8 +3526,12 @@ export function App() {
       "Edit text",
       "Edit",
       () => {
-        if (!pickJob("edit")) return;
-        if (!editingText) pickEditText();
+        if (!pickJob("edit")) {
+          return;
+        }
+        if (!editingText) {
+          pickEditText();
+        }
       },
       { keywords: "typo change words", disabled: locked },
     );
@@ -3668,7 +3948,9 @@ export function App() {
             onKeyDown={(e) => {
               const n = tabKey(e, index, JOBS.length);
               const to = n === null ? undefined : JOBS[n];
-              if (!to) return;
+              if (!to) {
+                return;
+              }
               e.preventDefault();
               pickJob(to[0]);
               document.getElementById(`pdfo-job-${to[0]}`)?.focus();
@@ -3945,7 +4227,9 @@ export function App() {
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = "";
-              if (file) void placePicture(file);
+              if (file) {
+                void placePicture(file);
+              }
             }}
           />
         )}
@@ -4111,7 +4395,9 @@ export function App() {
                   const mod = e.ctrlKey || e.metaKey;
                   if (e.key === "Delete" || e.key === "Backspace") {
                     e.preventDefault();
-                    if (!locked && targets.length < pageCount) deleteSelected();
+                    if (!locked && targets.length < pageCount) {
+                      deleteSelected();
+                    }
                   } else if (mod && e.key.toLowerCase() === "a") {
                     e.preventDefault();
                     setSelection(selectAll(pageCount));
@@ -4138,8 +4424,11 @@ export function App() {
                   onSubmit={(e) => {
                     e.preventDefault();
                     const n = Number.parseInt(pageInput, 10);
-                    if (Number.isFinite(n)) goToPage(n - 1);
-                    else setPageInput(String(page + 1));
+                    if (Number.isFinite(n)) {
+                      goToPage(n - 1);
+                    } else {
+                      setPageInput(String(page + 1));
+                    }
                   }}
                 >
                   <input
@@ -4183,8 +4472,9 @@ export function App() {
                   value={zoomValue}
                   onChange={(e) => {
                     const v = e.target.value;
-                    if (v === "fit-width" || v === "fit-page") setZoom({ mode: v, scale });
-                    else if (v !== "custom") {
+                    if (v === "fit-width" || v === "fit-page") {
+                      setZoom({ mode: v, scale });
+                    } else if (v !== "custom") {
                       setZoom({ mode: "custom", scale: percentToScale(Number(v)) });
                     }
                   }}
@@ -4254,8 +4544,11 @@ export function App() {
                       onKeyDown={(e) => {
                         if (e.key === "Escape") {
                           // Escape clears the box; a second Escape puts it away.
-                          if (query) clearSearch();
-                          else closeFind();
+                          if (query) {
+                            clearSearch();
+                          } else {
+                            closeFind();
+                          }
                         } else if (e.key === "Enter" && e.shiftKey) {
                           e.preventDefault();
                           void runSearch(-1);
@@ -4468,7 +4761,9 @@ export function App() {
                     );
                   }
                   if (!tool) {
-                    if (doc.info.form.fields === 0) return null;
+                    if (doc.info.form.fields === 0) {
+                      return null;
+                    }
                     return (
                       <FormLayer
                         key={`${editVersion}:${index}`}
@@ -4640,7 +4935,9 @@ export function App() {
           onSubmit={async (password) => {
             try {
               const info = await getClient().authenticate(password);
-              if (info) passwordPrompt.resolve(info);
+              if (info) {
+                passwordPrompt.resolve(info);
+              }
               return info !== null;
             } catch (err) {
               reportError("unlock this file", err);

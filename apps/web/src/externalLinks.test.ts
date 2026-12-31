@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it, vi } from "vitest";
-import { externalLinkHandler, externalUrl, type LinkClick } from "./externalLinks";
+import type { LinkClick } from "./externalLinks";
+import { externalLinkHandler, externalUrl } from "./externalLinks";
 
 const APP = "http://tauri.localhost";
 const GUIDE = "https://github.com/AndersonDesign1/pdfoctopus/blob/main/docs/user-guide.md";

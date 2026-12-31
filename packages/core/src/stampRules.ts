@@ -43,7 +43,9 @@ export function cleanStampText(text: string): string {
  */
 export function checkStampText(text: string, max: number, what: string): string {
   const t = cleanStampText(text);
-  if (t.length > max) throw new Error(`The ${what} is too long (${max} characters at most)`);
+  if (t.length > max) {
+    throw new Error(`The ${what} is too long (${max} characters at most)`);
+  }
   for (const ch of t) {
     const code = ch.codePointAt(0) as number;
     if (!((code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0xff))) {

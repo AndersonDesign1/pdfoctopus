@@ -9,7 +9,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as mupdf from "mupdf";
 import { afterEach, describe, expect, it } from "vitest";
-import { PdfEngine, type RenderedPage } from "./engine";
+import type { RenderedPage } from "./engine";
+import { PdfEngine } from "./engine";
 import { trueTypeGlyphs } from "./fontEncoding";
 import type { ParagraphInfo } from "./paragraphs";
 import {
@@ -28,7 +29,9 @@ const fixture = (name: string) => new Uint8Array(readFileSync(join(fixtures, nam
 
 const opened: PdfEngine[] = [];
 afterEach(() => {
-  for (const engine of opened.splice(0)) engine.close();
+  for (const engine of opened.splice(0)) {
+    engine.close();
+  }
 });
 
 function open(bytes: Uint8Array): PdfEngine {
@@ -56,12 +59,18 @@ function changedOutside(a: RenderedPage, b: RenderedPage, box: readonly number[]
   for (let y = 0; y < a.height; y++) {
     for (let x = 0; x < a.width; x++) {
       const i = (y * a.width + x) * 4;
-      if (a.pixels[i] === b.pixels[i] && a.pixels[i + 1] === b.pixels[i + 1]) {
-        if (a.pixels[i + 2] === b.pixels[i + 2]) continue;
+      if (
+        a.pixels[i] === b.pixels[i] &&
+        a.pixels[i + 1] === b.pixels[i + 1] &&
+        a.pixels[i + 2] === b.pixels[i + 2]
+      ) {
+        continue;
       }
       changed++;
       const [x0, y0, x1, y1] = box as [number, number, number, number];
-      if (x + 1 < x0 - 2 || x > x1 + 2 || y + 1 < y0 - 2 || y > y1 + 2) outside++;
+      if (x + 1 < x0 - 2 || x > x1 + 2 || y + 1 < y0 - 2 || y > y1 + 2) {
+        outside++;
+      }
     }
   }
   return { changed, outside };
@@ -71,12 +80,16 @@ const same = (a: RenderedPage, b: RenderedPage) =>
   Buffer.from(a.pixels).equals(Buffer.from(b.pixels));
 const lineAt = (engine: PdfEngine, text: string, page = 0): TextLineInfo => {
   const line = engine.listTextLines(page).lines.find((l) => l.text === text);
-  if (!line) throw new Error(`No line "${text}"`);
+  if (!line) {
+    throw new Error(`No line "${text}"`);
+  }
   return line;
 };
 const paragraphStarting = (engine: PdfEngine, start: string, page = 0): ParagraphInfo => {
   const p = engine.listTextLines(page).paragraphs.find((x) => x.text.startsWith(start));
-  if (!p) throw new Error(`No paragraph starting "${start}"`);
+  if (!p) {
+    throw new Error(`No paragraph starting "${start}"`);
+  }
   return p;
 };
 const key = (l: TextLineInfo) => `${l.text}|${l.rect.map((v) => v.toFixed(2)).join(",")}`;
@@ -252,7 +265,9 @@ describe("text in columns", () => {
     const after = engine.listTextLines(0).lines;
     // Every other line is where it was; the new lines are inside the middle column.
     const keys = new Set(after.map(key));
-    for (const l of before) expect(keys.has(key(l)), l.text).toBe(true);
+    for (const l of before) {
+      expect(keys.has(key(l)), l.text).toBe(true);
+    }
     const old = new Set(before.map(key));
     const fresh = after.filter((l) => !old.has(key(l)));
     expect(fresh.length).toBeGreaterThan(0);
@@ -279,7 +294,9 @@ describe("text in columns", () => {
     const after = engine.listTextLines(0).lines;
     // The left column is untouched, and the new text stays in the right column.
     const keys = new Set(after.map(key));
-    for (const k of other) expect(keys.has(k), k).toBe(true);
+    for (const k of other) {
+      expect(keys.has(k), k).toBe(true);
+    }
     const inside = after
       .filter((l) => {
         const middle = (l.rect[1] + l.rect[3]) / 2;
@@ -292,7 +309,9 @@ describe("text in columns", () => {
         .join(" ")
         .replace(/\s+/g, ""),
     ).toContain(text.replace(/\s+/g, "").slice(0, 60));
-    for (const l of inside) expect(l.rect[2]).toBeLessThanOrEqual(target.rect[2] + 0.5);
+    for (const l of inside) {
+      expect(l.rect[2]).toBeLessThanOrEqual(target.rect[2] + 0.5);
+    }
   });
 });
 
@@ -318,7 +337,9 @@ describe("Hebrew", () => {
     expect(edited.rect[2]).toBeCloseTo(target.rect[2], 1);
     expect(edited.rect[0]).toBeLessThan(target.rect[0] - 3);
     const keys = new Set(after.map(key));
-    for (const k of others) expect(keys.has(k), k).toBe(true);
+    for (const k of others) {
+      expect(keys.has(k), k).toBe(true);
+    }
     const box = [edited.rect[0], target.rect[1], target.rect[2], target.rect[3]];
     expect(changedOutside(render, engine.renderPage(0, 1), box).outside).toBe(0);
 
@@ -364,7 +385,9 @@ describe("Hebrew", () => {
       .listTextLines(0)
       .lines.filter((l) => l.rect[1] >= target.rect[1] - 1 && l.rect[3] <= target.rect[3] + 1);
     expect(lines.length).toBeGreaterThanOrEqual(2);
-    for (const l of lines) expect(l.rect[2]).toBeCloseTo(target.rect[2], 0);
+    for (const l of lines) {
+      expect(l.rect[2]).toBeCloseTo(target.rect[2], 0);
+    }
     expect(lines.map((l) => l.text).join(" ")).toBe(text);
     engine.undo();
     expect(content(engine)).toBe(streams);
@@ -462,7 +485,9 @@ describe("Chinese, Japanese and Korean", () => {
     expect(check.fallback).toBeNull();
     engine.editTextLine(0, target.id, target.text, "天以书面形式通知对方。");
     const keys = new Set(engine.listTextLines(0).lines.map(key));
-    for (const k of others) expect(keys.has(k), k).toBe(true);
+    for (const k of others) {
+      expect(keys.has(k), k).toBe(true);
+    }
     expect(lineAt(engine, "天以书面形式通知对方。").rect[0]).toBeCloseTo(target.rect[0], 1);
     expect(changedOutside(render, engine.renderPage(0, 1), target.rect).outside).toBe(0);
     engine.undo();
@@ -515,8 +540,11 @@ describe("Chinese, Japanese and Korean", () => {
     expect(lines.length).toBeGreaterThan(1);
     // Every line ends and starts with whole words.
     const words = new Set(text.split(" "));
-    for (const l of lines)
-      for (const w of l.text.trim().split(" ")) expect(words.has(w), w).toBe(true);
+    for (const l of lines) {
+      for (const w of l.text.trim().split(" ")) {
+        expect(words.has(w), w).toBe(true);
+      }
+    }
     engine.undo();
     expect(content(engine)).toBe(streams);
   });
@@ -540,12 +568,15 @@ describe("Chinese, Japanese and Korean", () => {
       expect(has).not.toBeNull();
       // A glyph number the subset left empty, mapped to 鳥 as a broken file might.
       cid = 200;
-      while (has(cid)) cid++;
+      while (has(cid)) {
+        cid++;
+      }
       const old = font.get("ToUnicode").readStream().asString();
       const entry = `<${cid.toString(16).padStart(4, "0")}> <9CE5>\nendbfchar`;
-      const cmap = old.replace(/(\d+) beginbfchar([\s\S]*?)endbfchar/, (_m, n, body) => {
-        return `${Number(n) + 1} beginbfchar${body}${entry}`;
-      });
+      const cmap = old.replace(
+        /(\d+) beginbfchar([\s\S]*?)endbfchar/,
+        (_m, n, body) => `${Number(n) + 1} beginbfchar${body}${entry}`,
+      );
       font.put("ToUnicode", pdf.addStream(cmap, pdf.newDictionary()));
       // With a width, so only the empty outline gives it away.
       const widths = descendant.get("W");

@@ -69,12 +69,16 @@ export async function compressToTarget(
   target: number,
   options: TargetOptions = {},
 ): Promise<TargetResult> {
-  if (!Number.isFinite(target) || target < 1) throw new Error("Choose a size above zero");
+  if (!Number.isFinite(target) || target < 1) {
+    throw new Error("Choose a size above zero");
+  }
   let attempts = 0;
   const seen: { smallest: TargetResult | null } = { smallest: null };
 
   const tryIt = async (setting: CompressSetting): Promise<TargetResult> => {
-    if (options.signal?.aborted) throw new CompressCancelled();
+    if (options.signal?.aborted) {
+      throw new CompressCancelled();
+    }
     options.onAttempt?.(attempts + 1, setting);
     const made = await compress(setting);
     attempts++;
@@ -86,7 +90,9 @@ export async function compressToTarget(
       attempts,
     };
     const { smallest } = seen;
-    if (!smallest || result.bytes.byteLength < smallest.bytes.byteLength) seen.smallest = result;
+    if (!smallest || result.bytes.byteLength < smallest.bytes.byteLength) {
+      seen.smallest = result;
+    }
     return result;
   };
   const final = (best: TargetResult): TargetResult => ({ ...best, attempts });
@@ -94,14 +100,18 @@ export async function compressToTarget(
   let last: TargetResult | null = null;
   for (const preset of ["high", "balanced", "smallest"] as const) {
     last = await tryIt(preset);
-    if (last.reached) return final(last);
+    if (last.reached) {
+      return final(last);
+    }
   }
 
   // The lowest step first: if even that doesn't fit, nothing will. This is tried even when
   // "smallest" shrank no pictures: its pixel limit is far higher than the lowest step's, so a
   // picture it left alone can still shrink here.
-  const lowest = await tryIt(LADDER[LADDER.length - 1] as CustomCompress);
-  if (!lowest.reached) return final(seen.smallest ?? lowest);
+  const lowest = await tryIt(LADDER.at(-1) as CustomCompress);
+  if (!lowest.reached) {
+    return final(seen.smallest ?? lowest);
+  }
 
   let best = lowest;
   let lo = 0;

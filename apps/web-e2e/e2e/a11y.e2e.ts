@@ -4,12 +4,12 @@
 // open, each toolbar mode, every dialog, the signature panel, search results, errors, and narrow
 // screens. Any serious or critical finding fails the test; lesser ones are printed.
 
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import type { Finding, Job } from "./helpers";
 import {
   audit,
   chooseFile,
-  type Finding,
-  type Job,
   openFileMenu,
   openFind,
   openFixture,
@@ -42,14 +42,17 @@ const OPENS: Record<string, Job | "File"> = {
 /** Show the button that opens a dialog: open the File menu, or switch to its job. */
 async function reveal(page: Page, button: string): Promise<void> {
   const where = OPENS[button];
-  if (where === "File") await openFileMenu(page);
-  else if (where) await pickJob(page, where);
+  if (where === "File") {
+    await openFileMenu(page);
+  } else if (where) {
+    await pickJob(page, where);
+  }
 }
 
 /** Collects findings over a test, and fails it at the end if any are serious. */
 class Audit {
   found: Finding[] = [];
-  constructor(private page: Page) {}
+  constructor(private readonly page: Page) {}
 
   async check(state: string) {
     this.found.push(...(await audit(this.page, state)));
@@ -57,7 +60,9 @@ class Audit {
 
   /** Open a dialog with a button, check it, and close it with Escape. */
   async dialog(button: string | RegExp, state = String(button), close = true) {
-    if (typeof button === "string") await reveal(this.page, button);
+    if (typeof button === "string") {
+      await reveal(this.page, button);
+    }
     await this.page
       .getByRole("button", { name: button, exact: typeof button === "string" })
       .first()
@@ -72,7 +77,9 @@ class Audit {
 
   finish() {
     const minor = this.found.filter((f) => !serious([f]).length);
-    if (minor.length) console.log(`Lesser findings:\n${report(minor)}`);
+    if (minor.length) {
+      console.log(`Lesser findings:\n${report(minor)}`);
+    }
     expect(serious(this.found), report(serious(this.found))).toEqual([]);
   }
 }

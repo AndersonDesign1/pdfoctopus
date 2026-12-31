@@ -8,7 +8,9 @@ import { usageError } from "./errors";
 /** The pages named, without repeats. Sorted unless `keepOrder` (extract and move care). */
 export function selectPages(spec: string | undefined, count: number, keepOrder = false): number[] {
   const text = (spec ?? "all").trim();
-  if (text.toLowerCase() === "all") return Array.from({ length: count }, (_, i) => i);
+  if (text.toLowerCase() === "all") {
+    return Array.from({ length: count }, (_, i) => i);
+  }
   let groups: number[][];
   try {
     groups = parsePageRanges(text, count);

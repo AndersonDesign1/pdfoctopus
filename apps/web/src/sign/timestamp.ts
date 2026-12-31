@@ -72,7 +72,9 @@ export function desktopTransport(server: TimestampServer): TimestampTransport {
       // rather than the native error: the message becomes "DigiCert's timestamp server
       // couldn't be reached (this device is offline)…", and the user is asked whether to
       // sign without a timestamp.
-      if (isOffline()) throw new Error("this device is offline");
+      if (isOffline()) {
+        throw new Error("this device is offline");
+      }
       throw err;
     }
   };

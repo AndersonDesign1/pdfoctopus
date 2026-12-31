@@ -21,27 +21,11 @@
  * Nothing about the file is logged: not its name (which is never sent), nor its contents.
  */
 
-import {
-  type ErrorBody,
-  type FailedDetail,
-  HEADERS,
-  isReason,
-  LIMITS,
-  nextReset,
-  type Reason,
-  ROUTES,
-  type Status,
-} from "@pdfoctopus/convert-api";
+import type { ErrorBody, FailedDetail, Reason, Status } from "@pdfoctopus/convert-api";
+import { HEADERS, isReason, LIMITS, nextReset, ROUTES } from "@pdfoctopus/convert-api";
 import type { Counts, Reservation } from "./limits";
-import {
-  checkDeclaredLength,
-  type Job,
-  jobFor,
-  looksRight,
-  type Problem,
-  readBody,
-  tooLarge,
-} from "./validate";
+import type { Job, Problem } from "./validate";
+import { checkDeclaredLength, jobFor, looksRight, readBody, tooLarge } from "./validate";
 
 export interface Limits {
   status(ip: string): Promise<Counts>;
@@ -131,7 +115,9 @@ function countHeaders(counts: Counts): Record<string, string> {
  */
 export function crossSite(request: Request): boolean {
   const origin = request.headers.get("Origin");
-  if (origin === null) return false;
+  if (origin === null) {
+    return false;
+  }
   try {
     return new URL(origin).origin !== new URL(request.url).origin;
   } catch {
@@ -183,7 +169,9 @@ const FAILED_MESSAGES: Record<FailedDetail, string> = {
 };
 
 async function convert(request: Request, ip: string, deps: Deps): Promise<Response> {
-  if (!deps.enabled) return disabled();
+  if (!deps.enabled) {
+    return disabled();
+  }
   if (crossSite(request)) {
     return refuse(
       "unsupported",
@@ -193,11 +181,17 @@ async function convert(request: Request, ip: string, deps: Deps): Promise<Respon
     );
   }
   const job = jobFor(new URL(request.url));
-  if ("reason" in job) return problem(job);
+  if ("reason" in job) {
+    return problem(job);
+  }
   const declared = checkDeclaredLength(request.headers);
-  if (declared) return problem(declared);
+  if (declared) {
+    return problem(declared);
+  }
   const file = await readBody(request.body);
-  if (!file) return problem(tooLarge());
+  if (!file) {
+    return problem(tooLarge());
+  }
   if (file.byteLength === 0 || !looksRight(file)) {
     return refuse("unsupported", "That isn't a Word, Excel or PowerPoint file.");
   }
@@ -225,7 +219,9 @@ async function convert(request: Request, ip: string, deps: Deps): Promise<Respon
                 resetsAt: reservation.resetsAt,
               },
             );
-    for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
+    for (const [name, value] of Object.entries(headers)) {
+      response.headers.set(name, value);
+    }
     return response;
   }
 
@@ -252,8 +248,11 @@ async function convert(request: Request, ip: string, deps: Deps): Promise<Respon
       reject(new Error("gone"));
     };
   });
-  if (request.signal.aborted) leave();
-  else request.signal.addEventListener("abort", leave, { once: true });
+  if (request.signal.aborted) {
+    leave();
+  } else {
+    request.signal.addEventListener("abort", leave, { once: true });
+  }
   let answer: Response;
   try {
     answer = await Promise.race([deps.convert(slot, job, file, abort.signal), stopped]);
@@ -344,11 +343,15 @@ export async function handleApi(request: Request, ip: string, deps: Deps): Promi
 async function route(request: Request, ip: string, deps: Deps): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (pathname === ROUTES.status) {
-    if (request.method !== "GET") return refuse("unsupported", "Use GET.", {}, 405);
+    if (request.method !== "GET") {
+      return refuse("unsupported", "Use GET.", {}, 405);
+    }
     return status(ip, deps);
   }
   if (pathname === ROUTES.officeToPdf) {
-    if (request.method !== "POST") return refuse("unsupported", "Use POST.", {}, 405);
+    if (request.method !== "POST") {
+      return refuse("unsupported", "Use POST.", {}, 405);
+    }
     return convert(request, ip, deps);
   }
   return refuse("unsupported", "There's no such API.", {}, 404);

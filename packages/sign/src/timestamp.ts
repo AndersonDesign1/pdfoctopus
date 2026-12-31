@@ -67,7 +67,9 @@ function makeNonce(): Uint8Array {
 
 /** A DER TimeStampReq for a SHA-256 hash, asking for the server's certificate. */
 export function timestampRequest(hash: Uint8Array, nonce: Uint8Array): Uint8Array {
-  if (hash.length !== 32) throw new Error("The hash must be SHA-256");
+  if (hash.length !== 32) {
+    throw new Error("The hash must be SHA-256");
+  }
   const request = new pkijs.TimeStampReq({
     version: 1,
     messageImprint: new pkijs.MessageImprint({
@@ -101,11 +103,17 @@ export interface TimestampInfo {
 
 function readToken(token: asn1js.BaseBlock): { signedData: pkijs.SignedData; tst: pkijs.TSTInfo } {
   const info = new pkijs.ContentInfo({ schema: token });
-  if (info.contentType !== OID.signedData) throw new Error("not SignedData");
+  if (info.contentType !== OID.signedData) {
+    throw new Error("not SignedData");
+  }
   const signedData = new pkijs.SignedData({ schema: info.content });
-  if (signedData.encapContentInfo.eContentType !== OID.tstInfo) throw new Error("not TSTInfo");
+  if (signedData.encapContentInfo.eContentType !== OID.tstInfo) {
+    throw new Error("not TSTInfo");
+  }
   const eContent = signedData.encapContentInfo.eContent;
-  if (!eContent) throw new Error("no TSTInfo");
+  if (!eContent) {
+    throw new Error("no TSTInfo");
+  }
   const tst = pkijs.TSTInfo.fromBER(new Uint8Array(eContent.getValue()));
   return { signedData, tst };
 }
@@ -116,7 +124,9 @@ function readToken(token: asn1js.BaseBlock): { signedData: pkijs.SignedData; tst
  */
 export function canTimestamp(cert: pkijs.Certificate): boolean {
   const ext = cert.extensions?.find((e) => e.extnID === OID.extKeyUsage);
-  if (!ext?.critical) return false;
+  if (!ext?.critical) {
+    return false;
+  }
   const purposes = (ext.parsedValue as pkijs.ExtKeyUsage | undefined)?.keyPurposes ?? [];
   return purposes.length === 1 && purposes[0] === OID.timeStamping;
 }
@@ -132,7 +142,9 @@ function sameKey(a: pkijs.Certificate, b: pkijs.Certificate): boolean {
 }
 
 async function signedBy(cert: pkijs.Certificate, issuer: pkijs.Certificate): Promise<boolean> {
-  if (!cert.issuer.isEqual(issuer.subject)) return false;
+  if (!cert.issuer.isEqual(issuer.subject)) {
+    return false;
+  }
   try {
     return await cert.verify(issuer, engine());
   } catch {
@@ -154,7 +166,9 @@ export async function chainsToRoot(
   const used = new Set<pkijs.Certificate>([cert]);
   for (let depth = 0; depth < 10; depth++) {
     for (const root of roots) {
-      if (sameKey(current, root) || (await signedBy(current, root))) return true;
+      if (sameKey(current, root) || (await signedBy(current, root))) {
+        return true;
+      }
     }
     let next: pkijs.Certificate | undefined;
     for (const candidate of others) {
@@ -163,7 +177,9 @@ export async function chainsToRoot(
         break;
       }
     }
-    if (!next) return false;
+    if (!next) {
+      return false;
+    }
     used.add(next);
     current = next;
   }
@@ -209,14 +225,14 @@ export async function verifyTimestampToken(
   }
 
   const imprintHash = DIGESTS[tst.messageImprint.hashAlgorithm.algorithmId];
-  if (!imprintHash) {
-    result.problems.push("The timestamp uses a hash that can't be checked.");
-  } else {
+  if (imprintHash) {
     const expected = await digestOf(imprintHash, signatureValue);
     const actual = new Uint8Array(tst.messageImprint.hashedMessage.valueBlock.valueHexView);
     if (!equalBytes(expected, actual)) {
       result.problems.push("The timestamp is for a different signature.");
     }
+  } else {
+    result.problems.push("The timestamp uses a hash that can't be checked.");
   }
   if (!signerInfo) {
     result.problems.push("The timestamp has no signer.");
@@ -292,7 +308,9 @@ export async function requestTimestamp(
     new TimestampError(`${serverName} sent back a timestamp that doesn't check out.`, "invalid");
 
   const parsed = asn1js.fromBER(response);
-  if (parsed.offset === -1) throw invalid();
+  if (parsed.offset === -1) {
+    throw invalid();
+  }
   let resp: pkijs.TimeStampResp;
   try {
     resp = new pkijs.TimeStampResp({ schema: parsed.result });
@@ -308,7 +326,9 @@ export async function requestTimestamp(
   }
   // The token exactly as the server sent it: the response's second member.
   const tokenBlock = (parsed.result as asn1js.Sequence).valueBlock.value[1];
-  if (!tokenBlock) throw invalid();
+  if (!tokenBlock) {
+    throw invalid();
+  }
   const tokenBytes = new Uint8Array(tokenBlock.valueBeforeDecodeView);
 
   let tst: pkijs.TSTInfo;
@@ -363,7 +383,9 @@ export function timestampTokenOf(signerInfo: pkijs.SignerInfo): asn1js.BaseBlock
 /** Add a timestamp token (DER) to a signer as its signatureTimeStampToken attribute. */
 export function addTimestampToken(signerInfo: pkijs.SignerInfo, token: Uint8Array): void {
   const parsed = asn1js.fromBER(token);
-  if (parsed.offset === -1) throw new Error("The timestamp token can't be read");
+  if (parsed.offset === -1) {
+    throw new Error("The timestamp token can't be read");
+  }
   signerInfo.unsignedAttrs = new pkijs.SignedAndUnsignedAttributes({
     type: 1,
     attributes: [new pkijs.Attribute({ type: OID.timestampToken, values: [parsed.result] })],
@@ -386,7 +408,9 @@ export function fetchTransport(
       headers: { "Content-Type": "application/timestamp-query" },
       body: request as BodyInit,
     });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
     const bytes = new Uint8Array(await response.arrayBuffer());
     return bytes;
   };

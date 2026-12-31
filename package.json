@@ -32,6 +32,7 @@
     "playwright": "1.66.1",
     "turbo": "^2.11.17",
     "typescript": "^7.1.2",
+    "ultracite": "8.4.4",
     "wrangler": "^4.177.0"
   }
 }

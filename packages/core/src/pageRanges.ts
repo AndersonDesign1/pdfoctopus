@@ -13,32 +13,41 @@ export function parsePageRanges(text: string, pageCount: number): number[][] {
     .split(/[,;]/)
     .map((p) => p.trim())
     .filter((p) => p !== "");
-  if (parts.length === 0) throw new Error("Enter at least one page or range, such as 1-3");
+  if (parts.length === 0) {
+    throw new Error("Enter at least one page or range, such as 1-3");
+  }
   return parts.map((part) => {
     const match = /^(\d*)\s*[-–]\s*(\d*)$/.exec(part);
     let first: number;
     let last: number;
     if (match) {
       // A lone "-" is unfinished input, not "every page".
-      if (!match[1] && !match[2]) throw new Error(`"${part}" isn't a page or a range`);
+      if (!match[1] && !match[2]) {
+        throw new Error(`"${part}" isn't a page or a range`);
+      }
       first = match[1] ? Number(match[1]) : 1;
       last = match[2] ? Number(match[2]) : pageCount;
     } else if (/^\d+$/.test(part)) {
-      first = last = Number(part);
+      first = Number(part);
+      last = first;
     } else {
       throw new Error(`"${part}" isn't a page or a range`);
     }
     if (first < 1 || first > pageCount || last > pageCount) {
       throw new Error(`"${part}" is outside the document (pages 1 to ${pageCount})`);
     }
-    if (first > last) throw new Error(`"${part}" runs backwards`);
+    if (first > last) {
+      throw new Error(`"${part}" runs backwards`);
+    }
     return range(first - 1, last);
   });
 }
 
 /** Split into groups of `n` pages (the last group may be shorter). */
 export function splitEvery(n: number, pageCount: number): number[][] {
-  if (!Number.isInteger(n) || n < 1) throw new Error("The number of pages must be 1 or more");
+  if (!Number.isInteger(n) || n < 1) {
+    throw new Error("The number of pages must be 1 or more");
+  }
   const groups: number[][] = [];
   for (let start = 0; start < pageCount; start += n) {
     groups.push(range(start, Math.min(start + n, pageCount)));
@@ -53,11 +62,15 @@ export function splitSingle(pageCount: number): number[][] {
 
 /** Describe a group of 0-based pages for a file name, e.g. "pages-1-3" or "page-5". */
 export function describePages(pages: readonly number[]): string {
-  if (pages.length === 0) return "pages";
+  if (pages.length === 0) {
+    return "pages";
+  }
   const first = (pages[0] as number) + 1;
-  const last = (pages[pages.length - 1] as number) + 1;
+  const last = (pages.at(-1) as number) + 1;
   const contiguous = pages.every((p, i) => p === (pages[0] as number) + i);
-  if (pages.length === 1) return `page-${first}`;
+  if (pages.length === 1) {
+    return `page-${first}`;
+  }
   return contiguous ? `pages-${first}-${last}` : `pages-${first}-etc`;
 }
 

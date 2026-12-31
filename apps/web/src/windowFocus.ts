@@ -8,7 +8,9 @@ import { isTauri } from "@tauri-apps/api/core";
 
 /** Give the page the keyboard back, in the desktop app, when it doesn't have it. */
 export async function takeKeyboard(): Promise<void> {
-  if (!isTauri() || document.hasFocus()) return;
+  if (!isTauri() || document.hasFocus()) {
+    return;
+  }
   try {
     const { getCurrentWebview } = await import("@tauri-apps/api/webview");
     await getCurrentWebview().setFocus();
@@ -23,7 +25,9 @@ const PICKER_CLOSES = 150;
 
 /** Give the page the keyboard back whenever a file picker closes, with a file or without. */
 export function takeKeyboardAfterFilePicker(): void {
-  if (!isTauri()) return;
+  if (!isTauri()) {
+    return;
+  }
   const closed = ({ target }: Event) => {
     if (target instanceof HTMLInputElement && target.type === "file") {
       setTimeout(takeKeyboard, PICKER_CLOSES);

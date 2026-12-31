@@ -11,7 +11,8 @@ import { join } from "node:path";
 import * as mupdf from "mupdf";
 import { afterEach, describe, expect, it } from "vitest";
 import { PdfEngine } from "./engine";
-import { joinLines, type ParagraphInfo, paragraphEditLooksRight } from "./paragraphs";
+import type { ParagraphInfo } from "./paragraphs";
+import { joinLines, paragraphEditLooksRight } from "./paragraphs";
 import type { TextLineInfo } from "./textEdit";
 import { standardFontInfo } from "./textFonts";
 
@@ -20,7 +21,9 @@ const fixture = (name: string) => new Uint8Array(readFileSync(join(fixtures, nam
 
 const opened: PdfEngine[] = [];
 afterEach(() => {
-  for (const engine of opened.splice(0)) engine.close();
+  for (const engine of opened.splice(0)) {
+    engine.close();
+  }
 });
 
 function open(bytes: Uint8Array): PdfEngine {
@@ -33,7 +36,9 @@ function open(bytes: Uint8Array): PdfEngine {
 /** The paragraph whose text starts with `start`. */
 function paragraph(engine: PdfEngine, start: string, page = 0): ParagraphInfo {
   const found = engine.listTextLines(page).paragraphs.find((p) => p.text.startsWith(start));
-  if (!found) throw new Error(`No paragraph starting "${start}"`);
+  if (!found) {
+    throw new Error(`No paragraph starting "${start}"`);
+  }
   return found;
 }
 
@@ -110,7 +115,9 @@ describe("finding paragraphs", () => {
     expect(services).toMatchObject({ align: "justify", editable: true, reason: null });
     expect(services.lines).toHaveLength(3);
     const box = [72.1, 277.9, 526.3, 329.0];
-    for (let i = 0; i < 4; i++) expect(services.rect[i]).toBeCloseTo(box[i] as number, 0);
+    for (let i = 0; i < 4; i++) {
+      expect(services.rect[i]).toBeCloseTo(box[i] as number, 0);
+    }
     // A list item with a hanging second line is one paragraph; the items before it aren't.
     const late = paragraph(engine, "3. Late payments");
     expect(late.lines.map((id) => lines[id]?.text.trim())).toEqual([
@@ -315,8 +322,9 @@ describe("editing a justified paragraph", () => {
       expect(inBox[i]?.rect[3]).toBeCloseTo((old[0]?.baseline as number) + i * spacing, 1);
     }
     // Justified: every line but the last ends at the same place.
-    for (let i = 0; i < 3; i++)
+    for (let i = 0; i < 3; i++) {
       expect(Math.abs((inBox[i]?.rect[2] as number) - 522.3)).toBeLessThan(0.6);
+    }
     const diff = changedOutside(renderBefore, engine.renderPage(0, 1), grow(box, 2));
     expect(diff.outside).toBe(0);
     expect(paragraph(engine, start).lines).toHaveLength(4);
@@ -406,7 +414,9 @@ describe("editing a left-aligned paragraph", () => {
     inBox.forEach((l, i) => {
       expect(l.rect[0]).toBeCloseTo(target.rect[0], 1);
       // Each on the paragraph's next baseline: the empty line is left blank.
-      if (i > 0) expect(l.rect[3]).toBeGreaterThan((inBox[i - 1] as TextLineInfo).rect[3] + 5);
+      if (i > 0) {
+        expect(l.rect[3]).toBeGreaterThan((inBox[i - 1] as TextLineInfo).rect[3] + 5);
+      }
     });
     engine.undo();
     expect(linesOf(engine).map(key)).toEqual(before);
@@ -564,7 +574,9 @@ describe("made-up paragraphs", () => {
       Math.max(...parts.map((l) => l.rect[2])),
       Math.max(...parts.map((l) => l.rect[3])),
     ];
-    for (let i = 0; i < 4; i++) expect(box[i]).toBeCloseTo(far.rect[i] as number, 3);
+    for (let i = 0; i < 4; i++) {
+      expect(box[i]).toBeCloseTo(far.rect[i] as number, 3);
+    }
     const inBox = linesIn(engine, [30, 0, 260, 400]);
     expect(inBox.map((l) => l.text.trim()).join(" ")).toBe(text);
     // Evenly spaced, 12 points apart, from the same left edge.
@@ -607,7 +619,9 @@ describe("made-up paragraphs", () => {
     centre.editParagraph(0, c.id, c.text, "Centred text\nstays centred");
     const done = linesIn(centre, [0, 0, 400, 400]);
     expect(done.map((l) => l.text.trim())).toEqual(["Centred text", "stays centred"]);
-    for (const l of done) expect(Math.abs(mid(l) - middle)).toBeLessThan(1.5);
+    for (const l of done) {
+      expect(Math.abs(mid(l) - middle)).toBeLessThan(1.5);
+    }
   });
 
   const para3 =
@@ -632,7 +646,9 @@ describe("made-up paragraphs", () => {
         .join("")
         .replace(/\s+/g, ""),
     ).toContain(`See${url}formore.`);
-    for (const l of lines) expect(l.rect[2]).toBeLessThanOrEqual(270.5);
+    for (const l of lines) {
+      expect(l.rect[2]).toBeLessThanOrEqual(270.5);
+    }
   });
 
   it("refuses lines added under a paragraph where a clip would hide them", () => {

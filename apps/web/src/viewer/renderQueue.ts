@@ -46,7 +46,9 @@ export class RenderQueue<T> {
     const existing = this.queued.get(job.key) ?? this.running.get(job.key);
     if (existing) {
       // Raise the priority if this caller needs it sooner.
-      if (job.priority < existing.job.priority) existing.job = { ...existing.job, ...job };
+      if (job.priority < existing.job.priority) {
+        existing.job = { ...existing.job, ...job };
+      }
       return existing.promise;
     }
     let resolve!: (value: T) => void;
@@ -101,7 +103,9 @@ export class RenderQueue<T> {
    * before one is picked, and priorities decide the order from the first job.
    */
   private schedulePump(): void {
-    if (this.pumpScheduled) return;
+    if (this.pumpScheduled) {
+      return;
+    }
     this.pumpScheduled = true;
     queueMicrotask(() => {
       this.pumpScheduled = false;
@@ -112,7 +116,9 @@ export class RenderQueue<T> {
   private pump(): void {
     while (this.running.size < this.maxInFlight) {
       const entry = this.next();
-      if (!entry) return;
+      if (!entry) {
+        return;
+      }
       this.queued.delete(entry.job.key);
       this.running.set(entry.job.key, entry);
       this.run(entry.job.index, entry.job.scale, entry.job.dark === true)

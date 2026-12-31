@@ -1942,8 +1942,16 @@ p {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(70% 90% at 8% -10%, rgba(255, 255, 255, 0.2), transparent 60%),
-    radial-gradient(60% 80% at 100% 110%, rgba(36, 12, 110, 0.42), transparent 70%);
+    radial-gradient(
+      70% 90% at 8% -10%,
+      rgba(255, 255, 255, 0.2),
+      transparent 60%
+    ),
+    radial-gradient(
+      60% 80% at 100% 110%,
+      rgba(36, 12, 110, 0.42),
+      transparent 70%
+    );
 }
 .ctac h2 {
   font: 600 clamp(36px, 4.6vw, 60px) / 1.02 var(--disp);

@@ -16,7 +16,9 @@ const fixture = (name: string) => new Uint8Array(readFileSync(join(generated, na
 
 const opened: PdfEngine[] = [];
 afterEach(() => {
-  for (const engine of opened.splice(0)) engine.close();
+  for (const engine of opened.splice(0)) {
+    engine.close();
+  }
 });
 
 function open(bytes: Uint8Array): PdfEngine {

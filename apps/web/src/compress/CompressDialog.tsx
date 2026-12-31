@@ -3,12 +3,8 @@
 // Compress: pick how hard to try, see the size before and after, and save the smaller copy as
 // a new file. The document that's open isn't changed.
 
-import {
-  type CompressPreset,
-  type CompressSetting,
-  MAX_ATTEMPTS,
-  type SizeBreakdown,
-} from "@pdfoctopus/core";
+import type { CompressPreset, CompressSetting, SizeBreakdown } from "@pdfoctopus/core";
+import { MAX_ATTEMPTS } from "@pdfoctopus/core";
 import { useState } from "react";
 import { Modal } from "../ui/Dialogs";
 import { formatSize } from "./formatSize";
@@ -73,7 +69,9 @@ export function savingPercent(outcome: CompressOutcome, sizeNow: number): number
  * asked for (that is what was wanted, however little it saves) and smaller than now.
  */
 export function worthSaving(outcome: CompressOutcome, sizeNow: number): boolean {
-  if (savingPercent(outcome, sizeNow) >= 1) return true;
+  if (savingPercent(outcome, sizeNow) >= 1) {
+    return true;
+  }
   return outcome.target?.reached === true && outcome.size < sizeNow;
 }
 
@@ -93,7 +91,9 @@ const SUPERSEDED_HINT = 100_000;
 
 /** A short description of the picture settings a target-size copy ended up with. */
 export function describeSetting(setting: CompressSetting): string {
-  if (typeof setting === "object") return `${setting.dpi} dpi, quality ${setting.quality}`;
+  if (typeof setting === "object") {
+    return `${setting.dpi} dpi, quality ${setting.quality}`;
+  }
   return PRESETS.find((p) => p.id === setting)?.label ?? setting;
 }
 
@@ -104,7 +104,9 @@ export function BreakdownBars({ breakdown }: { breakdown: SizeBreakdown }) {
       <p className="status">What takes up the space ({formatSize(breakdown.total)})</p>
       {PARTS.map(({ key, label }) => {
         const bytes = breakdown[key] as number;
-        if (bytes <= 0) return null;
+        if (bytes <= 0) {
+          return null;
+        }
         const percent = (bytes / breakdown.total) * 100;
         return (
           <div className="pdfo-breakdown-row" key={key}>
@@ -178,7 +180,9 @@ export function CompressDialog({
     <Modal
       title="Compress"
       onClose={() => {
-        if (!busy) onClose();
+        if (!busy) {
+          onClose();
+        }
       }}
     >
       <div className="pdfo-field-form">

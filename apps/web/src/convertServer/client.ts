@@ -10,19 +10,13 @@
  * Its name is never sent.
  */
 
-import {
-  type ErrorBody,
-  type FailedDetail,
-  HEADERS,
-  isReason,
-  LIMITS,
-  leftToday,
-  type Reason,
-  ROUTES,
-  type Status,
-} from "@pdfoctopus/convert-api";
+import type { ErrorBody, FailedDetail, Reason, Status } from "@pdfoctopus/convert-api";
+import { HEADERS, isReason, LIMITS, leftToday, ROUTES } from "@pdfoctopus/convert-api";
 
-export type ServerJob = { kind: "office"; type: string };
+export interface ServerJob {
+  kind: "office";
+  type: string;
+}
 
 /** Why a conversion on the server didn't give a file: the API's reasons, or ours. */
 export type ServerErrorCode = Reason | "offline" | "cancelled";
@@ -48,7 +42,9 @@ export async function status(fetchFn: Fetch = fetch): Promise<Status> {
   } catch {
     throw offline();
   }
-  if (!answer.ok) throw new ServerConvertError("failed", serverDown());
+  if (!answer.ok) {
+    throw new ServerConvertError("failed", serverDown());
+  }
   let body: Status;
   try {
     body = (await answer.json()) as Status;
@@ -56,7 +52,9 @@ export async function status(fetchFn: Fetch = fetch): Promise<Status> {
     // Not the API's answer (a proxy's page, say).
     throw new ServerConvertError("failed", serverDown());
   }
-  if (typeof body?.enabled !== "boolean") throw new ServerConvertError("failed", serverDown());
+  if (typeof body?.enabled !== "boolean") {
+    throw new ServerConvertError("failed", serverDown());
+  }
   return body;
 }
 
@@ -80,7 +78,9 @@ export async function convertOnServer(
   if (file.byteLength > LIMITS.maxFileBytes) {
     throw new ServerConvertError("too_large", tooLargeMessage());
   }
-  if (signal?.aborted) throw cancelled();
+  if (signal?.aborted) {
+    throw cancelled();
+  }
   const url = `${ROUTES.officeToPdf}?type=${encodeURIComponent(job.type)}`;
   let answer: Response;
   try {
@@ -102,17 +102,23 @@ export async function convertOnServer(
     } catch {
       throw signal?.aborted ? cancelled() : offline();
     }
-    if (signal?.aborted) throw cancelled();
+    if (signal?.aborted) {
+      throw cancelled();
+    }
     return { bytes, left: leftFrom(answer.headers) };
   }
   let body: Partial<ErrorBody> = {};
   try {
     body = (await answer.json()) as Partial<ErrorBody>;
   } catch {
-    if (signal?.aborted) throw cancelled();
+    if (signal?.aborted) {
+      throw cancelled();
+    }
     // Not the API's answer (a proxy's error page, say): said as "failed" below.
   }
-  if (signal?.aborted) throw cancelled();
+  if (signal?.aborted) {
+    throw cancelled();
+  }
   const reason: Reason = isReason(body.reason) ? body.reason : "failed";
   throw new ServerConvertError(reason, refusalMessage(reason, body), body.detail);
 }
@@ -120,10 +126,14 @@ export async function convertOnServer(
 function leftFrom(headers: Headers): number | null {
   const ip = headers.get(HEADERS.ipLeft);
   const global = headers.get(HEADERS.globalLeft);
-  if (ip === null || global === null) return null;
+  if (ip === null || global === null) {
+    return null;
+  }
   const ipLeft = Number(ip);
   const globalLeft = Number(global);
-  if (!Number.isFinite(ipLeft) || !Number.isFinite(globalLeft)) return null;
+  if (!Number.isFinite(ipLeft) || !Number.isFinite(globalLeft)) {
+    return null;
+  }
   return leftToday({ ipLeft, globalLeft });
 }
 
@@ -165,7 +175,9 @@ function localDate(time: number, timeZone: string | undefined): string {
  */
 export function resetPhrase(resetsAt: string | undefined, options: TimeOptions = {}): string {
   const reset = resetsAt ? Date.parse(resetsAt) : Number.NaN;
-  if (Number.isNaN(reset)) return "at midnight UTC";
+  if (Number.isNaN(reset)) {
+    return "at midnight UTC";
+  }
   const { locale, timeZone, now = Date.now() } = options;
   const time = new Intl.DateTimeFormat(locale, {
     timeZone,
@@ -173,8 +185,12 @@ export function resetPhrase(resetsAt: string | undefined, options: TimeOptions =
     minute: "2-digit",
   }).format(reset);
   const day = localDate(reset, timeZone);
-  if (day === localDate(now, timeZone)) return `at ${time}`;
-  if (day === localDate(now + 24 * 60 * 60 * 1000, timeZone)) return `tomorrow at ${time}`;
+  if (day === localDate(now, timeZone)) {
+    return `at ${time}`;
+  }
+  if (day === localDate(now + 24 * 60 * 60 * 1000, timeZone)) {
+    return `tomorrow at ${time}`;
+  }
   const date = new Intl.DateTimeFormat(locale, {
     timeZone,
     weekday: "short",

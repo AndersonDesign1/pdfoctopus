@@ -17,7 +17,9 @@ const FORM = "third-party/py-pdf/012-libreoffice-form_libreoffice-form.pdf";
 
 const opened: PdfEngine[] = [];
 afterEach(() => {
-  for (const engine of opened.splice(0)) engine.close();
+  for (const engine of opened.splice(0)) {
+    engine.close();
+  }
 });
 
 function open(bytes: Uint8Array): PdfEngine {
@@ -44,9 +46,13 @@ function countObjects(pdf: mupdf.PDFDocument, type: string): number {
   let found = 0;
   for (let i = 1; i < pdf.countObjects(); i++) {
     const object = pdf.newIndirect(i).resolve();
-    if (!object.isDictionary()) continue;
+    if (!object.isDictionary()) {
+      continue;
+    }
     const name = object.get("Type");
-    if (name.isName() && name.asName() === type) found++;
+    if (name.isName() && name.asName() === type) {
+      found++;
+    }
   }
   return found;
 }
@@ -95,7 +101,9 @@ function linkedPdf(): Uint8Array {
       made.put("Type", pdf.newName("Annot"));
       made.put("Subtype", pdf.newName("Link"));
       const rect = pdf.newArray();
-      for (const n of [10, 10, 60, 30]) rect.push(n);
+      for (const n of [10, 10, 60, 30]) {
+        rect.push(n);
+      }
       made.put("Rect", rect);
       made.put(key, value);
       return pdf.addObject(made);
@@ -156,7 +164,9 @@ function links(pdf: mupdf.PDFDocument, index: number): string[] {
   const pages = Array.from({ length: pdf.countPages() }, (_, i) => pdf.findPage(i).asIndirect());
   return Array.from({ length: annots.length }, (_, i) => {
     const dest = annots.get(i).get("Dest");
-    if (dest.isArray()) return `page ${pages.indexOf(dest.get(0).asIndirect())}`;
+    if (dest.isArray()) {
+      return `page ${pages.indexOf(dest.get(0).asIndirect())}`;
+    }
     return annots.get(i).get("A").get("URI").asString();
   });
 }
@@ -243,7 +253,9 @@ describe("annotations", () => {
           const annot = annots.get(k);
           expect(annot.get("P").asIndirect()).toBe(page.asIndirect());
           const popup = annot.get("Popup");
-          if (!popup.isNull()) expect(popup.get("Parent").asIndirect()).toBe(annot.asIndirect());
+          if (!popup.isNull()) {
+            expect(popup.get("Parent").asIndirect()).toBe(annot.asIndirect());
+          }
         }
       }
       // Two copies of one page don't share their annotations.
@@ -351,7 +363,9 @@ describe("form fields", () => {
     engine.undo(); // the answer
     engine.undo(); // the field
     expect(engine.info().form.fields).toBe(0);
-    for (let i = 0; i < 3; i++) engine.redo();
+    for (let i = 0; i < 3; i++) {
+      engine.redo();
+    }
     expect(values(engine, 0)).toEqual([["own", "Mine"]]);
     expect(values(engine, 1)).toEqual([["name", "Ada"]]);
   });
@@ -438,7 +452,9 @@ describe("large and awkward files", () => {
     loop.put("Subtype", pdf.newName("Widget"));
     loop.put("FT", pdf.newName("Tx"));
     const rect = pdf.newArray();
-    for (const n of [10, 10, 60, 30]) rect.push(n);
+    for (const n of [10, 10, 60, 30]) {
+      rect.push(n);
+    }
     loop.put("Rect", rect);
     loop.put("Parent", loop);
     loop.put("IRT", loop);

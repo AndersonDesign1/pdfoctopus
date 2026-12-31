@@ -16,7 +16,8 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { PdfEngine } from "@pdfoctopus/core/engine";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { type Io, run } from "./cli";
+import type { Io } from "./cli";
+import { run } from "./cli";
 import { createConfiner } from "./confine";
 import { fieldView } from "./editOps";
 import { human } from "./format";
@@ -576,7 +577,9 @@ describe("second review fixes", () => {
     const bytes = new TextEncoder().encode("mine");
     // Someone makes b.pdf after the existence check, and swaps a.pdf for their own file.
     hooks.link = (path) => {
-      if (path !== b) return;
+      if (path !== b) {
+        return;
+      }
       writeFileSync(b, "theirs");
       rmSync(a);
       writeFileSync(a, "theirs too");
@@ -604,7 +607,9 @@ describe("second review fixes", () => {
     mkdirSync(folder);
     const [a, b] = [join(folder, "a.pdf"), join(folder, "b.pdf")];
     hooks.link = (path) => {
-      if (path === b) writeFileSync(b, "theirs");
+      if (path === b) {
+        writeFileSync(b, "theirs");
+      }
     };
     try {
       expect(() =>
@@ -635,7 +640,9 @@ describe("second review fixes", () => {
       ];
       // Someone keeps our a.pdf under another name and puts a symlink to it in its place.
       hooks.link = (path) => {
-        if (path !== b) return;
+        if (path !== b) {
+          return;
+        }
         linkSync(a, keep);
         rmSync(a);
         symlinkSync(keep, a);
@@ -757,7 +764,9 @@ describe("second review fixes", () => {
     let calls = 0;
     hooks.write = (real, ...a) => {
       // The second file fails part-way; the first was complete.
-      if (++calls === 2) throw new Error("disk full");
+      if (++calls === 2) {
+        throw new Error("disk full");
+      }
       real(...a);
     };
     const r = await cli(["pages", "split", two, "--every", "1", "-o", folder]);
@@ -789,15 +798,15 @@ describe("second review fixes", () => {
   asRoot("an in-place write keeps the owner and group", async () => {
     const path = copyOf("owned.pdf");
     const { chownSync } = await import("node:fs");
-    chownSync(path, 12345, 23456);
+    chownSync(path, 12_345, 23_456);
     expect((await cli([...rotate, path, "--degrees", "90", "--in-place"])).code).toBe(0);
-    expect(statSync(path)).toMatchObject({ uid: 12345, gid: 23456 });
+    expect(statSync(path)).toMatchObject({ uid: 12_345, gid: 23_456 });
   });
 
   asRoot("an in-place write refuses, and changes nothing, if the owner can't be kept", async () => {
     const path = copyOf("owned-fail.pdf");
     const { chownSync } = await import("node:fs");
-    chownSync(path, 12345, 23456);
+    chownSync(path, 12_345, 23_456);
     hooks.chown = () => {
       throw new Error("operation not permitted");
     };

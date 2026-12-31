@@ -14,7 +14,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import * as mupdf from "mupdf";
 import { describe, expect, it } from "vitest";
-import { PdfEngine, type RenderedPage } from "./engine";
+import type { RenderedPage } from "./engine";
+import { PdfEngine } from "./engine";
 import type { TextLineInfo } from "./textEdit";
 import { EDIT_REFUSED_PREFIX } from "./textLimits";
 
@@ -24,7 +25,9 @@ function allFixtures(dir: string): string[] {
   return readdirSync(dir)
     .flatMap((n) => {
       const p = join(dir, n);
-      if (statSync(p).isDirectory()) return n === "scripts" ? [] : allFixtures(p);
+      if (statSync(p).isDirectory()) {
+        return n === "scripts" ? [] : allFixtures(p);
+      }
       return n.endsWith(".pdf") ? [p] : [];
     })
     .sort();
@@ -91,9 +94,13 @@ function hasMadeUpAppearances(engine: PdfEngine, index: number): boolean {
   // biome-ignore lint/suspicious/noExplicitAny: the engine's open document, for reading.
   const pdf = (engine as any).requirePdf() as mupdf.PDFDocument;
   const annots = pdf.findPage(index).get("Annots");
-  if (!annots.isArray()) return false;
+  if (!annots.isArray()) {
+    return false;
+  }
   for (let i = 0; i < annots.length; i++) {
-    if (annots.get(i).get("AP").isNull()) return true;
+    if (annots.get(i).get("AP").isNull()) {
+      return true;
+    }
   }
   return false;
 }
@@ -169,7 +176,9 @@ describe("text editing on every fixture", () => {
           ) {
             continue;
           }
-          if (engine.pageCount === 0) continue;
+          if (engine.pageCount === 0) {
+            continue;
+          }
         } catch {
           continue; // Files that can't be opened are covered by fixtures.test.ts.
         }
@@ -177,7 +186,9 @@ describe("text editing on every fixture", () => {
         const madeUpPages = new Set<number>();
         try {
           for (let p = 0; p < Math.min(engine.pageCount, 2); p++) {
-            if (hasMadeUpAppearances(engine, p)) madeUpPages.add(p);
+            if (hasMadeUpAppearances(engine, p)) {
+              madeUpPages.add(p);
+            }
           }
         } catch {
           continue; // Not a PDF (an HTML file named .pdf).
@@ -186,12 +197,16 @@ describe("text editing on every fixture", () => {
         const pages: number[] = [];
         for (let p = 0; p < Math.min(engine.pageCount, 2); p++) {
           try {
-            if (engine.listTextLines(p).lines.some((l) => l.editable)) pages.push(p);
+            if (engine.listTextLines(p).lines.some((l) => l.editable)) {
+              pages.push(p);
+            }
           } catch (err) {
             expect((err as Error).message).toMatch(/Not a PDF/);
           }
         }
-        if (pages.length > 0) summary.files++;
+        if (pages.length > 0) {
+          summary.files++;
+        }
         for (const page of pages) {
           summary.pages++;
           const madeUp = madeUpPages.has(page);
@@ -225,13 +240,17 @@ describe("text editing on every fixture", () => {
               const box = union([line.rect, ...found.map((l) => l.rect)]);
               const diff = changedOutside(content, renderContent(engine, page), box);
               expect(diff.outside, `${name}: line "${line.text}"`).toBeLessThanOrEqual(SUBPIXEL);
-              if (diff.outside > 0) summary.subpixel.push(`${name} line: ${diff.outside}`);
+              if (diff.outside > 0) {
+                summary.subpixel.push(`${name} line: ${diff.outside}`);
+              }
               engine.undo();
               undone("line");
               summary.lines++;
               summary.edited.push(`${name} line`);
             } catch (err) {
-              if (!EXPECTED.test((err as Error).message)) throw err;
+              if (!EXPECTED.test((err as Error).message)) {
+                throw err;
+              }
               summary.refused.push(`${name} line: ${(err as Error).message}`);
             }
           }
@@ -254,7 +273,9 @@ describe("text editing on every fixture", () => {
                 diff.outside,
                 `${name}: paragraph "${paragraph.text.slice(0, 40)}"`,
               ).toBeLessThanOrEqual(SUBPIXEL);
-              if (diff.outside > 0) summary.subpixel.push(`${name} paragraph: ${diff.outside}`);
+              if (diff.outside > 0) {
+                summary.subpixel.push(`${name} paragraph: ${diff.outside}`);
+              }
               expect(diff.changed, `${name}: paragraph changed`).toBeGreaterThan(0);
               const after = engine.listTextLines(page);
               const joined = after.lines
@@ -279,7 +300,9 @@ describe("text editing on every fixture", () => {
               summary.paragraphs++;
               summary.edited.push(`${name} paragraph`);
             } catch (err) {
-              if (!EXPECTED.test((err as Error).message)) throw err;
+              if (!EXPECTED.test((err as Error).message)) {
+                throw err;
+              }
               summary.refused.push(`${name} paragraph: ${(err as Error).message}`);
             }
           }
@@ -358,7 +381,9 @@ describe("text editing on every fixture", () => {
                 // A refusal by the verification is a bug: nothing here is expected to be refused.
                 throw new Error(`${name}: "${line.text}": ${message}`);
               }
-              if (!EXPECTED.test(message)) throw err;
+              if (!EXPECTED.test(message)) {
+                throw err;
+              }
               planned++;
             }
           }

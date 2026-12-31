@@ -18,8 +18,11 @@ export function loadDarkPages(): boolean {
 
 export function saveDarkPages(on: boolean): void {
   try {
-    if (on) localStorage.setItem(DARK_PAGES_KEY, "on");
-    else localStorage.removeItem(DARK_PAGES_KEY);
+    if (on) {
+      localStorage.setItem(DARK_PAGES_KEY, "on");
+    } else {
+      localStorage.removeItem(DARK_PAGES_KEY);
+    }
   } catch {
     // Not remembered this time; the setting still applies.
   }

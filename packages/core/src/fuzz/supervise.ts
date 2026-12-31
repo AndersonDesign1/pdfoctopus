@@ -57,7 +57,9 @@ export function supervise(options: SuperviseOptions): Promise<number> {
     let finished = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const finish = (next: number) => {
-      if (finished) return;
+      if (finished) {
+        return;
+      }
       finished = true;
       clearTimeout(timer);
       void thread.terminate();
@@ -79,7 +81,9 @@ export function supervise(options: SuperviseOptions): Promise<number> {
     watch(options.startupMs);
     thread.on("message", (msg) => {
       // Messages still queued from a thread that was given up on.
-      if (finished) return;
+      if (finished) {
+        return;
+      }
       started = true;
       watch(options.hangMs);
       if (msg.type === "making") {
@@ -105,7 +109,9 @@ export function supervise(options: SuperviseOptions): Promise<number> {
       died ??= err;
     });
     thread.on("exit", () => {
-      if (finished) return;
+      if (finished) {
+        return;
+      }
       if (died && !started) {
         finished = true;
         clearTimeout(timer);

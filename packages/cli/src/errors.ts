@@ -29,7 +29,9 @@ export const passwordError = (message: string) => new CliError(EXIT.password, me
 
 /** Anything thrown while working on a document, as a CliError with the right exit code. */
 export function asCliError(err: unknown): CliError {
-  if (err instanceof CliError) return err;
+  if (err instanceof CliError) {
+    return err;
+  }
   if (err instanceof Error && err.name === "PasswordRequiredError") {
     return passwordError("This file needs a password");
   }

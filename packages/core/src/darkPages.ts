@@ -36,8 +36,12 @@ export function photoBoxes(images: readonly PageBox[], pageWidth: number, pageHe
     const y0 = Math.max(0, box.y0);
     const x1 = Math.min(pageWidth, box.x1);
     const y1 = Math.min(pageHeight, box.y1);
-    if (x1 <= x0 || y1 <= y0) continue;
-    if (pageArea > 0 && ((x1 - x0) * (y1 - y0)) / pageArea > SCAN_COVERAGE) continue;
+    if (x1 <= x0 || y1 <= y0) {
+      continue;
+    }
+    if (pageArea > 0 && ((x1 - x0) * (y1 - y0)) / pageArea > SCAN_COVERAGE) {
+      continue;
+    }
     keep.push({ x0, y0, x1, y1 });
   }
   return keep;
@@ -75,7 +79,9 @@ export function darkenPixels(
       const x1 = Math.min(width, Math.ceil(box.x1 * scale));
       const y0 = Math.max(0, Math.floor(box.y0 * scale));
       const y1 = Math.min(height, Math.ceil(box.y1 * scale));
-      for (let y = y0; y < y1; y++) mask.fill(1, y * width + x0, y * width + x1);
+      for (let y = y0; y < y1; y++) {
+        mask.fill(1, y * width + x0, y * width + x1);
+      }
     }
   }
   // Fixed point (x256) so the loop is integer arithmetic, which is about twice as fast as floats
@@ -104,16 +110,18 @@ export function darkenPixels(
   const max2 = hi[2] << 8;
   const count = width * height;
   for (let p = 0, i = 0; p < count; p++, i += 4) {
-    if (mask?.[p]) continue;
+    if (mask?.[p]) {
+      continue;
+    }
     const r = pixels[i] as number;
     const g = pixels[i + 1] as number;
     const b = pixels[i + 2] as number;
     let vr = o0 - (a0 * r + a1 * g + a2 * b);
     let vg = o1 - (b0 * r + b1 * g + b2 * b);
     let vb = o2 - (c0 * r + c1 * g + c2 * b);
-    vr = vr < min0 ? min0 : vr > max0 ? max0 : vr;
-    vg = vg < min1 ? min1 : vg > max1 ? max1 : vg;
-    vb = vb < min2 ? min2 : vb > max2 ? max2 : vb;
+    vr = vr < min0 ? min0 : Math.min(vr, max0);
+    vg = vg < min1 ? min1 : Math.min(vg, max1);
+    vb = vb < min2 ? min2 : Math.min(vb, max2);
     pixels[i] = vr >> 8;
     pixels[i + 1] = vg >> 8;
     pixels[i + 2] = vb >> 8;

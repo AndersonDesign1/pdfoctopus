@@ -30,7 +30,7 @@ describe("smoothStroke", () => {
     const points = [pt(0, 0), pt(10, 0), pt(20, 10), pt(30, 10), pt(40, 0)];
     const segments = smoothStroke(points);
     expect(segments[0]?.from).toMatchObject({ x: 0, y: 0 });
-    expect(segments[segments.length - 1]?.to).toMatchObject({ x: 40, y: 0 });
+    expect(segments.at(-1)?.to).toMatchObject({ x: 40, y: 0 });
     for (let i = 1; i < segments.length; i++) {
       expect(segments[i]?.from).toEqual(segments[i - 1]?.to);
     }
@@ -49,7 +49,9 @@ describe("smoothStroke", () => {
 /** A width×height RGBA image filled with one colour. */
 function image(width: number, height: number, rgba = [255, 255, 255, 255]) {
   const data = new Uint8ClampedArray(width * height * 4);
-  for (let i = 0; i < data.length; i += 4) data.set(rgba, i);
+  for (let i = 0; i < data.length; i += 4) {
+    data.set(rgba, i);
+  }
   return data;
 }
 
@@ -81,7 +83,9 @@ describe("removeBackground", () => {
     const w = 20;
     const h = 10;
     const data = image(w, h, [200, 200, 195, 255]); // a photo's greyish paper
-    for (let x = 5; x < 15; x++) setPixel(data, w, x, 5, [20, 30, 120, 255]); // blue ink
+    for (let x = 5; x < 15; x++) {
+      setPixel(data, w, x, 5, [20, 30, 120, 255]); // blue ink
+    }
     setPixel(data, w, 3, 3, [190, 190, 185, 255]); // a slight shadow
     removeBackground(data, w, h);
     const alpha = (x: number, y: number) => data[(y * w + x) * 4 + 3];
@@ -131,8 +135,12 @@ describe("removeBackground", () => {
     const w = 20;
     const h = 10;
     const data = image(w, h, [230, 230, 225, 255]);
-    for (let x = 0; x < w; x++) setPixel(data, w, x, 0, [0, 0, 0, 0]); // transparent top row
-    for (let x = 5; x < 15; x++) setPixel(data, w, x, 5, [20, 20, 20, 255]);
+    for (let x = 0; x < w; x++) {
+      setPixel(data, w, x, 0, [0, 0, 0, 0]); // transparent top row
+    }
+    for (let x = 5; x < 15; x++) {
+      setPixel(data, w, x, 5, [20, 20, 20, 255]);
+    }
     removeBackground(data, w, h);
     expect(data[(3 * w + 3) * 4 + 3]).toBe(0); // paper gone
     expect(data[(5 * w + 10) * 4 + 3]).toBe(255); // ink kept

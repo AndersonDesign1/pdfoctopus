@@ -7,7 +7,8 @@
 // network down, and stop it.
 
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { createServer, type Server } from "node:http";
+import type { Server } from "node:http";
+import { createServer } from "node:http";
 import type { Socket } from "node:net";
 import { extname, join, normalize, sep } from "node:path";
 
@@ -42,10 +43,14 @@ export interface TestServer {
 /** The rules in a `_headers` file: a path pattern (a trailing * matches the rest), then headers. */
 function readHeaders(root: string): { pattern: string; headers: [string, string][] }[] {
   const file = join(root, "_headers");
-  if (!existsSync(file)) return [];
+  if (!existsSync(file)) {
+    return [];
+  }
   const rules: { pattern: string; headers: [string, string][] }[] = [];
   for (const line of readFileSync(file, "utf8").split("\n")) {
-    if (!line.trim() || line.trim().startsWith("#")) continue;
+    if (!line.trim() || line.trim().startsWith("#")) {
+      continue;
+    }
     if (!/^\s/.test(line)) {
       rules.push({ pattern: line.trim(), headers: [] });
       continue;
@@ -74,7 +79,9 @@ export async function serve(initialRoot: string): Promise<TestServer> {
     }
     const path = decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname);
     const fault = faults.get(path);
-    if (fault === "hang") return;
+    if (fault === "hang") {
+      return;
+    }
     if (fault === "error") {
       // Like a real server's error page: HTML.
       res
@@ -85,13 +92,19 @@ export async function serve(initialRoot: string): Promise<TestServer> {
     let file = normalize(join(root, path));
     const isFile = file.startsWith(root + sep) && existsSync(file) && statSync(file).isFile();
     const hidden = path === "/_headers";
-    if (!isFile || hidden) file = join(root, "index.html");
+    if (!isFile || hidden) {
+      file = join(root, "index.html");
+    }
     const headers: Record<string, string> = {
       "Content-Type": TYPES[extname(file)] ?? "application/octet-stream",
     };
     if (isFile && !hidden) {
       for (const rule of readHeaders(root)) {
-        if (matches(rule.pattern, path)) for (const [k, v] of rule.headers) headers[k] = v;
+        if (matches(rule.pattern, path)) {
+          for (const [k, v] of rule.headers) {
+            headers[k] = v;
+          }
+        }
       }
     }
     res.writeHead(200, headers).end(req.method === "HEAD" ? undefined : readFileSync(file));
@@ -102,22 +115,33 @@ export async function serve(initialRoot: string): Promise<TestServer> {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
-  if (!address || typeof address === "string") throw new Error("The test server has no port");
+  if (!address || typeof address === "string") {
+    throw new Error("The test server has no port");
+  }
   return {
     url: `http://127.0.0.1:${address.port}`,
     setRoot(next) {
       root = next;
     },
     setFault(path, fault) {
-      if (fault) faults.set(path, fault);
-      else faults.delete(path);
+      if (fault) {
+        faults.set(path, fault);
+      } else {
+        faults.delete(path);
+      }
     },
     setDown(next) {
       down = next;
-      if (down) for (const socket of sockets) socket.destroy();
+      if (down) {
+        for (const socket of sockets) {
+          socket.destroy();
+        }
+      }
     },
     stop() {
-      for (const socket of sockets) socket.destroy();
+      for (const socket of sockets) {
+        socket.destroy();
+      }
       return new Promise((resolve) => server.close(() => resolve()));
     },
   };

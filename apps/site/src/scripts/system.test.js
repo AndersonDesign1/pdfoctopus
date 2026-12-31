@@ -40,5 +40,7 @@ test("leaves every other system with the web app", () => {
     ["Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15", 5],
     [`Mozilla/5.0 (Windows NT 6.1; Win64; x64) ${chrome}`],
   ];
-  for (const [ua, touch] of others) assert.equal(marked(ua, touch), undefined, ua);
+  for (const [ua, touch] of others) {
+    assert.equal(marked(ua, touch), undefined, ua);
+  }
 });

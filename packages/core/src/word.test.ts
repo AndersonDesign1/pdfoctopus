@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import * as mupdf from "mupdf";
 import { describe, expect, it } from "vitest";
 import { READING_TOOLS } from "./scripts";
+import type { WordFormat } from "./word";
 import {
   addPictureSizes,
   breaksOutsideText,
@@ -18,7 +19,6 @@ import {
   pictureSizeOnPage,
   pngSize,
   tidyWordPackage,
-  type WordFormat,
   WordWriter,
   wholeFontSizes,
   withoutWordMarkup,
@@ -33,7 +33,9 @@ function fixture(name: string): Uint8Array {
 async function convert(pdf: Uint8Array, format: WordFormat): Promise<Uint8Array> {
   const writer = new WordWriter(pdf, format, READING_TOOLS);
   try {
-    while (writer.pagesDone < writer.pageCount) writer.writePage();
+    while (writer.pagesDone < writer.pageCount) {
+      writer.writePage();
+    }
     return await writer.finish();
   } finally {
     writer.destroy();
@@ -55,7 +57,9 @@ describe("ligatures", () => {
 
 async function part(pkg: Uint8Array, name: string): Promise<string> {
   const found = readZip(pkg).find((p) => p.name === name);
-  if (!found) throw new Error(`no ${name}`);
+  if (!found) {
+    throw new Error(`no ${name}`);
+  }
   return new TextDecoder().decode(await inflatePart(found));
 }
 
@@ -74,27 +78,45 @@ function xmlFault(xml: string): string | undefined {
     /<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<(\/?)([\w.-]+(?::[\w.-]+)?)((?:\s+[\w.:-]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>/g;
   for (const tag of xml.matchAll(tags)) {
     const between = xml.slice(at, tag.index);
-    if (strayText(between)) return `stray < or & in: ${between.slice(0, 80)}`;
-    if (open.length === 0 && between.replace("\ufeff", "").trim()) return "text outside the root";
+    if (strayText(between)) {
+      return `stray < or & in: ${between.slice(0, 80)}`;
+    }
+    if (open.length === 0 && between.replace("\ufeff", "").trim()) {
+      return "text outside the root";
+    }
     at = tag.index + tag[0].length;
     const [whole, closing, name, attributes = "", empty] = tag;
-    if (name === undefined) continue; // a declaration or comment
+    if (name === undefined) {
+      continue; // a declaration or comment
+    }
     if (closing) {
-      if (attributes || empty) return `bad closing tag ${whole}`;
+      if (attributes || empty) {
+        return `bad closing tag ${whole}`;
+      }
       const last = open.pop();
-      if (last?.name !== name) return `</${name}> closes <${last?.name}>`;
+      if (last?.name !== name) {
+        return `</${name}> closes <${last?.name}>`;
+      }
       continue;
     }
-    if (open.length === 0 && ++roots > 1) return "more than one root";
+    if (open.length === 0 && ++roots > 1) {
+      return "more than one root";
+    }
     const names: string[] = [];
     const prefixes = new Set(open.at(-1)?.prefixes ?? ["xml"]);
     for (const [, attribute = "", value = ""] of attributes.matchAll(
       /([\w.:-]+)\s*=\s*("[^"]*"|'[^']*')/g,
     )) {
-      if (names.includes(attribute)) return `${attribute} given twice in ${whole}`;
-      if (strayText(value)) return `stray & in ${whole}`;
+      if (names.includes(attribute)) {
+        return `${attribute} given twice in ${whole}`;
+      }
+      if (strayText(value)) {
+        return `stray & in ${whole}`;
+      }
       names.push(attribute);
-      if (attribute.startsWith("xmlns:")) prefixes.add(attribute.slice(6));
+      if (attribute.startsWith("xmlns:")) {
+        prefixes.add(attribute.slice(6));
+      }
     }
     for (const used of [name, ...names]) {
       const prefix = used.includes(":") ? used.slice(0, used.indexOf(":")) : undefined;
@@ -102,10 +124,16 @@ function xmlFault(xml: string): string | undefined {
         return `undeclared prefix in ${used}`;
       }
     }
-    if (!empty) open.push({ name, prefixes });
+    if (!empty) {
+      open.push({ name, prefixes });
+    }
   }
-  if (xml.slice(at).trim()) return `not XML: ${xml.slice(at, at + 80)}`;
-  if (open.length > 0) return `<${open.at(-1)?.name}> isn't closed`;
+  if (xml.slice(at).trim()) {
+    return `not XML: ${xml.slice(at, at + 80)}`;
+  }
+  if (open.length > 0) {
+    return `<${open.at(-1)?.name}> isn't closed`;
+  }
   return roots === 1 ? undefined : "no root";
 }
 
@@ -175,7 +203,9 @@ describe("PDF to Word", () => {
     const faults: string[] = [];
     for (const p of xml) {
       const fault = xmlFault(new TextDecoder().decode(await inflatePart(p)));
-      if (fault) faults.push(`${p.name}: ${fault}`);
+      if (fault) {
+        faults.push(`${p.name}: ${fault}`);
+      }
     }
     expect(faults).toEqual([]);
   });

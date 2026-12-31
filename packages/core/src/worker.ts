@@ -77,7 +77,9 @@ function captureMemory(): () => void {
 /** Tell the client when MuPDF's memory has grown (it never shrinks). */
 function reportMemory(): void {
   const bytes = wasmMemory?.buffer.byteLength ?? 0;
-  if (bytes <= reportedMemory) return;
+  if (bytes <= reportedMemory) {
+    return;
+  }
   reportedMemory = bytes;
   scope.postMessage({ event: "memory", bytes }, []);
 }
@@ -113,7 +115,9 @@ function getEngine(): Promise<PdfEngine> {
 let word: WordWriter | undefined;
 
 function currentWord(): WordWriter {
-  if (!word) throw new Error("No Word conversion is under way");
+  if (!word) {
+    throw new Error("No Word conversion is under way");
+  }
   return word;
 }
 
@@ -312,7 +316,9 @@ async function handle(req: WorkerRequest): Promise<WorkerSuccess> {
 
 /** Large binary results are transferred, not copied, back to the UI thread. */
 function transferables(res: WorkerSuccess): Transferable[] {
-  if (res.type === "render") return [res.result.pixels.buffer as ArrayBuffer];
+  if (res.type === "render") {
+    return [res.result.pixels.buffer as ArrayBuffer];
+  }
   if (
     res.type === "save" ||
     res.type === "extractPages" ||
@@ -322,7 +328,9 @@ function transferables(res: WorkerSuccess): Transferable[] {
   ) {
     return [res.result.buffer as ArrayBuffer];
   }
-  if (res.type === "splitPages") return res.result.map((b) => b.buffer as ArrayBuffer);
+  if (res.type === "splitPages") {
+    return res.result.map((b) => b.buffer as ArrayBuffer);
+  }
   if (res.type === "compressedCopy" || res.type === "wordFinish") {
     return [res.result.bytes.buffer as ArrayBuffer];
   }

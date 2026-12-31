@@ -4,7 +4,8 @@
 // redrawn, so a control that followed the old value would jump back for a moment: a ticked box
 // unticks, a moved box goes back, a saved comment shows the old words.
 
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { openFixture, pickJob, rectangleDetails, start } from "./helpers";
 
 /** Note every value `read` gives, once a frame, until `seen` is called. */
@@ -15,9 +16,13 @@ async function watch(page: Page, read: string): Promise<void> {
     w.__seen = [];
     w.__watching = true;
     const tick = () => {
-      if (!w.__watching) return;
+      if (!w.__watching) {
+        return;
+      }
       const value = fn();
-      if (value !== null && w.__seen.at(-1) !== value) w.__seen.push(value);
+      if (value !== null && w.__seen.at(-1) !== value) {
+        w.__seen.push(value);
+      }
       requestAnimationFrame(tick);
     };
     tick();
@@ -58,7 +63,9 @@ test("a moved box stays where it was let go while the move is saved", async ({ p
   const box = page.locator(".pdfo-selection");
   await expect(box).toBeVisible();
   const from = await box.boundingBox();
-  if (!from) throw new Error("No selection");
+  if (!from) {
+    throw new Error("No selection");
+  }
 
   await watch(page, `document.querySelector(".pdfo-selection")?.style.left ?? null`);
   const before = await box.evaluate((el) => (el as HTMLElement).style.left);
@@ -101,7 +108,9 @@ test("a box clicked straight after typing in a field is ticked, and the text is 
   await page.keyboard.type("Test Company");
   // A real press and release, not Playwright's click, which waits for the box to be ready.
   const at = await box.boundingBox();
-  if (!at) throw new Error("No box");
+  if (!at) {
+    throw new Error("No box");
+  }
   await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
   await page.mouse.down();
   await page.waitForTimeout(80);

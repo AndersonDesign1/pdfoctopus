@@ -16,19 +16,28 @@ if (nav && button && menu) {
     document.documentElement.classList.toggle("locked", open);
     menu.inert = !open;
     // The open menu covers the page, so the page behind it can't take focus either.
-    for (const el of document.querySelectorAll<HTMLElement>("body > :not(#nav, script)"))
+    for (const el of document.querySelectorAll<HTMLElement>("body > :not(#nav, script)")) {
       el.inert = open;
-    if (!open && refocus) button.focus();
+    }
+    if (!open && refocus) {
+      button.focus();
+    }
   };
   set(false);
   button.addEventListener("click", () => set(!nav.classList.contains("open")));
   menu.addEventListener("click", (e) => {
-    if ((e.target as Element).closest("a")) set(false);
+    if ((e.target as Element).closest("a")) {
+      set(false);
+    }
   });
   addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && nav.classList.contains("open")) set(false, true);
+    if (e.key === "Escape" && nav.classList.contains("open")) {
+      set(false, true);
+    }
   });
   wide.addEventListener("change", () => {
-    if (wide.matches) set(false);
+    if (wide.matches) {
+      set(false);
+    }
   });
 }

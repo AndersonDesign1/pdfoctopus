@@ -10,9 +10,15 @@
 import { isOfficeType, LIMITS, ROUTES } from "@pdfoctopus/convert-api";
 
 /** An Office file to convert to PDF, by its type (its extension). */
-export type Job = { kind: "office"; type: string };
+export interface Job {
+  kind: "office";
+  type: string;
+}
 
-export type Problem = { reason: "unsupported" | "too_large"; message: string };
+export interface Problem {
+  reason: "unsupported" | "too_large";
+  message: string;
+}
 
 /** The job a URL asks for, or why it can't be done. */
 export function jobFor(url: URL): Job | Problem {
@@ -42,7 +48,9 @@ export function checkDeclaredLength(
   maxBytes = LIMITS.maxFileBytes,
 ): Problem | null {
   const declared = headers.get("content-length");
-  if (declared !== null && Number(declared) > maxBytes) return tooLarge(maxBytes);
+  if (declared !== null && Number(declared) > maxBytes) {
+    return tooLarge(maxBytes);
+  }
   return null;
 }
 
@@ -54,13 +62,17 @@ export async function readBody(
   body: ReadableStream<Uint8Array> | null,
   maxBytes = LIMITS.maxFileBytes,
 ): Promise<Uint8Array | null> {
-  if (!body) return new Uint8Array();
+  if (!body) {
+    return new Uint8Array();
+  }
   const reader = body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
-  for (;;) {
+  while (true) {
     const { done, value } = await reader.read();
-    if (done) break;
+    if (done) {
+      break;
+    }
     size += value.byteLength;
     if (size > maxBytes) {
       await reader.cancel();

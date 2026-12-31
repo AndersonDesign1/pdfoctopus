@@ -5,6 +5,8 @@
 
 /** "1.4 MB", "820 KB". */
 export function formatSize(bytes: number): string {
-  if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(1)} MB`;
+  if (bytes >= 1_000_000) {
+    return `${(bytes / 1_000_000).toFixed(1)} MB`;
+  }
   return `${Math.max(1, Math.round(bytes / 1000))} KB`;
 }

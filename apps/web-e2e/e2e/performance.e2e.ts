@@ -9,7 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { writeBigPdf } from "./bigPdf";
 import { fixture, start } from "./helpers";
 
@@ -96,7 +97,9 @@ function instrument(pageBitmapBytes: number) {
   ) {
     const source = args[0] as { width: number; height: number };
     const small = source.width * source.height * 4 < pageBitmapBytes;
-    if (!small || !this.canvas.closest(".pdfo-page")) this.canvas.dataset.drawn = "1";
+    if (!small || !this.canvas.closest(".pdfo-page")) {
+      this.canvas.dataset.drawn = "1";
+    }
     return (drawImage as (...a: unknown[]) => void).apply(this, args);
   };
 }
@@ -289,7 +292,9 @@ test("the first download stays within its size budget", () => {
   expect(scripts.some((f) => /\/engine-/.test(f))).toBe(true);
   // Every built file that's hinted exists (the hints can't point at an old build's files).
   const built = new Set(readdirSync(join(dist, "assets")).map((f) => `assets/${f}`));
-  for (const file of hinted) expect(built.has(file), file).toBe(true);
+  for (const file of hinted) {
+    expect(built.has(file), file).toBe(true);
+  }
   // The worker's own requests reuse the prefetched files only if they may be cached without
   // asking the server again. Otherwise the browser downloads the 6.5 MB .wasm twice.
   const headers = readFileSync(join(dist, "_headers"), "utf8");

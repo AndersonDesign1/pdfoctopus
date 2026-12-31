@@ -7,7 +7,8 @@
 // same derivation). Hashing and HMAC use WebCrypto; the ciphers are in legacyCiphers.ts.
 // Derived keys are wiped once used.
 
-import { type BlockCipher, cbcDecrypt, rc2, tripleDes } from "./legacyCiphers";
+import type { BlockCipher } from "./legacyCiphers";
+import { cbcDecrypt, rc2, tripleDes } from "./legacyCiphers";
 
 /** The old PBE schemes we can decrypt, by OID: the cipher and its key length in bytes. */
 export const LEGACY_PBE: Record<
@@ -78,9 +79,13 @@ async function digest(name: string, data: Uint8Array): Promise<Uint8Array> {
 
 /** `data` repeated to fill a whole number of v-byte blocks (none if it's empty). */
 function fill(data: Uint8Array, v: number): Uint8Array {
-  if (data.length === 0) return new Uint8Array(0);
+  if (data.length === 0) {
+    return new Uint8Array(0);
+  }
   const out = new Uint8Array(v * Math.ceil(data.length / v));
-  for (let i = 0; i < out.length; i++) out[i] = data[i % data.length] as number;
+  for (let i = 0; i < out.length; i++) {
+    out[i] = data[i % data.length] as number;
+  }
   return out;
 }
 
@@ -97,7 +102,9 @@ export async function pkcs12Kdf(
   length: number,
 ): Promise<Uint8Array> {
   const hash = Object.values(HASHES).find((h) => h.name === hashName);
-  if (!hash) throw new UnsupportedPbeError(`Unsupported hash ${hashName}`);
+  if (!hash) {
+    throw new UnsupportedPbeError(`Unsupported hash ${hashName}`);
+  }
   if (!Number.isInteger(iterations) || iterations < 1 || iterations > MAX_ITERATIONS) {
     throw new UnsupportedPbeError("Unsupported number of iterations");
   }
@@ -113,9 +120,13 @@ export async function pkcs12Kdf(
   try {
     for (let done = 0; done < length; done += u) {
       let a = await digest(hash.name, input);
-      for (let r = 1; r < iterations; r++) a = await digest(hash.name, a);
+      for (let r = 1; r < iterations; r++) {
+        a = await digest(hash.name, a);
+      }
       out.set(a.subarray(0, Math.min(u, length - done)), done);
-      if (done + u >= length) break;
+      if (done + u >= length) {
+        break;
+      }
       // I_j = (I_j + B + 1) mod 2^(8v), where B is A repeated to v bytes.
       for (let j = 0; j < i.length; j += v) {
         let carry = 1;
@@ -153,7 +164,9 @@ export async function legacyPbeDecrypt(
   data: Uint8Array,
 ): Promise<Uint8Array> {
   const scheme = LEGACY_PBE[oid];
-  if (!scheme) throw new UnsupportedPbeError(`Unsupported encryption ${oid}`);
+  if (!scheme) {
+    throw new UnsupportedPbeError(`Unsupported encryption ${oid}`);
+  }
   const key = await pkcs12Kdf(
     "SHA-1",
     password,
@@ -190,7 +203,9 @@ export async function checkPkcs12Mac(
   expected: Uint8Array,
 ): Promise<boolean> {
   const hash = HASHES[hashOid];
-  if (!hash) throw new UnsupportedPbeError(`Unsupported integrity hash ${hashOid}`);
+  if (!hash) {
+    throw new UnsupportedPbeError(`Unsupported integrity hash ${hashOid}`);
+  }
   const keyBytes = await pkcs12Kdf(hash.name as "SHA-1", password, salt, iterations, 3, hash.u);
   const subtle = globalThis.crypto.subtle;
   let key: CryptoKey;

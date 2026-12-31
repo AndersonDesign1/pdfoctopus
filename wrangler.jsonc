@@ -50,11 +50,17 @@
       { "name": "LIMITS", "class_name": "ConvertLimits" }
     ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ConvertContainer", "ConvertLimits"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["ConvertContainer", "ConvertLimits"] }
+  ],
   // 3 conversions a minute per address (counted per Cloudflare location, so approximate).
   // The namespace id is any number unique in the account.
   "ratelimits": [
-    { "name": "CONVERT_RATE", "namespace_id": "1001", "simple": { "limit": 3, "period": 60 } }
+    {
+      "name": "CONVERT_RATE",
+      "namespace_id": "1001",
+      "simple": { "limit": 3, "period": 60 }
+    }
   ],
   "observability": { "enabled": true },
   // Branch previews (Workers Builds runs `npx wrangler preview` on non-main branches).
