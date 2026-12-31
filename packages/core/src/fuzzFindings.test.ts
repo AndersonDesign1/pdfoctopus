@@ -200,7 +200,9 @@ describe("a label tree that comes back", () => {
   it("can still undo and redo", () => {
     const engine = new PdfEngine();
     engine.open(crafted("page-labels-shared"));
-    const root = (engine as unknown as { doc: mupdf.PDFDocument }).doc.getTrailer().get("Root");
+    const root = (engine as unknown as { ctx: { doc: mupdf.PDFDocument } }).ctx.doc
+      .getTrailer()
+      .get("Root");
     const original = root.get("PageLabels");
     engine.insertBlankPages(1, 1);
     root.put("PageLabels", original);

@@ -44,7 +44,7 @@ function open(bytes: Uint8Array): PdfEngine {
 /** The page's decoded content streams, joined. */
 function content(engine: PdfEngine, page = 0): string {
   // biome-ignore lint/suspicious/noExplicitAny: the engine's open document, for reading.
-  const pdf = (engine as any).requirePdf() as mupdf.PDFDocument;
+  const pdf = (engine as any).ctx.requirePdf() as mupdf.PDFDocument;
   const contents = pdf.findPage(page).get("Contents");
   const streams = contents.isArray()
     ? Array.from({ length: contents.length }, (_, i) => contents.get(i))

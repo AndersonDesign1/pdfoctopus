@@ -47,7 +47,7 @@ const passwords: Record<string, string> = {
  */
 function renderContent(engine: PdfEngine, index: number): RenderedPage {
   // biome-ignore lint/suspicious/noExplicitAny: the engine's open document, for drawing.
-  const pdf = (engine as any).requirePdf() as mupdf.PDFDocument;
+  const pdf = (engine as any).ctx.requirePdf() as mupdf.PDFDocument;
   const page = pdf.loadPage(index);
   try {
     const bounds = page.getBounds();
@@ -77,7 +77,7 @@ function renderContent(engine: PdfEngine, index: number): RenderedPage {
 /** The page's content streams, decoded and joined. */
 function contentOf(engine: PdfEngine, index: number): string {
   // biome-ignore lint/suspicious/noExplicitAny: the engine's open document, for reading.
-  const pdf = (engine as any).requirePdf() as mupdf.PDFDocument;
+  const pdf = (engine as any).ctx.requirePdf() as mupdf.PDFDocument;
   const contents = pdf.findPage(index).get("Contents");
   const streams = contents.isArray()
     ? Array.from({ length: contents.length }, (_, i) => contents.get(i))
@@ -92,7 +92,7 @@ function contentOf(engine: PdfEngine, index: number): string {
  */
 function hasMadeUpAppearances(engine: PdfEngine, index: number): boolean {
   // biome-ignore lint/suspicious/noExplicitAny: the engine's open document, for reading.
-  const pdf = (engine as any).requirePdf() as mupdf.PDFDocument;
+  const pdf = (engine as any).ctx.requirePdf() as mupdf.PDFDocument;
   const annots = pdf.findPage(index).get("Annots");
   if (!annots.isArray()) {
     return false;

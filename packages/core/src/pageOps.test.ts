@@ -91,7 +91,9 @@ describe("rotatePages", () => {
     const engine = open(markedPdf(2));
     engine.rotatePages([1], 180);
     expect(engine.undo()?.history.canRedo).toBe(true);
-    const page = (engine as unknown as { doc: mupdf.Document }).doc.asPDF()?.findPage(1);
+    const page = (engine as unknown as { ctx: { doc: mupdf.Document } }).ctx.doc
+      .asPDF()
+      ?.findPage(1);
     expect(
       page?.getInheritable("Rotate").isNull() || page?.getInheritable("Rotate").asNumber() === 0,
     ).toBe(true);
