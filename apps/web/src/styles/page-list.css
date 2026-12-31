@@ -1,0 +1,125 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* Selecting and reordering pages in the page list, and the dialogs about pages. */
+
+.pdfo-thumb.selected {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--fg);
+}
+
+/* Not only a tint: a tick, so a selected page stands out clearly (and without colour). */
+.pdfo-thumb.selected::after {
+  content: "✓";
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--link);
+  color: var(--surface);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.pdfo-thumb.selected .pdfo-thumb-label {
+  font-weight: 700;
+}
+
+.pdfo-thumb.selected.current {
+  box-shadow: inset 0 0 0 2px var(--link);
+}
+
+.pdfo-thumb[draggable="true"] {
+  cursor: grab;
+}
+
+.pdfo-drop-marker {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 3px;
+  margin-top: -1px;
+  border-radius: 2px;
+  background: var(--link);
+  pointer-events: none;
+}
+
+.pdfo-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.pdfo-choice input[type="text"],
+.pdfo-choice input[type="number"] {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.pdfo-hint {
+  color: var(--muted);
+  font-size: 0.9em;
+  margin: 4px 0 0;
+}
+
+.pdfo-file-list {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.pdfo-file-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.pdfo-file-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pdfo-file-list input[type="password"] {
+  width: 100%;
+}
+
+.unsaved-dot {
+  color: var(--link);
+  margin-left: 4px;
+}
+
+.pdfo-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  /* Fieldsets are as wide as their widest line by default; let them narrow with the window. */
+  min-width: 0;
+}
+
+.page-tools {
+  flex-basis: 100%;
+}
+
+.page-target {
+  color: var(--muted);
+  font-size: 0.9em;
+  padding: 0 4px;
+  white-space: nowrap;
+}

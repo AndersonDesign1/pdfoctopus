@@ -23,7 +23,7 @@ openExternalLinksInBrowser();
 takeKeyboardAfterFilePicker();
 
 // The service worker is registered once a PDF engine has loaded successfully, not on a
-// failed load (see serviceWorker.ts and startEngine in App.tsx).
+// failed load (see serviceWorker.ts and startEngine in session/documentSession.ts).
 createRoot(root).render(
   <StrictMode>
     <App />

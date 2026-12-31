@@ -7,7 +7,7 @@
 
 import type { FormField, NewFieldKind, PageSize } from "@pdfoctopus/core";
 import { useEffect, useRef, useState } from "react";
-import { FIELD_KIND_NAMES } from "./FieldDialog";
+import { FIELD_KIND_NAMES } from "./fieldKinds";
 
 type Rect = [number, number, number, number];
 

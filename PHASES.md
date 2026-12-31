@@ -1649,8 +1649,10 @@ look after, no tunnel token, and nothing reachable except through the Worker:
   built app). `bun run build && bun run e2e`.
 - **Viewer:** `apps/web/src/viewer`. Layout maths is in `layout.ts` (unit-tested), render
   scheduling in `renderQueue.ts`, and the bitmap cache in `renderer.ts`.
-- **App shell, toolbar and shortcuts:** `apps/web/src/App.tsx`. Dialogs:
-  `apps/web/src/ui/Dialogs.tsx`.
+- **App shell** (settings, opening files, updates): `apps/web/src/App.tsx` and `src/shell`.
+  **What a document is** (engine, history, opening, saving, recovery copies; no React):
+  `src/session`. **What's done to it** (a hook and components for each job, dialogs, shortcuts):
+  `src/workspace`. Styles: a file for each part in `src/styles`.
 - **Desktop:** `apps/desktop/src-tauri` (Tauri v2; the Rust commands are in `src/lib.rs`).
   Releases: `.github/workflows/release.yml`, its helpers in `apps/desktop/release`, and
   [RELEASING.md](./RELEASING.md). Updates in the app: `apps/web/src/desktopUpdate.ts`.

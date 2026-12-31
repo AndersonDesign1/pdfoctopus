@@ -231,7 +231,7 @@ describe("the repository's own files", () => {
 
   test("files dropped on the window reach the web app", () => {
     // On Windows, Tauri's own drag and drop handling would keep dropped files from the page
-    // (App.tsx's drop handler opens PDFs and converts Office files).
+    // (workspace/useFileDrop.ts opens PDFs and converts Office files).
     const config = JSON.parse(read("apps/desktop/src-tauri/tauri.conf.json"));
     expect(config.app.windows[0].dragDropEnabled).toBe(false);
   });

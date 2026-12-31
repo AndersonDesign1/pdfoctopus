@@ -1,0 +1,235 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* What every dialog shares, the drop overlay and the footer. */
+
+.drop-overlay {
+  position: fixed;
+  inset: 12px;
+  display: grid;
+  place-items: center;
+  border: 3px dashed var(--link);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  font-size: 1.4rem;
+  font-weight: 600;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.pdfo-dialog {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--fg);
+  padding: 20px 24px;
+  width: min(480px, calc(100vw - 32px));
+}
+
+.pdfo-dialog::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+
+.pdfo-dialog h2 {
+  margin: 0 0 12px;
+  font-size: 1.15rem;
+}
+
+.pdfo-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pdfo-error {
+  color: var(--error);
+}
+
+.pdfo-page-error {
+  position: absolute;
+  inset: 0;
+  /* Above the annotation layer, so "Try again" can be clicked while a tool is picked. */
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  text-align: center;
+  color: var(--fg);
+  background: var(--surface);
+}
+
+.pdfo-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.pdfo-properties {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.pdfo-properties div {
+  display: grid;
+  grid-template-columns: 9em 1fr;
+  gap: 12px;
+}
+
+.pdfo-properties dt {
+  color: var(--muted);
+}
+
+.pdfo-properties dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Hidden visually but still focusable and available to screen readers. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.pdfo-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 16px;
+  padding: 4px 16px;
+  font-size: 0.8rem;
+  color: var(--muted);
+  background: var(--surface);
+}
+
+.pdfo-footer a {
+  color: var(--link);
+}
+
+/* Desktop app only: the update settings. */
+.footer-updates {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.footer-updates label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.link-button {
+  padding: 0;
+  font: inherit;
+  color: var(--link);
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.link-button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.update-notes {
+  flex-basis: 100%;
+  max-width: 60ch;
+  text-align: left;
+  /* Release notes can hold long URLs or paths: wrap them rather than widen the bar. */
+  overflow-wrap: anywhere;
+}
+
+.release-notes p,
+.release-notes ul {
+  margin: 4px 0 0;
+}
+
+.release-notes ul {
+  padding-left: 1.25em;
+}
+
+.release-notes-heading {
+  margin: 8px 0 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  .pdfo-thumbs,
+  .app-header .divider,
+  .bar-start > .tool[aria-pressed],
+  .doc-state,
+  .wide-only {
+    display: none;
+  }
+
+  .app-header > .toolbar,
+  .bar-start,
+  .bar-end {
+    flex-wrap: wrap;
+  }
+
+  .bar-end {
+    flex: 1 1 100%;
+    justify-content: flex-end;
+  }
+
+  .doc-name {
+    max-width: 16ch;
+  }
+
+  /* Find an action shrinks to its icon. */
+  .find-action {
+    width: 38px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .find-action-text,
+  .find-action-keys {
+    display: none;
+  }
+
+  .view-pill {
+    margin: 8px 8px 0;
+  }
+
+  /* Find gets a row of its own in the bar, so nothing runs off the screen. */
+  .view-pill .search {
+    flex: 1 1 100%;
+  }
+
+  .page-nav input {
+    width: 3.5em;
+  }
+
+  .search {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .search input {
+    flex: 1;
+    min-width: 0;
+    width: 60px;
+  }
+
+  .search-count {
+    min-width: 0;
+  }
+}

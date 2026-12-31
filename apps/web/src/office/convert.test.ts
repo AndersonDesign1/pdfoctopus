@@ -110,7 +110,7 @@ describe("opening a file", () => {
     });
   });
 
-  test("the web app converts too (on the server, after asking: App.tsx)", () => {
+  test("the web app converts too (on the server, after asking: session/opening.ts)", () => {
     expect(routeFile("Deck.pptx", "")).toEqual({ kind: "convert", app: "powerpoint" });
     expect(describeOfficeFile("Deck.pptx", "powerpoint")).toBe(
       "Deck.pptx (a PowerPoint presentation)",
