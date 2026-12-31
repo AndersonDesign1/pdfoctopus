@@ -13,7 +13,7 @@
 // caller asks first, then does the slow work in the worker, then writes.
 
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { fileCommand } from "./desktop/openedFiles";
+import { fileCommand, OpenedFileError } from "./desktop/openedFiles";
 
 export type SaveResult = "saved" | "downloaded" | "cancelled";
 
@@ -50,7 +50,27 @@ interface FileSystemAccessWindow {
 }
 
 /** Where a file was saved, so it can be saved there again without asking. */
-export type SaveTarget = { kind: "path"; path: string } | { kind: "handle"; handle: FileHandle };
+/** What a file was when it was last opened or saved here. */
+export interface FileSeen {
+  size: number;
+  /** In milliseconds since 1970; 0 when unknown. */
+  modified: number;
+}
+
+/** With `seen`, writing fails with FileChangedError if another program changed the file since. */
+export type SaveTarget = (
+  | { kind: "path"; path: string }
+  | { kind: "handle"; handle: FileHandle }
+) & { seen?: FileSeen };
+
+/** Not written: another program changed the file since it was opened or saved here. */
+export class FileChangedError extends Error {
+  override readonly name = "FileChangedError";
+
+  constructor() {
+    super("another program changed it since you opened or saved it here");
+  }
+}
 
 export interface SaveOutcome {
   result: SaveResult;
@@ -108,10 +128,27 @@ async function startFolder(): Promise<string | undefined> {
  * Write a file in the desktop app, which replaces one that's there only once the new contents
  * are safe on the disk (files/replace.rs). Throws an OpenedFileError.
  */
-function tauriWrite(path: string, bytes: Uint8Array): Promise<void> {
-  return fileCommand("save_file", bytes, {
-    headers: { "x-file-path": encodeURIComponent(path) },
-  });
+async function tauriWrite(path: string, bytes: Uint8Array, seen?: FileSeen): Promise<FileSeen> {
+  const headers: Record<string, string> = { "x-file-path": encodeURIComponent(path) };
+  if (seen) {
+    headers["x-file-seen"] = `${seen.size}:${seen.modified}`;
+  }
+  try {
+    const { size, modified } = await fileCommand<FileSeen>("save_file", bytes, { headers });
+    return { size, modified };
+  } catch (err) {
+    throw err instanceof OpenedFileError && err.code === "changed" ? new FileChangedError() : err;
+  }
+}
+
+/** The file as it is now, or null if it can't be read (it may be gone). */
+async function look(handle: FileHandle): Promise<FileSeen | null> {
+  try {
+    const { size, lastModified } = await handle.getFile();
+    return { size, modified: lastModified };
+  } catch {
+    return null;
+  }
 }
 
 async function handleWrite(
@@ -212,12 +249,18 @@ export async function writeToDestination(
     return download(bytes, destination.fileName, destination.mime);
   }
   const { target } = destination;
+  let seen: FileSeen | undefined;
   if (target.kind === "path") {
-    await tauriWrite(target.path, bytes);
+    seen = await tauriWrite(target.path, bytes, target.seen);
   } else {
+    const now = target.seen && (await look(target.handle));
+    if (now && (now.size !== target.seen?.size || now.modified !== target.seen.modified)) {
+      throw new FileChangedError();
+    }
     await handleWrite(target.handle, bytes, destination.mime);
+    seen = (await look(target.handle)) ?? undefined;
   }
-  return { result: "saved", target, fileName: destination.fileName };
+  return { result: "saved", target: { ...target, seen }, fileName: destination.fileName };
 }
 
 /**
@@ -338,7 +381,7 @@ export async function writeFiles(
   }
 
   let exists: (name: string) => Promise<boolean>;
-  let write: (name: string, bytes: Uint8Array) => Promise<void>;
+  let write: (name: string, bytes: Uint8Array) => Promise<unknown>;
   if (folder.kind === "path") {
     const fs = await import("@tauri-apps/plugin-fs");
     const separator = folder.path.includes("\\") ? "\\" : "/";

@@ -27,7 +27,8 @@ release's notes from its section below (see [RELEASING.md](./RELEASING.md)).
 ### Changed
 
 - **Save in the desktop app writes to the file you opened**, without asking where. **Save as** makes
-  a copy. It still asks when saving would replace the whole file, as after redacting.
+  a copy. It still asks when saving would replace the whole file, as after redacting, and when
+  another program has changed the file since you opened it.
 - **Safer saving in the desktop app:** the new file is written in full before it takes the old one's
   place, so a crash or a full disk while saving can't damage your file.
 

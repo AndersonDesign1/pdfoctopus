@@ -22,12 +22,19 @@ export interface OpenedFile {
 /**
  * - "missing": it isn't there any more (moved, renamed or deleted).
  * - "not-allowed": not a file the user chose, or not in the recent list.
+ * - "changed": it wasn't saved, as another program changed it since it was opened or saved here.
  * - "not-saved": it couldn't be saved; the message says why, and what became of the old file.
  * - "failed": anything else; the message says what.
  */
-export type OpenedFileErrorCode = "missing" | "not-allowed" | "not-saved" | "failed";
+export type OpenedFileErrorCode = "missing" | "not-allowed" | "changed" | "not-saved" | "failed";
 
-const CODES: readonly OpenedFileErrorCode[] = ["missing", "not-allowed", "not-saved", "failed"];
+const CODES: readonly OpenedFileErrorCode[] = [
+  "missing",
+  "not-allowed",
+  "changed",
+  "not-saved",
+  "failed",
+];
 
 /** What went wrong with a file, with a message to show. */
 export class OpenedFileError extends Error {
@@ -73,13 +80,18 @@ export async function readOpenedFile(path: string): Promise<Uint8Array> {
 }
 
 /** Read a file, to open it in the app. Save writes back to it. */
-export async function openRequest({ path, name, modified }: OpenedFile): Promise<OpenRequest> {
+export async function openRequest({
+  path,
+  name,
+  size,
+  modified,
+}: OpenedFile): Promise<OpenRequest> {
   const bytes = await readOpenedFile(path);
   // A Word, Excel or PowerPoint file is converted first.
   const type = officeAppFor(name) ? "" : "application/pdf";
   return {
     file: new File([bytes as BlobPart], name, { type, lastModified: modified }),
-    place: { kind: "path", path },
+    place: { kind: "path", path, seen: { size, modified } },
   };
 }
 
