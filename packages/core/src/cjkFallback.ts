@@ -10,7 +10,7 @@
 // If it can't be read (offline before it was ever used), MuPDF draws that text as boxes, as it
 // would for any font it doesn't have.
 //
-// Imported for its side effect by engine.ts and create.ts (which the worker loads on its own).
+// Imported for its side effect by engine/engine.ts and create.ts (which the worker loads on its own).
 
 import * as mupdf from "mupdf";
 import { cjkFontUrl } from "mupdf/cjk-font";

@@ -8,7 +8,7 @@
 // everywhere, so the shared null is made to behave the same way here. Changing it is refused
 // with an ordinary error that says the file is damaged.
 //
-// Imported for its side effect by engine.ts (and anything else that reads PDF objects).
+// Imported for its side effect by engine/engine.ts (and anything else that reads PDF objects).
 
 import * as mupdf from "mupdf";
 
