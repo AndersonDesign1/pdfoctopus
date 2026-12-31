@@ -13,55 +13,11 @@ pub mod office;
 mod timestamp;
 mod updates;
 
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-use tauri::ipc::Response;
-use tauri::State;
-
+use files::launch;
+use files::opened::OpenedFiles;
 use office::Conversions;
-
-/// The file the app was launched with ("Open with" or double-clicking a file), if any: a PDF,
-/// or an Office file the web app converts. It is handed to the web app once, and only that one
-/// file can be read this way.
-struct StartupFile(Mutex<Option<PathBuf>>);
-
-fn file_from_args() -> Option<PathBuf> {
-    files::launch::paths_in(
-        std::env::args_os().skip(1),
-        &files::launch::this_launch_folder(),
-    )
-    .into_iter()
-    .find(|path| path.is_file())
-}
-
-/// The file name of the file the app was opened with, without reading it.
-#[tauri::command]
-fn startup_file_name(state: State<'_, StartupFile>) -> Option<String> {
-    let guard = state.0.lock().ok()?;
-    guard
-        .as_ref()?
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-}
-
-/// Read the file the app was opened with. Once it has been read successfully, later calls
-/// return an error; a failed read can be retried.
-#[tauri::command]
-fn read_startup_file(state: State<'_, StartupFile>) -> Result<Response, String> {
-    let mut guard = state
-        .0
-        .lock()
-        .map_err(|_| "state lock poisoned".to_string())?;
-    let path = guard
-        .as_ref()
-        .ok_or_else(|| "no file to open".to_string())?
-        .clone();
-    let bytes =
-        std::fs::read(&path).map_err(|err| format!("could not read {}: {err}", path.display()))?;
-    guard.take();
-    Ok(Response::new(bytes))
-}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -80,8 +36,14 @@ pub fn run() {
         cfg!(target_os = "linux"),
         std::env::var_os("APPIMAGE").as_deref(),
     );
+    let opened = OpenedFiles::default();
+    opened.queue(launch::paths_in(
+        std::env::args_os().skip(1),
+        &launch::this_launch_folder(),
+    ));
     let mut builder = tauri::Builder::default()
-        .manage(StartupFile(Mutex::new(file_from_args())))
+        .manage(opened)
+        .manage(files::recent::Recent::default())
         .manage(Arc::new(Conversions::default()))
         .manage(updates::UpdaterReady(updater_ready))
         // Native "Save as" and folder dialogs. A file or folder the user picks there is added
@@ -105,8 +67,16 @@ pub fn run() {
     }
     builder
         .invoke_handler(tauri::generate_handler![
-            startup_file_name,
-            read_startup_file,
+            files::opened::read_opened_file,
+            files::opened::take_opened_files,
+            files::pick::pick_files,
+            files::recent::recent_list,
+            files::recent::recent_note,
+            files::recent::recent_open,
+            files::recent::recent_pin,
+            files::recent::recent_remove,
+            files::recent::recent_clear,
+            files::recent::recent_set_enabled,
             timestamp::timestamp_request,
             updates::updates_configured,
             appimage::save_folder,

@@ -77,7 +77,7 @@ let lastFolder: string | undefined;
 
 /**
  * The folder a desktop dialog should start in, or undefined to leave it to the system. Only an
- * AppImage needs one: its dialogs would start inside the app itself (`save_folder` in lib.rs).
+ * AppImage needs one: its dialogs would start inside the app itself (`save_folder` in appimage.rs).
  */
 async function startFolder(): Promise<string | undefined> {
   if (lastFolder !== undefined) {
