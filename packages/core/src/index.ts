@@ -100,7 +100,8 @@ export {
   DEFAULT_SIGNATURE_SIZE,
   MAX_SIGNATURE_SIZE,
 } from "./signature";
-export type { ChangeLevel, SignatureInspection, SignatureReport } from "./signatureCheck";
+export type { ChangeLevel } from "./signatureChanges";
+export type { SignatureInspection, SignatureReport } from "./signatureCheck";
 export type { SignatureFieldInfo } from "./signatureField";
 export type { SizeBreakdown } from "./sizeBreakdown";
 export {

@@ -6,14 +6,14 @@ import { describe, expect, test } from "vitest";
 import { PdfEngine } from "./engine";
 import {
   checkByteRange,
-  compareVersions,
   decodeHex,
   derLength,
   endsRevisionAt,
   MAX_CONTENTS,
   parsePdfDate,
   revisionEnds,
-} from "./signatureCheck";
+} from "./signatureBytes";
+import { compareVersions } from "./signatureChanges";
 
 const encode = (s: string) => new TextEncoder().encode(s);
 

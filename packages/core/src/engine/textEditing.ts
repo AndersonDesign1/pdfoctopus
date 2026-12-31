@@ -6,7 +6,7 @@ import type { ParagraphEditCheck } from "../paragraphEdit";
 import { planParagraphEdit } from "../paragraphEdit";
 import { paragraphEditLooksRight } from "../paragraphReadback";
 import { paragraphsOf } from "../paragraphs";
-import { signedFields } from "../signatureCheck";
+import { signedFields } from "../signatureFields";
 import type { PageAnalysis } from "../textAnalysis";
 import { analysePage, drawnGlyphs } from "../textAnalysis";
 import { rewrittenGlyphs, withHiddenNewText } from "../textDraw";

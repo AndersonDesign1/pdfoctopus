@@ -9,7 +9,7 @@ import { PasswordRequiredError } from "../errors";
 import { nestingProblem } from "../nesting";
 import type { PasswordSpec } from "../security";
 import type { SignaturePlaceholders } from "../signature";
-import { signedFields } from "../signatureCheck";
+import { signedFields } from "../signatureFields";
 import type { PageAnalysis } from "../textAnalysis";
 import { documentInfo } from "./info";
 import { lastStartxref } from "./saving";
