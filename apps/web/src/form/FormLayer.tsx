@@ -9,6 +9,7 @@
 
 import type { FormField } from "@pdfoctopus/core";
 import { useEffect, useRef, useState } from "react";
+import { useTabName } from "../ui/tabScope";
 
 export interface FormLayerProps {
   pageIndex: number;
@@ -35,6 +36,7 @@ export function FormLayer({
   focusId,
   onFocusField,
 }: FormLayerProps) {
+  const tabName = useTabName();
   const [fields, setFields] = useState<FormField[] | null>(null);
   const elements = useRef(new Map<number, HTMLElement>());
   // A box ticked or a choice picked here, while it's saved. The layer is replaced once it's done;
@@ -124,7 +126,7 @@ export function FormLayer({
             <input
               key={field.id}
               type={field.kind}
-              name={field.kind === "radio" ? `pdfo-field-${field.name}` : undefined}
+              name={field.kind === "radio" ? tabName(`pdfo-field-${field.name}`) : undefined}
               className="pdfo-form-field pdfo-form-toggle"
               checked={
                 picked?.field.id === field.id

@@ -4,6 +4,7 @@
 
 import type { KeyboardEvent } from "react";
 import type { OpenDocument } from "../session/documentSession";
+import { useTabName } from "../ui/tabScope";
 import { EMPTY_SELECTION, selectAll } from "../viewer/selection";
 import { Thumbnails } from "../viewer/Thumbnails";
 import { Viewer } from "../viewer/Viewer";
@@ -12,6 +13,7 @@ import type { Workspace } from "./useWorkspace";
 import { ViewPill } from "./ViewPill";
 
 export function DocumentPages({ ws, doc }: { ws: Workspace; doc: OpenDocument }) {
+  const tabName = useTabName();
   const { app, view, pages, forms, find, stamps } = ws;
   const { locked, pageCount, setSelection, selectedAnnot, textDraft } = view;
 
@@ -50,7 +52,7 @@ export function DocumentPages({ ws, doc }: { ws: Workspace; doc: OpenDocument })
         <ViewPill ws={ws} />
         <Viewer
           ref={view.viewer}
-          id="pdfo-document"
+          id={tabName("pdfo-document")}
           pages={doc.info.pages}
           labels={doc.info.labels}
           renderer={doc.renderer}

@@ -11,6 +11,7 @@ import { FORM_TOOLS, JOB_TOOLS } from "../jobs";
 import { articled } from "../session/messages";
 import type { IconName } from "../ui/icons";
 import { Icon } from "../ui/icons";
+import { useTabName } from "../ui/tabScope";
 import type { Workspace } from "./useWorkspace";
 
 interface TrayProps {
@@ -102,6 +103,7 @@ function DrawTools({ ws, job, labelled = false }: TrayProps & { job: Job; labell
 
 /** The picked tool's colour and line width, in the tray that holds the tool. */
 function ToolOptions({ ws, job }: TrayProps & { job: Job }) {
+  const tabName = useTabName();
   const { app } = ws;
   const { mode } = ws.view;
   if (mode.kind !== "draw" || !JOB_TOOLS[job]?.includes(mode.tool)) {
@@ -120,7 +122,7 @@ function ToolOptions({ ws, job }: TrayProps & { job: Job }) {
               <label key={c.label} className="pdfo-colour" title={c.label}>
                 <input
                   type="radio"
-                  name="annotation-colour"
+                  name={tabName("annotation-colour")}
                   checked={current.join() === c.value.join()}
                   onChange={() => app.setToolColor(tool, c.value)}
                 />

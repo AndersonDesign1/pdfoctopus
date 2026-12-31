@@ -95,8 +95,3 @@ export function useDialogs() {
 }
 
 export type Dialogs = ReturnType<typeof useDialogs>;
-
-/** Whether any dialog is open: it has the user's attention, and its own keys. */
-export function dialogOpen(): boolean {
-  return document.querySelector("dialog[open]") !== null;
-}

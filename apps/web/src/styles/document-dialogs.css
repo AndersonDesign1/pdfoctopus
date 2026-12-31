@@ -1,0 +1,7 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* Styles that only the dialogs in workspace/DocumentDialogs.tsx need, loaded with their code. */
+
+@import "./signatures-dialog.css";
+@import "./sign-dialog.css";
+@import "./file-dialogs.css";

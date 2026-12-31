@@ -5,6 +5,7 @@
 
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useRef } from "react";
+import { focusDocument } from "../ui/tabScope";
 import type { PageRect } from "./ink";
 import { clampRect, placementKey, resizeRect } from "./ink";
 
@@ -62,7 +63,7 @@ export function Placement({
         if (now && now !== document.body) {
           return;
         }
-        document.getElementById("pdfo-document")?.focus({ preventScroll: true });
+        focusDocument();
       });
     };
   }, []);

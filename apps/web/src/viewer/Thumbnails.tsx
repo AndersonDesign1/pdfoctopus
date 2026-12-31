@@ -10,6 +10,7 @@
 import type { PageSize } from "@pdfoctopus/core";
 import type { DragEvent, KeyboardEvent, MouseEvent } from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useTabName } from "../ui/tabScope";
 import { computeLayout, renderScale, visibleRange } from "./layout";
 import { PageCanvas } from "./PageCanvas";
 import type { PageRenderer } from "./renderer";
@@ -53,6 +54,7 @@ export function Thumbnails({
   onKeyDown,
   onShowPage,
 }: ThumbnailsProps) {
+  const tabName = useTabName();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(0);
@@ -306,7 +308,7 @@ export function Thumbnails({
         aria-label={labels[i] ? `Page ${i + 1} (${labels[i]})` : `Page ${i + 1}`}
         aria-current={i === current ? "page" : undefined}
         aria-pressed={isSelected}
-        aria-describedby={i === focusTarget ? "pdfo-thumbs-help" : undefined}
+        aria-describedby={i === focusTarget ? tabName("pdfo-thumbs-help") : undefined}
       >
         <PageCanvas
           renderer={renderer}
@@ -328,7 +330,7 @@ export function Thumbnails({
     // biome-ignore lint/a11y/noNoninteractiveElementInteractions: only a shortcut or a pause for the pointer; the keyboard has its own way
     <nav
       ref={scrollRef}
-      id="pdfo-thumbs"
+      id={tabName("pdfo-thumbs")}
       className="pdfo-thumbs"
       aria-label="Pages"
       onDragOver={onDragOver}
@@ -341,7 +343,7 @@ export function Thumbnails({
       onDrop={onDrop}
       onKeyDown={onKey}
     >
-      <p id="pdfo-thumbs-help" className="visually-hidden">
+      <p id={tabName("pdfo-thumbs-help")} className="visually-hidden">
         Click a page to select it. Hold Ctrl (Cmd on a Mac) to add or remove pages, or Shift to
         select a range. Drag to reorder. With the keyboard: the arrow keys go through the pages,
         Enter selects one, Space adds or removes it, Shift with the arrow keys or Space selects a

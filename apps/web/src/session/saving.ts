@@ -109,6 +109,8 @@ async function chooseAndSave(session: DocumentSession, saveAs: boolean): Promise
       ...current,
       fileName: outcome.fileName ?? current.fileName,
       fileSize: savedBytes,
+      // What was opened may be out of date, or another file.
+      openedFrom: undefined,
       // A "Save as" that fell back to a download leaves no file to write to again:
       // forget the old one, so the next Save asks instead of overwriting it.
       saveTarget: outcome.target ?? (saveAs ? undefined : current.saveTarget),

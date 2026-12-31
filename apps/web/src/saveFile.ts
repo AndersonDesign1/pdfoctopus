@@ -19,8 +19,9 @@ export type SaveResult = "saved" | "downloaded" | "cancelled";
 interface WritableFile {
   createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
 }
-interface FileHandle extends WritableFile {
+export interface FileHandle extends WritableFile {
   readonly name: string;
+  isSameEntry(other: FileHandle): Promise<boolean>;
 }
 export interface DirectoryHandle {
   /** Rejects with a "NotFoundError" DOMException when the file doesn't exist and !create. */

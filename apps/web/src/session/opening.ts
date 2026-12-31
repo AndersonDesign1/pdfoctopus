@@ -20,8 +20,9 @@ import {
 } from "../office/convert";
 import type { RecoveryRecord } from "../recovery/recoveryStore";
 import { tabId } from "../recovery/recoveryTab";
+import type { SaveTarget } from "../saveFile";
 import { PageRenderer } from "../viewer/renderer";
-import type { DocumentSession, OpenDocument } from "./documentSession";
+import type { DocumentSession, FileStamp, OpenDocument } from "./documentSession";
 import { countPages, formNotice } from "./messages";
 
 export interface OpenRequest {
@@ -32,11 +33,17 @@ export interface OpenRequest {
   fresh?: boolean;
   /** What the message says a converted PDF came from. */
   convertedFrom?: string;
+  /** Where the file is, when that's known (see `sameFile` in documentTabs.ts). */
+  place?: SaveTarget;
   /** Recovered work being restored: opened as unsaved, under its original identity. */
   recovered?: RecoveryRecord;
 }
 
 let nextDocId = 1;
+
+export function stampOf({ name, size, lastModified }: File): FileStamp {
+  return { name, size, lastModified };
+}
 
 /** Whether a session can't take a file now: it's working, or asking about another file. */
 function occupied(session: DocumentSession): boolean {
@@ -168,7 +175,7 @@ async function claim(session: DocumentSession, record: RecoveryRecord): Promise<
  * The document being replaced is let go (the user agreed, or it had no changes), so its
  * recovery copy (this tab's own only) goes too.
  */
-async function forgetReplaced(session: DocumentSession, nextKey: string | undefined) {
+export async function forgetReplaced(session: DocumentSession, nextKey?: string) {
   const replaced = session.doc?.recoveryKey;
   if (!replaced || !session.state.dirty || replaced === nextKey) {
     void session.snapshots.cancel();
@@ -189,13 +196,23 @@ async function forgetReplaced(session: DocumentSession, nextKey: string | undefi
 async function keyOf(file: File, bytes: Uint8Array): Promise<string | undefined> {
   try {
     const { documentKey } = await import("../recovery/recoveryStore");
-    return await documentKey(
-      { name: file.name, size: file.size, lastModified: file.lastModified },
-      bytes,
-    );
+    const { name, size, lastModified } = file;
+    return await documentKey({ name, size, lastModified }, bytes);
   } catch {
     return undefined;
   }
+}
+
+/** The key for this document's own copies: another one's (the same file, open twice) stay apart. */
+function unusedKey(session: DocumentSession, key: string | undefined): string | undefined {
+  if (key === undefined) {
+    return undefined;
+  }
+  let unused = key;
+  for (let n = 2; session.keyInUse(unused); n++) {
+    unused = `${key}#${n}`;
+  }
+  return unused;
 }
 
 async function openPdf(session: DocumentSession, request: OpenRequest): Promise<boolean> {
@@ -234,7 +251,8 @@ function unlock(session: DocumentSession, fileName: string) {
 async function readInto(session: DocumentSession, request: OpenRequest): Promise<boolean> {
   const { file, recovered } = request;
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const recoveryKey = recovered?.key ?? (await keyOf(file, bytes));
+  const fileKey = await keyOf(file, bytes);
+  const recoveryKey = recovered?.key ?? unusedKey(session, fileKey);
   // Opening replaces the worker's document, so the previous one is gone from here on
   // even if this file fails. Stop showing it, so nothing acts on the wrong document.
   session.dropDocument();
@@ -258,18 +276,26 @@ async function readInto(session: DocumentSession, request: OpenRequest): Promise
     info,
     renderer: new PageRenderer(pdf),
     recoveryKey,
+    openedFrom: request.fresh || recovered ? undefined : stampOf(file),
+    // On the desktop, Save writes to the file that was opened.
+    saveTarget: request.place?.kind === "path" ? request.place : undefined,
   };
   session.showDocument(doc);
   if (request.job) {
     session.pickJob(request.job);
   }
   void session.checkSignatures();
-  sayOpened(session, request, doc);
+  sayOpened(session, request, doc, fileKey);
   return true;
 }
 
 /** What the message says, and whether the document counts as unsaved from the start. */
-function sayOpened(session: DocumentSession, request: OpenRequest, doc: OpenDocument): void {
+function sayOpened(
+  session: DocumentSession,
+  request: OpenRequest,
+  doc: OpenDocument,
+  fileKey: string | undefined,
+): void {
   const { recovered } = request;
   session.snapshots.startCounting(recovered?.edits);
   if (recovered) {
@@ -289,9 +315,9 @@ function sayOpened(session: DocumentSession, request: OpenRequest, doc: OpenDocu
     session.snapshots.note(doc, false);
   } else {
     session.say(formNotice(doc.info.form));
-    if (doc.recoveryKey) {
+    if (fileKey) {
       // Did an earlier session of this same file leave unsaved work behind?
-      void session.recovery.offerFor(doc.recoveryKey);
+      void session.recovery.offerFor(fileKey);
     }
   }
 }
@@ -323,12 +349,7 @@ export async function restoreRecovered(
     recovery.withdraw((r) => r.id === record.id);
     return;
   }
-  // Not opened. If it was claimed it is this tab's now, so other tabs won't offer it; keep
-  // it offered here (as this tab's) so Restore can be tried again.
-  const all = await store?.list().catch(() => []);
-  const mine = all?.find((r) => r.id === record.id && r.owner === tabId);
-  await recovery.refresh();
-  if (mine) {
-    recovery.offer(mine);
-  }
+  // Not opened. If it was claimed it is this browser tab's now, so others won't offer it; keep
+  // it offered here so Restore can be tried again.
+  await recovery.offerLost(record.key);
 }

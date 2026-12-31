@@ -20,12 +20,13 @@ import {
   SERVER_OFFICE,
 } from "./office/convert";
 import { holdTabLock } from "./recovery/recoveryTab";
-import { DocumentSession } from "./session/documentSession";
+import { DocumentTabs } from "./session/documentTabs";
 import { messageOf } from "./session/messages";
 import { useObserved } from "./session/observable";
-import { openFile, restoreRecovered } from "./session/opening";
 import { RecoveryOffers } from "./session/recoveryOffers";
 import type { AppShell } from "./shell/appShell";
+import { TabPanel } from "./shell/TabPanel";
+import { TabStrip } from "./shell/TabStrip";
 import { UpdateSettings } from "./shell/UpdateNotice";
 import { useFilePicker } from "./shell/useFilePicker";
 import { useOffline } from "./shell/useOffline";
@@ -35,7 +36,6 @@ import { useDarkPages } from "./ui/darkPages";
 import { Tips } from "./ui/Tips";
 import type { Theme } from "./ui/theme";
 import { THEMES, useTheme } from "./ui/theme";
-import { DocumentWorkspace } from "./workspace/DocumentWorkspace";
 
 /** Desktop app: which Office apps can convert Word, Excel and PowerPoint files on this PC. */
 function useOfficeApps(): OfficeAvailability {
@@ -52,27 +52,26 @@ function useOfficeApps(): OfficeAvailability {
 
 export function App() {
   const [recovery] = useState(() => new RecoveryOffers());
-  const [session] = useState(() => new DocumentSession(recovery));
+  const [tabs] = useState(() => new DocumentTabs(recovery));
   const { checked } = useObserved(recovery);
-  const { busy, generation } = useObserved(session);
+  const { tabs: sessions, active, unsaved } = useObserved(tabs);
 
   useEffect(() => {
     holdTabLock();
     void recovery.refresh();
-    session.start();
-  }, [recovery, session]);
+    tabs.active.start();
+  }, [recovery, tabs]);
 
-  const { unsaved } = session;
   useEffect(() => {
     if (!unsaved) {
       return;
     }
     return warnBeforeClosing(() =>
-      session.alert(
+      tabs.active.alert(
         "PDFoctopus stayed open because you have unsaved changes. Save them, then close it.",
       ),
     );
-  }, [unsaved, session]);
+  }, [unsaved, tabs]);
 
   const [theme, setTheme] = useTheme();
   const [darkPages, setDarkPages] = useDarkPages();
@@ -86,21 +85,16 @@ export function App() {
 
   const updates = useUpdates(
     // Read when it's asked, not when this was rendered: an update downloads for a while.
-    () => ({
-      unsaved: session.unsaved,
-      adding: session.state.drafts.adding,
-      busy: session.state.busy,
-    }),
-    (text) => session.say(text),
+    () => tabs.work,
+    (text) => tabs.active.say(text),
   );
   const picker = useFilePicker(
     acceptList(openable),
-    busy,
-    (file, job) => void openFile(session, { file, job }),
+    (files, job) => void tabs.openAll(files.map((file) => ({ file, job }))),
   );
   useStartupFile(
-    (file) => void openFile(session, { file }),
-    (err) => session.alert(`Could not open the file: ${messageOf(err)}`),
+    (file) => void tabs.open({ file }),
+    (err) => tabs.active.alert(`Could not open the file: ${messageOf(err)}`),
   );
 
   const app: AppShell = {
@@ -120,14 +114,21 @@ export function App() {
     recovery,
     updates,
     chooseFile: picker.choose,
-    open: (request) => openFile(session, request),
-    restore: (record) => restoreRecovered(session, record),
+    tabs,
   };
 
   return (
     <div className="app" data-recovery-checked={checked}>
-      {/* What was shown of a document goes with it: the next one starts afresh. */}
-      <DocumentWorkspace key={generation} app={app} session={session} />
+      <TabStrip tabs={tabs} />
+      {sessions.map((session) => (
+        <TabPanel
+          key={session.id}
+          app={app}
+          session={session}
+          front={session === active}
+          alone={sessions.length === 1}
+        />
+      ))}
       {picker.element}
       <Tips />
       <Footer>

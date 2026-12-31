@@ -6,10 +6,12 @@ import type { CSSProperties } from "react";
 import { useCallback } from "react";
 import { JOB_TIPS, JOBS } from "../jobs";
 import { tabKey } from "../ui/Tabs";
+import { useTabName } from "../ui/tabScope";
 import { TRAYS } from "./trays";
 import type { Workspace } from "./useWorkspace";
 
 export function Dock({ ws }: { ws: Workspace }) {
+  const tabName = useTabName();
   const { job } = ws.view.state;
   const jobIndex = JOBS.findIndex(([id]) => id === job);
   const Tray = TRAYS[job];
@@ -32,7 +34,7 @@ export function Dock({ ws }: { ws: Workspace }) {
         className="dock-tray"
         role="toolbar"
         aria-label={JOBS[jobIndex]?.[2] ?? "Tools"}
-        id="pdfo-dock-tray"
+        id={tabName("pdfo-dock-tray")}
       >
         <Tray ws={ws} />
       </div>
@@ -48,9 +50,9 @@ export function Dock({ ws }: { ws: Workspace }) {
             key={id}
             type="button"
             role="tab"
-            id={`pdfo-job-${id}`}
+            id={tabName(`pdfo-job-${id}`)}
             aria-selected={job === id}
-            aria-controls="pdfo-dock-tray"
+            aria-controls={tabName("pdfo-dock-tray")}
             tabIndex={job === id ? 0 : -1}
             className="dock-job"
             data-tip={JOB_TIPS[id]}
@@ -63,7 +65,7 @@ export function Dock({ ws }: { ws: Workspace }) {
               }
               e.preventDefault();
               ws.pickJob(to[0]);
-              document.getElementById(`pdfo-job-${to[0]}`)?.focus();
+              document.getElementById(tabName(`pdfo-job-${to[0]}`))?.focus();
             }}
           >
             {name}

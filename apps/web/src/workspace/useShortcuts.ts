@@ -5,7 +5,7 @@
 import { useEffect, useRef } from "react";
 import { arrowDelta, moveBox, sameBox } from "../annotate/edit";
 import { placementKey } from "../sign/ink";
-import { dialogOpen } from "./dialogs";
+import { dialogOpen } from "../ui/tabScope";
 import type { Workspace } from "./useWorkspace";
 
 /** True when a key press is meant for a text field rather than the app. */
@@ -38,6 +38,33 @@ const appKeys: KeyGroup = (e, { app, view, dialogs }) => {
     return true;
   }
   return false;
+};
+
+/**
+ * The keys browsers have for their own tabs. They never reach a page in a browser tab; in the
+ * desktop app, or installed as an app, they're for the documents.
+ */
+const tabKeys: KeyGroup = (e, { app, session }) => {
+  if (!e.ctrlKey && !(e.metaKey && e.key !== "Tab")) {
+    return false;
+  }
+  const { tabs } = app;
+  const key = e.key.toLowerCase();
+  if (key === "tab") {
+    tabs.step(e.shiftKey ? -1 : 1);
+  } else if (key === "w" && !e.shiftKey) {
+    // With nothing open in the only tab, it's the window that closes.
+    if (!session.doc && tabs.state.tabs.length === 1) {
+      return false;
+    }
+    void tabs.close(session);
+  } else if (key === "t" && !e.shiftKey) {
+    tabs.addEmpty();
+  } else {
+    return false;
+  }
+  e.preventDefault();
+  return true;
 };
 
 /** Escape: the first lets go of the selection, the next puts the tool down. */
@@ -202,7 +229,7 @@ export function useShortcuts(workspace: Workspace): void {
     const onKey = (e: KeyboardEvent) => {
       const ws = latest.current;
       // No shortcuts while a dialog is open: it has the user's attention (and its own keys).
-      if (dialogOpen() || ws.dialogs.current || appKeys(e, ws) || !ws.view.doc) {
+      if (dialogOpen() || ws.dialogs.current || appKeys(e, ws) || tabKeys(e, ws) || !ws.view.doc) {
         return;
       }
       DOCUMENT_KEYS.some((group) => group(e, ws));

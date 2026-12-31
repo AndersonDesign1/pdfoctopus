@@ -6,8 +6,7 @@
 import type { RgbColor } from "@pdfoctopus/core";
 import type { ToolId } from "../annotate/tools";
 import type { Job } from "../jobs";
-import type { RecoveryRecord } from "../recovery/recoveryStore";
-import type { OpenRequest } from "../session/opening";
+import type { DocumentTabs } from "../session/documentTabs";
 import type { RecoveryOffers } from "../session/recoveryOffers";
 import type { Theme } from "../ui/theme";
 import type { Updates } from "./useUpdates";
@@ -35,6 +34,6 @@ export interface AppShell {
   updates: Updates;
   /** Open the file picker; a start card passes the job the file should open in. */
   chooseFile(job?: Job): void;
-  open(request: OpenRequest): Promise<boolean>;
-  restore(record: RecoveryRecord): Promise<void>;
+  /** The open documents: opening another goes through here. */
+  tabs: DocumentTabs;
 }

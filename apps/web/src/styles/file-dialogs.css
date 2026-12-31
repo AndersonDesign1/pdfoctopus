@@ -1,6 +1,35 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 
-/* Password, Compress and New PDF. */
+/* The tabs in dialogs, then Password, Compress and New PDF. */
+
+.pdfo-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+
+.pdfo-tab {
+  padding: 6px 12px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pdfo-tab[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.pdfo-tab:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
 
 .pdfo-password-pair {
   display: grid;
@@ -105,27 +134,6 @@
 }
 
 /* ---- New PDF ---- */
-
-.pdfo-tabs {
-  display: flex;
-  gap: 4px;
-  border-bottom: 1px solid var(--border);
-}
-
-.pdfo-tab {
-  padding: 6px 12px;
-  border: none;
-  border-bottom: 2px solid transparent;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  cursor: pointer;
-}
-
-.pdfo-tab[aria-selected="true"] {
-  border-bottom-color: var(--accent);
-  color: var(--fg);
-}
 
 .pdfo-create-paper {
   display: flex;

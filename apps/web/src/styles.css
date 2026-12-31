@@ -1,9 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 
-/* The app's styles, a file for each part of it. The order matters: later ones win. */
+/* The app's styles, a file for each part of it. The order matters: later ones win.
+   Styles that only the dialogs need load with them: styles/document-dialogs.css. */
 
 @import "./styles/tokens.css";
 @import "./styles/frame.css";
+@import "./styles/tabs.css";
 @import "./styles/notices.css";
 @import "./styles/signatures.css";
 @import "./styles/workspace.css";
@@ -14,7 +16,6 @@
 @import "./styles/stamps.css";
 @import "./styles/forms.css";
 @import "./styles/edit-text.css";
-@import "./styles/file-dialogs.css";
 @import "./styles/motion.css";
 @import "./styles/start.css";
 @import "./styles/dock.css";

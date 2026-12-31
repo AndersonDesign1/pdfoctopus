@@ -19,6 +19,7 @@ import { formatRanges } from "../ui/format";
 import { dialogCode, LazyDialog } from "../ui/LazyDialog";
 import type { Dialog, DialogKind, DialogOf } from "./dialogs";
 import type { Workspace } from "./useWorkspace";
+import "../styles/document-dialogs.css";
 
 // Opened rarely, and not small.
 const COMPRESS_DIALOG = dialogCode(() =>

@@ -8,6 +8,7 @@
 import type { AnnotationChange, AnnotationInfo, PagePoint, RgbColor } from "@pdfoctopus/core";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useRef, useState } from "react";
+import { useTabName } from "../ui/tabScope";
 import { TextEditor } from "./AnnotateLayer";
 import type { Box } from "./edit";
 import { arrowDelta, hitTest, keepsAspect, moveBox, resizeBox, sameBox } from "./edit";
@@ -61,6 +62,7 @@ export function SelectLayer({
   onDetails,
   onDraftChange,
 }: SelectLayerProps) {
+  const tabName = useTabName();
   const layerRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLButtonElement>(null);
   const [annotations, setAnnotations] = useState<AnnotationInfo[] | null>(null);
@@ -318,7 +320,7 @@ export function SelectLayer({
                     <label key={c.label} className="pdfo-colour" title={c.label}>
                       <input
                         type="radio"
-                        name={`selection-colour-${pageIndex}`}
+                        name={tabName(`selection-colour-${pageIndex}`)}
                         disabled={busy}
                         checked={sameColor(selected.color, c.value)}
                         onChange={() => onEdit(selected, { color: c.value })}

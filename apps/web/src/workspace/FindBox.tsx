@@ -5,6 +5,7 @@
 import { PATTERNS } from "@pdfoctopus/core";
 import type { ReactNode } from "react";
 import { Icon } from "../ui/icons";
+import { useTabName } from "../ui/tabScope";
 import { useMenu } from "../ui/useMenu";
 import type { Workspace } from "./useWorkspace";
 
@@ -29,6 +30,7 @@ function matchCount({ searching, searched, hits, currentHit, truncated }: Worksp
 
 /** "Redact by pattern", next to the find box. */
 function PatternMenu({ ws }: { ws: Workspace }) {
+  const tabName = useTabName();
   const menu = useMenu();
   return (
     <div className="menu" ref={menu.ref}>
@@ -38,14 +40,14 @@ function PatternMenu({ ws }: { ws: Workspace }) {
         disabled={ws.view.locked}
         aria-expanded={menu.open}
         aria-haspopup="true"
-        aria-controls={menu.open ? "pdfo-pattern-menu" : undefined}
+        aria-controls={menu.open ? tabName("pdfo-pattern-menu") : undefined}
         onClick={menu.toggle}
         title="Mark every email address, phone number, IBAN, card number, date or web address"
       >
         Patterns
       </button>
       {menu.open && (
-        <div id="pdfo-pattern-menu" className="menu-list">
+        <div id={tabName("pdfo-pattern-menu")} className="menu-list">
           <p className="menu-head">Mark every…</p>
           {PATTERNS.map((p) => (
             <button

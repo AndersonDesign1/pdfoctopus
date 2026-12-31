@@ -72,7 +72,7 @@ export function Notices({ ws }: { ws: Workspace }) {
       {recovered && (
         <RecoveryNotice
           record={recovered}
-          onRestore={() => void app.restore(recovered)}
+          onRestore={() => void app.tabs.restore(recovered)}
           onDiscard={async () => session.say(await recovery.discard(recovered))}
         />
       )}

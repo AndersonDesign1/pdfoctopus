@@ -205,7 +205,7 @@ test("scrolling through a long file keeps canvases and bitmaps bounded", async (
   expect(end.urls).toBe(0);
 });
 
-test("opening another file frees the last one's bitmaps and canvases", async ({ page }) => {
+test("a tab behind keeps no pages drawn, and closing it frees the rest", async ({ page }) => {
   await start(page);
   await openFile(page, long(), 2000);
   for (let i = 1; i <= 10; i++) {
@@ -213,36 +213,40 @@ test("opening another file frees the last one's bitmaps and canvases", async ({ 
     await page.waitForTimeout(50);
   }
   await waitForDrawn(page, 2000, 2000);
-  expect((await counts(page)).bitmaps).toBeGreaterThan(10);
+  const before = await counts(page);
+  expect(before.bitmaps).toBeGreaterThan(10);
 
   await openFile(page, fixture("generated/invoice.pdf"), 1);
+  // Its thumbnails (16 MB at most), the invoice's page (about 5 MB), and at most one render
+  // that was under way.
+  await expect.poll(async () => (await counts(page)).bitmapBytes).toBeLessThan(28 * 1024 * 1024);
+  // Its canvases are still in the page, with nothing in them.
+  const drawnBehind = await page
+    .locator(".tab-panel[hidden] .pdfo-page canvas")
+    .evaluateAll((all) => all.filter((c) => (c as HTMLCanvasElement).width > 0).length);
+  expect(drawnBehind).toBe(0);
+
+  await page
+    .getByRole("tab", { name: /^pdfoctopus-2000-pages/ })
+    .locator(".doc-tab-close")
+    .click();
   const after = await counts(page);
-  // The invoice's one page and its thumbnail (and at most one render that was under way).
   expect(after.bitmaps).toBeLessThanOrEqual(3);
   expect(after.pageCanvases).toBe(1);
   expect(after.thumbCanvases).toBe(1);
 });
 
-test("after a very large file, the next one gets a fresh engine", async ({ page }) => {
-  // 130 pages with a 640 × 480 picture each: 120 MB, which MuPDF keeps a copy of, so its
-  // memory grows past the point where the app replaces the worker (128 MB, see client.ts).
-  test.setTimeout(120_000);
-  const big = writeBigPdf(join(tmpdir(), `pdfoctopus-120-mb-${process.pid}.pdf`), {
-    pages: 130,
-    image: { width: 640, height: 480 },
-  });
+test("each tab has an engine of its own, gone when the tab closes", async ({ page }) => {
   const closed: string[] = [];
   page.on("worker", (worker) => worker.on("close", () => closed.push(worker.url())));
   await start(page);
-  await openFile(page, big, 130);
-  expect(closed).toHaveLength(0);
-
-  // An ordinary file opened next doesn't make a fresh worker; after the big one, it does.
-  await openFile(page, fixture("generated/invoice.pdf"), 1);
-  await expect.poll(() => closed.length).toBe(1);
   await openFile(page, fixture("generated/report-500-pages.pdf"), 500);
-  await page.waitForTimeout(200);
-  expect(closed).toHaveLength(1);
+  await openFile(page, fixture("generated/invoice.pdf"), 1);
+  expect(closed).toHaveLength(0);
+  // Its memory goes with it: MuPDF's never shrinks while its worker lives.
+  await page.getByRole("tab", { name: "report-500-pages.pdf" }).locator(".doc-tab-close").click();
+  await expect.poll(() => closed.length).toBe(1);
+  await waitForDrawn(page, 1, 1);
 });
 
 // ---- What the first visit downloads ----

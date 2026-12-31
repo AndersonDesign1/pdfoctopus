@@ -31,9 +31,14 @@ import { Observable } from "./observable";
 import type { RecoveryOffers } from "./recoveryOffers";
 import { Snapshots } from "./snapshots";
 
+/** A file as it was when it was opened, to tell whether it's the same one opened again. */
+export type FileStamp = Pick<File, "name" | "size" | "lastModified">;
+
 export interface OpenDocument {
   /** Changes for every opened file. */
   id: number;
+  /** The file it was opened from, until it's saved. A PDF made here has none. */
+  openedFrom?: FileStamp;
   fileName: string;
   fileSize: number;
   info: DocumentInfo;
@@ -100,14 +105,21 @@ export interface SessionState {
   /** The file's signatures, once looked for; undefined when it has none. */
   signatures: SignaturesState | undefined;
   passwordPrompt: PasswordPrompt | undefined;
+  /** The name of the file this tab was made for, while it's still being opened. */
+  opening: string | undefined;
   /** Web app: asking whether a file may be sent to the conversion server. */
   consent: { request: ConsentRequest; resolve(yes: boolean): void } | undefined;
   /** The Office file being converted, while Office (or the conversion server) works on it. */
   converting: { fileName: string; app: OfficeApp; server: boolean } | undefined;
 }
 
+let nextSessionId = 1;
+
 export class DocumentSession extends Observable<SessionState> {
+  /** Unlike any other session's, ever. */
+  readonly id = nextSessionId++;
   private client: PdfWorkerClient | null = null;
+  private disposed = false;
   /** The task running now (see `run`), for saving to wait for. */
   private currentTask: Promise<void> = Promise.resolve();
   /** Goes up when the document is replaced, so a late signature check is ignored. */
@@ -120,7 +132,13 @@ export class DocumentSession extends Observable<SessionState> {
   commitFormDraft: ((pdf: PdfWorkerClient) => Promise<void>) | null = null;
   conversion: OfficeConversion | null = null;
 
-  constructor(readonly recovery: RecoveryOffers) {
+  constructor(
+    readonly recovery: RecoveryOffers,
+    /** Which tab this is, from 1: free to use again once the tab is closed. */
+    readonly tabNumber = 1,
+    /** Whether a recovery copy's key belongs to another document that's open. */
+    readonly keyInUse: (key: string) => boolean = () => false,
+  ) {
     super({
       engine: { status: "loading", progress: null },
       doc: undefined,
@@ -134,6 +152,7 @@ export class DocumentSession extends Observable<SessionState> {
       job: "annotate",
       signatures: undefined,
       passwordPrompt: undefined,
+      opening: undefined,
       consent: undefined,
       converting: undefined,
     });
@@ -195,10 +214,11 @@ export class DocumentSession extends Observable<SessionState> {
         if (this.client !== pdf) {
           return;
         }
+        const key = this.state.dirty ? this.doc?.recoveryKey : undefined;
         void this.snapshots.cancel();
         this.dropDocument();
-        // What was kept before the engine stopped is offered again.
-        void this.recovery.refresh();
+        // What was kept before the engine stopped is offered.
+        void this.recovery.offerLost(key);
         if (err instanceof EngineCrashedError) {
           this.alert("The PDF engine stopped unexpectedly. Please open the file again.");
         }
@@ -253,6 +273,9 @@ export class DocumentSession extends Observable<SessionState> {
 
   /** Turn an error into a message, and let the document go if the engine was lost. */
   reportError(action: string, err: unknown): void {
+    if (this.disposed) {
+      return; // Closed meanwhile: nobody is waiting, and no engine should start.
+    }
     if (err instanceof EngineCrashedError) {
       this.dropDocument();
       this.alert(
@@ -363,8 +386,17 @@ export class DocumentSession extends Observable<SessionState> {
     this.snapshots.note(next);
   }
 
+  /**
+   * Another tab came to the front: give back the memory of the pages drawn. They're drawn again
+   * when this one is shown.
+   */
+  rest(): void {
+    this.doc?.renderer.release();
+  }
+
   /** Close for good: the engine goes, and with it the document. */
   dispose(): void {
+    this.disposed = true;
     void this.snapshots.cancel();
     this.dropDocument();
     this.client?.terminate();

@@ -4,6 +4,7 @@
 // with nothing open, the app's name and Open.
 
 import { Icon, Octopus } from "../ui/icons";
+import { useTabName } from "../ui/tabScope";
 import { MoreMenu } from "./MoreMenu";
 import { ThemeButton } from "./ThemeButton";
 import type { Workspace } from "./useWorkspace";
@@ -145,6 +146,7 @@ function DocumentEnd({ ws }: { ws: Workspace }) {
 }
 
 export function TopBar({ ws }: { ws: Workspace }) {
+  const tabName = useTabName();
   const { app, view } = ws;
   const { doc } = view;
   return (
@@ -156,7 +158,7 @@ export function TopBar({ ws }: { ws: Workspace }) {
               type="button"
               className="tool icon"
               aria-pressed={app.sidebar}
-              aria-controls={app.sidebar ? "pdfo-thumbs" : undefined}
+              aria-controls={app.sidebar ? tabName("pdfo-thumbs") : undefined}
               onClick={app.toggleSidebar}
               aria-label="Pages"
               title="Show or hide page thumbnails"

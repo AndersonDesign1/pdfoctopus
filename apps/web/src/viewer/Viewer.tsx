@@ -121,6 +121,10 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
   const scrollRef = useRef<HTMLElement>(null);
   const [viewport, setViewport] = useState<Size>({ width: 0, height: 0 });
   const [scroll, setScroll] = useState({ top: 0, left: 0 });
+  // The scroll position as of the last scroll event. When zooming out, React shrinks the
+  // column before our layout effect runs and the browser clamps scrollTop, so the effect
+  // must anchor from this value, not from the (possibly clamped) live one.
+  const lastScrollRef = useRef({ top: 0, left: 0 });
 
   // Track the viewport size. The scroller is also made focusable here, so keyboard users
   // can scroll it directly (arrow keys, Page Up/Down) after tabbing to it.
@@ -130,6 +134,9 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
       return;
     }
     el.tabIndex = 0;
+    // Shown again after another tab was in front: browsers may forget how far it was scrolled.
+    el.scrollTop = lastScrollRef.current.top;
+    el.scrollLeft = lastScrollRef.current.left;
     const update = () => setViewport({ width: el.clientWidth, height: el.clientHeight });
     update();
     const observer = new ResizeObserver(update);
@@ -166,10 +173,6 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
   const measuredRef = useRef(false);
   const layoutRef = useRef<Layout>(layout);
   const anchorRef = useRef<Anchor | null>(null);
-  // The scroll position as of the last scroll event. When zooming out, React shrinks the
-  // column before our layout effect runs and the browser clamps scrollTop, so the effect
-  // must anchor from this value, not from the (possibly clamped) live one.
-  const lastScrollRef = useRef({ top: 0, left: 0 });
 
   /** Remember which point of which page is at (viewportX, viewportY) in the old layout. */
   const recordAnchor = useCallback((viewportX: number, viewportY: number) => {

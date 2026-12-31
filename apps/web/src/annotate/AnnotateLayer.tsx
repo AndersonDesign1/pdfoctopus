@@ -9,6 +9,7 @@
 import type { AnnotationSpec, PagePoint, RgbColor } from "@pdfoctopus/core";
 import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useId, useRef, useState } from "react";
+import { findInTab } from "../ui/tabScope";
 import type { Tool } from "./tools";
 import {
   clampPoint,
@@ -430,9 +431,7 @@ function refocusAddButton(pageIndex: number, frames = 30) {
     if (now && now !== document.body) {
       return;
     }
-    const button = document.querySelector<HTMLButtonElement>(
-      `[data-keyboard-add-page="${pageIndex}"]`,
-    );
+    const button = findInTab<HTMLButtonElement>(`[data-keyboard-add-page="${pageIndex}"]`);
     if (button && !button.disabled) {
       button.focus();
     } else if (frames > 0) {

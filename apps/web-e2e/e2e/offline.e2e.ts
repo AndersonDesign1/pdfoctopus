@@ -486,7 +486,8 @@ test("the CJK fallback font is downloaded only for text that needs it, then kept
   cleanup.push(next.dir);
   server.setRoot(next.dir);
   await checkForUpdate(page);
-  await expect(page.getByText(UPDATE_NOTICE)).toBeVisible();
+  // Once: the tabs behind have it too, unseen.
+  await expect(page.getByText(UPDATE_NOTICE).filter({ visible: true })).toHaveCount(1);
   expect(
     await page.evaluate(async (name) => {
       const keys = await (await caches.open(name)).keys();

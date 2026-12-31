@@ -10,6 +10,7 @@ import { SignatureBanner } from "../signatures/SignaturesPanel";
 import { Details } from "../ui/Details";
 import { LazyBoundary } from "../ui/LazyBoundary";
 import { Toast } from "../ui/Toast";
+import { findInTab, useTabName } from "../ui/tabScope";
 import { Dock } from "./Dock";
 import { DocumentPages } from "./DocumentPages";
 import { Notices } from "./Notices";
@@ -42,7 +43,7 @@ function DetailsPanel({ ws }: { ws: Workspace }) {
       onDelete={() => annotations.remove(page, annotation)}
       onClose={() => {
         ws.setDetails(false);
-        document.querySelector<HTMLElement>(".pdfo-selection-box")?.focus();
+        findInTab(".pdfo-selection-box")?.focus();
       }}
     />
   );
@@ -92,13 +93,14 @@ function FirstTour({ ws }: { ws: Workspace }) {
 }
 
 export function DocumentWorkspace({ app, session }: { app: AppShell; session: DocumentSession }) {
+  const tabName = useTabName();
   const ws = useWorkspace(app, session);
   useShortcuts(ws);
   const drop = useFileDrop(ws);
   const { doc, state } = ws.view;
   return (
     <>
-      <a className="skip-link" href={doc ? "#pdfo-document" : "#pdfo-main"}>
+      <a className="skip-link" href={`#${tabName(doc ? "pdfo-document" : "pdfo-main")}`}>
         {doc ? "Skip to the document" : "Skip to the main content"}
       </a>
       <TopBar ws={ws} />
@@ -113,8 +115,14 @@ export function DocumentWorkspace({ app, session }: { app: AppShell; session: Do
       <div className="toast-place">
         <Toast message={state.message} />
       </div>
-      <main className={doc ? "app-main" : "app-main empty"} id="pdfo-main" tabIndex={-1}>
-        {doc ? <DocumentPages ws={ws} doc={doc} /> : <StartScreen ws={ws} />}
+      <main className={doc ? "app-main" : "app-main empty"} id={tabName("pdfo-main")} tabIndex={-1}>
+        {doc && <DocumentPages ws={ws} doc={doc} />}
+        {!doc &&
+          (state.opening ? (
+            <h1 className="tab-opening">Opening {state.opening}…</h1>
+          ) : (
+            <StartScreen ws={ws} />
+          ))}
         {doc && (
           <>
             <DetailsPanel ws={ws} />

@@ -81,6 +81,27 @@ function fileCommands({ view, dialogs, save }: Workspace): Command[] {
   ]);
 }
 
+function tabCommands({ app, session }: Workspace): Command[] {
+  const { tabs } = app.tabs.state;
+  const disabled = tabs.length < 2;
+  return group("Tabs", [
+    [
+      "close",
+      "Close this document",
+      () => void app.tabs.close(session),
+      { keywords: "tab exit done" },
+    ],
+    ["new-tab", "New tab", () => app.tabs.addEmpty(), { keywords: "another document" }],
+    ["next-tab", "Next tab", () => app.tabs.step(1), { keywords: "switch document", disabled }],
+    [
+      "previous-tab",
+      "Previous tab",
+      () => app.tabs.step(-1),
+      { keywords: "switch document back", disabled },
+    ],
+  ]);
+}
+
 function historyCommands({ view, undoOrRedo }: Workspace): Command[] {
   const { history } = view.state;
   return group("Edit", [
@@ -271,5 +292,6 @@ export function commandsFor(ws: Workspace): Command[] {
       ["tour", "Show the tour", () => ws.setTouring(true), { keywords: "tutorial help" }],
     ]),
     ...lookCommands(ws),
+    ...tabCommands(ws),
   ];
 }

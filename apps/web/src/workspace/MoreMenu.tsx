@@ -4,11 +4,13 @@
 
 import type { ReactNode } from "react";
 import { Icon } from "../ui/icons";
+import { useTabName } from "../ui/tabScope";
 import { useMenu } from "../ui/useMenu";
 import { THEME_LABEL } from "./ThemeButton";
 import type { Workspace } from "./useWorkspace";
 
 export function MoreMenu({ ws }: { ws: Workspace }) {
+  const tabName = useTabName();
   const { app, view, dialogs } = ws;
   const { busy, locked } = view;
   const { history } = view.state;
@@ -43,15 +45,15 @@ export function MoreMenu({ ws }: { ws: Workspace }) {
         aria-label="More"
         title="Open, New, Save as, Export and Properties"
         aria-expanded={menu.open}
-        aria-controls={menu.open ? "pdfo-file-menu" : undefined}
+        aria-controls={menu.open ? tabName("pdfo-file-menu") : undefined}
         onClick={menu.toggle}
       >
         <Icon name="more" />
       </button>
       {menu.open && (
-        <div id="pdfo-file-menu" className="menu-list">
+        <div id={tabName("pdfo-file-menu")} className="menu-list">
           <p className="menu-head">File</p>
-          {item("Open", () => app.chooseFile(), { disabled: busy, keys: "Control+O" })}
+          {item("Open", () => app.chooseFile(), { keys: "Control+O" })}
           {item("New", () => dialogs.open({ kind: "create" }), {
             disabled: busy,
             title: "Make a new PDF: blank pages, pictures, or text",
@@ -66,6 +68,9 @@ export function MoreMenu({ ws }: { ws: Workspace }) {
             title: "Save pages as pictures, SVG drawings, text, a web page or a Word document",
           })}
           {item("Properties", () => dialogs.open({ kind: "properties" }))}
+          {item("Close", () => void app.tabs.close(ws.session), {
+            title: "Close this document. It asks first if there are unsaved changes",
+          })}
           <div className="narrow-only">
             <p className="menu-head">Edit and view</p>
             {item("Redo", () => ws.undoOrRedo("redo"), {

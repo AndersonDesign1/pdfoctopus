@@ -166,7 +166,7 @@ export function useWorkspace(app: AppShell, session: DocumentSession) {
     if (bytes) {
       dialogs.close("create");
       const file = new File([bytes as BlobPart], `${name}.pdf`, { type: "application/pdf" });
-      await app.open({ file, fresh: true });
+      await app.tabs.open({ file, fresh: true });
     }
   }
 

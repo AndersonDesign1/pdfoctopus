@@ -6,6 +6,7 @@ import type { PatternKind, SearchHit } from "@pdfoctopus/core";
 import { PATTERNS } from "@pdfoctopus/core";
 import { useRef, useState } from "react";
 import { noPatternMatchesMessage, patternMarkedMessage } from "../redactionMessages";
+import { findInTab } from "../ui/tabScope";
 import type { WorkspaceContext } from "./context";
 
 /** What a search found. Only for the document as it was then: an edit moves the matches. */
@@ -137,9 +138,7 @@ export function useFind(
   function closeBox() {
     clear();
     setOpen(false);
-    requestAnimationFrame(() =>
-      document.querySelector<HTMLElement>('.view-pill [data-tour="search"]')?.focus(),
-    );
+    requestAnimationFrame(() => findInTab('.view-pill [data-tour="search"]')?.focus());
   }
 
   /** Mark every match for redaction, to check and then apply. */

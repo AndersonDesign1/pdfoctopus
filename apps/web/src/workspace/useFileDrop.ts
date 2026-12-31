@@ -14,10 +14,6 @@ function isPictureFile(file: File): boolean {
   return file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(file.name);
 }
 
-function isPdfFile(file: File): boolean {
-  return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
-}
-
 const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
 
 /** What dropping something now would do, or null while nothing is dragged over. */
@@ -29,13 +25,15 @@ export function useFileDrop(ws: Workspace): { picture: boolean } | null {
   const picture = !!view.doc && !view.locked && !dialogs.current && !passwordPrompt && !consent;
 
   function take(files: File[]) {
-    const pdf = files.find(isPdfFile);
-    const image = files.find(isPictureFile);
-    const file = pdf ?? files[0];
-    if (!pdf && image && picture) {
+    const documents = files.filter((file) => !isPictureFile(file));
+    const [image] = files;
+    if (documents.length === 0 && image && picture) {
       void ws.stamps.placePicture(image);
-    } else if (file) {
-      void ws.app.open({ file });
+    } else {
+      // Pictures dropped along with documents, or that can't be placed now: only the documents
+      // are opened, or the message says that a picture can't be.
+      const toOpen = documents.length > 0 ? documents : files.slice(0, 1);
+      void ws.app.tabs.openAll(toOpen.map((file) => ({ file })));
     }
   }
   const latest = useRef(take);
