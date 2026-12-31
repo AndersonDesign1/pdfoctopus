@@ -32,7 +32,7 @@ function open(): PdfEngine {
 /** The page's content streams, decoded and joined. */
 function content(engine: PdfEngine): string {
   // biome-ignore lint/suspicious/noExplicitAny: the engine's open document, for reading.
-  const pdf = (engine as any).requirePdf() as mupdf.PDFDocument;
+  const pdf = (engine as any).ctx.requirePdf() as mupdf.PDFDocument;
   const contents = pdf.findPage(0).get("Contents");
   const streams = contents.isArray()
     ? Array.from({ length: contents.length }, (_, i) => contents.get(i))
@@ -100,7 +100,9 @@ function refused(
   const history = engine.history();
   const pixels = engine.renderPage(0, 1).pixels;
   // biome-ignore lint/suspicious/noExplicitAny: the engine's open document, for reading.
-  const original = ((engine as any).requirePdf() as mupdf.PDFDocument).findPage(0).get("Contents");
+  const original = ((engine as any).ctx.requirePdf() as mupdf.PDFDocument)
+    .findPage(0)
+    .get("Contents");
   engine.textEditTamper = (pdf, index) => tamper(pdf, index, original);
   let thrown: Error | null = null;
   try {
@@ -175,7 +177,7 @@ describe("verifying a text edit: more cases", () => {
       throw new Error("no line");
     }
     // biome-ignore lint/suspicious/noExplicitAny: the engine's open document, for reading.
-    const original = ((engine as any).requirePdf() as mupdf.PDFDocument)
+    const original = ((engine as any).ctx.requirePdf() as mupdf.PDFDocument)
       .findPage(0)
       .get("Contents");
     const streams = content(engine);
@@ -207,7 +209,7 @@ describe("verifying a text edit: a check that throws", () => {
       throw new Error("no line");
     }
     // biome-ignore lint/suspicious/noExplicitAny: the engine's open document, for reading.
-    const pdf = (engine as any).requirePdf() as mupdf.PDFDocument;
+    const pdf = (engine as any).ctx.requirePdf() as mupdf.PDFDocument;
     const deleted = vi.spyOn(pdf, "deleteObject");
     return { engine, line, pdf, deleted, streams: content(engine) };
   }

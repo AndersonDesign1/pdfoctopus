@@ -33,6 +33,9 @@ export interface PasswordSpec {
   permissions: Permissions;
 }
 
+/** "low": the file only allows printing at a low resolution (LOW_PRINT_DPI). */
+export type Printing = "full" | "low" | "none";
+
 /** The file's security as it is, and what saving will do to it. */
 export interface SecurityInfo {
   /** Whether the opened file is encrypted. */
@@ -41,6 +44,8 @@ export interface SecurityInfo {
   method?: string;
   /** What the opened file allows (everything if it isn't encrypted). */
   permissions: Permissions;
+  /** Whether pages may be printed now, and how sharp ("full" once the file is unlocked). */
+  printing: Printing;
   /**
    * Whether the password (or permissions) can be changed here: the file isn't encrypted,
    * restricts nothing, or was unlocked with its permissions password.
@@ -140,6 +145,22 @@ export function filePermissions(pdf: mupdf.PDFDocument): Permissions {
   }
   const p = encrypt.get("P");
   return p.isNumber() ? permissionsFrom(p.asNumber()) : { ...ALL_PERMISSIONS };
+}
+
+/** What an encrypted file allows of printing, for someone without its permissions password. */
+export function filePrinting(pdf: mupdf.PDFDocument): Printing {
+  if (!filePermissions(pdf).print) {
+    return "none";
+  }
+  const encrypt = pdf.getTrailer().get("Encrypt");
+  if (!encrypt.isDictionary()) {
+    return "full";
+  }
+  const p = encrypt.get("P");
+  const revision = encrypt.get("R");
+  // The oldest encryption (revision 2) has no separate bit for high-quality printing.
+  const separate = !revision.isNumber() || revision.asNumber() >= 3;
+  return separate && p.isNumber() && (p.asNumber() & PRINT_HIGH) === 0 ? "low" : "full";
 }
 
 /** A password, checked: MuPDF's writer options are comma-separated, so it can't hold a comma. */

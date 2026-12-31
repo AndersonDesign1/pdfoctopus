@@ -11,6 +11,7 @@ import { join } from "node:path";
 import * as mupdf from "mupdf";
 import { afterEach, describe, expect, it } from "vitest";
 import { PdfEngine } from "./engine";
+import { lineAnalysis } from "./engine/textEditing";
 import type { ParagraphInfo } from "./paragraphs";
 import { joinLines, paragraphEditLooksRight } from "./paragraphs";
 import type { TextLineInfo } from "./textEdit";
@@ -498,7 +499,7 @@ describe("what can't be edited as a paragraph", () => {
   it("refuses an edit whose result would move anything else", () => {
     const engine = open(fixture("generated/contract-libreoffice.pdf"));
     // biome-ignore lint/suspicious/noExplicitAny: reaching the cached analysis for the check.
-    const analysis = (engine as any).lineAnalysis(0);
+    const analysis = lineAnalysis((engine as any).ctx, 0);
     const target = paragraph(engine, "The Provider will deliver");
     const plan = {
       check: { overflow: false, oldLines: 3 },

@@ -178,7 +178,7 @@ describe("where the new text takes its colour from", () => {
     }
     engine.editTextLine(0, line.id, line.text, "Howdy there World");
     // biome-ignore lint/suspicious/noExplicitAny: the engine's open document, for reading.
-    const pdf = (engine as any).requirePdf() as mupdf.PDFDocument;
+    const pdf = (engine as any).ctx.requirePdf() as mupdf.PDFDocument;
     const contents = pdf.findPage(0).get("Contents");
     const streams = contents.isArray()
       ? Array.from({ length: contents.length }, (_, i) => contents.get(i))

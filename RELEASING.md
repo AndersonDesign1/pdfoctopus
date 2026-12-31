@@ -70,6 +70,12 @@ with a `v`: `v1.2.3`. The workflow stops if they don't match.
 3. **Merge it** once every CI job is green. The "Tag release" workflow makes the tag and starts
    the release within a minute or so. If GitHub refuses the tag, push it by hand ("Tagging by
    hand").
+
+   The website's [changelog page](https://pdfoctopus.app/changelog/) is built from
+   `CHANGELOG.md` on `main`, so it lists the new version as soon as this is merged, while the
+   downloads stay on the version before until step 6. That gap is fine if it's short: merge when
+   you have time to finish the steps below the same day. If you give up on the release, move its
+   notes back under `## [Unreleased]`.
 4. **Approve it once.** When the checks have passed, Actions → Release → the run for `vX.Y.Z`
    waits for the `release` environment: Review deployments → `release` → Approve. The Windows
    and Linux builds wait together, so one approval covers both.
