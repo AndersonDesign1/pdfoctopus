@@ -13,7 +13,6 @@ import { expand } from "./fuzz/corpus";
 import { craftedPdfs } from "./fuzz/crafted";
 import type { RawObject } from "./fuzz/rawPdf";
 import { rawPdf, stream } from "./fuzz/rawPdf";
-import { LINKED_TOO_DEEPLY, linkedTooDeeply, MAX_LINK_DEPTH } from "./linkDepth";
 
 const CATALOG = "<</Type /Catalog /Pages 2 0 R>>";
 const PAGES = "<</Type /Pages /Kids [3 0 R] /Count 1>>";
@@ -265,71 +264,50 @@ describe("a structure tree MuPDF can't repair", () => {
 });
 
 describe("objects linked in a long chain", () => {
-  /** `count` objects, each referring to the next, and the last back to the first. */
-  const chain = (count: number) =>
+  const CHAINED = "<</Type /Catalog /Pages 2 0 R /Chain 4 0 R>>";
+  const PAGE = "<</Type /Page /Parent 2 0 R /MediaBox [0 0 100 100]>>";
+
+  /** `count` objects, each referring to the next as `link` writes it, and the last to the first. */
+  const chain = (count: number, link: (next: string, i: number) => string) =>
     rawPdf([
-      "<</Type /Catalog /Pages 2 0 R /Chain 4 0 R>>",
+      CHAINED,
       PAGES,
-      "<</Type /Page /Parent 2 0 R /MediaBox [0 0 100 100]>>",
-      ...Array.from(
-        { length: count },
-        (_, i) => `<</N ${i} /Next ${i + 1 < count ? i + 5 : 4} 0 R>>`,
-      ),
+      PAGE,
+      ...Array.from({ length: count }, (_, i) => link(`${i + 1 < count ? i + 5 : 4} 0 R`, i)),
     ]);
 
-  // Variant 1478: following 20,000 of them overflowed the stack, inside MuPDF.
-  it("refuses to rewrite the file, which stays open", () => {
+  // Variant 1478: MuPDF followed every reference by calling itself, so 20,000 of them overflowed
+  // the stack and abandoned it part-way (packages/mupdf/patches/mark-chains.patch).
+  it.each<[string, number, (next: string, i: number) => string]>([
+    ["5,000 dictionaries", 5000, (next, i) => `<</N ${i} /Next ${next}>>`],
+    ["200,000 dictionaries", 200_000, (next, i) => `<</N ${i} /Next ${next}>>`],
+    ["50,000 arrays", 50_000, (next, i) => `[${i} ${next}]`],
+    ["20,000 references to references", 20_000, (next) => next],
+    // Few objects, but each reference is inside 60 arrays.
+    ["deep contents", 900, (next) => `<</Next ${"[".repeat(60)}${next}${"]".repeat(60)}>>`],
+  ])("rewrites a file with one: %s", (_what, count, link) => {
     const engine = new PdfEngine();
-    engine.open(chain(20_000));
+    engine.open(chain(count, link));
     engine.rotatePages([0], 90);
-    expect(() => engine.save({ incremental: false })).toThrow(LINKED_TOO_DEEPLY);
-    expect(() => engine.compressedCopy("balanced")).toThrow(LINKED_TOO_DEEPLY);
+    const saved = engine.save({ incremental: false });
+    const { bytes } = engine.compressedCopy("balanced");
     expect(engine.save().length).toBeGreaterThan(0);
     expect(engine.renderPage(0, 1).width).toBe(100);
     engine.close();
+    for (const file of [saved, bytes]) {
+      engine.open(file);
+      expect(engine.renderPage(0, 1).width).toBe(100);
+      engine.close();
+    }
     stillWorks(engine);
   });
 
-  // Few objects, but each reference is inside 60 arrays, which MuPDF follows one by one too.
-  it("refuses a chain of fewer objects with deep contents", () => {
-    const deep = (n: number) => `<</Next ${"[".repeat(60)}${n} 0 R${"]".repeat(60)}>>`;
-    const engine = new PdfEngine();
-    engine.open(
-      rawPdf([
-        "<</Type /Catalog /Pages 2 0 R /Chain 4 0 R>>",
-        PAGES,
-        "<</Type /Page /Parent 2 0 R /MediaBox [0 0 100 100]>>",
-        ...Array.from({ length: 900 }, (_, i) => deep(i < 899 ? i + 5 : 4)),
-      ]),
-    );
-    expect(() => engine.save({ incremental: false })).toThrow(LINKED_TOO_DEEPLY);
-    expect(engine.renderPage(0, 1).width).toBe(100);
-    engine.close();
-    stillWorks(engine);
-  });
-
-  it("rewrites one with 5,000", () => {
-    const engine = new PdfEngine();
-    engine.open(chain(5000));
-    expect(engine.save({ incremental: false }).length).toBeGreaterThan(0);
-    engine.close();
-  });
-
-  it("measures the chain, not the number of objects", () => {
-    const wide = openRaw(
-      rawPdf([
-        "<</Type /Catalog /Pages 2 0 R /Wide 4 0 R>>",
-        PAGES,
-        "<</Type /Page /Parent 2 0 R /MediaBox [0 0 100 100]>>",
-        `[${Array.from({ length: 20_000 }, (_, i) => `${i + 5} 0 R`).join(" ")}]`,
-        ...Array.from({ length: 20_000 }, (_, i) => `<</N ${i} /Parent 4 0 R>>`),
-      ]),
-    );
-    expect(linkedTooDeeply(wide)).toBe(false);
-    wide.destroy();
-    const long = openRaw(chain(MAX_LINK_DEPTH / 2 + 10));
-    expect(linkedTooDeeply(long)).toBe(true);
-    long.destroy();
+  it("still leaves out what nothing refers to", () => {
+    const pdf = openRaw(rawPdf([CHAINED, PAGES, PAGE, "<</Next 5 0 R>>", "(kept)", "(lost)"]));
+    const saved = Buffer.from(pdf.saveToBuffer("garbage").asUint8Array()).toString("latin1");
+    expect(saved).toContain("(kept)");
+    expect(saved).not.toContain("(lost)");
+    pdf.destroy();
   });
 
   it("counts a stack overflow as a crash of the engine", () => {

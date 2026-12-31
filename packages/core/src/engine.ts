@@ -65,7 +65,6 @@ import {
   restoreField,
   snapshotField,
 } from "./forms";
-import { checkLinkDepth } from "./linkDepth";
 import { nestingProblem } from "./nesting";
 import { addExtras, copyPages, entriesForExtras, noExtras } from "./pageCopy";
 import {
@@ -805,7 +804,6 @@ export class PdfEngine {
   sizeSource(): { bytes: Uint8Array; password: string } {
     const pdf = this.requirePdf();
     if (this.redacted || this.securityChange || !pdf.canBeSavedIncrementally()) {
-      checkLinkDepth(pdf);
       const buffer = pdf.saveToBuffer("garbage,compress,encrypt=none");
       try {
         return { bytes: buffer.asUint8Array().slice(), password: "" };
@@ -844,7 +842,6 @@ export class PdfEngine {
     }
     // A plain, unencrypted copy to work on, so the open document isn't touched. Its bytes are
     // copied out of MuPDF's memory, which moves as it grows (opening the copy grows it).
-    checkLinkDepth(pdf);
     const plain = pdf.saveToBuffer("encrypt=none");
     let copy: mupdf.Document | null = null;
     try {
@@ -1335,9 +1332,6 @@ export class PdfEngine {
         : change?.kind === "remove"
           ? ",encrypt=none"
           : "";
-    if (!incremental) {
-      checkLinkDepth(pdf);
-    }
     const buffer = pdf.saveToBuffer(
       incremental ? "incremental,compress" : `garbage,compress${security}`,
     );
@@ -1577,7 +1571,6 @@ export class PdfEngine {
       const extras = noExtras();
       copyPages(out, pdf, pages, extras);
       addExtras(out, extras, ensureForm);
-      checkLinkDepth(out);
       const buffer = out.saveToBuffer("garbage");
       try {
         return buffer.asUint8Array().slice();

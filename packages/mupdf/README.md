@@ -22,6 +22,10 @@ them.
 - `structure-tree.patch`: when a tagged PDF's structure tree is damaged, MuPDF repairs it while
   drawing. If the repair failed, it freed the same memory twice, and the engine crashed later; and
   elements that are each other's parents made it loop for ever. Found by fuzzing (issue 98).
+- `mark-chains.patch`: rewriting a file leaves out the objects nothing refers to. MuPDF found the
+  others by calling itself for every reference, so a long chain of objects, such as thousands of
+  bookmarks on one level, overflowed the stack. It now keeps a list of what's still to be looked at
+  (issues 98 and 121).
 
 Everything else is as in MuPDF's build: no JavaScript in PDFs, Brotli, XPS, SVG documents,
 hyphenation, OCR or barcodes, and the Base 14 fonts built in.

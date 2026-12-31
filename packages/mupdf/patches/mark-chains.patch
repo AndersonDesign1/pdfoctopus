@@ -1,0 +1,117 @@
+--- a/source/pdf/pdf-write.c
++++ b/source/pdf/pdf-write.c
+@@ -66,6 +66,8 @@
+ 	int64_t *ofs_list;
+ 	int *gen_list;
+ 	int *renumber_map;
++	int *mark_list; /* objects marked, whose contents are still to be marked */
++	int mark_len;
+ 
+ 	pdf_object_labels *labels;
+ 	int num_labels;
+@@ -96,6 +98,7 @@
+ 	opts->ofs_list = fz_realloc_array(ctx, opts->ofs_list, num, int64_t);
+ 	opts->gen_list = fz_realloc_array(ctx, opts->gen_list, num, int);
+ 	opts->renumber_map = fz_realloc_array(ctx, opts->renumber_map, num, int);
++	opts->mark_list = fz_realloc_array(ctx, opts->mark_list, num, int);
+ 
+ 	for (i = opts->list_len; i < num; i++)
+ 	{
+@@ -185,26 +188,39 @@
+ #endif
+ 
+ /* Recursively mark an object. If any references found are duff, then
+- * replace them with nulls. */
++ * replace them with nulls. The objects referred to are only marked and put
++ * on a list, for markobjs to mark their contents: following each reference
++ * from here would go as deep as the longest chain of objects in the file
++ * (bookmarks on one level are one: each has a /Next), and overflow the
++ * stack. */
+ static int markobj(fz_context *ctx, pdf_document *doc, pdf_write_state *opts, pdf_obj *obj)
+ {
+ 	int i;
+ 
+ 	DEBUGGING_MARKING(depth++);
+ 
+-	while (pdf_is_indirect(ctx, obj))
++	if (pdf_is_indirect(ctx, obj))
+ 	{
+-		int duff;
+-		DEBUGGING_MARKING(indent(); printf("Marking object %d\n", pdf_to_num(ctx, obj)));
+-		obj = markref(ctx, doc, opts, obj, &duff);
+-		if (duff)
++		int duff, num;
++		do
+ 		{
+-			DEBUGGING_MARKING(depth--);
+-			return 1;
++			num = pdf_to_num(ctx, obj);
++			DEBUGGING_MARKING(indent(); printf("Marking object %d\n", pdf_to_num(ctx, obj)));
++			obj = markref(ctx, doc, opts, obj, &duff);
++			if (duff)
++			{
++				DEBUGGING_MARKING(depth--);
++				return 1;
++			}
+ 		}
++		while (pdf_is_indirect(ctx, obj));
++
++		/* Each object is marked, and so listed, only once: the list is long enough. */
++		if (pdf_is_dict(ctx, obj) || pdf_is_array(ctx, obj))
++			opts->mark_list[opts->mark_len++] = num;
+ 	}
+ 
+-	if (pdf_is_dict(ctx, obj))
++	else if (pdf_is_dict(ctx, obj))
+ 	{
+ 		int n = pdf_dict_len(ctx, obj);
+ 		for (i = 0; i < n; i++)
+@@ -231,6 +247,22 @@
+ 	return 0;
+ }
+ 
++/* Mark an object and everything it leads to. */
++static void markobjs(fz_context *ctx, pdf_document *doc, pdf_write_state *opts, pdf_obj *obj)
++{
++	(void)markobj(ctx, doc, opts, obj);
++	while (opts->mark_len > 0)
++	{
++		obj = pdf_load_object(ctx, doc, opts->mark_list[--opts->mark_len]);
++		fz_try(ctx)
++			(void)markobj(ctx, doc, opts, obj);
++		fz_always(ctx)
++			pdf_drop_obj(ctx, obj);
++		fz_catch(ctx)
++			fz_rethrow(ctx);
++	}
++}
++
+ /*
+  * Scan for and remove duplicate objects (slow)
+  */
+@@ -1928,6 +1960,8 @@
+ 	opts->ofs_list = NULL;
+ 	opts->gen_list = NULL;
+ 	opts->renumber_map = NULL;
++	opts->mark_list = NULL;
++	opts->mark_len = 0;
+ 
+ 	expand_lists(ctx, opts, xref_len);
+ }
+@@ -1939,6 +1973,7 @@
+ 	fz_free(ctx, opts->ofs_list);
+ 	fz_free(ctx, opts->gen_list);
+ 	fz_free(ctx, opts->renumber_map);
++	fz_free(ctx, opts->mark_list);
+ 	pdf_drop_object_labels(ctx, opts->labels);
+ }
+ 
+@@ -2733,7 +2768,7 @@
+ 				for (num = 0; num < xref_len; num++)
+ 					bake_stream_length(ctx, doc, num);
+ 
+-				(void)markobj(ctx, doc, opts, pdf_trailer(ctx, doc));
++				markobjs(ctx, doc, opts, pdf_trailer(ctx, doc));
+ 			}
+ 			else
+ 			{
