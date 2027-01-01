@@ -106,8 +106,18 @@ export class PrintFrame {
     // Chromium and WebView2 name the print after the window's title, not the frame's.
     this.appTitle = document.title;
     document.title = doc.title;
-    this.view.print();
+    try {
+      this.view.print();
+    } catch (err) {
+      listening.abort();
+      this.discard();
+      throw err;
+    }
     await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 1000))]);
+    if (!opened) {
+      // Nothing may ever say that it closed.
+      this.restoreTitle();
+    }
     if (this.layout === "fit" || !opened) {
       setTimeout(() => this.discard(), KEEP_MS);
     } else {

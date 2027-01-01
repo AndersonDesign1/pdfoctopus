@@ -23,7 +23,10 @@ it("asks with a native dialog in the desktop app, never window.confirm", async (
   desktop.ask.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
   expect(await askUser("Sure?")).toBe(false);
   expect(await askUser("Sure?")).toBe(true);
-  expect(desktop.ask).toHaveBeenCalledWith("ask_user", { question: "Sure?" });
+  expect(desktop.ask.mock.calls).toEqual([
+    ["ask_user", { question: "Sure?" }],
+    ["ask_user", { question: "Sure?" }],
+  ]);
   expect(confirm).not.toHaveBeenCalled();
 });
 
