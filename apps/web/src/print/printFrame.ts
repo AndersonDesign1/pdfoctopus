@@ -18,6 +18,8 @@ const KEEP_MS = 5 * 60_000;
 export class PrintFrame {
   private readonly urls: string[] = [];
   private readonly sizes: PageSize[] = [];
+  /** The app's own title, while the print has its place. */
+  private appTitle: string | undefined;
 
   private constructor(
     private readonly frame: HTMLIFrameElement,
@@ -101,6 +103,9 @@ export class PrintFrame {
         view.addEventListener("afterprint", () => resolve(), { signal });
       }
     });
+    // Chromium and WebView2 name the print after the window's title, not the frame's.
+    this.appTitle = document.title;
+    document.title = doc.title;
     this.view.print();
     await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 1000))]);
     if (this.layout === "fit" || !opened) {
@@ -108,12 +113,23 @@ export class PrintFrame {
     } else {
       void closed.then(() => setTimeout(() => this.discard(), 1000));
     }
-    void closed.then(() => listening.abort());
+    void closed.then(() => {
+      listening.abort();
+      this.restoreTitle();
+    });
     return opened;
+  }
+
+  private restoreTitle(): void {
+    if (this.appTitle !== undefined) {
+      document.title = this.appTitle;
+      this.appTitle = undefined;
+    }
   }
 
   /** Remove the frame and give back the memory its pictures take. */
   discard(): void {
+    this.restoreTitle();
     this.frame.remove();
     for (const url of this.urls.splice(0)) {
       URL.revokeObjectURL(url);

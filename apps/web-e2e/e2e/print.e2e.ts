@@ -30,7 +30,8 @@ async function fakePrintWindow(page: Page): Promise<void> {
         image.src = pictures[i] ?? "";
       }
       const top = window.top as Window & { printed?: { title: string; html: string } };
-      top.printed = { title: document.title, html: `<!doctype html>${copy.outerHTML}` };
+      // The window's title: what Chromium calls the print.
+      top.printed = { title: top.document.title, html: `<!doctype html>${copy.outerHTML}` };
       window.dispatchEvent(new Event("afterprint"));
     };
   });
@@ -94,6 +95,7 @@ test("prints every page at its own size, with unsaved changes, and tidies up", a
   expect(sheets[1]?.height).toBeCloseTo(792, 0);
   await expect(dialog).toBeHidden();
   await expect(page.locator("iframe")).toHaveCount(0);
+  await expect(page).not.toHaveTitle("contract-chromium.pdf");
 });
 
 test("prints a range typed in, from the keyboard", async ({ page }) => {

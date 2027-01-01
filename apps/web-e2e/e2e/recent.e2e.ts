@@ -90,6 +90,22 @@ test("files can be pinned and removed, and turning the list off empties it", asy
   await expect(list(page)).toContainText("Files you open show here.");
 });
 
+test("in a short window, the recent files scroll clear of the footer", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await start(page);
+  await turnOn(page).click();
+  await openAndList(page, ["invoice.pdf", "three-columns.pdf"]);
+  const last = list(page).getByRole("listitem").last();
+  await last.scrollIntoViewIfNeeded();
+  const row = await last.boundingBox();
+  const footer = await page.getByRole("contentinfo").boundingBox();
+  if (!(row && footer)) {
+    throw new Error("The list or the footer isn't shown");
+  }
+  expect(row.y + row.height).toBeLessThanOrEqual(footer.y);
+  expect(footer.y + footer.height).toBeLessThanOrEqual(640);
+});
+
 test("a file that's gone says so", async ({ page }) => {
   await start(page);
   await turnOn(page).click();

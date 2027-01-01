@@ -40,6 +40,9 @@ release's notes from its section below (see [RELEASING.md](./RELEASING.md)).
 
 - **Files with very long chains**, such as more than about 6,000 bookmarks on one level, can be
   compressed, redacted and given a password again.
+- **Questions in the Windows app start on "No":** pressing Enter too soon no longer loses unsaved
+  changes or replaces another program's.
+- **Windows app:** no more sideways scrollbar at "Fit width" on screens with scaling, such as 150%.
 - **Linux AppImage:** a PDF given by a relative path on the command line opens. Before, you got the
   start screen.
 

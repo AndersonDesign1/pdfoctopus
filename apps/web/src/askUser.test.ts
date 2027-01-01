@@ -3,8 +3,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const desktop = vi.hoisted(() => ({ on: true, ask: vi.fn() }));
-vi.mock("@tauri-apps/api/core", () => ({ isTauri: () => desktop.on }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: desktop.ask }));
+vi.mock("@tauri-apps/api/core", () => ({ isTauri: () => desktop.on, invoke: desktop.ask }));
 
 import { askUser } from "./askUser";
 
@@ -24,6 +23,7 @@ it("asks with a native dialog in the desktop app, never window.confirm", async (
   desktop.ask.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
   expect(await askUser("Sure?")).toBe(false);
   expect(await askUser("Sure?")).toBe(true);
+  expect(desktop.ask).toHaveBeenCalledWith("ask_user", { question: "Sure?" });
   expect(confirm).not.toHaveBeenCalled();
 });
 

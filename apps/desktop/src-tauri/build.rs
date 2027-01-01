@@ -4,6 +4,7 @@ fn main() {
     // capabilities/default.json, like the plugins' commands, instead of being open to any window.
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
+            "ask_user",
             "read_opened_file",
             "take_opened_files",
             "pick_files",
