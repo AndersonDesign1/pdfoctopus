@@ -16,7 +16,7 @@
     "@fontsource-variable/outfit": "^5.3.1",
     "@fontsource/caveat": "^5.3.1",
     "@fontsource/dancing-script": "^5.3.1",
-    "@fontsource/great-vibes": "^5.3.1",
+    "@fontsource/great-vibes": "^6.0.2",
     "@pdfoctopus/convert-api": "workspace:*",
     "@pdfoctopus/core": "workspace:*",
     "@pdfoctopus/sign": "workspace:*",
