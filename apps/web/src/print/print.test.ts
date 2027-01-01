@@ -83,6 +83,8 @@ describe("the print layout", () => {
     ).toBe("named");
     expect(layoutFor(linuxApp)).toBe("fit");
     expect(layoutFor(iosChrome)).toBe("fit");
+    expect(layoutFor(`${chrome} Edg/143.0.0.0`, true)).toBe("paper");
+    expect(layoutFor(linuxApp, true)).toBe("fit");
   });
 
   it("asks for one kind of paper per page size", () => {
@@ -91,6 +93,16 @@ describe("the print layout", () => {
     expect(css.match(/@page/g)).toHaveLength(2);
     expect(css).toContain("@page size-0 { size: 595.28pt 841.89pt; margin: 0 }");
     expect(css).toContain("@page size-1 { size: 792pt 612pt; margin: 0 }");
+  });
+
+  it("asks only for a direction in the Windows app, so nothing is printed around the page", () => {
+    const { css, classes } = sheetStyles([A4, LETTER_WIDE], "paper");
+    expect(classes).toEqual(["sheet tall size-0", "sheet wide size-1"]);
+    expect(css).toContain("@page tall { size: portrait; margin: 0 }");
+    expect(css).toContain("@page wide { size: landscape; margin: 0 }");
+    expect(css).not.toMatch(/size: \d/);
+    expect(css).not.toContain("rotate");
+    expect(css).toContain(".size-1 img { width: 792pt; height: 612pt }");
   });
 
   it("fits pages on the paper chosen where a page can't choose it", () => {

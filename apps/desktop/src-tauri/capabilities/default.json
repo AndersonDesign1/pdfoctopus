@@ -11,6 +11,7 @@
     "dialog:allow-save",
     "dialog:allow-open",
     "fs:allow-exists",
+    "allow-ask-user",
     "allow-read-opened-file",
     "allow-take-opened-files",
     "allow-pick-files",

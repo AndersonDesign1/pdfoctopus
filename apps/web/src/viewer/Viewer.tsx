@@ -498,9 +498,13 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
     );
   }
 
+  // Pages that fit take the width there is. `viewport.width` is rounded, and on a scaled screen
+  // it can be a fraction of a pixel too wide, which shows a scrollbar with nowhere to go.
+  const columnWidth = layout.totalWidth > viewport.width + 1 ? contentWidth : "100%";
+
   return (
     <section ref={scrollRef} id={id} className="pdfo-scroller" aria-label="Document pages">
-      <div className="pdfo-column" style={{ height: layout.totalHeight, width: contentWidth }}>
+      <div className="pdfo-column" style={{ height: layout.totalHeight, width: columnWidth }}>
         {pageViews}
       </div>
     </section>

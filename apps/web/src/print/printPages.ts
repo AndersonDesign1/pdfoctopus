@@ -14,6 +14,7 @@
 // engine with unsaved changes, annotations, form answers and signatures, on white.
 
 import type { PageSize, PrintPage } from "@pdfoctopus/core";
+import { isTauri } from "@tauri-apps/api/core";
 import { PrintFrame } from "./printFrame";
 import { layoutFor } from "./printLayout";
 import { MAX_JOB_BYTES, printDpi } from "./printPlan";
@@ -48,7 +49,7 @@ export async function printPages(job: PrintJob): Promise<PrintResult> {
   if (signal?.aborted) {
     return "stopped";
   }
-  const layout = layoutFor(navigator.userAgent);
+  const layout = layoutFor(navigator.userAgent, isTauri());
   const dpi = printDpi(
     pages.flatMap((page) => sizes[page] ?? []),
     layout,

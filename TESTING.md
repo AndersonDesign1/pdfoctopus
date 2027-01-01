@@ -960,6 +960,16 @@ print window and a page printed to a file, the recent list after a restart, and 
   saving there failed ("Read-only file system"), or, with an AppImage unpacked to run, wrote a
   file nobody would find. Fixed: it starts in Documents, else the home folder, then wherever was
   last saved to. Checked both ways with the AppImage's own files and the fixed program.
+- (2027-01-01, Windows app, a 0.1.3 test build) **Printing on paper of another size added the date,
+  "PDFoctopus" and "tauri.localhost" around the page**, such as a Letter PDF on A4. Changed: the
+  Windows app prints on the paper chosen, without margins for WebView2 to write in. Checked with
+  Microsoft Print to PDF (Letter on A4); still to check on real paper.
+- (2027-01-01, Windows app, a 0.1.3 test build) **The footer covered the recent files** in a window
+  too short for the start screen. Fixed: the start screen scrolls above the footer.
+- (2027-01-01, Windows app, a 0.1.3 test build) **Questions started on "Yes"**, so Enter lost or
+  replaced changes. Linux started on "No" already. Fixed: Windows does too.
+- (2027-01-01, Windows app at 150% scaling) **"Fit width" showed a sideways scrollbar**, from a
+  width rounded up by a third of a pixel. Fixed.
 
 ## Follow-ups (not bugs)
 

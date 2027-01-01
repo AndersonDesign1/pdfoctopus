@@ -6,6 +6,7 @@
 // certificate store and smart cards.
 
 mod appimage;
+mod ask;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod exit;
 mod files;
@@ -73,6 +74,7 @@ pub fn run() {
     }
     builder
         .invoke_handler(tauri::generate_handler![
+            ask::ask_user,
             files::opened::read_opened_file,
             files::opened::take_opened_files,
             files::pick::pick_files,

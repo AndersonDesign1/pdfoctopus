@@ -30,7 +30,8 @@ async function fakePrintWindow(page: Page): Promise<void> {
         image.src = pictures[i] ?? "";
       }
       const top = window.top as Window & { printed?: { title: string; html: string } };
-      top.printed = { title: document.title, html: `<!doctype html>${copy.outerHTML}` };
+      // The window's title: what Chromium calls the print.
+      top.printed = { title: top.document.title, html: `<!doctype html>${copy.outerHTML}` };
       window.dispatchEvent(new Event("afterprint"));
     };
   });
@@ -94,7 +95,30 @@ test("prints every page at its own size, with unsaved changes, and tidies up", a
   expect(sheets[1]?.height).toBeCloseTo(792, 0);
   await expect(dialog).toBeHidden();
   await expect(page.locator("iframe")).toHaveCount(0);
+  await expect(page).not.toHaveTitle("contract-chromium.pdf");
 });
+
+for (const [what, print] of [
+  ["doesn't open", () => undefined],
+  [
+    "fails",
+    () => {
+      throw new Error("No printing here");
+    },
+  ],
+] as const) {
+  test(`the app keeps its own title when the print window ${what}`, async ({ page }) => {
+    await page.addInitScript(`if (window !== window.top) window.print = ${print};`);
+    await start(page);
+    const title = await page.title();
+    await openFixture(page, "generated/invoice.pdf");
+    const dialog = await openPrint(page);
+    await dialog.getByRole("button", { name: "Print" }).click();
+    const said = what === "fails" ? "No printing here" : "The print window didn't open here.";
+    await expect(page.getByText(said)).toBeVisible();
+    await expect(page).toHaveTitle(title);
+  });
+}
 
 test("prints a range typed in, from the keyboard", async ({ page }) => {
   await openFixture(page, "generated/report-500-pages.pdf");

@@ -3,7 +3,7 @@
 // Yes-or-no questions. Never call window.confirm elsewhere: in the desktop app, Tauri's dialog
 // plugin replaces it with one that returns a promise, and a promise always counts as "yes".
 
-import { isTauri } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 
 /**
  * Ask the user to agree to something. A question that couldn't be shown counts as no;
@@ -15,8 +15,8 @@ export async function askUser(question: string, onFailed?: () => void): Promise<
     return window.confirm(question);
   }
   try {
-    const { ask } = await import("@tauri-apps/plugin-dialog");
-    return await ask(question, { title: "PDFoctopus", kind: "warning" });
+    // The app's own (src/ask.rs), not the plugin's: that starts on "Yes" on Windows.
+    return await invoke<boolean>("ask_user", { question });
   } catch (err) {
     console.error("Couldn't show a question", err);
     onFailed?.();

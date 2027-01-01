@@ -21,6 +21,7 @@ export const LONG_PRINT_DPI = 150;
  */
 export const MAX_JOB_PIXELS: Readonly<Record<PrintLayout, number>> = {
   named: 3_000_000_000,
+  paper: 3_000_000_000,
   fit: 400_000_000,
 };
 /** The page pictures of one print may take this much; past it, the user is asked for fewer pages. */

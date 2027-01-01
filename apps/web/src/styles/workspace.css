@@ -9,8 +9,11 @@
   display: flex;
 }
 
+/* The start screen scrolls by itself when the window is too short for it, or the footer would
+   sit on top of what doesn't fit. */
 .app-main.empty {
   background: var(--surface);
+  overflow-y: auto;
 }
 
 .workspace {
@@ -31,6 +34,12 @@
   .app-main {
     flex: none;
     height: 85dvh;
+  }
+
+  /* The start screen takes the height it needs: the window scrolls. */
+  .app-main.empty {
+    height: auto;
+    overflow-y: visible;
   }
 
   /* With a document, the pages themselves keep 85% of the height, under the view bar. */
