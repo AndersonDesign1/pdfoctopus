@@ -7,6 +7,8 @@ release's notes from its section below (see [RELEASING.md](./RELEASING.md)).
 
 ## [Unreleased]
 
+## [0.1.3] - 2027-01-01
+
 ### Added
 
 - **Several documents at once, in tabs:** open more than one PDF and each gets a tab, with its own
